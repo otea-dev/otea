@@ -667,6 +667,8 @@ export function arrange(
   },
   held: Readonly<Record<string, Point>>,
   aspect = 1.8,
+  // The boxes the person put where they are: they stand, and the others make way.
+  theirs: ReadonlySet<string> = new Set(),
 ): Positions {
   const fixed: Positions = {};
   const missing = new Set<string>();
@@ -675,10 +677,65 @@ export function arrange(
     if (p) setSpot(fixed, n.id, p);
     else missing.add(n.id);
   }
-  if (!missing.size) return fixed;
+  if (!missing.size) return settle(fixed, view, theirs);
   if (!Object.keys(fixed).length) return autoLayout(view.nodes, view.edges, view.zones, aspect);
-  if (missing.size > MANY) return below(fixed, view, missing, aspect);
-  return placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+  // A few kept places are boxes the person moved: the rest stands as it would by itself.
+  if (missing.size * 2 > view.nodes.length) {
+    const at = autoLayout(view.nodes, view.edges, view.zones, aspect);
+    for (const [id, p] of Object.entries(fixed)) setSpot(at, id, p);
+    return settle(at, view, new Set([...theirs, ...Object.keys(fixed)]));
+  }
+  const placed =
+    missing.size > MANY
+      ? below(fixed, view, missing, aspect)
+      : placeNew(fixed, view.nodes, view.edges, view.zones, missing);
+  return settle(placed, view, theirs);
+}
+
+// No box on another, and no zone's frame on another: kept places were made for the boxes as tall as
+// they were then. What would cover goes down, only as far as needed, so columns and their order
+// stay; the person's own go first, what was removed last. Nothing kept is rewritten.
+function settle(
+  at: Positions,
+  view: Parameters<typeof arrange>[0],
+  theirs: ReadonlySet<string>,
+): Positions {
+  const parents = new Map(view.zones.map((z) => [z.id, z.parent]));
+  const root = (zone: string | undefined) => {
+    let z = zone;
+    for (let hops = 0; z && parents.get(z) && hops < view.zones.length; hops++) z = parents.get(z);
+    return z;
+  };
+  const rank = (n: DrawnNode) => (theirs.has(n.id) ? 0 : n.mark === 'removed' ? 2 : 1);
+  const spot = (n: DrawnNode) => spotOf(at, n.id) as Point;
+  const order = view.nodes
+    .filter((n) => spotOf(at, n.id))
+    .sort((a, b) => rank(a) - rank(b) || spot(a).y - spot(b).y || spot(a).x - spot(b).x);
+  const out: Positions = { ...at };
+  const placed: (Rect & { zone: string | undefined })[] = [];
+  for (const n of order) {
+    const box = { ...spot(n), w: BOX.w, h: boxHeight(n), zone: root(n.zone) };
+    for (let moved = true; moved; ) {
+      moved = false;
+      for (const o of placed) {
+        // Two zones keep their frames apart too.
+        const apart = box.zone && o.zone && box.zone !== o.zone;
+        const x = apart ? 2 * ZONE_PAD.x : 0;
+        const above = apart ? ZONE_PAD.bottom + ZONE_PAD.top : 0;
+        const clear =
+          box.x >= o.x + o.w + x ||
+          o.x >= box.x + box.w + x ||
+          box.y >= o.y + o.h + above ||
+          o.y >= box.y + box.h + above;
+        if (clear) continue;
+        box.y = o.y + o.h + (apart ? above + 2 : STEM_GAP);
+        moved = true;
+      }
+    }
+    placed.push(box);
+    setSpot(out, n.id, { x: box.x, y: box.y });
+  }
+  return out;
 }
 
 // Past this many new boxes a spot is not searched for each: that froze the page for seconds and,

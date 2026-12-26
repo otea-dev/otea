@@ -367,6 +367,21 @@ describe('what the canvas says changed', () => {
   });
 });
 
+describe('a box moved in the file alone', () => {
+  it('is the only one kept: the places Otea gave the others are not the person’s', async () => {
+    const changes: DiagramChange[] = [{ change: 'added', what: 'box', id: 'db', name: 'Postgres' }];
+    const { root, placed } = await open(
+      { changes, was: { ...doc, nodes: doc.nodes.slice(0, 1), edges: [] } },
+      { diagramMode: { current: 'final' } },
+    );
+
+    await select(root, 'db');
+    await keydown(box(root, 'db'), 'ArrowRight');
+
+    expect(Object.keys(placed.at(-1) as object)).toEqual(['db']);
+  });
+});
+
 describe('what a change and a box say', () => {
   it('says from which group to which a box moved', async () => {
     const two = { ...doc, zones: [...(doc.zones ?? []), { id: 'data', label: 'Data' }] };
@@ -462,9 +477,11 @@ describe('rearranging what was put by hand', () => {
     await select(root, 'api');
     await keydown(box(root, 'api'), 'ArrowRight');
 
-    // The arrangement as it stands, the box moved where it went: nothing of the old places.
+    // The box moved, where it went, and no other: where Otea put them is not the person's.
     const api = computed.api as { x: number; y: number };
-    expect(placed.at(-1)).toEqual({ ...computed, api: { x: api.x + 8, y: api.y } });
+    expect(placed.at(-1)).toEqual({ api: { x: api.x + 8, y: api.y } });
+    await keydown(box(root, 'api'), 'z', { ctrlKey: true });
+    expect(placed.at(-1)).toEqual({ api: null });
   });
 });
 

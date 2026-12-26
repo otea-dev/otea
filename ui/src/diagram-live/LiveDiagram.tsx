@@ -214,6 +214,8 @@ export default function LiveDiagram({
   const [fresh, setFresh] = useState<Extract<Proposal, { op: 'add-node' }>>();
   // Where boxes were put in this sitting, over what was kept.
   const [local, setLocal] = useState<Positions>({});
+  // The boxes the person moved in this sitting; with those kept, the only places that are theirs.
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
   // What was kept when it opened, held here so that Rearrange can empty it.
   const [stored, setStored] = useState(saved);
   useEffect(() => setStored(saved), [saved]);
@@ -245,7 +247,14 @@ export default function LiveDiagram({
   const [percent, setPercent] = useState(100);
   const [said, setSaid] = useState<{ text: string; key: number }>();
   // What each step changed, to be undone: places and arrows' shapes, or looks.
-  const past = useRef<({ places: Positions; shapes: Shapes } | { looks: Looks })[]>([]);
+  const past = useRef<
+    (
+      | { places: Positions; shapes: Shapes; sent: string[]; theirs: ReadonlySet<string> }
+      | {
+          looks: Looks;
+        }
+    )[]
+  >([]);
   // How it was made to look in this sitting, over what was kept.
   const [chosen, setChosen] = useState<Looks>();
   const [styling, setStyling] = useState(false);
@@ -262,6 +271,7 @@ export default function LiveDiagram({
     setDrop(undefined);
     setFresh(undefined);
     setLocal({});
+    setMoved(new Set());
     setShaped(new Map());
     setRefused(new Set());
     setFound('');
@@ -331,8 +341,9 @@ export default function LiveDiagram({
     // Spread, never `Object.assign`: a box may be named `__proto__`.
     const all: Positions = { ...held, ...kept, ...local };
     if (drop) setSpot(all, drop.node, drop.at);
-    return arrange(view, all, shape);
-  }, [ready, final, base, kept, local, view, changes, drop, shape]);
+    const theirs = new Set([...Object.keys(kept), ...moved, ...(drop ? [drop.node] : [])]);
+    return arrange(view, all, shape, theirs);
+  }, [ready, final, base, kept, local, moved, view, changes, drop, shape]);
   // What a shape of each arrow of the file is made for, as the file has it.
   const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
@@ -392,12 +403,20 @@ export default function LiveDiagram({
   const keep = useCallback(
     async (
       next: Positions,
-      paths: Shapes = new Map(),
-      failed: 'live.moveFailed' | 'live.hand.notKept' = 'live.moveFailed',
+      paths: Shapes,
+      failed: 'live.moveFailed' | 'live.hand.notKept',
+      // The boxes this step is about: where Otea put the others is never kept as the person's.
+      nodes: readonly string[],
+      // Those that had no place of the person's before it, and have none after.
+      forgotten: ReadonlySet<string> = new Set(),
     ) => {
       if (!onPlace) return;
-      // The whole arrangement in sight, so that nothing else shifts the next time it is opened.
-      const moves = Object.fromEntries(Object.entries(next).filter(([node]) => ofFile.has(node)));
+      const moves = Object.fromEntries(
+        nodes.flatMap((node) => {
+          const at = forgotten.has(node) ? null : spotOf(next, node);
+          return ofFile.has(node) && at !== undefined ? [[node, at] as const] : [];
+        }),
+      );
       // Of the arrows, only those that changed: another tab's stay as they are.
       const sent = [...paths].filter(([edge]) => !refused.has(edge));
       const went = await onPlace(moves, sent.length ? Object.fromEntries(sent) : undefined);
@@ -416,17 +435,32 @@ export default function LiveDiagram({
   const reshape = useCallback((changed: Shapes) => {
     if (changed.size) setShaped((was_) => new Map([...was_, ...changed]));
   }, []);
+  // The boxes of a step: those it moves and those its shapes are made between.
+  const touched = useCallback(
+    (nodes: readonly string[], changed: Shapes) => [
+      ...new Set([...nodes, ...[...changed.keys()].flatMap((id) => madeNow.get(id)?.ends ?? [])]),
+    ],
+    [madeNow],
+  );
+  const theirs = useMemo(() => new Set([...Object.keys(stored), ...moved]), [stored, moved]);
   // One step of the arrangement, undone as one.
   const arrange_ = useCallback(
-    (next: Positions, changed: Shapes, failed: 'live.moveFailed' | 'live.hand.notKept') => {
+    (
+      next: Positions,
+      changed: Shapes,
+      failed: 'live.moveFailed' | 'live.hand.notKept',
+      nodes: readonly string[],
+    ) => {
       // As it was kept, so that undo gives back a shape that was set aside, still set aside.
       const before = new Map([...changed.keys()].map((id) => [id, keptHands.get(id) ?? null]));
-      past.current.push({ places: positions, shapes: before });
+      const sent = touched(nodes, changed);
+      past.current.push({ places: positions, shapes: before, sent, theirs });
       setLocal(next);
+      setMoved((was_) => new Set([...was_, ...sent]));
       reshape(changed);
-      void keep(next, changed, failed);
+      void keep(next, changed, failed, sent);
     },
-    [positions, keptHands, reshape, keep],
+    [positions, keptHands, reshape, keep, touched, theirs],
   );
   // A shape drawn at a box the desk moves is saved again, with where its boxes stand now.
   const savedAgain = useCallback(
@@ -451,7 +485,7 @@ export default function LiveDiagram({
   const move = useCallback(
     (moves: Positions) => {
       const next = { ...positions, ...moves };
-      arrange_(next, savedAgain(next, moves), 'live.moveFailed');
+      arrange_(next, savedAgain(next, moves), 'live.moveFailed', Object.keys(moves));
       if (!told.current) {
         told.current = true;
         say(t(onPlace ? 'live.moved' : 'live.moveFailed'));
@@ -465,7 +499,7 @@ export default function LiveDiagram({
       if (!now) return;
       const set = hand && (hand.path || hand.label !== undefined) ? { ...hand, ...now } : null;
       // The places too: the shape holds between boxes that stand where they are now.
-      arrange_(positions, new Map([[edge, set]]), 'live.hand.notKept');
+      arrange_(positions, new Map([[edge, set]]), 'live.hand.notKept', []);
     },
     [positions, madeNow, arrange_],
   );
@@ -581,13 +615,16 @@ export default function LiveDiagram({
       );
       const shapesThen = new Map([...savedAgain(before.places, back), ...before.shapes]);
       setLocal(before.places);
+      setMoved(new Set([...before.theirs].filter((node) => !Object.hasOwn(stored, node))));
       reshape(shapesThen);
-      void keep(before.places, shapesThen, 'live.moveFailed');
+      const forgotten = new Set(before.sent.filter((node) => !before.theirs.has(node)));
+      void keep(before.places, shapesThen, 'live.moveFailed', before.sent, forgotten);
     }
   };
   const rearrange = () => {
     past.current = [];
     setLocal({});
+    setMoved(new Set());
     setStored({});
     const none = Object.fromEntries(doc.nodes.map((n) => [n.id, null]));
     let paths: Record<string, null> | undefined;
@@ -665,8 +702,9 @@ export default function LiveDiagram({
       const next = { ...positions, [node]: to };
       const along = dropped.again(next, { [node]: to });
       setLocal(next);
+      setMoved((was_) => new Set([...was_, node]));
       reshape(along);
-      void keep(next, along);
+      void keep(next, along, 'live.moveFailed', touched([node], along));
     }
     if (added && added.proposal.op === 'add-node') {
       const { zone: _, zoneName: __, ...rest } = added.proposal;
