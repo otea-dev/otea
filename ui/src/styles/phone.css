@@ -2053,8 +2053,17 @@
   color: var(--ink-2);
   overflow-wrap: anywhere;
 }
+/* Empty, it takes no room and stays in the accessibility tree: a live region that is not displayed
+   does not tell its first words. */
 .p-item .p-attach-said:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.p-item .p-attach:not(:has(button)) {
+  margin-top: 0;
 }
 .p-item .p-attach-said[data-at="failed"] {
   color: var(--warn);

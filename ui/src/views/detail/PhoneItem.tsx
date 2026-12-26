@@ -1366,9 +1366,12 @@ export function PhoneItem(p: PhoneItemProps) {
         ) : null}
 
         {/* The phone takes the photo where the work is done: the desk's «Attach», and the camera. */}
-        {app.session.canWrite && item.turn !== 'none' && !app.sync?.offline ? (
-          <PhoneAttach key={item.id} id={item.id} />
-        ) : null}
+        <PhoneAttach
+          key={item.id}
+          id={item.id}
+          type={p.type}
+          open={app.session.canWrite && item.turn !== 'none' && !app.sync?.offline}
+        />
 
         <YourFiles files={mine}>
           <Files evidence={mine} parts={parts} onRead={p.onRead} />

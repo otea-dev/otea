@@ -38,6 +38,7 @@ export const phone = {
     one: '{file} quedó en Tus adjuntos.',
     other: '{file} quedaron en Tus adjuntos.',
   },
+  'phone.attach.in': { one: '{file}: adjuntado.', other: '{file}: adjuntados.' },
   'phone.attach.failed': '{file} no se adjuntó: {why}',
   'phone.attach.files': '{count} archivos',
   'phone.attach.show': 'Verlo',

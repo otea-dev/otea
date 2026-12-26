@@ -571,10 +571,12 @@ export function AttachFile({
   id,
   camera = false,
   onFiles,
+  disabled = false,
 }: {
   id: string;
   camera?: boolean;
   onFiles?: (files: File[]) => void;
+  disabled?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const send = (list: FileList | null) => {
@@ -601,7 +603,13 @@ export function AttachFile({
   };
   return (
     <>
-      <Button size="sm" variant="text" className="ev-attach" onClick={() => input.current?.click()}>
+      <Button
+        size="sm"
+        variant="text"
+        className="ev-attach"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+      >
         {t(camera ? 'phone.capture.photo' : 'sheet.attach')}
       </Button>
       <input

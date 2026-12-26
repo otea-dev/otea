@@ -37,6 +37,7 @@ export const phone = {
     one: '{file} is in Your attachments.',
     other: '{file} are in Your attachments.',
   },
+  'phone.attach.in': { one: '{file} was attached.', other: '{file} were attached.' },
   'phone.attach.failed': '{file} was not attached: {why}',
   'phone.attach.files': '{count} files',
   'phone.attach.show': 'See it',
