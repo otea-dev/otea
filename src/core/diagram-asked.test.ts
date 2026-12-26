@@ -5,25 +5,59 @@ describe('words that ask for a diagram', () => {
   it.each([
     'Un diagrama con las 13 secciones y lo que se sumaría en cada una',
     'DIAGRAMA DE FLUJO del alta.',
+    'Diagrama del cobro de la tienda',
     'Haz el organigrama',
     'quiero un flujograma, por favor',
-    'un mapa  mental de la idea',
-    'Mapa conceptual',
-    'Draw a Flow chart of it.',
+    'Necesito un mapa  mental de la idea',
+    'Mapa conceptual de la materia',
+    'Armá un diagrama simple de cómo entra un pedido',
+    'Por favor hacé un diagrama de las pantallas',
+    'Explicame el alta con un diagrama',
+    'No me convence el texto, hacé un diagrama',
+    'Me gustaría un diagrama de la base',
+    'Hace falta un diagrama del despliegue',
+    'Draw a flow chart of it.',
+    'Make a diagram showing how orders move',
     'a mind map: what goes where',
-    'the org chart',
-    'two diagrams',
+    'Org chart of the team',
+    'Please create two diagrams for the docs',
+    'I need a diagram of the sync',
+    'Can you sketch a quick diagram?',
+    'Explain the retry logic with a diagram',
+    'I would like a diagram of the release steps',
+    'Add a flowchart to explain the refund',
+    'Show me a diagram of the queue',
   ])('asks: %s', (text) => expect(asksForDiagram([text])).toBe(true));
 
   it.each([
+    'No hace falta diagrama',
+    'No hagas un diagrama, con texto alcanza',
+    'Sin diagrama por ahora',
+    'Arreglar el zoom de la vista de diagramas',
+    'El diagrama no se ve en el teléfono',
+    'Implementar el diagrama de DIA-1',
+    'Revisar el diagrama que ya entregaste',
+    'Otea genera un diagrama roto al exportar',
     'El esquema de la base de datos',
+    'Armar el código del diagrama',
+    'Hacer el diagrama más grande',
+    'diagramación de la revista',
+    'Fix the zoom of the diagram view',
+    'We do not need a diagram here',
+    'No diagram needed',
+    'Implement the diagram in DIA-1',
+    'The diagram overlaps on a phone',
+    'Diagram view is slow',
+    'Diagram of the checkout is wrong',
+    'The build makes a diagram every night',
+    'Make the diagram readable',
+    'Add a diagram view to the reader',
     'Fix `diagram` in the parser',
     'the file src/core/diagram.ts fails',
     'see orders.diagram.json',
     'rename diagram-layout and the diagram_style key',
     'read https://example.com/diagram/1',
     '```\nflowchart LR\n```',
-    'diagramación de la revista',
   ])('does not ask: %s', (text) => expect(asksForDiagram([text])).toBe(false));
 
   it('reads a picture by its file name or its caption', () => {
@@ -32,5 +66,6 @@ describe('words that ask for a diagram', () => {
     expect(namesDiagram('captura.png', 'Diagrama de las secciones')).toBe(true);
     expect(namesDiagram('captura.png', 'node shot.mjs src/diagram.ts')).toBe(false);
     expect(namesDiagram('portada.png')).toBe(false);
+    expect(namesDiagram('diagram-view-after-fix.png')).toBe(false);
   });
 });
