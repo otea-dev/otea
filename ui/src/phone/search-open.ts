@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isMac } from '../version.ts';
 
 // Whether the search is open: the magnifier in the top bar or Ctrl+K (⌘K) opens it, it closes
 // itself. Each opening starts blank (`seq`).
@@ -22,11 +23,13 @@ export function closeSearch(): void {
 
 export const searchNow = (): boolean => state.open;
 
-// Ctrl+K (⌘K on a Mac), the chord most pages search with.
+// Ctrl+K, the chord most pages search with; on a Mac only ⌘K, since Ctrl+K deletes to the end of
+// the line in a text field there.
 export function isSearchShortcut(
   e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
 ): boolean {
-  return e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  const chord = isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey || e.metaKey;
+  return e.key.toLowerCase() === 'k' && chord && !e.altKey && !e.shiftKey;
 }
 
 const subscribe = (fn: () => void) => {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { ago, item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { pushEscape } from '../kit/escape.ts';
 import { mount, press, settle, typeInto } from '../test-dom.tsx';
 import { SearchSheet } from './SearchSheet.tsx';
 import { closeSearch, openSearch, searchNow } from './search-open.ts';
@@ -86,6 +87,79 @@ describe('the phone search sheet', () => {
     await settle();
     expect(searchNow()).toBe(false);
     view.unmount();
+  });
+
+  // What the person is in the middle of keeps the keys: a result picked from a search opened over it
+  // would take them to another page under it. The conversation's own box is the exception.
+  it('does not open over a layer or from an editor, and does from the conversation’s box', async () => {
+    const view = mount(
+      <AppTestProvider value={{ ...app, phone: false } as App}>
+        <SearchSheet />
+        <input className="other" />
+        <div className="hb-composer">
+          <textarea />
+        </div>
+      </AppTestProvider>,
+    );
+    await settle();
+    const chord = async (on: Element | Document, o: KeyboardEventInit = { ctrlKey: true }) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'k',
+        bubbles: true,
+        cancelable: true,
+        ...o,
+      });
+      (on as EventTarget).dispatchEvent(event);
+      await settle();
+      return event;
+    };
+    const focused = (selector: string) => {
+      const el = view.root.querySelector<HTMLElement>(selector) as HTMLElement;
+      el.focus();
+      return el;
+    };
+
+    for (const layer of ['dialog', 'pop', 'drawer', 'intake'] as const) {
+      const close = pushEscape(layer, () => undefined);
+      const event = await chord(document);
+      expect([layer, searchNow(), event.defaultPrevented]).toEqual([layer, false, false]);
+      close();
+    }
+    await chord(focused('.other'));
+    expect(searchNow()).toBe(false);
+
+    // An open item and a notice are no layer over what is being done.
+    const open = pushEscape('detail', () => undefined);
+    await chord(document);
+    expect(searchNow()).toBe(true);
+    closeSearch();
+    await settle();
+    open();
+
+    await chord(focused('.hb-composer textarea'));
+    expect(searchNow()).toBe(true);
+    closeSearch();
+    view.unmount();
+  });
+
+  // On a Mac Ctrl+K deletes to the end of the line in a text field.
+  it('takes only ⌘K on a Mac', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const view = mount(
+      <AppTestProvider value={{ ...app, phone: false } as App}>
+        <SearchSheet />
+      </AppTestProvider>,
+    );
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    await settle();
+    expect(searchNow()).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
+    await settle();
+    expect(searchNow()).toBe(true);
+    closeSearch();
+    view.unmount();
+    vi.restoreAllMocks();
   });
 
   // Field study 3: «backoff» found no item after a consultation about backoff; consultations live

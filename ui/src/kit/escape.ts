@@ -40,6 +40,10 @@ export function topEscape(entries: readonly Entry[] = stack): Entry | undefined 
   return top;
 }
 
+// Whether any of these layers is open.
+export const layerOpen = (layers: readonly EscapeLayer[]): boolean =>
+  stack.some(({ layer }) => layers.includes(layer));
+
 function onKey(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || event.defaultPrevented) return;
   const top = topEscape();

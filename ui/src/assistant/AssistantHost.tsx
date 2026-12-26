@@ -24,6 +24,7 @@ import { useOrbState } from '../orb/use-orb-state.ts';
 import { permitsAsked } from '../pending.ts';
 import { useAssistantWorking } from '../progress.ts';
 import { hashOf } from '../selection.ts';
+import { isMac } from '../version.ts';
 import { HablarView } from '../views/hablar/HablarView.tsx';
 import { ContextChip, useViewContext } from './ContextChip.tsx';
 import { calledAssistant } from './called.ts';
@@ -36,8 +37,6 @@ import { contextKey } from './view-context.ts';
 // and composer, not a copy of them, and what the person is looking at goes with what they write.
 // Ctrl+J (⌘J on a Mac) opens and closes it; Escape closes it; focus is kept inside while it is open
 // and goes back to where it was when it closes.
-
-const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 // The light on the button's edge, read from the mark's own state: a fine light runs along it while
 // the assistant thinks or acts, the edge is the person's blue while it asks them something, and

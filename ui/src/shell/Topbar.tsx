@@ -29,6 +29,7 @@ import { monogramOf } from '../place-icons.ts';
 import { type Agent, statusWord } from '../presence.ts';
 import { addProject } from '../projects/dialogs.ts';
 import { waitingElsewhere } from '../projects.ts';
+import { isMac } from '../version.ts';
 import {
   type AgentRow,
   agentCounts,
@@ -623,7 +624,7 @@ function SearchButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={t('phone.search')}
-      data-tip={app.phone ? undefined : 'Ctrl+K'}
+      data-tip={app.phone ? undefined : isMac() ? '⌘K' : 'Ctrl+K'}
       onClick={() => (open ? closeSearch() : openSearch())}
     >
       <Icon name="search" />

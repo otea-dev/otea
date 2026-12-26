@@ -39,6 +39,10 @@ export function isStale(page: string, server: ServerVersion): boolean {
   return page !== server.version;
 }
 
+// A Mac (or an Apple touch device with a keyboard), where the chords are ⌘.
+export const isMac = (): boolean =>
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
 // The system a browser says it runs on, as coarsely as it says it.
 export function deviceOf(nav: {
   platform?: string;
