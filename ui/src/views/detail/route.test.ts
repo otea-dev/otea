@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { creatures } from '../../../../src/core/board/testing.ts';
+import { definitionRoute } from '../../board-studio/preview/route.ts';
 import { officialType } from '../../derive/fixtures.ts';
 import {
   dipsOf,
@@ -6,6 +8,7 @@ import {
   labelsShown,
   labelWidth,
   laneD,
+  nameCurrent,
   type RouteStep,
   routeGeom,
   routeIndex,
@@ -138,6 +141,19 @@ describe('the dips under your lane (mock:2645-2654)', () => {
 
 describe('the step names over the route', () => {
   const words = ['REPORTADO', 'ACEPTADO', 'EN ARREGLO', 'A VERIFICAR', 'ARREGLADO'];
+
+  it('names the current step when the item stands at its review, which has no name', () => {
+    // The stops as the board's route makes them, not names written here.
+    const route = definitionRoute(creatures(), { step: 'sconcept', phase: 'review' }, [], {
+      done: 'Hecho',
+      dip: () => '',
+    });
+    const named = nameCurrent(route.steps, route.words, route.ci);
+    // Said once, at the stop where the item is, and drawn on a 328 px route.
+    expect(named).toEqual(['', 'Concepto', 'Animar', 'Pulir', 'Hecho']);
+    const xs = routeGeom(route.steps, route.ci, route.lane, 328).xs;
+    expect(labelsShown(xs, named, route.ci, 8.4)[route.ci]).toBe(true);
+  });
 
   it('shows every name when they fit', () => {
     expect(labelsShown([44, 300, 560, 820, 1080], words, 3, 7.9)).toEqual([

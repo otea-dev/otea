@@ -481,7 +481,8 @@
   .row .t {
     font-size: 16.5px;
   }
-  .row .m .bd {
+  /* A row says its board, as on the desk; the step is left to the item's page. */
+  .row .m .bd .bds {
     display: none;
   }
   .row .m .pw {
@@ -2695,6 +2696,14 @@
     width: 100%;
     min-width: 0;
     justify-content: center;
+  }
+  /* What the pill says of the agents is never cut: «1 sin noticias · 1 ausente» takes two lines. */
+  .topbar .tb-end .apill > span:not(.amw) {
+    white-space: normal;
+    text-wrap: balance;
+    text-align: left;
+    font-size: 12.5px;
+    line-height: 1.2;
   }
 }
 @media (max-width: 720px) and (max-height: 500px) {

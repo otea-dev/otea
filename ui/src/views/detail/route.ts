@@ -161,6 +161,22 @@ function nameApart(dips: Dip[], late: readonly number[]): Dip[] {
   });
 }
 
+// A step's review is a stop of its own with no name: with the item standing there, its step's name
+// moves to it, so the step the item is on is always said (the phone, where the step's own name gives
+// way first).
+export function nameCurrent(
+  steps: readonly RouteStep[],
+  words: readonly string[],
+  ci: number,
+): string[] {
+  const out = [...words];
+  if (ci > 0 && out[ci] === '' && steps[ci]?.name === `${steps[ci - 1]?.name}:review`) {
+    out[ci] = out[ci - 1] ?? '';
+    out[ci - 1] = '';
+  }
+  return out;
+}
+
 // Which step names show over the route: where two would touch, one gives way. The current step
 // keeps its name, then the first and the last, then the rest in order. charW is a capital's width.
 export function labelsShown(
