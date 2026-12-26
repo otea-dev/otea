@@ -3,7 +3,7 @@ import { act, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemNote } from '../../../../../src/core/board/notes.ts';
 import { type HandInItem, progressOf } from '../../../../../src/core/hand-in.ts';
-import { setLanguage } from '../../../i18n/i18n.ts';
+import { setLanguage, t } from '../../../i18n/i18n.ts';
 import type { QueuedCapture } from '../../../offline/capture-queue.ts';
 import { discard, flushQueue } from '../../../offline/queue-store.ts';
 import { type Mounted, mount, settle, typeInto } from '../../../test-dom.tsx';
@@ -117,6 +117,7 @@ function layOut() {
 }
 // The person scrolls the column.
 const scrollTo = async (to: number) => {
+  document.querySelector('.rvp-feed')?.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
   scrolled = to;
   await wait(700);
 };
@@ -419,6 +420,25 @@ describe('the review on a phone', () => {
     const heads = [...root().querySelectorAll('.rvp-sheet h4')].map((h) => h.textContent);
     expect(heads).toEqual([expect.stringMatching(/1/)]);
     expect(root().querySelector('.rvp-sheet')?.textContent).toContain('apuntes.log');
+  });
+
+  it('opens on the file tapped, also one that is no part of this round', async () => {
+    await open({ files: [...files, file(9, 'apuntes.log', 'z')], at: 5 });
+    const card = cards()[3] as HTMLElement;
+    expect(card.getAttribute('aria-label')).toBe('apuntes.log');
+    expect(card.dataset.folded).toBeUndefined();
+    expect(topOf(card) - scrolled).toBe(0);
+    expect(card.dataset.current).toBe('true');
+  });
+
+  it('steps to the next and the previous file from the head, without scrolling through one', async () => {
+    await open();
+    await press(t('evidence.nextFile'));
+    expect(current()).toBe(cards()[1]);
+    expect(topOf(cards()[1] as HTMLElement) - scrolled).toBe(0);
+    await press(t('evidence.prevFile'));
+    expect(current()).toBe(cards()[0]);
+    expect(button(t('evidence.prevFile'))?.hasAttribute('disabled')).toBe(true);
   });
 
   it('folds any file and opens it again, and one never seen stays not seen', async () => {
