@@ -299,6 +299,51 @@ describe('what waits for you, on every surface', () => {
     );
   });
 
+  // The owner's decision: all the boards nobody works are one wait. The server sends one entry that
+  // names them; every surface counts it once, and each board stays reachable from it.
+  it('counts several boards with no agent once, naming the first few and the rest on demand', async () => {
+    const names = ['Errores', 'Cambios', 'Pedidos', 'Docs', 'Tareas', 'Ideas', 'Soporte', 'Web'];
+    const several = entry({
+      kind: 'worker',
+      ref: names[0] ?? '',
+      title: names.join(', '),
+      items: ['E-4', 'C-1'],
+      boards: names.map((board, at) => ({
+        board,
+        items: at === 0 ? ['E-4', 'E-9'] : [`C-${at}`],
+        since: ago(30),
+        text: 'nobody works it',
+      })),
+    });
+    const joined: Pending = {
+      ...pending,
+      entries: entries.map((each) => (each.kind === 'worker' ? several : each)),
+    };
+    expect(waitingCount({ all: items, now: NOW, pending: joined })).toBe(WAITING);
+
+    const toca = await draw(<TocaView />, { pending: joined });
+    const sec = toca.querySelector('.sec[data-k="sec:sinagente"] .nv');
+    expect(sec?.getAttribute('data-v')).toBe('1');
+    const rows = toca.querySelectorAll('.row[data-sec="sinagente"]');
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row?.textContent).toContain('8 boards have work and no agent');
+    const named = () => [...(row?.querySelectorAll('.wboards a') ?? [])].map((a) => a.textContent);
+    expect(named()).toEqual(names.slice(0, 3));
+    expect(row?.textContent).toContain('2 items');
+    expect(row?.querySelectorAll('.wboards button[aria-label]')).toHaveLength(3);
+    await press(row?.querySelector('.wboards button[aria-expanded="false"]'));
+    expect(named()).toEqual(names);
+
+    const strip = await draw(<TeEspera pending={joined} onJump={() => undefined} />, {
+      pending: joined,
+    });
+    expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
+    const sum = strip.querySelector('.hb-te-sum')?.textContent ?? '';
+    expect(sum).not.toContain('1 board');
+    expect(sum).toContain('boards where no worker is connected');
+  });
+
   // D-615c59: the question about a review is a decision of its own; its row names the review.
   it('lists the assistant’s question about a review as its own row, naming the review', async () => {
     const toca = await draw(<TocaView />);
