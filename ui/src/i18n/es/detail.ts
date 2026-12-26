@@ -1320,6 +1320,7 @@ export const detail = {
   'live.noZone': 'Sin zona',
   'live.zoomIn': 'Acercar',
   'live.zoomOut': 'Alejar',
+  'live.more': 'Hay más fuera de la vista',
   'live.fit': 'Encajar',
   'live.rearrange': 'Reacomodar',
   'live.keysTitle': 'Tipos de conexión',

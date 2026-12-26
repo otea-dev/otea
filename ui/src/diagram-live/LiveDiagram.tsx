@@ -1293,6 +1293,10 @@ export default function LiveDiagram({
       ) : null}
 
       <div className="dl-zoom dl-float">
+        {/* Shown only while part of the diagram is out of sight (live.css). */}
+        <button type="button" className="dl-more" onClick={() => canvas.current?.fit()}>
+          {t('live.more')}
+        </button>
         <button
           type="button"
           aria-label={t('live.zoomOut')}

@@ -362,14 +362,18 @@ export function DiagramCanvas({
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
-  // What no control may cover: each box, with the name it had before when that stands under it.
+  // What no control may cover: the zones' names, and each box, with the name it had before when
+  // that stands under it.
   const shownNow = useRef<Rect[]>([]);
-  shownNow.current = nodes.flatMap((n) => {
-    const box = boxes.get(n.id);
-    if (!box) return [];
-    const r = groundOf(box);
-    return [n.was ? { ...r, h: r.h + 18 } : r];
-  });
+  shownNow.current = [
+    ...names,
+    ...nodes.flatMap((n) => {
+      const box = boxes.get(n.id);
+      if (!box) return [];
+      const r = groundOf(box);
+      return [n.was ? { ...r, h: r.h + 18 } : r];
+    }),
+  ];
   // The desk, where the map stands and controls float over the drawing.
   const desk = useRef(map);
   desk.current = map;

@@ -1321,6 +1321,7 @@ export const detail = {
   'live.noZone': 'In no zone',
   'live.zoomIn': 'Zoom in',
   'live.zoomOut': 'Zoom out',
+  'live.more': 'More off screen',
   'live.fit': 'Fit',
   'live.rearrange': 'Rearrange',
   'live.keysTitle': 'Kinds of connection',
