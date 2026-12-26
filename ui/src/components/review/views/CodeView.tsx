@@ -13,6 +13,8 @@ import type { DiffEntry } from '../../../../../src/core/diff-index.ts';
 import { QUOTE_MAX } from '../../../../../src/core/note-place.ts';
 import { useFileUrl } from '../../../evidence-files.ts';
 import { Icon } from '../../../kit/Icon.tsx';
+import { MenuItem } from '../../../kit/pop/Menu.tsx';
+import { Pop } from '../../../kit/pop/Pop.tsx';
 import type { Evidence } from '../../../types.ts';
 import {
   type CodeFile,
@@ -461,6 +463,25 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
   }, [review.focus]);
   const reached = useCallback(() => setTarget(null), []);
 
+  // The list behind «N files»: the file picked is opened and brought to the head of the view, once
+  // its section is drawn.
+  const [listed, setListed] = useState<HTMLElement | null>(null);
+  const [jump, setJump] = useState<string | null>(null);
+  useEffect(() => {
+    if (jump === null) return;
+    const file = [...(root.current?.querySelectorAll<HTMLElement>('.rv-file') ?? [])].find(
+      (el) => el.getAttribute('aria-label') === jump,
+    );
+    if (!file) return;
+    file.scrollIntoView?.({ block: 'start' });
+    setJump(null);
+  });
+  const goTo = (path: string) => {
+    if (!visible.some((e) => e.path === path)) setOnlyNew(false);
+    setOpen((o) => ({ ...o, [path]: true }));
+    setJump(path);
+  };
+
   // Keys of this view: F goes to the next hunk that is new.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -495,7 +516,20 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
     <div className="rv-code" ref={root} data-phone={review.phone ? 'true' : undefined}>
       <div className="rv-bar">
         <span className="rv-sum">
-          <b>{rv('code.files', { count: written.length })}</b>
+          {entries.length > 1 ? (
+            <button
+              type="button"
+              className="rv-filelist"
+              aria-haspopup="menu"
+              aria-expanded={!!listed}
+              onClick={(e) => setListed(listed ? null : e.currentTarget)}
+            >
+              <b>{rv('code.files', { count: written.length })}</b>
+              <Icon name="chevron" />
+            </button>
+          ) : (
+            <b>{rv('code.files', { count: written.length })}</b>
+          )}
           <i className="rv-add">+{adds}</i>
           <i className="rv-del">−{dels}</i>
           {generated > 0 ? (
@@ -532,6 +566,30 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
           )}
         </span>
       </div>
+      <Pop
+        open={!!listed}
+        anchor={listed}
+        place="below-left"
+        label={rv('code.files', { count: written.length })}
+        className="rv-filepop"
+        onClose={() => setListed(null)}
+      >
+        {entries.map((e) => (
+          <MenuItem
+            key={e.path}
+            onPick={() => {
+              setListed(null);
+              goTo(e.path);
+            }}
+          >
+            <span className="rv-pathrow">
+              <span className="rv-path">{e.path}</span>
+              <i className="rv-add">+{e.additions}</i>
+              <i className="rv-del">−{e.deletions}</i>
+            </span>
+          </MenuItem>
+        ))}
+      </Pop>
       <FileNotes item={item} />
       {apart.length > 0 ? (
         <div className="rv-stale">
@@ -603,7 +661,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
         <Lazy
           // biome-ignore lint/suspicious/noArrayIndexKey: groups are positions
           key={g}
-          eager={g === 0 || group.some((e) => e.path === targetPath)}
+          eager={g === 0 || group.some((e) => e.path === targetPath || e.path === jump)}
           estimate={group.length * 60}
         >
           {() =>
@@ -615,7 +673,7 @@ function Diff({ item, source }: { item: ReviewItem; source: DiffSource }) {
                 at={entries.indexOf(entry)}
                 entry={entry}
                 tooLarge={tooLarge(entry)}
-                eager={(g === 0 && i < 2) || entry.path === targetPath}
+                eager={(g === 0 && i < 2) || entry.path === targetPath || entry.path === jump}
                 since={sinceNow(entry.path)}
                 prior={prior}
                 open={open[entry.path]}

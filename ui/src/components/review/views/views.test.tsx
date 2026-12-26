@@ -127,6 +127,24 @@ describe('the code view', () => {
     expect(text(root)).not.toContain('const a = 1;');
   });
 
+  // Ten files of a thousand lines: the fourth was reached by scrolling through the three before.
+  it('lists its files with their lines from «N files», and opens the one picked', async () => {
+    serve(
+      diffFile('a.js', 'const a = 0;') + diffFile('yarn.lock', 'const b = 0;'),
+      diffFile('a.js', 'const a = 1;') + diffFile('yarn.lock', 'const b = 1;'),
+    );
+    const root = draw(<CodeView item={itemOf('c.diff', 'diff', 'code')} />);
+    await until(() => root.querySelector('.rv-filelist'));
+    await act(async () => root.querySelector<HTMLButtonElement>('.rv-filelist')?.click());
+    const listed = [...document.querySelectorAll<HTMLElement>('.rv-filepop .mi')];
+    expect(listed.map((one) => one.textContent)).toEqual(['a.js+1−0', 'yarn.lock+1−0']);
+    const lock = () => root.querySelector('.rv-file[aria-label="yarn.lock"]');
+    expect(lock()?.getAttribute('data-open')).toBeNull();
+    await act(async () => listed[1]?.click());
+    await until(() => lock()?.getAttribute('data-open') === 'true');
+    expect(lock()?.getAttribute('data-open')).toBe('true');
+  });
+
   it('keeps a note of the round before and says its place changed', async () => {
     serve(diffFile('a.js', 'const a = 1;'), diffFile('a.js', 'const a = 2;'));
     const note: ReviewNote = {

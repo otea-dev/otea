@@ -52,7 +52,43 @@
 }
 
 /* ---- code ---- */
+/* «N files» opens the list of them: the pick jumps there, under the sticky bar. */
+.rv-filelist {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.rv-filelist:hover {
+  background: var(--well);
+}
+.rv-filepop .rv-pathrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(520px, 80vw);
+}
+.rv-filepop .rv-path {
+  flex: 1;
+  min-width: 0;
+}
+.rv-filepop i {
+  font: 500 12px var(--mono);
+  font-style: normal;
+}
+.rv-filepop .psurf {
+  max-height: min(60vh, 520px);
+  overflow: auto;
+}
 .rv-file {
+  scroll-margin-top: 56px;
   margin: 14px 18px;
   border: 1px solid var(--rule);
   border-radius: 12px;
