@@ -83,6 +83,7 @@ function Seen({ seen, total }: { seen: number; total: number }) {
 export function BarStatus({
   item,
   reason,
+  refused,
   unseen,
   notes = 0,
   required = 0,
@@ -95,6 +96,8 @@ export function BarStatus({
   item: string;
   // Aprobar is off: what holds it back, in the page's own words.
   reason?: string | undefined;
+  // The last move did not go, and why: ahead of everything, it is what was just done.
+  refused?: string | undefined;
   // What the bar must say of the item before the counts (the draft it asked for is gone).
   say?: string | undefined;
   // How many files of the round are not opened yet, and how many there are.
@@ -156,10 +159,14 @@ export function BarStatus({
   ]
     .filter((piece): piece is string => piece !== null)
     .join(', ');
-  const spoken = reason ?? said ?? say ?? whole;
+  const spoken = refused ?? reason ?? said ?? say ?? whole;
   const allSeen =
     unseen && unseen.total > 0 && left === 0 && never === 0 && notes === 0 && required === 0;
-  const line = reason ? (
+  const line = refused ? (
+    <span className="iv2-b-line" data-kind="left" title={refused}>
+      <span className="iv2-b-text">{refused}</span>
+    </span>
+  ) : reason ? (
     <span className="iv2-b-line" data-kind="block" title={reason}>
       <Icon name="lock" />
       <span className="iv2-b-text">{shortReason(reason)}</span>

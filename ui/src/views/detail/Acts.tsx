@@ -511,6 +511,8 @@ export function Acts({
         {t('bi.request.review')}
       </a>
     ) : null;
+    // Where the decision bar stands: it is there only with a move to hold.
+    const bar = plan.primary || plan.quiet.length > 0 || review ? dock : null;
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
@@ -526,7 +528,7 @@ export function Acts({
         ) : closeAs ? (
           <div className="actions more">{closeAs}</div>
         ) : null}
-        {dock && (plan.primary || plan.quiet.length > 0 || review)
+        {bar
           ? createPortal(
               <OrbBand className="decide iv2-bar" data-guide="review-acts">
                 <fieldset
@@ -551,7 +553,8 @@ export function Acts({
                     reason={plan.primary?.blocked}
                     unseen={unseen}
                     asking={warning ? askingLine : undefined}
-                    say={refusal || (gone ? t('bi.request.gone') : undefined)}
+                    refused={refusal || undefined}
+                    say={gone ? t('bi.request.gone') : undefined}
                     said={refusedNow || undefined}
                     notices={notices ?? []}
                     extra={barExtra}
@@ -577,16 +580,17 @@ export function Acts({
                   </div>
                 </fieldset>
               </OrbBand>,
-              dock,
+              bar,
             )
           : null}
         {/* Beside «Review the board», what a move does is said only of the one pointed at. */}
         <SaysLine text={says(pointed ?? (review ? null : first))} />
         <ReviewNotices item={item.id} notices={notices ?? []} />
         {staying && !refusedNow ? <p className="said">{staying}</p> : null}
-        {refusedNow ? (
-          // The bar says it where there is one: this alert is then for a screen reader alone.
-          <p className={dock ? 'said warn visually-hidden' : 'said warn'} role="alert">
+        {/* A refusal the bar shows and tells is not said again here; the question asked before
+            Aprobar still is an alert, the bar showing it short. */}
+        {refusedNow && !(refusal && bar) ? (
+          <p className={bar ? 'said warn visually-hidden' : 'said warn'} role="alert">
             {refusedNow}
           </p>
         ) : null}
