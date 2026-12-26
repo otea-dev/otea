@@ -18,6 +18,7 @@ import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
+import { ItemEvidence, useRoundWords } from '../../components/evidence/item-evidence.ts';
 import { Thumb } from '../../components/evidence/Pic.tsx';
 import { pickableOn, type ReaderPick } from '../../components/evidence/reader-pick.ts';
 import { MarksSeen } from '../../components/mark/MarksSeen.tsx';
@@ -301,6 +302,8 @@ function Files({
 }) {
   const roleWord = useSideWord();
   const fileUrl = useFileUrl();
+  const everything = useContext(ItemEvidence);
+  const roundWord = useRoundWords(everything);
   // A file's side, said only where its name does not say it already («antes.png · antes»).
   const plainly = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const side = (e: Evidence): string => {
@@ -327,16 +330,27 @@ function Files({
     }
     (images.includes(e) ? card.images : card.files).push(e);
   }
+  // A plain text file (kind `log`) is a log to read only when it is one: of text files, «text».
+  for (const card of cards) {
+    const all = [...card.images, ...card.files];
+    const text = all.every((e) => e.kind === 'log' && /\.txt$/i.test(e.filename));
+    if (text && all.every((e) => e.module === null || !parts?.has(e.module)))
+      card.title = t('evidence.kind.text');
+  }
   const rank = (key: string) => {
     const at = cardsIn.indexOf(key);
     return at < 0 ? cardsIn.length : at;
   };
   cards.sort((a, b) => rank(a.key) - rank(b.key));
+  // Another file of the item carries the same name: the round tells them apart.
+  const which = (e: Evidence): string =>
+    (everything.some((o) => o.id !== e.id && o.filename === e.filename) && roundWord(e)) || '';
   // A file's row stands in its part's card: it adds only its side and where a diff came from, never
   // the card's own title again.
   const fileRow = (e: Evidence) => {
     const origin = diffOrigin(e, files);
     const adds = [
+      which(e),
       side(e),
       origin ? t(origin === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile') : '',
     ].filter(Boolean);
@@ -446,7 +460,12 @@ function Files({
                     <ViewBoundary key={`diff-${e.id}`} after={[e]}>
                       <PhoneDiffFiles
                         evidence={e}
-                        extra={mark(e)}
+                        extra={
+                          <>
+                            {which(e) ? <span className="p-diff-round">{which(e)}</span> : null}
+                            {mark(e)}
+                          </>
+                        }
                         fallback={<div className="p-files">{fileRow(e)}</div>}
                         onOpen={() => onRead(e.id)}
                       />

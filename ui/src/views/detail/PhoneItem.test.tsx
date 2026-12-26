@@ -115,6 +115,29 @@ const render = (
     </AppTestProvider>,
   );
 
+describe('two files of one name on the phone', () => {
+  const text = (id: number, filename: string, m: number) => ({
+    ...shot(id, filename, m),
+    kind: 'log' as const,
+  });
+  // `notas.txt` handed in the first round and again in the second.
+  const twice: ItemView = {
+    ...review,
+    evidence: [text(1, 'notas.txt', 650), text(2, 'notas.txt', 20)],
+  };
+
+  it('says which round each one is, and calls a text file text', () => {
+    setLanguage('es');
+    const html = render(twice);
+    const rows = html.match(/<button[^>]*class="p-file"[^>]*>.*?<\/button>/g) ?? [];
+    expect(rows.length).toBe(2);
+    for (const row of rows) expect(row).toMatch(/ronda \d/);
+    expect(rows.join()).toContain('ronda 1');
+    expect(html).not.toContain('>registro<');
+    expect(html).toContain('>texto<');
+  });
+});
+
 describe('a phone on its side', () => {
   // A paragraph of «nobody is listening» in the docked bar took two fifths of a screen 390 px high.
   it('keeps the word on who listens in the page, out of the bar docked over it', () => {

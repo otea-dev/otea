@@ -1991,6 +1991,11 @@
 .p-item .p-attach .btn {
   min-height: 44px;
 }
+/* The round of a diff that shares its name with another of the item. */
+.p-diff-round {
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+}
 /* «Lo frena…» and «Frena a…» (PhoneLinkSheet): the search stays at the top of the sheet while its
    rows go by under it, each a thumb's height. */
 .p-linkpick-find {
