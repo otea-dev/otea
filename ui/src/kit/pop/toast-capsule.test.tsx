@@ -65,6 +65,27 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe('a notice that stands', () => {
+  it('holds no colour of its own, so a change of theme reaches it', async () => {
+    // An animation that fills forwards keeps winning over the stylesheet until it is cancelled.
+    const holding = new Set<Animation>();
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+      const animation = { cancel: () => holding.delete(animation) } as unknown as Animation;
+      if (this.matches('.tcap') && (frames as Keyframe[]).some((f) => 'backgroundColor' in f))
+        holding.add(animation);
+      return animation;
+    });
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    const held = holding.size;
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+    expect(held).toBe(0);
+  });
+});
+
 describe('the mark, while a notice is born from its O', () => {
   it('holds the letters and the ring away while the notice stands, and is back after a normal close', async () => {
     const page = mount(<ToastHost />);

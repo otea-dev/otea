@@ -410,6 +410,9 @@ export class Stage {
       );
     }
     this.morph(from, this.rest, GROW, this.lead);
+    // Grown, the box goes back to the stylesheet: a kept animation would keep the theme's colours
+    // as they were, over a change of theme.
+    this.settleSoon(this.lead + GROW);
     this.wordsIn(this.lead + WORDS);
     this.at(this.lead + GROW, () => this.opened());
   }
