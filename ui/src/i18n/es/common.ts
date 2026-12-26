@@ -132,6 +132,8 @@ export const common = {
   'listen.starts.assistant': 'Tu asistente los lanza cuando hay tareas.',
   'listen.starts.asks': 'Tu asistente te pregunta antes de lanzarlos.',
   'listen.starts.off': 'Tu asistente no lanza ninguno: abre uno tú.',
+  'listen.starts.idle':
+    'Tu asistente no está escuchando ahora, así que no lanza ninguno: abre uno tú.',
   'listen.working': {
     one: '{agent} está trabajando; lo verá cuando vuelva a esperar.',
     other: '{count} agentes están trabajando; lo verán cuando vuelvan a esperar.',

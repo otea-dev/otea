@@ -251,6 +251,10 @@ export const hablar = {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
   },
+  'hablar.te.worker.idle': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant is not listening now: open a session and paste the agent’s text into it.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant is not listening now: open a session and paste the agent’s text into it.`,
+  },
   'hablar.te.worker.off': {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts none: open a session and paste the agent’s text into it.`,

@@ -139,7 +139,7 @@ describe('the «Te espera» strip of Hablar', () => {
     const mode = (mode: 'no' | 'ask') =>
       renderIn(
         testApp({
-          assistant: { name: 'quill', state: 'connected', since: null, pending: 0 } as never,
+          assistant: { name: 'quill', state: 'listening', since: null, pending: 0 } as never,
           agentsLimit: { mode, max: null },
         }),
         <TeEspera pending={pending([worker])} onJump={none} />,
@@ -147,6 +147,17 @@ describe('the «Te espera» strip of Hablar', () => {
     expect(mode('no')).toContain('Your assistant starts none: open a session and paste');
     expect(mode('ask')).toContain('Your assistant asks you before starting them');
     expect(mode('ask')).toContain('your assistant asks you');
+
+    // Connected by hand and idle in its chat: it starts nothing, so the text is offered again.
+    const idle = renderIn(
+      testApp({
+        assistant: { name: 'quill', state: 'connected', since: null, pending: 0 } as never,
+        assistantLink: { mode: 'manual', chosen: true },
+      }),
+      <TeEspera pending={pending([worker])} onJump={none} />,
+    );
+    expect(idle).toContain('Your assistant is not listening now: open a session and paste');
+    expect(idle).toContain('Copy the agent’s text');
   });
 
   // Field study 6 (D-f2d01b): with the assistant away two texts to paste stood at once, and the person

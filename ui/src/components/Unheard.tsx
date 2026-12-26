@@ -27,9 +27,9 @@ export function Unheard({
 }) {
   const starter = whoStarts(useApp());
   if (hearing.kind === 'nobody') {
-    // With the assistant here it says who starts them; set to start none, the person does, with the
-    // text beside it, as with no assistant at all.
-    const offer = !hearing.assistant || starter === 'off';
+    // With the assistant here it says who starts them; set to start none, or not listening, the
+    // person does, with the text beside it, as with no assistant at all.
+    const offer = !hearing.assistant || starter === 'off' || starter === 'idle';
     return (
       <p className={className} role="status" data-unheard="calm">
         {hearing.assistant
@@ -68,7 +68,7 @@ export function Unheard({
     <p className={className} role="status" data-unheard="">
       {tx('listen.notice', {
         lead: <b>{t('listen.lead')}</b>,
-        next: t(`listen.unheardNext.${starter === 'off' ? 'you' : starter}`),
+        next: t(`listen.unheardNext.${starter === 'off' || starter === 'idle' ? 'you' : starter}`),
       })}
     </p>
   );

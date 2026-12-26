@@ -438,6 +438,15 @@ describe('the agents menu', () => {
     expect(foot({})).not.toContain('a la vez');
   });
 
+  // Connected by hand and out of its wait, the assistant starts nobody: the menu does not say it
+  // will, and offers connecting one as the way there is.
+  it('promises no agent from an assistant that does not listen', () => {
+    const html = agentsMenu([], { assistant: 'connected', starter: 'idle' });
+
+    expect(html).toContain('Your assistant is not listening now, so it starts none');
+    expect(html).not.toContain('Connect one by hand');
+  });
+
   // P5-F12: an agent that handed off and is not in otea wait is connected, a calm state; its row
   // was lit in the warning tone as if something failed.
   it('says an agent that is connected but not waiting calmly, not in warn', () => {

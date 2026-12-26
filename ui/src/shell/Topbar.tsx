@@ -17,7 +17,9 @@ import {
   assistantHereNow,
   assistantStarts,
   refinersOf,
+  type Starter,
   starterOf,
+  whoStarts,
   workersOf,
 } from '../listening.ts';
 import { useSync } from '../offline/sync-state.ts';
@@ -409,6 +411,8 @@ function rowSays(row: AgentRow, now: number): { text: string; tone?: 'warn' | 'y
 type AgentsMenuProps = {
   // The assistant is there: it is who launches them, as far as the project lets it.
   assistant?: AssistantHere | undefined;
+  // Who starts them (`whoStarts`); absent, one that is here does.
+  starter?: Starter | undefined;
   rows: AgentRow[];
   limit?: AgentsLimit | undefined;
   canChange: boolean;
@@ -426,6 +430,7 @@ type AgentsMenuProps = {
 // ways on.
 export function AgentsMenuBody({
   assistant,
+  starter,
   rows,
   limit,
   canChange,
@@ -438,11 +443,12 @@ export function AgentsMenuBody({
 }: AgentsMenuProps) {
   // No row for the setting reads as yes (app/assistant-agents.ts).
   const mode = limit?.mode ?? 'yes';
+  const who = starter ?? starterOf(assistant, mode);
   return (
     <>
       {rows.length === 0 ? (
         <p className="pnote" data-i="">
-          {assistant ? t(`link.agents.none.${mode}`) : t('shell.noAgents')}
+          {assistant ? t(`link.agents.none.${who === 'idle' ? who : mode}`) : t('shell.noAgents')}
         </p>
       ) : null}
       {rows.map((a) => {
@@ -502,7 +508,7 @@ export function AgentsMenuBody({
         </button>
         {/* Where the assistant starts them, connecting one is the second way, and says so. */}
         <button type="button" onClick={onConnect}>
-          {t(assistantStarts(starterOf(assistant, mode)) ? 'connect.byHand' : 'shell.connect')}
+          {t(assistantStarts(who) ? 'connect.byHand' : 'shell.connect')}
         </button>
       </div>
     </>
@@ -576,6 +582,7 @@ function AgentsPill() {
       >
         <AgentsMenuBody
           assistant={assistantHereNow(app)}
+          starter={whoStarts(app)}
           rows={rows}
           limit={app.agentsLimit}
           canChange={app.session.canConfigure}

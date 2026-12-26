@@ -249,6 +249,10 @@ export const hablar = {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
   },
+  'hablar.te.worker.idle': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente no está escuchando ahora: abre una sesión y pega en ella el texto del agente.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente no está escuchando ahora: abre una sesión y pega en ella el texto del agente.`,
+  },
   'hablar.te.worker.off': {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente no lanza ninguno: abre una sesión y pega en ella el texto del agente.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente no lanza ninguno: abre una sesión y pega en ella el texto del agente.`,

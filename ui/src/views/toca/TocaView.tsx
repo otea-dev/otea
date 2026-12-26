@@ -121,7 +121,7 @@ function NoAgents({
           {assistant
             ? ` ${t(assistantStarts(starter) ? `toca.noWorkers.starts.${starter}` : 'toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
             : ''}
-          {starter === 'off' ? ` ${t('listen.starts.off')}` : ''}
+          {starter === 'off' || starter === 'idle' ? ` ${t(`listen.starts.${starter}`)}` : ''}
         </p>
         <div className="acts">
           <Button variant={assistantStarts(starter) ? 'text' : 'quiet'} onClick={onConnect}>
