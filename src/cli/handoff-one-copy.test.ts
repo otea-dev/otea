@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { COPY_MARK, markOf } from '../app/copy.ts';
+import { sendBackItem } from '../app/next.ts';
+import { openProject } from '../app/project.ts';
 import { itsCopy } from './handoff-one.ts';
 import type { TempRepo } from './testing.ts';
 import { handoffOneWorld } from './testing-handoff-one.ts';
@@ -42,8 +45,24 @@ describe('otea handoff --commit: one command', () => {
     expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(before.remote);
   };
 
-  // The claim's rule for whose branch it is holds here too, before anything is written.
-  describe('only on a branch that is the item’s own', () => {
+  // What is known to be wrong is refused before anything is written; a worktree the agent made by
+  // itself, with no mark of Otea's, is asked for no proof.
+  describe('only on a branch nothing says is somebody else’s', () => {
+    // The default way: the worker's own `git worktree add` at the item's path.
+    const byHand = (id: string, branch: string, from = 'main') => {
+      const at = join(repo.dir, '.otea', 'worktrees', id);
+      gitIn(repo.dir, 'worktree', 'add', '-q', '-b', branch, at, from);
+      world.copy = at;
+    };
+    const marked = (id: string, branch: string) =>
+      writeFileSync(
+        markOf(world.copy, COPY_MARK) as string,
+        JSON.stringify({ id, branch, base: 'main' }),
+      );
+    const byDefault = (branch: string) => {
+      gitIn(repo.dir, 'push', '-q', 'origin', `main:refs/heads/${branch}`);
+      gitIn(repo.dir, 'remote', 'set-head', 'origin', branch);
+    };
     const nothingDone = async (id: string, why: RegExp) => {
       write('shared.txt', 'work\n');
       const head = git('rev-parse', 'HEAD');
@@ -61,22 +80,68 @@ describe('otea handoff --commit: one command', () => {
       'Otea’s copy switched to %s, typed as its Branch: nothing committed or pushed',
       async (branch) => {
         const id = await item('switched');
-        if (branch === 'develop') {
-          gitIn(repo.dir, 'push', '-q', 'origin', 'main:refs/heads/develop');
-          gitIn(repo.dir, 'remote', 'set-head', 'origin', 'develop');
-        }
+        marked(id, 'cambio/switched');
+        if (branch === 'develop') byDefault(branch);
         git('switch', '-q', '-c', branch);
         git('push', '-q', '-u', 'origin', branch);
         await ok('update', id, '--field', `Rama=${branch}`);
-        await nothingDone(id, /made on cambio\/switched|protected or default/);
+        await nothingDone(id, /protected or default/);
       },
       90_000,
     );
 
-    it('a copy made by hand on a branch nothing proves: the agent commits it itself', async () => {
-      const id = await item('byhand', true, { byHand: true });
-      await nothingDone(id, /no handoff of it recorded/);
+    it('the worker’s own worktree at the item’s path: next, then its first handoff is accepted', async () => {
+      const id = await item('default', false);
+      byHand(id, 'cambio/default');
+      write('shared.txt', 'work\n');
+      const told = await ok('next', '--collection', 'Cambios', '--claim');
+      expect(told.out).toContain('--commit');
+
+      const done = await one(id, '--field', 'Rama=cambio/default');
+
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      expect(gitIn(world.copy, 'log', '-1', '--format=%s')).toBe('default');
+      expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toContain('cambio/default');
+      expect(stateOfItem(id)).toContain('__review');
     }, 90_000);
+
+    it.each(['master', 'develop'])(
+      'the same on %s: nothing committed or pushed',
+      async (branch) => {
+        const id = await item('wrong', false);
+        if (branch === 'develop') byDefault(branch);
+        byHand(id, branch);
+        git('push', '-q', 'origin', branch);
+        await ok('update', id, '--field', `Rama=${branch}`);
+        await nothingDone(id, /protected or default/);
+      },
+      90_000,
+    );
+
+    it('Otea’s copy on another branch than it was made on is taken only with a handoff of it', async () => {
+      const id = await item('moved');
+      marked(id, 'cambio/old');
+      await nothingDone(id, /made on cambio\/old/);
+      // The same branch, once a handoff recorded it with a commit the base has not.
+      marked(id, 'cambio/moved');
+      expect((await one(id)).code).toBe(0);
+      const project = openProject(repo.dir);
+      try {
+        sendBackItem(project, {
+          id,
+          actor: { kind: 'human', name: 'human' },
+          channel: 'ui',
+          reason: 'once more',
+        });
+      } finally {
+        project.db.close();
+      }
+      await ok('claim', id);
+      marked(id, 'cambio/old');
+      write('shared.txt', 'round two\n');
+      const again = await one(id);
+      expect(again.code, `${again.out}${again.err}`).toBe(0);
+    }, 120_000);
   });
 
   describe('never in the person’s checkout', () => {

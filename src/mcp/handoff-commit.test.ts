@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { COPY_MARK, markOf } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
@@ -165,16 +164,33 @@ describe('handoff { commit } over MCP never touches the person’s checkout', ()
     untouched(before);
   }, 60_000);
 
+  it.each(['master', 'develop'])(
+    'refuses its own worktree on %s, a branch known to be nobody’s to work on',
+    async (branch) => {
+      if (branch === 'develop') {
+        git(repo.dir, 'push', '-q', 'origin', 'main:refs/heads/develop');
+        git(repo.dir, 'remote', 'set-head', 'origin', branch);
+      }
+      await cliAt(repo.dir, { OTEA_AGENT: 'quill' })('update', id, '--field', `Rama=${branch}`);
+      const copy = join(repo.dir, '.otea', 'worktrees', id);
+      git(repo.dir, 'worktree', 'add', '-q', '-b', branch, copy, 'main');
+      writeFileSync(join(copy, 'shared.txt'), 'the agent’s work\n');
+      const head = git(copy, 'rev-parse', 'HEAD');
+
+      const reply = await hand();
+
+      expect(reply.isError).toBe(true);
+      expect(reply.content[0]?.text).toContain('protected or default');
+      expect(git(copy, 'rev-parse', 'HEAD')).toBe(head);
+    },
+    60_000,
+  );
+
   it('works the item’s own copy, found by its branch, and leaves their checkout as it was', async () => {
     const as = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
     await as('update', id, '--field', 'Rama=cambio/over-mcp');
     const copy = join(repo.dir, '.otea', 'worktrees', id);
     git(repo.dir, 'worktree', 'add', '-q', '-b', 'cambio/over-mcp', copy, 'main');
-    // Otea's own copy: what it made carries its mark.
-    writeFileSync(
-      markOf(copy, COPY_MARK) as string,
-      JSON.stringify({ id, branch: 'cambio/over-mcp', base: 'main' }),
-    );
     writeFileSync(join(copy, 'shared.txt'), 'the agent’s work\n');
     const before = persons();
 
