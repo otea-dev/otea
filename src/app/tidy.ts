@@ -105,6 +105,15 @@ async function inBase(root: string, branch: string): Promise<boolean> {
   return false;
 }
 
+// The branches a repository lives on, which no item's close takes away though everything in them is in
+// the base: the usual names, and the one origin gives by default, whatever its name.
+const LIVED_ON = new Set(['main', 'master', 'develop', 'development', 'dev', 'trunk']);
+async function livedOn(root: string, branch: string): Promise<boolean> {
+  if (LIVED_ON.has(branch.toLowerCase())) return true;
+  const origin = await git(root, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
+  return origin?.trim() === `refs/remotes/origin/${branch}`;
+}
+
 // Takes the links out of a worktree that is about to go, and never what they point at. An agent links
 // the project's node_modules into its worktree rather than install it again; on Windows that is a
 // junction, and `git worktree remove` goes through it and empties the person's own folder. Every
@@ -181,7 +190,7 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  if (branch !== null && (await inBase(root, branch))) {
+  if (branch !== null && !(await livedOn(root, branch)) && (await inBase(root, branch))) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;
