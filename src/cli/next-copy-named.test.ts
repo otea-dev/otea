@@ -234,15 +234,12 @@ describe('the copy of an item that names a branch', () => {
     }
   }, 120_000);
 
-  it('hands out a folder made by hand on the item’s proven branch, and never deletes that branch', async () => {
+  it('hands out a folder made by hand on the item’s proven branch, leaving it unmarked', async () => {
     await sentBack();
     byHand(own);
     const claimed = await claim();
     expect(claimed.out).toContain(`(branch ${own},`);
     expect(readCopyMark(tree())).toBeUndefined();
-    git('merge', '-q', '--ff-only', own);
-    expect((await tidyClosedItem(repo.dir, id)).worktree).toBe(true);
-    expect(git('branch', '--list', own)).toContain(own);
   }, 120_000);
 
   // On Windows `git worktree remove` goes through a junction and empties what it points at, so the

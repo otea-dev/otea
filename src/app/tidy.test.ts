@@ -41,15 +41,9 @@ const afterTheMove = async () => {
 };
 
 // What an agent leaves: a branch with a commit worked in its own worktree under .otea/worktrees/<id>,
-// and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base. `made`: by
-// Otea, whose mark the copy then has.
-function leftBy(id: string, { merged, made = true }: { merged: boolean; made?: boolean }) {
+// and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base.
+function leftBy(id: string, { merged }: { merged: boolean }) {
   git(root, 'worktree', 'add', under('worktrees', id), '-b', `change/${id}`);
-  if (made)
-    writeFileSync(
-      markOf(under('worktrees', id), COPY_MARK) as string,
-      JSON.stringify({ id, branch: `change/${id}`, base: 'main' }),
-    );
   writeFileSync(join(under('worktrees', id), `${id}.txt`), id);
   git(under('worktrees', id), 'add', '.');
   git(under('worktrees', id), 'commit', '-m', id);
@@ -195,25 +189,37 @@ describe('what a closed item leaves under .otea/', () => {
     expect(branches()).toContain('change/OTHER-1');
   });
 
+  // Otea's mark in a copy `leftBy` made, saying what else it says of it.
+  const marked = (id: string, extra: { branch?: string; borrowed?: true } = {}) =>
+    writeFileSync(
+      markOf(under('worktrees', id), COPY_MARK) as string,
+      JSON.stringify({ id, branch: `change/${id}`, base: 'main', ...extra }),
+    );
+
   // «Merged» is into the base the copy was made from, whatever the person's checkout is on.
   it('judges a branch against the copy’s base, not what the person has checked out', async () => {
     git(root, 'switch', '-q', '-c', 'side');
     leftBy('MIO-1', { merged: true });
+    marked('MIO-1');
     expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
     expect(branches()).toContain('change/MIO-1');
     leftBy('MIO-2', { merged: false });
+    marked('MIO-2');
     git(root, 'switch', '-q', 'main');
     git(root, 'merge', '-q', '--no-edit', 'change/MIO-2');
     git(root, 'switch', '-q', 'side');
     expect((await tidyClosedItem(root, 'MIO-2')).branch).toBe('change/MIO-2');
   });
 
-  // A worktree made by hand, or by an agent: its branch may be anybody's (`develop`, another item's).
-  it('keeps the branch of a worktree Otea did not make, merged or not', async () => {
-    leftBy('MIO-1', { merged: true, made: false });
-    expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
-    expect(branches()).toContain('change/MIO-1');
-  });
+  it.each([{ borrowed: true as const }, { branch: 'change/other' }])(
+    'keeps a branch the mark says is not the item’s (%o)',
+    async (says) => {
+      leftBy('MIO-1', { merged: true });
+      marked('MIO-1', says);
+      expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
+      expect(branches()).toContain('change/MIO-1');
+    },
+  );
 
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {
     const id = made('Errores');
@@ -228,6 +234,25 @@ describe('what a closed item leaves under .otea/', () => {
     // Never merged: its work is only there.
     expect(branches()).toContain(`change/${id}`);
   });
+
+  it.each(['develop', 'lanzamiento'])(
+    'keeps %s, a branch the repository lives on, though the item was worked on it',
+    async (kept) => {
+      const id = made();
+      const remote = join(root, '.otea', 'origin.git');
+      git(root, 'init', '-q', '--bare', remote);
+      git(root, 'remote', 'add', 'origin', remote);
+      git(root, 'push', '-q', 'origin', 'main', 'main:refs/heads/lanzamiento');
+      git(root, 'fetch', '-q', 'origin');
+      git(root, 'remote', 'set-head', 'origin', 'lanzamiento');
+      git(root, 'worktree', 'add', '-q', '-B', kept, under('worktrees', id), 'main');
+
+      const done = await tidyClosedItem(root, id);
+
+      expect(done).toMatchObject({ worktree: true, branch: undefined });
+      expect(branches()).toContain(kept);
+    },
+  );
 
   it('leaves a worktree with changes of its own where it is', async () => {
     const id = made();

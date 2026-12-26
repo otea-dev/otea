@@ -4,15 +4,15 @@ import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sweepCheckCopies } from './check-copy.ts';
 import type { Tidy } from './context.ts';
-import { copyingOf, readCopyMark, removeTree, samePlace } from './copy.ts';
-import { madeByOtea } from './named-branch.ts';
+import { type CopyMark, copyingOf, readCopyMark, removeTree, samePlace } from './copy.ts';
+import { livedOn, madeByOtea } from './named-branch.ts';
 
 // What an item leaves in the repository it was worked in, taken away once it is closed (field study,
 // D-80d53b: eleven worktrees with their branches and 415 MB of browser profiles stayed after the work
 // was Done). Only what Otea's own texts tell the agents to make for the item is touched, and only
 // where it is told to make it: `.otea/tmp/<id>/` (scratch, deleted at handoff and never kept) and
 // `.otea/worktrees/<id>/` (the item's own worktree), plus the branch checked out in that worktree once
-// it is in the base (never one a copy of Otea's borrowed). Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
+// it is in the base (never one borrowed by a copy of Otea's, nor one the repository lives on). Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
 // changes (or one something still holds) stays where it is, a branch the base does not hold stays,
 // and nothing is forced.
 //
@@ -75,15 +75,23 @@ async function branchOfWorktree(root: string, folder: string): Promise<string | 
   return undefined;
 }
 
-// Whether `base`, the one the copy was made from (or the remote's copy of it), already holds every
-// commit of `branch`: a squash merge leaves none of it as an ancestor, and that branch is kept, as is
-// one whose base cannot be read. What the person has checked out says nothing of it.
-async function inBase(root: string, branch: string, base: string): Promise<boolean> {
-  if (base === '') return false;
+// Whether the base (or the remote's copy of it) already holds every commit of `branch`: the one the
+// copy was made from, or with no mark of Otea's the branch the person's checkout is on. A squash merge
+// leaves none of it as an ancestor, and that branch is kept, as is one whose base cannot be read.
+async function inBase(root: string, branch: string, mark: CopyMark | undefined): Promise<boolean> {
+  const base =
+    mark === undefined ? (await git(root, 'symbolic-ref', '--short', 'HEAD'))?.trim() : mark.base;
+  if (!base) return false;
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`])
     if ((await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, ref)) !== undefined)
       return true;
   return false;
+}
+
+// The default branch of origin as last seen of it, '' when none was.
+async function defaultHere(root: string): Promise<string> {
+  const ref = await git(root, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
+  return ref?.trim().replace(/^refs\/remotes\/origin\//, '') ?? '';
 }
 
 // Takes the links out of a worktree that is about to go, and never what they point at. An agent links
@@ -163,12 +171,14 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  // Only a branch Otea made for this item is deleted (app/named-branch.ts): a borrowed one, one the
-  // copy was switched to, and the branch of a worktree with no mark of Otea's stay.
+  // A merged branch goes, but one known not to be the item's: borrowed or switched to, as the mark
+  // says, or one the repository lives on (app/named-branch.ts). A worktree with no mark is the
+  // agent's own, and its branches are what piled up.
   if (
     branch !== null &&
-    madeByOtea(mark, id, branch) &&
-    (await inBase(root, branch, mark?.base ?? ''))
+    (mark === undefined || madeByOtea(mark, id, branch)) &&
+    !livedOn(branch, await defaultHere(root)) &&
+    (await inBase(root, branch, mark))
   ) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }

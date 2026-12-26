@@ -3,18 +3,22 @@ import { dirname, join, resolve } from 'node:path';
 import type { CopyMark } from './copy.ts';
 import type { Ran } from './run-tree.ts';
 
-// WHOSE BRANCH IT IS. One rule, for a new copy, a copy already at the item's path, and the tidy of a
-// closed item (app/copy.ts, app/tidy.ts):
+// WHOSE BRANCH IT IS. One rule for a claim, of a new copy or of one already at the item's path
+// (app/copy.ts):
 //
 //   A branch is the item's own when Otea made it for this item, or when a handoff of this item
 //   recorded its name and it holds a commit recorded there that the base does not; and never when it
-//   is a protected or default branch or another open item's.
+//   is a branch the repository lives on, a protected one or another open item's.
 //
 // «Otea made it» is the mark of the copy (not borrowed), or a name Otea gives this item which Otea
 // itself wrote in the Branch, unchanged since (the copy was removed). An agent writes the Branch, and
-// Otea commits, pushes and deletes where the copy is, so what cannot be proved is refused with what
-// to do, never guessed. Only a branch Otea made is deleted, and only such a one is written in the
-// item as Otea's. Every name is compared as git has it, never as typed.
+// Otea commits and pushes where the copy is, so what cannot be proved is refused with what to do,
+// never guessed, and only a branch Otea made is written in the item as Otea's. Every name is compared
+// as git has it, never as typed.
+//
+// THE TIDY OF A CLOSED ITEM ASKS NO PROOF (app/tidy.ts). A merged branch goes, as the agents' own
+// worktrees' branches must or they pile up, unless it is known not to be the item's: borrowed or
+// switched to as the mark says, or one the repository lives on (`livedOn`).
 //
 // THE HANDOFF ASKS NO PROOF (`otea handoff --commit`, `--push`). The agent holds the item and stands
 // in its folder, on a branch it chose (`git worktree add`, as the worker's text says), while a claim
@@ -23,7 +27,13 @@ import type { Ran } from './run-tree.ts';
 // (app/item-copy.ts), or a copy of Otea's that stands on another branch than it was made on with no
 // handoff of this item to prove that one.
 
-// The mark says Otea made `branch` for `id`: the only thing that lets the tidy delete it.
+// The branches a repository lives on, whatever an item says: the usual names, and the one origin
+// gives by default ('' when it gives none).
+const LIVED_ON = new Set(['main', 'master', 'develop', 'development', 'dev', 'trunk']);
+export const livedOn = (branch: string, byDefault: string): boolean =>
+  LIVED_ON.has(branch.toLowerCase()) || branch === byDefault;
+
+// The mark says Otea made `branch` for `id`; a mark that says otherwise keeps it from the tidy.
 export const madeByOtea = (mark: CopyMark | undefined, id: string, branch: string): boolean =>
   mark !== undefined && mark.id === id && mark.branch === branch && mark.borrowed !== true;
 
@@ -297,11 +307,13 @@ async function judge(
   const subject = folder ? `${folder.path} is on ${branch}` : `the item names ${branch}`;
 
   const byDefault = origin ? await defaultOfOrigin(look) : '';
-  for (const each of [base, ...named.guarded, 'main', 'master', byDefault ?? ''])
-    if (each !== '' && branch === (await name(each)))
-      return {
-        why: `${subject}, a protected or default branch, where Otea does no work: ${folder ? `switch that folder to the item’s own branch, or ${moveAside(folder.path)}` : "set its Branch to the item's own branch (otea update), or empty it for a new one"}`,
-      };
+  let held = livedOn(branch, byDefault ? await name(byDefault) : '');
+  for (const each of [base, ...named.guarded])
+    if (each !== '' && branch === (await name(each))) held = true;
+  if (held)
+    return {
+      why: `${subject}, a protected or default branch, where Otea does no work: ${folder ? `switch that folder to the item’s own branch, or ${moveAside(folder.path)}` : "set its Branch to the item's own branch (otea update), or empty it for a new one"}`,
+    };
   const taken: string[] = [];
   for (const other of named.others)
     if (other.branch !== '' && branch === (await name(other.branch))) taken.push(other.id);
