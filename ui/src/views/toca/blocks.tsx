@@ -17,6 +17,7 @@ import { PermissionRow } from '../../components/PermissionRow.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
+import { WorkerBoards } from '../../components/WorkerBoards.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { mainPath } from '../../derive/path.ts';
 import {
@@ -356,17 +357,26 @@ export function OffRow({
               <Ticked text={rowText(entry, [], starter)} />
             </span>
           </div>
-          <div className="m" data-leaf="">
-            <span className="id">{entry.ref}</span>
-            <span className="bd">
-              <span className="bdc">{t('toca.off.worker')}</span>
-            </span>
-          </div>
-          {/* Where the person starts them, the text the row speaks of is here. */}
-          {assistantStarts(starter) ? null : (
-            <div className="pw-acts" data-leaf="">
-              <WorkerCopy board={entry.ref} />
+          {entry.boards ? (
+            // Several boards are this one row: each is named, with its way in and its text.
+            <div data-leaf="">
+              <WorkerBoards boards={entry.boards} copy={!assistantStarts(starter)} />
             </div>
+          ) : (
+            <>
+              <div className="m" data-leaf="">
+                <span className="id">{entry.ref}</span>
+                <span className="bd">
+                  <span className="bdc">{t('toca.off.worker')}</span>
+                </span>
+              </div>
+              {/* Where the person starts them, the text the row speaks of is here. */}
+              {assistantStarts(starter) ? null : (
+                <div className="pw-acts" data-leaf="">
+                  <WorkerCopy board={entry.ref} />
+                </div>
+              )}
+            </>
           )}
         </div>
         <div className="a" data-leaf="">

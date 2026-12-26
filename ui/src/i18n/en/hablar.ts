@@ -264,6 +264,22 @@ export const hablar = {
   },
   'hablar.te.worker.copy': 'Copy the agent’s text',
   'hablar.te.worker.copied': 'Copied',
+  // Several boards nobody works are one thing that waits: one notice that names them. «No agent» is
+  // said only with no assistant; with one, the phrase used everywhere (it is an agent too).
+  'hablar.te.sum.boards': `boards where ${NO_WORKER.en}`,
+  'hablar.te.boards':
+    '{count} boards have work and no agent. Open a session for each and paste its agent’s text into it.',
+  'hablar.te.boards.assistant': `{count} boards have work and ${NO_WORKER.en}. Your assistant starts them when there is work: there is nothing to paste.`,
+  'hablar.te.boards.asks': `{count} boards have work and ${NO_WORKER.en}. Your assistant asks you before starting them: there is nothing to paste.`,
+  'hablar.te.boards.idle': `{count} boards have work and ${NO_WORKER.en}. Your assistant is not listening now: open a session for each and paste its agent’s text into it.`,
+  'hablar.te.boards.off': `{count} boards have work and ${NO_WORKER.en}. Your assistant starts none: open a session for each and paste its agent’s text into it.`,
+  // Other projects, whose assistant this page does not know: the phrase used everywhere.
+  'hablar.te.boards.elsewhere': `{count} boards have work and ${NO_WORKER.en}: {names}`,
+  'wboards.items': { one: '{count} item', other: '{count} items' },
+  'wboards.more': 'and {count} more',
+  'wboards.fewer': 'Show fewer',
+  'wboards.copy': 'Copy text',
+  'wboards.copyFor': 'Copy the agent’s text for {board}',
   'hablar.te.what.review': 'review',
   'hablar.te.what.answer': 'answer',
   // An item linked as blocked by several: one line for what it waits for, with all that holds it.

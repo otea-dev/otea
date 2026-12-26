@@ -22,7 +22,7 @@ import {
   waitingIn,
   whereOf,
 } from '../projects.ts';
-import { hablarHash } from '../selection.ts';
+import { hablarHash, hashOf } from '../selection.ts';
 import type { Item, ProjectOverview } from '../types.ts';
 import { callSub, OffRow, rowCall, tocaContext } from '../views/toca/blocks.tsx';
 import { dayLine } from '../views/toca/TocaView.tsx';
@@ -185,6 +185,8 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
     for (const entry of project.asking ?? []) {
       // A request for permission is said, not shown: its command stays in its own project.
       const permit = entry.kind === 'permission';
+      // Several boards with no agent are one row here too, said in this page's own words.
+      const boards = entry.boards?.map(({ board }) => board);
       blocks.push({
         kind: 'row',
         key: `${project.id}:ask:${entry.kind}:${entry.ref}`,
@@ -195,7 +197,16 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
           <div className="main-c">
             <div className="t" data-leaf="" data-title="">
               <span className="tt">
-                {permit ? (
+                {boards ? (
+                  t('hablar.te.boards.elsewhere', {
+                    count: boards.length,
+                    names: listOf(
+                      boards.length > 3
+                        ? [...boards.slice(0, 3), t('wboards.more', { count: boards.length - 3 })]
+                        : boards,
+                    ),
+                  })
+                ) : permit ? (
                   t('live.asks.mine')
                 ) : entry.kind === 'assistant' ? (
                   <AskedText text={entry.text ?? entry.title} />
@@ -205,7 +216,9 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
               </span>
             </div>
             <div className="m" data-leaf="">
-              <span className="id">{entry.kind === 'assistant' || permit ? '' : entry.ref}</span>
+              <span className="id">
+                {entry.kind === 'assistant' || permit || boards ? '' : entry.ref}
+              </span>
               <span className="mpt">
                 <span className="sep">·</span>
                 <span className="pid">{project.name}</span>
@@ -278,7 +291,11 @@ export function ProjectsInbox() {
     }
     for (const p of others) {
       if (key.startsWith(`${p.id}:ask:`)) {
-        window.location.assign(projectPage(p.id, hablarHash()));
+        // Several boards with no agent are answered in that project's Your turn, which names them.
+        const boards = p.asking?.some(
+          (each) => each.boards && key === `${p.id}:ask:${each.kind}:${each.ref}`,
+        );
+        window.location.assign(projectPage(p.id, boards ? hashOf({ view: 'toca' }) : hablarHash()));
         return;
       }
       const it = p.waiting.find((w) => `${p.id}:${w.id}` === key);

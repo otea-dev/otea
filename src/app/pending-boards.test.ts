@@ -80,13 +80,14 @@ describe('several boards with work and no agent are one thing that waits', () =>
 
     seeAgent(ctx.db, { agent: 'quill', channel: 'cli', call: true }, at(6));
     claimItem(ctx, { id: first, actor: { kind: 'agent', name: 'quill' } }, at(6));
-    const [left] = workerEntries(ctx, 7);
+    // Ten minutes on: the other board counts its three minutes from when the agent was last seen.
+    const [left] = workerEntries(ctx, 16);
     expect(left).toMatchObject({ ref: b, title: b, items: [second] });
     expect(left?.boards).toBeUndefined();
 
-    seeAgent(ctx.db, { agent: 'wren', channel: 'cli', call: true }, at(7));
-    claimItem(ctx, { id: second, actor: { kind: 'agent', name: 'wren' } }, at(7));
-    expect(workerEntries(ctx, 8)).toEqual([]);
+    seeAgent(ctx.db, { agent: 'wren', channel: 'cli', call: true }, at(17));
+    claimItem(ctx, { id: second, actor: { kind: 'agent', name: 'wren' } }, at(17));
+    expect(workerEntries(ctx, 18)).toEqual([]);
   });
 
   it('is as before with one board', () => {

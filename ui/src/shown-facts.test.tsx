@@ -321,7 +321,8 @@ describe('what waits for you, on every surface', () => {
     };
     expect(waitingCount({ all: items, now: NOW, pending: joined })).toBe(WAITING);
 
-    const toca = await draw(<TocaView />, { pending: joined });
+    // With no assistant the person starts the agents: each board has its text to copy.
+    const toca = await draw(<TocaView />, { pending: joined, assistant: null });
     const sec = toca.querySelector('.sec[data-k="sec:sinagente"] .nv');
     expect(sec?.getAttribute('data-v')).toBe('1');
     const rows = toca.querySelectorAll('.row[data-sec="sinagente"]');

@@ -561,6 +561,17 @@
 .hb-te-dismiss:hover:not(:disabled) {
   background: var(--hov);
 }
+/* several boards with no agent: their names stand under the row, past the item's column */
+.hb-te-list > li > .wboards {
+  grid-column: 2 / -1;
+  margin: 0;
+  padding: 0 12px 6px 0;
+}
+@media (max-width: 720px) {
+  .hb-te-list > li > .wboards {
+    padding: 0 12px 8px;
+  }
+}
 /* the rest of a long list sits behind «Ver todas»: three rows show, never half the screen */
 .hb-te-foot {
   padding: 0 12px;
