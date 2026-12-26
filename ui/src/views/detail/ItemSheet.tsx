@@ -222,10 +222,10 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             item,
             {
               done: boardSpeech(live).done,
-              dip: (n, at) => t('sheet.dip', { n, when: at ? dipWhen(at, now) : '' }),
-              redone: (n) => t('sheet.dipRedone', { n }),
+              dip: (n, at) => t('sheet.dip', { count: n, when: at ? dipWhen(at, now) : '' }),
+              redone: (n) => t('sheet.dipRedone', { count: n }),
               reopen: (at) => t('sheet.reopenDip', { when: at ? dipWhen(at, now) : '' }),
-              bounce: (n, cause) =>
+              bounce: (_n, cause) =>
                 t(
                   cause === 'request'
                     ? 'sheet.dipBouncedRequest'
@@ -234,9 +234,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       : cause === 'requestNote'
                         ? 'sheet.dipBouncedRequestNote'
                         : 'sheet.dipBounced',
-                  { n },
                 ),
-              merge: (n) => t('sheet.dipMerge', { n }),
+              merge: () => t('sheet.dipMerge'),
             },
             item.bounced,
           )
@@ -566,9 +565,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     standWords
   );
   const pathIndex = (state: string) => (type ? routeIndex(type, state, facts.visited) : -1);
-  const presetDips = facts.sentBack.map((r) => ({
+  const presetDips = facts.sentBack.map((r, i) => ({
     at: pathIndex(r.state),
-    label: t('sheet.dip', { n: r.n, when: dipWhen(r.at, now) }),
+    label: t('sheet.dip', {
+      count: facts.sentBack.slice(0, i + 1).filter((x) => x.state === r.state).length,
+      when: dipWhen(r.at, now),
+    }),
   }));
 
   // The notes form, drawn from the button that asked for it.

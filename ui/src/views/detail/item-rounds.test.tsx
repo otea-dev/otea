@@ -18,6 +18,15 @@ vi.mock('../board/studio-board.tsx', async (actual) => ({
   useStudioBoard: () => seen.board,
 }));
 
+// The route draws only once measured: the words it is given are what is checked.
+vi.mock('./Route.tsx', () => ({
+  Route: (p: { dips: { label: string }[] }) => (
+    <i data-dips={p.dips.map((d) => d.label).join('|')} />
+  ),
+  drawRoute: () => undefined,
+  undrawRoute: () => undefined,
+}));
+
 const EMPTY = { header: [], evidence: [], body: [], side: [], row: [], phone: [], intake: [] };
 const type = {
   name: 'Tarea de repo',
@@ -237,6 +246,17 @@ describe('a third review, on the desk', () => {
   it('says in the header how many files are this round’s and how many there are in all', () => {
     const html = render(item(8));
     expect(html).toContain('3 files this round · 6 in all');
+  });
+});
+
+describe('the send-backs under the route', () => {
+  const dips = (html: string) => /data-dips="([^"]*)"/.exec(html)?.[1] ?? '';
+
+  it('says how many times it went back, never a round that reads as the one under review', () => {
+    const third = dips(render(item(8)));
+    expect(third).toContain('sent back 2 times');
+    expect(third).not.toMatch(/round \d/);
+    expect(dips(render(item(6)))).toBe('sent back today');
   });
 });
 
