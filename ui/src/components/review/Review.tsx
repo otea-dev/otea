@@ -777,11 +777,12 @@ function Shell({
       const target = e.target as HTMLElement;
       if (
         e.defaultPrevented ||
-        // What is written in, and what dictation shows (its window, its strip), keeps its keys.
+        // What is written in, a menu or a window hung from the layer, and what dictation shows keep
+        // their keys.
         target.closest?.(
           'input, textarea, select, [contenteditable], [role="slider"], .take-back',
         ) ||
-        target.closest?.('.rv-composer, .dl-composer, .vc-pop, .vc-sheet, .vc-strip') ||
+        target.closest?.('.rv-composer, .dl-composer, .pop, .vc-sheet, .vc-strip') ||
         composing() ||
         e.metaKey ||
         e.ctrlKey ||
