@@ -177,3 +177,28 @@ describe('Te toca with the assistant offline', () => {
     expect(render(fake({ all: [working], assistant: connected }))).not.toContain('is offline');
   });
 });
+
+// A question of the assistant's read as work left on the item it named, long after it closed.
+describe('Te toca’s row of a question of the assistant’s', () => {
+  const settled: PendingEntry = {
+    ...asked,
+    text: 'Your answers were saved in ERR-3. Shall I hand them on?',
+    about: 'ERR-3',
+    aboutClosed: 'done',
+  };
+
+  for (const phone of [false, true]) {
+    it(`leads with the question, says whose it is and that the item is closed, and can be put away (${phone ? 'phone' : 'desk'})`, () => {
+      const html = render(
+        fake({ all: [item({ id: 'ERR-2', turn: 'agent' })], phone, pending: waiting([settled]) }),
+      );
+
+      expect(html.indexOf('Shall I hand them on?')).toBeLessThan(
+        html.indexOf('Your answers were saved'),
+      );
+      expect(html).toContain('your assistant’s question in the conversation');
+      expect(html).toContain('ERR-3 is already done');
+      expect(html).toContain('No longer needed');
+    });
+  }
+});

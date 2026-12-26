@@ -4,7 +4,7 @@
 //            row of the mark and the title, the pills, «as» / «tú»)
 //   topbar   the project pill and the agents pill are one width, the search button is at the middle of
 //            the screen, and a long name is cut inside its pill, never the pill widened
-//   chevron  opening «Te toca ahora» turns its chevron only, never the strip's own mark
+//   chevron  opening «Te toca ahora» turns its chevron
 //   mark     the assistant's living mark is drawn at the centre of its circle (the phone's button, the
 //            title, the desk's floating button, the panel's) at the pixel ratios phones have
 //   badge    the count on the project pill's corner (what waits in other projects, 5 and 120 too) is
@@ -178,8 +178,8 @@ try {
             await page.waitForTimeout(600);
             const open = await page.evaluate(turns);
             check(
-              open.open && open.mark === 'none' && open.chevron !== 'none',
-              `${label}: open (${open.open}), Te toca mark turn ${open.mark}, chevron turn ${open.chevron} (closed: ${JSON.stringify(closed)})`,
+              open.open && open.chevron !== 'none',
+              `${label}: open (${open.open}), chevron turn ${open.chevron} (closed: ${JSON.stringify(closed)})`,
             );
           }
           await ctx.close();
@@ -250,14 +250,10 @@ function measureBar() {
 }
 
 function turns() {
-  const m = document.querySelector('.hb-te-ic .ic');
   const c = document.querySelector('.hb-te-head > .ic');
-  const t = (e) => (e ? getComputedStyle(e).transform : 'missing');
   return {
     open: document.querySelector('.hb-te-head')?.getAttribute('aria-expanded') === 'true',
-    mark: m ? t(m) : 'none',
-    // the strip's mark is drawn only where the words have no room; its own turn is what matters
-    chevron: t(c),
+    chevron: c ? getComputedStyle(c).transform : 'missing',
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listWidth, PAGE_MIN, pageSplit, splitKindOf, splitOf } from './widths.ts';
+import { listWidth, PAGE_MIN, pageSplit, readListw, splitKindOf, splitOf } from './widths.ts';
 
 describe('a page beside a sheet (Configuración, Rendimiento, Studio)', () => {
   it('splits by what the view shows, never by the last board’s Lista or Tabla', () => {
@@ -34,11 +34,26 @@ describe('a page beside a sheet (Configuración, Rendimiento, Studio)', () => {
 
   it('lays the sheet over a list too narrow to read beside it, instead of squeezing both', () => {
     // An 800 px window: a list beside the sheet would get under 460 px, its rows cut mid-word.
-    expect(splitOf(724, 'list', null)).toEqual({ listw: 724 - 9 - 680, overlay: true });
-    expect(splitOf(724, 'table', null)).toEqual({ listw: 724 - 9 - 680, overlay: true });
+    expect(splitOf(724, 'list', null)).toEqual({ listw: 0, overlay: true });
+    expect(splitOf(724, 'table', null)).toEqual({ listw: 0, overlay: true });
     expect(splitOf(600, 'cards', null)).toEqual({ listw: 0, overlay: true });
     // A 1000 px window still keeps the list readable beside the sheet.
     expect(splitOf(924, 'list', null)).toEqual({ listw: 475, overlay: false });
+  });
+
+  it('never leaves a strip too thin to read beside an open item', () => {
+    // A 1024 px window left 75 px of list under the sheet: nothing could be read or pressed there.
+    for (let room = 300; room <= 908; room++)
+      for (const kind of ['list', 'table', 'cards', 'page'] as const) {
+        const { listw, overlay } = splitOf(room, kind, null);
+        expect(overlay && listw > 0 && listw < 200).toBe(false);
+      }
+  });
+
+  it('reads a list of no width as none, never as the default', () => {
+    expect(readListw('0px')).toBe(0);
+    expect(readListw('475px')).toBe(475);
+    expect(readListw('')).toBe(520);
   });
 
   it('keeps the lists as they were', () => {

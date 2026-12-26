@@ -251,6 +251,26 @@ describe('the review of a hand-in', () => {
     expect(review().querySelector('.rv-content .zm-t')?.textContent).toBe('El pie');
   });
 
+  // The strip above the picture wrapped to a second row for the hint, and the picture moved 52 px
+  // under the pointer that was about to mark it.
+  it('adds nothing to the strip above the picture when marking starts', async () => {
+    const [first, ...rest] = files as [Evidence, ...Evidence[]];
+    const shot: Evidence = {
+      ...first,
+      kind: 'image',
+      filename: 'foto.png',
+      contentType: 'image/png',
+    };
+    await open({ decision: decide(), evidence: [shot, ...rest] });
+    const tool = review().querySelector<HTMLButtonElement>('.rv-mark-tool');
+    const strip = () => review().querySelector('.rv-tools')?.querySelectorAll('*').length;
+    const before = strip();
+    await press(tool);
+    expect(tool?.getAttribute('aria-pressed')).toBe('true');
+    expect(review().querySelector('.rv-marking')).not.toBeNull();
+    expect(strip()).toBe(before);
+  });
+
   it('names the task on its way back and holds only the decision at the right', async () => {
     await open();
     const back = review().querySelector<HTMLButtonElement>('.rv-back');
@@ -313,7 +333,7 @@ describe('the review of a hand-in', () => {
     expect(row('dos.log').querySelector('.rv-g')).toBeNull();
     await press(review().querySelector('.rv-foldbtn'));
     expect(row('igual.log').querySelector('.rv-g')).toBeNull();
-    expect(row('home').textContent).toContain('falta Móvil');
+    expect(row('home').textContent).toContain('Móvil sin ver');
   });
 
   it('says no size is missing before any was looked at, when two of them are the same bytes', async () => {

@@ -1,7 +1,14 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { fetchItem } from '../../api.ts';
 import { ReadOnly, useApp } from '../../app/context.tsx';
-import { type SplitKind, splitKindOf, splitOf, storedWidth, WIDTH_KEYS } from '../../app/widths.ts';
+import {
+  readListw,
+  type SplitKind,
+  splitKindOf,
+  splitOf,
+  storedWidth,
+  WIDTH_KEYS,
+} from '../../app/widths.ts';
 import { closeIntake, useWorkspace, workspace } from '../../app/workspace.ts';
 import { BoardReviewGate } from '../../board-review/BoardReview.tsx';
 import { NewItemForm } from '../../components/NewItemForm.tsx';
@@ -116,7 +123,7 @@ type Kind = SplitKind;
 
 const root = () => document.documentElement;
 const mainEl = () => document.querySelector<HTMLElement>('.main');
-const listw = () => parseFloat(getComputedStyle(root()).getPropertyValue('--listw')) || 520;
+const listw = () => readListw(getComputedStyle(root()).getPropertyValue('--listw'));
 
 function placeSplit(kind: Kind): number {
   const main = mainEl();
@@ -125,7 +132,18 @@ function placeSplit(kind: Kind): number {
   root().style.setProperty('--listw', `${w}px`);
   // A page that cannot keep its width beside the sheet stays whole under it (frame.css, sheet.css).
   main.toggleAttribute('data-overlay', overlay);
+  coverList();
   return w;
+}
+
+// A list the sheet covers whole (no room left of it, or Ampliar) is out of reach of Tab and of a
+// screen reader too; it is back as soon as any of it shows.
+function coverList(): void {
+  const view = curView();
+  if (!view) return;
+  const covered =
+    workspace.get().full || (!!mainEl()?.hasAttribute('data-overlay') && listw() === 0);
+  view.toggleAttribute('inert', covered && view.classList.contains('narrow'));
 }
 
 // The list compacts beside the sheet, or widens back, as one FLIP (mock:2890-2933).
@@ -136,6 +154,7 @@ function narrowList(on: boolean, kind: Kind): void {
     else mainEl()?.removeAttribute('data-overlay');
     view?.classList.toggle('narrow', on);
     view?.classList.toggle('chead', on);
+    coverList();
   };
   if (view) relayoutList(view, on, apply);
   else apply();
@@ -515,11 +534,13 @@ export function DetailHost() {
     const on = ws.full;
     if (st.full === on) return;
     st.full = on;
+    coverList();
     const sheet = sheetRef.current;
     const divider = dividerRef.current;
     const sIn = sheet?.querySelector<HTMLElement>(':scope > .sheet-in:not(.sheet-old)');
     if (!sheet || !divider || !sIn || phone) return;
-    const lw = listw() + 9;
+    // Where the sheet starts when not full: over a page there is no divider's width to add.
+    const lw = listw() + (mainEl()?.hasAttribute('data-overlay') ? 0 : 9);
     const v = curView();
     const pn = pen();
     for (const a of sheet.getAnimations()) a.cancel();

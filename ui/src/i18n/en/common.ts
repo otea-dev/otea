@@ -184,14 +184,14 @@ export const common = {
   // All Otea knows of the session of a quiet agent: it does not say that agent works (several share one).
   'session.open': 'session open',
   'session.closed': 'session closed',
-  'session.unknown': 'session: unknown',
+  'session.unknown': 'not known if still connected',
   'when.gone': 'left at {time}',
   'when.lapsed': 'lease ran out · back in the queue',
   'when.now': 'now',
   'when.yesterday': 'yesterday',
   'when.days': { one: '{count} day', other: '{count} days' },
   // The lanes' names over a list
-  'lanes.agents': 'ag',
+  'lanes.agents': 'AI',
   'lanes.you': 'you',
   'lanes.assistant': 'as',
   // Marks and toasts (kit)

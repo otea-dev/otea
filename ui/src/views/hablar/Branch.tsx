@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
-import { type AnswerWords, postUnanswer, reopenDropped } from '../../api.ts';
+import { type AnswerWords, type AssistantAnswer, postUnanswer, reopenDropped } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -261,6 +261,7 @@ export function AskBody({
   joined = false,
   pictured = false,
   retract,
+  dismiss,
   reverts,
   send,
 }: {
@@ -292,6 +293,8 @@ export function AskBody({
   pictured?: boolean;
   // Takes the answer back (Deshacer), while the assistant has not heard it: the question asks again.
   retract?: () => Promise<void>;
+  // «Ya no hace falta»: puts the assistant's own question away (core/conversation.ts canPutAway).
+  dismiss?: (() => Promise<void>) | undefined;
   // What a tap that moves the item does (the first option of a card, an option that drops) can be
   // undone with: called just before that tap is sent, it reads where the item stands and returns
   // what puts it back (Deshacer), which the toast of the tap offers.
@@ -331,13 +334,16 @@ export function AskBody({
   }, [project, askAt, said, free, picked]);
   const [busy, setBusy] = useState(false);
   const blocked = busy || gone || app.sync.offline || !app.session.canWrite;
-  const answer = (given: AnswerWords, shown: string) => {
+  const answer = (given: AssistantAnswer, shown: string) => {
+    // Only offered where `dismiss` is.
+    const go = 'dismiss' in given ? dismiss?.() : send(given);
+    if (go === undefined) return;
     setBusy(true);
     // The tap that moves the item for you: what it did can be taken back by moving it again.
     const moves =
       'option' in given && (drops.includes(given.option) || (action && given.option === 1));
     const putBack = moves ? reverts?.() : undefined;
-    send(given).then(
+    go.then(
       () => {
         cleared('answer');
         setSaid(shown);
@@ -518,6 +524,15 @@ export function AskBody({
                   >
                     {t('sheet.qa.delegate')}
                   </button>
+                  {dismiss ? (
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => answer({ dismiss: true }, t('hablar.ask.putAway'))}
+                    >
+                      {t('hablar.ask.notNeeded')}
+                    </button>
+                  ) : null}
                 </>
               )}
             </div>

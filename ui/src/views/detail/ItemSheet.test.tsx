@@ -98,17 +98,16 @@ describe('the item sheet', () => {
   it('says a note reaches "el agente" with the contraction Spanish needs', () => {
     setLanguage('es');
     expect(leaveSays(null)).toBe(
-      'le llega al agente la próxima vez que consulte Otea · no cambia paso, ronda ni reserva',
+      'le llega al agente la próxima vez que consulte Otea, sin pararlo',
     );
     expect(renderToStaticMarkup(<>{leaveSays('Mender')}</>)).toContain('le llega a <b>Mender</b>');
   });
 
-  // P5-R3-11: on an item an agent set aside, the note takes it up again (#463), while the box said
-  // it changed nothing.
+  // P5-R3-11: on an item an agent set aside, the note takes it up again (#463), and the box says so.
   it('says a note on an item set aside takes it up again', () => {
     setLanguage('es');
     expect(leaveSays(null, true)).toBe(
-      'le llega al agente la próxima vez que consulte Otea y lo retoma · no cambia paso, ronda ni reserva',
+      'le llega al agente la próxima vez que consulte Otea y lo retoma',
     );
     expect(renderToStaticMarkup(<>{leaveSays('Mender', true)}</>)).toContain(
       'le llega a <b>Mender</b> la próxima vez que consulte Otea y lo retoma',

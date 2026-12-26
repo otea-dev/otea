@@ -307,6 +307,11 @@
   background: var(--sheet);
   border-right: 1px solid var(--rule);
 }
+.rv-counts {
+  margin: 0 10px 8px;
+  font: 500 12px var(--sans);
+  color: var(--ink-3);
+}
 .rv-rail h4 {
   margin: 8px 10px 6px;
   font: 600 11px var(--sans);
@@ -708,8 +713,7 @@
 }
 .rv-tools .vw-diff,
 .rv-tools .vw-mix,
-.rv-tools .vw-flip,
-.rv-tools .rv-marking {
+.rv-tools .vw-flip {
   position: static;
   translate: none;
 }
@@ -1556,6 +1560,17 @@ li[data-flag="true"] .rv-nbody b {
 }
 .rv-live[data-held] {
   min-height: 24px;
+}
+.rv-say .rv-live {
+  align-self: stretch;
+}
+/* What was advised: from the left edge, taking the width the rest leaves. */
+.rv-notices {
+  flex: 1 1 24em;
+  min-width: 0;
+}
+.rv-say .rv-notices p {
+  text-align: left;
 }
 .rv-say .rv-live p {
   /* One line wherever the desk's width holds it: a second line would push the page. */

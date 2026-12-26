@@ -8,7 +8,7 @@ export const phone = {
   'phone.toca': 'Your turn',
   'phone.assistant': 'Assistant',
   'phone.new': 'New',
-  'phone.boards': 'boards · read only',
+  'phone.boards': 'boards · edited on the computer',
   'phone.prefs': 'Preferences',
   'phone.desk': 'Studio and Settings are on the computer.',
   'phone.newItem': 'New item',

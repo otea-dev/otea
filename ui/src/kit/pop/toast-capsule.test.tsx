@@ -65,6 +65,27 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe('a notice that stands', () => {
+  it('holds no colour of its own, so a change of theme reaches it', async () => {
+    // An animation that fills forwards keeps winning over the stylesheet until it is cancelled.
+    const holding = new Set<Animation>();
+    vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+      const animation = { cancel: () => holding.delete(animation) } as unknown as Animation;
+      if (this.matches('.tcap') && (frames as Keyframe[]).some((f) => 'backgroundColor' in f))
+        holding.add(animation);
+      return animation;
+    });
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    const held = holding.size;
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+    expect(held).toBe(0);
+  });
+});
+
 describe('the mark, while a notice is born from its O', () => {
   it('holds the letters and the ring away while the notice stands, and is back after a normal close', async () => {
     const page = mount(<ToastHost />);
@@ -386,6 +407,105 @@ describe('a move that changes the page', () => {
     expect(room()).toBe('');
     await run(2500);
     document.getElementById('new')?.remove();
+    page.unmount();
+  });
+
+  it('goes soon after the person moves on to another page', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await run(1600);
+    await act(async () => {
+      document.body.click();
+      navigate();
+    });
+    await run(3000);
+    // Still time to undo.
+    expect(standing()).not.toBeNull();
+    await run(4000);
+    expect(standing()).toBeNull();
+    page.unmount();
+  });
+
+  it('keeps the whole time of its undo when the page changes without the person’s tap', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await run(1600);
+    // The move's own page change, late: a slow server, long after the notice stood.
+    await act(async () => navigate());
+    await run(7000);
+    expect(standing()).not.toBeNull();
+    page.unmount();
+  });
+
+  it('keeps the whole time of a new notice when the tap that raised it also changes the page', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Anotado' });
+    await run(1600);
+    const button = document.body.appendChild(document.createElement('button'));
+    button.onclick = () => toast({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await act(async () => button.click());
+    await act(async () => navigate());
+    await run(7000);
+    expect(words()).toContain('Aprobado');
+    button.remove();
+    page.unmount();
+  });
+
+  it('comes down for the tabs on a phone on its side, where the title above them is clipped', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('max-height: 500px'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.hasAttribute('data-toast-clear')) return new DOMRect(0, 52, 1, 1);
+      if (this.classList.contains('hb-tabs')) return new DOMRect(0, 52, 800, 56);
+      return new DOMRect(0, 64, 300, 0);
+    });
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<header data-toast-clear>Asistente</header><nav class="hb-tabs"></nav>',
+    );
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    const room = document.documentElement.style.getPropertyValue('--toast-room');
+    expect(Number.parseInt(room, 10)).toBeGreaterThan(0);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
+  it('comes down for a page’s title, not only for the tabs under it', async () => {
+    phone();
+    const title = { top: 50, bottom: 90 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const at = this.hasAttribute('data-toast-clear')
+        ? title
+        : this.classList.contains('hb-tabs')
+          ? { top: 100, bottom: 130 }
+          : { top: 64, bottom: 64 };
+      return new DOMRect(0, at.top, 300, at.bottom - at.top);
+    });
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<header data-toast-clear>Asistente</header><nav class="hb-tabs"></nav>',
+    );
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    // The tabs are clear of it where they are; the title is not.
+    const room = document.documentElement.style.getPropertyValue('--toast-room');
+    expect(Number.parseInt(room, 10)).toBeGreaterThan(0);
+    await click('[data-close]');
+    await run(2500);
     page.unmount();
   });
 

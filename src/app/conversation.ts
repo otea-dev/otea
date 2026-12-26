@@ -5,11 +5,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import type { Performer } from '../core/authority.ts';
 import { bandejaRef } from '../core/bandeja.ts';
-import { checkOptions, DELEGATED } from '../core/board/questions.ts';
+import { checkOptions, DELEGATED, DISMISSED } from '../core/board/questions.ts';
 import type { Lang } from '../core/board/templates.ts';
 import {
   type AnswerMode,
   CONTEXT_VIEWS,
+  canPutAway,
   type FromMessage,
   MAX_CONTEXT_ABOUT_CHARS,
   MAX_CONTEXT_BOARD_CHARS,
@@ -802,9 +803,9 @@ export function retractAnswer(project: Project, id: number, now: Clock = systemC
     };
     if (answer === undefined) return refuse('there is no answer to take back');
     if (question.action !== null) return refuse('its tap already did what the card says');
-    // A tap on an option only: what the person typed, or left to the assistant, is a message of
-    // their own.
-    if (answer.choice?.mode !== 'option')
+    // A tap on an option or on «Ya no hace falta» only: what the person typed, or left to the
+    // assistant, is a message of their own.
+    if (answer.choice?.mode !== 'option' && answer.choice?.mode !== 'dismissed')
       return refuse('only a tap on one of its options is taken back, not words you wrote');
     if (answer.readAt !== null || answer.heardAt !== null)
       return refuse('the assistant already has your answer');
@@ -911,9 +912,32 @@ export type GivenAnswer =
       explain?: string | undefined;
       text?: never;
       delegate?: never;
+      dismiss?: never;
     }
-  | { text: string; option?: never; delegate?: never; note?: never; explain?: never }
-  | { delegate: true; text?: never; option?: never; note?: never; explain?: never };
+  | {
+      text: string;
+      option?: never;
+      delegate?: never;
+      dismiss?: never;
+      note?: never;
+      explain?: never;
+    }
+  | {
+      delegate: true;
+      text?: never;
+      option?: never;
+      dismiss?: never;
+      note?: never;
+      explain?: never;
+    }
+  | {
+      dismiss: true;
+      text?: never;
+      option?: never;
+      delegate?: never;
+      note?: never;
+      explain?: never;
+    };
 
 // The person's answer to a question of the assistant's (say --option): their own message, in reply
 // to it, that wakes the assistant like any message. Answered once: by a reply to that question;
@@ -953,7 +977,13 @@ export function answerAssistantQuestion(
   if (given.note !== undefined && (question.action === null || given.option !== 1)) {
     invalid(`Message ${id} has no note to edit: a note goes with the first option of its action`);
   }
-  if (given.delegate) {
+  if (given.dismiss && !canPutAway({ card: question.action, options: question.options })) {
+    invalid(`Message ${id} is answered by one of its options or your own words`);
+  }
+  if (given.dismiss) {
+    words = DISMISSED;
+    mode = 'dismissed';
+  } else if (given.delegate) {
     words = DELEGATED;
     mode = 'delegated';
   } else if (given.option !== undefined) {
@@ -1360,6 +1390,8 @@ export function choiceHeads(message: Message): string[] {
     ];
   if (choice.mode === 'delegated')
     return ['answer to your question: left the decision to you, your call'];
+  if (choice.mode === 'dismissed')
+    return ['answer to your question: it is no longer needed, they put it away'];
   if (choice.mode === 'option') return [`answer to your question: chose option ${choice.option}`];
   return ['answer to your question, in their own words'];
 }

@@ -122,7 +122,11 @@ export const toca = {
   // What waits for you that is no item: a question on an Inbox note, one of the assistant's
   'toca.off.bandeja': 'Note',
   'toca.off.assistant': 'assistant',
-  'toca.off.inHablar': 'in Assistant',
+  'toca.off.asked': 'your assistant’s question in the conversation',
+  'toca.off.closed.done': '{id} is already done',
+  'toca.off.closed.discarded': '{id} is already dropped',
+  'toca.off.closed.unmerged': '{id} is already approved, not merged yet',
+  'toca.off.about': 'Your assistant has an open question about this item in the conversation:',
   'toca.off.report': 'Notice',
   'toca.act.report': 'Read',
   'toca.off.worker': NO_WORKER_CAP.en,

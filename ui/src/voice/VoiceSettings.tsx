@@ -75,9 +75,12 @@ function Settings() {
           ]}
           onChange={(place) => at.choosePlace(place)}
         />
-        <p className="gnote">
-          {t(computer ? 'voice.choose.stays.computer' : 'voice.choose.stays')}
-        </p>
+        {/* With the computer out of reach nothing downloads: saying it does would contradict. */}
+        {gone === 'unreachable' ? null : (
+          <p className="gnote">
+            {t(computer ? 'voice.choose.stays.computer' : 'voice.choose.stays')}
+          </p>
+        )}
       </div>
       {gone ? (
         <p role="status">

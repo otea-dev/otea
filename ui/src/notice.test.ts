@@ -58,6 +58,6 @@ describe('what an agent said of a long step', () => {
     setLanguage('es');
     expect(sessionWord('open')).toBe('sesión abierta');
     expect(sessionWord('closed')).toBe('sesión cerrada');
-    expect(sessionWord(undefined)).toBe('sesión: no se sabe');
+    expect(sessionWord(undefined)).toBe('no se sabe si sigue conectado');
   });
 });

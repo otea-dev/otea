@@ -61,4 +61,17 @@ describe('definitionRoute', () => {
     const open = definitionRoute(def, { step: 'sconcept', phase: 'doing' }, rounds.dips, redone);
     expect(open.dips).toEqual([{ at: 1, label: 'ronda 1 · devuelto' }]);
   });
+
+  it('counts only send-backs as send-backs, not a return after an approval', () => {
+    const def = creatures();
+    const dips = [
+      { from: 'sconcept', at: 't1', bounced: true as const },
+      { from: 'sconcept', at: 't2' },
+    ];
+    const route = definitionRoute(def, { step: 'sconcept', phase: 'doing' }, dips, {
+      ...words,
+      bounce: (n) => `vuelta ${n}`,
+    });
+    expect(route.dips.map((d) => d.label)).toEqual(['vuelta 1', 'ronda 1 · devuelto']);
+  });
 });

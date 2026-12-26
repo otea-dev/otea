@@ -222,7 +222,7 @@ describe('a comment not sent yet', () => {
 describe('a file of an earlier round, with the same name as one of this round', () => {
   it('says its round in the desk’s list and above the file', async () => {
     await open(<Desk />);
-    await press(/^Otros archivos/);
+    await press(/^Rondas anteriores/);
     const rows = [...review().querySelectorAll('.rv-row')].map((r) => r.textContent);
     const same = rows.filter((r) => r?.startsWith('build.log'));
     expect(same).toHaveLength(2);

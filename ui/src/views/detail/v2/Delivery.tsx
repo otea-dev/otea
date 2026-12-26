@@ -503,7 +503,10 @@ export function DeliverySection({
   others,
   inCard = false,
   past,
+  written = false,
 }: {
+  // The delivery holds text as well (the step's fields): no files is then no «no evidence».
+  written?: boolean;
   // The number of the newest round handed in, when it does not wait for the person.
   past?: number | undefined;
   // This round's files are the Responsive card's (a Width Lens report of this round).
@@ -593,7 +596,7 @@ export function DeliverySection({
           {past === undefined ? t('evidence.noneRound') : t('iv2.round.noFiles', { n: past })}
         </p>
       ) : null}
-      {nothingDrawn ? (
+      {nothingDrawn && !written ? (
         <p className="iv2-empty">{t(inCard ? 'sheet.evidence.inCard' : 'sheet.noEvidence')}</p>
       ) : null}
       <div className="iv2-parts" data-key="evidence">

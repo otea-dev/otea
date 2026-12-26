@@ -12,7 +12,8 @@ import {
   useState,
 } from 'react';
 import type { LinkAsk } from '../../../../src/core/assistant-link.ts';
-import { type AnswerWords, reopenDropped, undoMove } from '../../api.ts';
+import { canPutAway } from '../../../../src/core/conversation.ts';
+import { type AssistantAnswer, reopenDropped, undoMove } from '../../api.ts';
 import { useApp, useAppPick } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
@@ -399,9 +400,11 @@ function Chose({ message, now, asked }: { message: Message; now: number; asked: 
   const words =
     choice.mode === 'delegated'
       ? t('hablar.chose.delegated')
-      : t(choice.mode === 'option' ? 'hablar.chose.option' : 'hablar.chose.text', {
-          text: message.text,
-        });
+      : choice.mode === 'dismissed'
+        ? t('hablar.chose.dismissed')
+        : t(choice.mode === 'option' ? 'hablar.chose.option' : 'hablar.chose.text', {
+            text: message.text,
+          });
   return (
     <>
       <div className="hb-who">
@@ -412,16 +415,17 @@ function Chose({ message, now, asked }: { message: Message; now: number; asked: 
         ) : null}
       </div>
       <div className="hb-mine hb-chose" data-mode={choice.mode}>
-        <Plain text={words} />
+        {/* What it answers comes first: under another open question it read as that one's answer. */}
         {choice.about === null ? null : (
           <span className="hb-on">
             {t('hablar.chose.on', { about: choice.about })}
-            {choice.asked ? ` · «${quotedSnippet(choice.asked, 60)}»` : ''}
+            {choice.asked ? ` · «${quotedSnippet(choice.asked, 90)}»` : ''}
           </span>
         )}
         {choice.about === null && asked?.text ? (
-          <span className="hb-on">«{quotedSnippet(asked.text, 60)}»</span>
+          <span className="hb-on">«{quotedSnippet(asked.text, 90)}»</span>
         ) : null}
+        <Plain text={words} />
       </div>
     </>
   );
@@ -684,7 +688,7 @@ type EntryProps = {
   begins: boolean;
   onKind: (turn: Turn, kind: MessageKind) => void;
   onGo: (root: number) => void;
-  onAnswer: (message: Message, given: AnswerWords) => Promise<void>;
+  onAnswer: (message: Message, given: AssistantAnswer) => Promise<void>;
   onRetract: (message: Message) => Promise<void>;
   // The turn whose hollow stood until now: its next answer takes its place.
   hollow: number | undefined;
@@ -777,6 +781,11 @@ function Entry({
             optionText={message.optionText}
             pictured={message.asks === 'diagram_style'}
             retract={() => onRetract(message)}
+            dismiss={
+              canPutAway({ card: message.action, options: message.options })
+                ? () => onAnswer(message, { dismiss: true })
+                : undefined
+            }
             {...(card === null ? {} : { reverts: () => revertOf(card, items) })}
             send={(given) => onAnswer(message, given)}
           />
@@ -994,7 +1003,7 @@ export type TurnsProps = {
   // Goes to the turn a message answers.
   onGo: (root: number) => void;
   // The person's tap on a question of the assistant's.
-  onAnswer: (message: Message, given: AnswerWords) => Promise<void>;
+  onAnswer: (message: Message, given: AssistantAnswer) => Promise<void>;
   // Deshacer after such a tap, while the assistant has not heard it.
   onRetract: (message: Message) => Promise<void>;
   // The notes of the Bandeja a refiner asked you about: their questions stand at the foot as an

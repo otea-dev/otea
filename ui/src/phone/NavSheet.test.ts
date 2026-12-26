@@ -22,11 +22,11 @@ const props = (route: Route, o: Partial<NavBodyProps> = {}): NavBodyProps => ({
 const render = (p: NavBodyProps) => renderToStaticMarkup(createElement(NavBody, p));
 
 describe('NavBody (mobile mock 5)', () => {
-  it('lists Te toca, the boards read only with their counts, Preferences and where the rest is', () => {
+  it('lists Te toca, the boards with their counts, Preferences and where the rest is', () => {
     const html = render(props({ view: 'toca' }));
     const order = [
       'Your turn',
-      'boards · read only',
+      'boards · edited on the computer',
       'Errores',
       'Tareas',
       'class="foot"',
@@ -59,7 +59,7 @@ describe('NavBody (mobile mock 5)', () => {
   it('keeps Nuevo ítem here for who can create, and none for who cannot', () => {
     const html = render(props({ view: 'toca' }, { onNew: () => {} }));
     expect(html).toMatch(/class="nrow new"[^>]*>.*?New item/);
-    expect(html.indexOf('New item')).toBeLessThan(html.indexOf('boards · read only'));
+    expect(html.indexOf('New item')).toBeLessThan(html.indexOf('boards · edited'));
     expect(render(props({ view: 'toca' }))).not.toContain('New item');
   });
 
@@ -74,7 +74,7 @@ describe('NavBody (mobile mock 5)', () => {
     const html = render(props({ view: 'toca' }));
     for (const w of [
       'Te toca',
-      'tableros · solo lectura',
+      'tableros · se editan en el equipo',
       'Preferencias',
       'Studio y Configuración están en el equipo.',
     ])

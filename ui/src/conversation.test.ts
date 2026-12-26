@@ -827,7 +827,7 @@ describe('what a request produced', () => {
       setLanguage(language);
       expect(t('hablar.st.bounced')).not.toMatch(/conflict/i);
       expect(t('toca.sub.bounced')).not.toMatch(/conflict/i);
-      expect(t('sheet.dipBounced', { n: 2 })).not.toMatch(/conflict/i);
+      expect(t('sheet.dipBounced')).not.toMatch(/conflict/i);
     }
     setLanguage('en');
   });
