@@ -13,7 +13,10 @@ export type CopySituation =
   | { is: 'queued' };
 
 // Why the copy of a closed task is still there.
-export type CopyReason = 'removing' | 'unknown' | 'locked' | 'inside' | 'files' | 'empty' | 'left';
+export type CopyReason =
+  'removing' | 'unknown' | 'locked' | 'half' | 'inside' | 'files' | 'empty' | 'left';
+
+export type CopyHalf = 'rebase' | 'merge' | 'cherry-pick' | 'revert' | 'bisect';
 
 // What deleting a copy would lose, as it was when it was read.
 export type CopyLoss = {
@@ -28,6 +31,12 @@ export type CopyLoss = {
   locked: boolean;
   // Otea cannot tell what it holds: git did not answer, or does not list the folder.
   unknown: boolean;
+  // What git is half way through in it.
+  half: CopyHalf | null;
+  // Files git was told not to watch (assume-unchanged, skip-worktree): they may have changed.
+  hidden: number;
+  // An ignored folder is too big to look through whole for a repository.
+  unseen: boolean;
   // An empty folder.
   empty: boolean;
 };
@@ -46,8 +55,18 @@ export type Copy = {
   // What the page was shown: a delete is refused when the copy is no longer as it was.
   stamp: string;
   loss: CopyLoss;
+  // Git did not list the repository's worktrees: whose it is cannot be told, so it is not deleted.
+  cannotTell: boolean;
+  // Here a folder in use cannot be noticed (only Windows refuses to move one).
+  useUnseen: boolean;
 } & (
-  | { group: 'open'; item: { id: string; title: string }; situation: CopySituation }
+  | {
+      group: 'open';
+      item: { id: string; title: string };
+      situation: CopySituation;
+      // Closing the item takes it away, if nothing in it is unsaved.
+      goes: boolean;
+    }
   | { group: 'closed'; item: { id: string; title: string }; reason: CopyReason }
   | { group: 'none' }
 );
@@ -55,6 +74,12 @@ export type Copy = {
 export type CopyGroup = Copy['group'];
 
 export const lossNothing = (loss: CopyLoss): boolean =>
-  loss.files === 0 && loss.commits === 0 && !loss.inside && !loss.unknown;
+  loss.files === 0 &&
+  loss.commits === 0 &&
+  loss.hidden === 0 &&
+  loss.half === null &&
+  !loss.inside &&
+  !loss.unknown &&
+  !loss.unseen;
 
 export const COPY_FILES_SHOWN = 5;

@@ -1020,6 +1020,11 @@ export async function fetchCopies(signal: AbortSignal): Promise<Copy[]> {
   return ((await (await get('/api/project/copies', signal)).json()) as { copies: Copy[] }).copies;
 }
 
+export async function fetchCopy(key: string, signal: AbortSignal): Promise<Copy> {
+  const response = await get(`/api/project/copies/one?key=${encodeURIComponent(key)}`, signal);
+  return ((await response.json()) as { copy: Copy }).copy;
+}
+
 export async function fetchCopySize(key: string, signal: AbortSignal): Promise<number> {
   const response = await get(`/api/project/copies/size?key=${encodeURIComponent(key)}`, signal);
   return ((await response.json()) as { bytes: number }).bytes;

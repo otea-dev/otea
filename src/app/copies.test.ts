@@ -1,8 +1,11 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -12,13 +15,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, errores, step } from '../core/board/testing.ts';
-import type { Copy } from '../core/copies.ts';
+import { type Copy, lossNothing } from '../core/copies.ts';
 import { updateItemState } from '../store/queries.ts';
-import { countCopies, deleteCopy, listCopies, sizeOfCopy } from './copies.ts';
+import { countCopies, deleteCopy, listCopies, readCopy, sizeOfCopy } from './copies.ts';
+import { COPY_MARK, markOf } from './copy.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { handoffItem } from './next.ts';
-import type { Project } from './project.ts';
+import { initProject, type Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 
 // The working copies of the agents that stay on the disk: which group each is in and why, what
@@ -163,8 +167,8 @@ describe('deleting a copy', () => {
     symlinkSync(join(root, 'node_modules'), join(tree, 'node_modules'), 'junction');
     writeFileSync(join(tree, 'new.txt'), 'x');
     const copy = await named('by-hand');
-    // The link is not measured: only the copy's own files are.
-    expect((await sizeOfCopy(project, copy.key, env)).files).toBeLessThan(5);
+    // The link is not measured: only the copy's own files are (.git, .gitignore, new.txt).
+    expect((await sizeOfCopy(project, copy.key, env)).files).toBe(3);
 
     expect(await remove(copy)).toEqual({ deleted: true });
 
@@ -210,5 +214,204 @@ describe('deleting a copy', () => {
     expect(await remove(await named('gone'))).toEqual({ deleted: true });
 
     expect(countCopies(project, env)).toBe(0);
+  });
+
+  it('refuses one that changed only inside a file already not saved', async () => {
+    const tree = worktree('by-hand');
+    writeFileSync(join(tree, 'new.txt'), 'x');
+    const seen = await named('by-hand');
+    writeFileSync(join(tree, 'new.txt'), 'much more work');
+
+    expect(await remove(seen)).toEqual({ deleted: false, why: 'changed' });
+    expect(existsSync(join(tree, 'new.txt'))).toBe(true);
+  });
+
+  it('refuses one with another copy inside', async () => {
+    const outer = worktree('outer');
+    git(root, 'worktree', 'add', '-q', join(outer, 'inner'), '-b', 'change/inner');
+
+    expect(await remove(await named('outer'))).toEqual({ deleted: false, why: 'holds_copies' });
+    expect(existsSync(join(outer, 'inner'))).toBe(true);
+  });
+
+  // Only Windows refuses to move a folder a program works in.
+  it.runIf(process.platform === 'win32')('refuses a folder in use', async () => {
+    const tree = worktree('by-hand');
+    const seen = await named('by-hand');
+    await withProgramIn(tree, async () => {
+      expect(await remove(seen)).toEqual({ deleted: false, why: 'in_use' });
+    });
+    expect(existsSync(join(tree, '.git'))).toBe(true);
+  });
+
+  it('never says deleted while what is left of the folder is there', async () => {
+    const held = join(under('old.leaving'), 'sub');
+    mkdirSync(held, { recursive: true });
+    writeFileSync(join(held, 'f'), 'x');
+    const half = await named('old');
+    const attempt = async () => {
+      expect(await remove(half)).toEqual({ deleted: false, why: 'unfinished' });
+    };
+    if (process.platform === 'win32') await withProgramIn(held, attempt);
+    else {
+      chmodSync(held, 0o500);
+      try {
+        await attempt();
+      } finally {
+        chmodSync(held, 0o700);
+      }
+    }
+    expect(await named('old')).toMatchObject({ removing: true });
+  });
+});
+
+async function withProgramIn(folder: string, work: () => Promise<void>): Promise<void> {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    cwd: folder,
+    stdio: 'ignore',
+  });
+  await once(child, 'spawn');
+  try {
+    await work();
+  } finally {
+    const gone = once(child, 'exit');
+    child.kill();
+    await gone;
+  }
+}
+
+describe('whose a copy is', () => {
+  const errorOn = (branch: string) =>
+    createItem(project, {
+      collection: 'Errores',
+      title: 'Broken',
+      fields: { Rama: branch },
+      actor: you,
+      channel: 'ui',
+    }).id;
+
+  it('is an open task’s by the mark Otea left in it', async () => {
+    const open = item('Open');
+    const tree = worktree('other-name');
+    writeFileSync(markOf(tree, COPY_MARK) as string, JSON.stringify({ id: open }));
+
+    expect(await named('other-name')).toMatchObject({ group: 'open', item: { id: open } });
+    expect(await remove(await named('other-name'))).toEqual({ deleted: false, why: 'open' });
+  });
+
+  it('is an open task’s by the branch it names, also half way through a rebase', async () => {
+    const open = errorOn('fix/x');
+    const tree = worktree('other-name', 'fix/x');
+    expect(await named('other-name')).toMatchObject({ group: 'open', item: { id: open } });
+
+    writeFileSync(join(tree, 'f'), 'theirs');
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-qm', 'theirs');
+    writeFileSync(join(root, 'f'), 'ours');
+    git(root, 'add', 'f');
+    git(root, 'commit', '-qm', 'ours');
+    expect(() => git(tree, 'rebase', 'main')).toThrow();
+
+    expect(await named('other-name')).toMatchObject({
+      group: 'open',
+      item: { id: open },
+      branch: 'fix/x',
+      loss: { half: 'rebase' },
+    });
+  });
+
+  it('cannot be told when git lists no copy, and then nothing is deleted', async () => {
+    errorOn('fix/x');
+    const tree = worktree('other-name', 'fix/x');
+    writeFileSync(join(root, '.git', 'config'), '[broken');
+
+    const copy = await named('other-name');
+    expect(copy.cannotTell).toBe(true);
+    expect(await remove(copy)).toEqual({ deleted: false, why: 'cannot_tell' });
+    expect(existsSync(join(tree, '.gitignore'))).toBe(true);
+  });
+
+  it('is another project’s when its repository is, and is then left alone', async () => {
+    const above = realpathSync.native(mkdtempSync(join(tmpdir(), 'otea-copies-above-')));
+    const made: Project[] = [];
+    try {
+      for (const name of ['mine', 'theirs']) {
+        const repo = join(above, name);
+        mkdirSync(repo);
+        git(repo, 'init', '-q', '-b', 'main');
+        writeFileSync(join(repo, '.gitignore'), '.otea\n');
+        git(repo, 'add', '.');
+        git(repo, 'commit', '-qm', 'init');
+      }
+      const first = initProject(above, {}, env);
+      made.push(first);
+      made.push(initProject(join(above, 'theirs'), { here: true }, env));
+      for (const name of ['mine', 'theirs'])
+        git(
+          join(above, name),
+          'worktree',
+          'add',
+          '-q',
+          join(above, name, '.otea', 'worktrees', `in-${name}`),
+          '-b',
+          'change/x',
+        );
+
+      const copies = await listCopies(first, env);
+      expect(copies.map((copy) => copy.name)).toEqual(['in-mine']);
+      expect(countCopies(first, env)).toBe(1);
+      const [theirs] = await listCopies(made[1] as Project, env);
+      await expect(
+        deleteCopy(first, { key: theirs?.key ?? '', stamp: theirs?.stamp ?? '' }, env),
+      ).rejects.toThrow(/not there/);
+    } finally {
+      for (const each of made) each.db.close();
+      rmSync(above, { recursive: true, force: true, maxRetries: 10 });
+    }
+  });
+});
+
+describe('never «nothing to lose» of what Otea did not see', () => {
+  const judged = async (name: string) => readCopy(project, (await named(name)).key, env);
+  const commit = (tree: string, file: string, text: string) => {
+    writeFileSync(join(tree, file), text);
+    git(tree, 'add', file);
+    git(tree, 'commit', '-qm', file);
+  };
+
+  it('says a merge half done', async () => {
+    const tree = worktree('merging');
+    commit(tree, 'f', 'theirs');
+    commit(root, 'f', 'ours');
+    expect(() => git(tree, 'merge', 'main')).toThrow();
+
+    expect((await judged('merging')).loss.half).toBe('merge');
+  });
+
+  it('says files git was told not to watch', async () => {
+    const tree = worktree('quiet');
+    git(tree, 'update-index', '--assume-unchanged', '.gitignore');
+    writeFileSync(join(tree, '.gitignore'), '.otea\nchanged\n');
+
+    const { loss } = await judged('quiet');
+    expect(loss).toMatchObject({ files: 0, hidden: 1 });
+    expect(lossNothing(loss)).toBe(false);
+  });
+
+  it('finds a repository in a folder git ignores', async () => {
+    const tree = worktree('ignored');
+    mkdirSync(join(tree, 'node_modules', 'pkg'), { recursive: true });
+    git(join(tree, 'node_modules', 'pkg'), 'init', '-q');
+
+    expect((await judged('ignored')).loss).toMatchObject({ inside: true, files: 0 });
+  });
+
+  it('counts the commits of an emptied folder git still lists on no branch', async () => {
+    const tree = worktree('emptied');
+    git(tree, 'checkout', '-q', '--detach');
+    commit(tree, 'work.txt', 'x');
+    for (const name of readdirSync(tree)) rmSync(join(tree, name), { recursive: true });
+
+    expect((await judged('emptied')).loss).toMatchObject({ empty: true, commits: 1 });
   });
 });

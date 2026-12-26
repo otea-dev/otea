@@ -5,6 +5,7 @@ import {
   countCopies,
   deleteCopy,
   listCopies,
+  readCopy,
   sizeOfCopy,
 } from '../app/copies.ts';
 import { diskView, restoreFiles, setFreeAfter } from '../app/disk.ts';
@@ -28,6 +29,8 @@ const REFUSED: Record<CopyRefusal, string> = {
   in_use: 'A program is using this folder, so nothing was touched. Close it and try again',
   holds_copies: 'Git lists another working copy inside this folder, so it was not deleted',
   left: 'A removal of an earlier copy of this name is not finished. Delete that one first',
+  cannot_tell: 'Git did not answer, so Otea cannot tell whose this copy is. Nothing was deleted',
+  unfinished: 'The removal was not finished: what is left stays in the list',
 };
 const Restore = z.union([
   z.object({ item: z.string().min(1).max(100) }),
@@ -44,6 +47,11 @@ export function diskApi(project: Project, doors: DiskDoors): Hono<OteaEnv> {
       assertDesk(c, doors.auth);
       return c.json({ copies: await listCopies(project, doors.env) });
     })
+    .get('/project/copies/one', async (c) => {
+      assertDesk(c, doors.auth);
+      const copy = await readCopy(project, c.req.query('key') ?? '', doors.env);
+      return c.json({ copy });
+    })
     .get('/project/copies/size', async (c) => {
       assertDesk(c, doors.auth);
       const key = c.req.query('key') ?? '';
@@ -58,6 +66,8 @@ export function diskApi(project: Project, doors: DiskDoors): Hono<OteaEnv> {
       }
       const done = await deleteCopy(project, parsed.data, doors.env);
       if (!done.deleted) {
+        // Part of the folder is gone by then.
+        if (done.why === 'unfinished') doors.changed();
         throw new RejectedRequest(409, `copy_${done.why}`, REFUSED[done.why]);
       }
       doors.changed();

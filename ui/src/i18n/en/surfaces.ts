@@ -352,10 +352,16 @@ export const surfaces = {
   'copies.held': 'Held by {agent}: {status}',
   'copies.queued': 'No agent has it',
   'copies.why.files': {
-    one: '{count} file not committed',
-    other: '{count} files not committed',
+    one: '{count} file not saved in git',
+    other: '{count} files not saved in git',
   },
-  'copies.why.locked': 'Locked with git',
+  'copies.why.locked': 'Somebody locked it in git',
+  'copies.why.half': 'Git is half way through something in it',
+  'copies.why.cannotTell': 'Git did not answer, so it cannot be deleted from here now',
+  'copies.group.unknown': 'Otea cannot tell whose these are',
+  'copies.group.unknown.note': 'Git did not answer. None of them can be deleted from here now.',
+  'copies.goes': 'goes by itself when the task closes',
+  'copies.group.open.stay': 'Delete is not offered while the task is open.',
   'copies.why.inside': 'Has a repository of its own inside',
   'copies.why.unknown': 'Otea cannot tell what it holds: git does not list it or did not answer',
   'copies.why.empty': 'An empty folder',
@@ -365,9 +371,21 @@ export const surfaces = {
   'copies.delete': 'Delete',
   'copies.delete.of': 'Delete the copy {name}',
   'copies.lose.files': {
-    one: '{count} file not committed is lost: {names}',
-    other: '{count} files not committed are lost: {names}',
+    one: '{count} file not saved in git is lost: {names}',
+    other: '{count} files not saved in git are lost: {names}',
   },
+  'copies.lose.hidden': {
+    one: 'Git was told not to watch {count} file: Otea cannot tell whether it changed',
+    other: 'Git was told not to watch {count} files: Otea cannot tell whether they changed',
+  },
+  'copies.lose.half.rebase': 'A rebase is half done in it: what was done so far may be lost',
+  'copies.lose.half.merge': 'A merge is half done in it: what was settled so far is lost',
+  'copies.lose.half.cherry-pick':
+    'A cherry-pick is half done in it: what was done so far may be lost',
+  'copies.lose.half.revert': 'A revert is half done in it: what was done so far may be lost',
+  'copies.lose.half.bisect': 'A search for a bad commit (bisect) is half done in it, and is lost',
+  'copies.lose.unseen':
+    'Otea did not look at everything in the folders git ignores: a repository there would be lost',
   'copies.lose.more': '{names} and {count} more',
   'copies.lose.commits': {
     one: '{count} commit that is on no branch or remote is lost',
@@ -378,7 +396,8 @@ export const surfaces = {
   'copies.lose.unknown': 'Otea cannot tell what is in it, so anything there may be lost',
   'copies.lose.nothing': 'Nothing to lose: every file and commit git follows is saved',
   'copies.lose.empty': 'The folder is empty: nothing to lose',
-  'copies.lose.locked': 'Somebody locked it with git',
+  'copies.lose.locked': 'Somebody locked it in git',
+  'copies.confirm.useUnseen': 'Otea cannot tell whether an agent is working in it.',
   'copies.confirm.title': 'Delete the copy {name}?',
   'copies.confirm.size': 'It takes {size} on the disk.',
   'copies.confirm.ignored': 'Files git ignores, such as dependencies and local settings, go too.',
@@ -396,6 +415,10 @@ export const surfaces = {
     'Git lists another working copy inside this folder, so it was not deleted.',
   'copies.refused.copy_left':
     'A removal of an earlier copy with this name is not finished. Delete that one first.',
+  'copies.refused.copy_cannot_tell':
+    'Git did not answer, so Otea cannot tell whose copy this is. Nothing was deleted.',
+  'copies.refused.copy_unfinished':
+    'The removal was not finished: what is left of the folder stays in the list.',
 
   'settings.copy': 'copy',
   'settings.copied': 'copied',

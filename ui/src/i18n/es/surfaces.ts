@@ -360,10 +360,16 @@ export const surfaces = {
   'copies.held': 'Lo tiene {agent}: {status}',
   'copies.queued': 'Ningún agente lo tiene',
   'copies.why.files': {
-    one: '{count} archivo sin confirmar',
-    other: '{count} archivos sin confirmar',
+    one: '{count} archivo sin guardar en git',
+    other: '{count} archivos sin guardar en git',
   },
-  'copies.why.locked': 'Bloqueada con git',
+  'copies.why.locked': 'Alguien la bloqueó en git',
+  'copies.why.half': 'Git dejó algo a medias en ella',
+  'copies.why.cannotTell': 'Git no respondió, así que ahora no se puede borrar desde aquí',
+  'copies.group.unknown': 'Otea no puede saber de quién son',
+  'copies.group.unknown.note': 'Git no respondió. Ahora no se puede borrar ninguna desde aquí.',
+  'copies.goes': 'se quita sola al cerrarse el ítem',
+  'copies.group.open.stay': 'No se pueden borrar mientras el ítem esté abierto.',
   'copies.why.inside': 'Tiene un repositorio propio dentro',
   'copies.why.unknown': 'Otea no puede saber qué tiene: git no la muestra o no respondió',
   'copies.why.empty': 'Una carpeta vacía',
@@ -373,9 +379,22 @@ export const surfaces = {
   'copies.delete': 'Borrar',
   'copies.delete.of': 'Borrar la copia {name}',
   'copies.lose.files': {
-    one: 'Se pierde {count} archivo sin confirmar: {names}',
-    other: 'Se pierden {count} archivos sin confirmar: {names}',
+    one: 'Se pierde {count} archivo sin guardar en git: {names}',
+    other: 'Se pierden {count} archivos sin guardar en git: {names}',
   },
+  'copies.lose.hidden': {
+    one: 'A git se le dijo que no mire {count} archivo: Otea no puede saber si cambió',
+    other: 'A git se le dijo que no mire {count} archivos: Otea no puede saber si cambiaron',
+  },
+  'copies.lose.half.rebase': 'Hay un rebase a medias: lo hecho hasta ahora puede perderse',
+  'copies.lose.half.merge': 'Hay una fusión a medias: lo resuelto hasta ahora se pierde',
+  'copies.lose.half.cherry-pick':
+    'Hay un cherry-pick a medias: lo hecho hasta ahora puede perderse',
+  'copies.lose.half.revert': 'Hay un revert a medias: lo hecho hasta ahora puede perderse',
+  'copies.lose.half.bisect':
+    'Hay una búsqueda del commit con el fallo (bisect) a medias, y se pierde',
+  'copies.lose.unseen':
+    'Otea no miró todo en las carpetas que git ignora: un repositorio que esté ahí se perdería',
   'copies.lose.more': '{names} y {count} más',
   'copies.lose.commits': {
     one: 'Se pierde {count} commit que no está en ninguna rama ni remoto',
@@ -386,7 +405,8 @@ export const surfaces = {
   'copies.lose.unknown': 'Otea no puede saber qué hay dentro: cualquier cosa de ahí puede perderse',
   'copies.lose.nothing': 'No hay nada que perder: todo lo que git sigue está guardado',
   'copies.lose.empty': 'La carpeta está vacía: no hay nada que perder',
-  'copies.lose.locked': 'Alguien la bloqueó con git',
+  'copies.lose.locked': 'Alguien la bloqueó en git',
+  'copies.confirm.useUnseen': 'Otea no puede saber si un agente está trabajando en ella.',
   'copies.confirm.title': '¿Borrar la copia {name}?',
   'copies.confirm.size': 'Ocupa {size} en el disco.',
   'copies.confirm.ignored':
@@ -405,6 +425,10 @@ export const surfaces = {
     'Git muestra otra copia de trabajo dentro de esta carpeta, así que no se borró.',
   'copies.refused.copy_left':
     'Hay una copia anterior con este nombre que no terminó de quitarse. Borra esa primero.',
+  'copies.refused.copy_cannot_tell':
+    'Git no respondió, así que Otea no puede saber de quién es esta copia. No se borró nada.',
+  'copies.refused.copy_unfinished':
+    'No se terminó de quitar: lo que queda de la carpeta sigue en la lista.',
 
   'settings.copy': 'copiar',
   'settings.copied': 'copiado',

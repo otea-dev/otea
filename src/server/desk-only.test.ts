@@ -162,18 +162,20 @@ describe('desk-only routes, with LAN access on', () => {
       },
     );
 
-    it.each(['/api/project/copies', '/api/project/copies/count', '/api/project/copies/size?key=x'])(
-      'does not let a paired device read %s',
-      async (path) => {
-        const response = await server.app.request(
-          `/p/${project.identity.id}${path}`,
-          { headers: { host: LAN_HOST, cookie: phoneCookie } },
-          { incoming: { socket: { remoteAddress: PHONE } } },
-        );
+    it.each([
+      '/api/project/copies',
+      '/api/project/copies/count',
+      '/api/project/copies/one?key=x',
+      '/api/project/copies/size?key=x',
+    ])('does not let a paired device read %s', async (path) => {
+      const response = await server.app.request(
+        `/p/${project.identity.id}${path}`,
+        { headers: { host: LAN_HOST, cookie: phoneCookie } },
+        { incoming: { socket: { remoteAddress: PHONE } } },
+      );
 
-        expect(response.status).toBe(403);
-      },
-    );
+      expect(response.status).toBe(403);
+    });
 
     it('changes nothing for a paired device', async () => {
       const before = await settings();

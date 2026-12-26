@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, realpathSync } from 'node:fs';
+import { type Dirent, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import {
   COPY_FILES_SHOWN,
   type Copy,
+  type CopyHalf,
   type CopyLoss,
   type CopyReason,
   type CopySituation,
@@ -15,7 +17,7 @@ import { type Size, sizeOfTree } from './disk-size.ts';
 import { otherBranches } from './item-copy.ts';
 import { type Item, listItems, systemClock } from './items.ts';
 import { listAgents } from './presence.ts';
-import type { Env, Project } from './project.ts';
+import { type Env, ofAnotherProject, type Project } from './project.ts';
 import { projectCheckouts } from './repos.ts';
 import { kindOfTurn } from './standing.ts';
 import {
@@ -56,6 +58,8 @@ const keyOf = (checkout: string, name: string): string => {
 function foldersOf(project: Project, env: Env): Folder[] {
   const checkouts: string[] = [];
   for (const each of projectCheckouts(project, env)) {
+    // A repository below this project's folder may be another project's: its copies are its own.
+    if (ofAnotherProject(project, each, env)) continue;
     if (!checkouts.some((seen) => samePlace(seen, each))) checkouts.push(each);
   }
   return checkouts.flatMap((checkout) => {
@@ -145,8 +149,10 @@ type State = {
   branch: string | null;
   head: string | null;
   committedAt: string | null;
-  // Every file not committed; the page is shown the first few.
+  // Every file not committed or not watched, with its size and time: part of the stamp.
   files: readonly string[];
+  // Git did not list the repository's worktrees.
+  cannotTell: boolean;
   // A removal left half way (`<name>.leaving`).
   removing: boolean;
   // Git lists another worktree inside it: never deleted from here.
@@ -161,10 +167,124 @@ const NOTHING: CopyLoss = {
   locked: false,
   unknown: false,
   empty: false,
+  half: null,
+  hidden: 0,
+  unseen: false,
 };
 
-// What the folder holds now.
-async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined): Promise<State> {
+// What git is half way through, by what it left in the worktree's git folder.
+const HALF: readonly (readonly [string, CopyHalf])[] = [
+  ['rebase-merge', 'rebase'],
+  ['rebase-apply', 'rebase'],
+  ['MERGE_HEAD', 'merge'],
+  ['CHERRY_PICK_HEAD', 'cherry-pick'],
+  ['REVERT_HEAD', 'revert'],
+  ['BISECT_LOG', 'bisect'],
+];
+
+const textOf = (file: string): string => {
+  try {
+    return readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+};
+
+// The branch a rebase or a bisect left the worktree off: git lists it as detached meanwhile.
+function branchLeft(dir: string): string | null {
+  for (const how of ['rebase-merge', 'rebase-apply']) {
+    const ref = textOf(join(dir, how, 'head-name'));
+    if (ref.startsWith('refs/heads/')) return ref.slice('refs/heads/'.length);
+  }
+  const bisected = textOf(join(dir, 'BISECT_START'));
+  return bisected === '' || /^[0-9a-f]{40,64}$/.test(bisected) ? null : bisected;
+}
+
+// Commits of `head` that no branch, tag or remote holds; undefined when git does not say.
+async function onNoBranch(cwd: string, head: string): Promise<number | undefined> {
+  const count = await git(
+    cwd,
+    ...TREE,
+    'rev-list',
+    '--count',
+    head,
+    '--not',
+    '--branches',
+    '--tags',
+    '--remotes',
+  );
+  return count === undefined ? undefined : Number(count.trim());
+}
+
+// The files git was told not to watch. A sparse checkout's own are no surprise.
+async function unwatched(tree: string): Promise<string[] | undefined> {
+  const listed = await git(tree, ...TREE, 'ls-files', '-v', '-z');
+  if (listed === undefined) return undefined;
+  const marked = listed.split('\0').filter((line) => /^[a-zS] /.test(line));
+  if (marked.length === 0) return [];
+  const sparse =
+    (await git(tree, ...TREE, 'config', '--bool', 'core.sparseCheckout'))?.trim() === 'true';
+  return marked.filter((line) => !(sparse && line.startsWith('S '))).map((line) => line.slice(2));
+}
+
+// How many names are looked at in one copy's ignored folders.
+const LOOK_LIMIT = 100_000;
+
+// Whether a repository sits in a folder git ignores, where its `status` never looks. No link is
+// followed. `unseen`: there is more than Otea looks through.
+async function ignoredRepository(tree: string): Promise<{ inside: boolean; unseen: boolean }> {
+  const listed = await git(
+    tree,
+    ...TREE,
+    'ls-files',
+    '--others',
+    '--ignored',
+    '--exclude-standard',
+    '--directory',
+    '-z',
+  );
+  if (listed === undefined) return { inside: false, unseen: true };
+  const waiting = listed
+    .split('\0')
+    .filter((line) => line.endsWith('/'))
+    .map((line) => join(tree, line));
+  let seen = 0;
+  let unseen = false;
+  for (let folder = waiting.pop(); folder !== undefined; folder = waiting.pop()) {
+    if (seen > LOOK_LIMIT) return { inside: false, unseen: true };
+    let entries: Dirent[];
+    try {
+      if ((await lstat(folder)).isSymbolicLink()) continue;
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch {
+      unseen = true;
+      continue;
+    }
+    seen += entries.length;
+    if (entries.some((entry) => entry.name === '.git')) return { inside: true, unseen };
+    for (const entry of entries) if (entry.isDirectory()) waiting.push(join(folder, entry.name));
+  }
+  return { inside: false, unseen };
+}
+
+// A file as it is now: an edit of one already listed changes it.
+async function seenAs(tree: string, file: string): Promise<string> {
+  try {
+    const info = await lstat(join(tree, file));
+    return `${file} ${info.size} ${info.mtimeMs}`;
+  } catch {
+    return `${file} gone`;
+  }
+}
+
+const TREE = ['--no-optional-locks', '-c', 'core.quotePath=false'];
+
+// What the folder holds now. `deep`: ignored folders are looked through too.
+async function stateOf(
+  folder: Folder,
+  listed: readonly Worktree[] | undefined,
+  deep = false,
+): Promise<State> {
   const { path, name } = folder;
   const empty = isEmpty(path);
   const at = listed === undefined ? undefined : await listedAt(path, listed);
@@ -177,10 +297,18 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
     files: [],
     removing: name.endsWith(LEAVING) && at?.here === undefined,
     holdsCopies: at?.deeper ?? false,
+    cannotTell: listed === undefined,
   };
   if (empty === true) {
     state.loss.empty = true;
     state.branch = at?.here?.branch ?? null;
+    state.head = at?.here?.head ?? null;
+    // Git still knows it: a commit made there with no branch is held by nothing else.
+    if (at?.here !== undefined && state.branch === null && state.head !== null) {
+      const lost = await onNoBranch(folder.checkout, state.head);
+      if (lost === undefined) state.loss.unknown = true;
+      else state.loss.commits = lost;
+    }
     return state;
   }
   const dir = gitDirOf(path);
@@ -189,14 +317,14 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
     state.loss.inside = isThere(join(path, '.git')) && dir === join(path, '.git');
     return state;
   }
-  state.branch = at.here.branch;
+  state.branch = at.here.branch ?? branchLeft(dir);
   state.head = at.here.head;
   state.loss.locked = isThere(join(dir, 'locked'));
-  const tree = ['--no-optional-locks', '-c', 'core.quotePath=false'];
-  const [status, lost, date, modules] = await Promise.all([
+  state.loss.half = HALF.find(([file]) => isThere(join(dir, file)))?.[1] ?? null;
+  const [status, lost, date, modules, hidden, ignored] = await Promise.all([
     git(
       path,
-      ...tree,
+      ...TREE,
       'status',
       '--porcelain',
       '-z',
@@ -204,21 +332,26 @@ async function stateOf(folder: Folder, listed: readonly Worktree[] | undefined):
       '--no-renames',
       '--ignore-submodules=none',
     ),
-    git(path, ...tree, 'rev-list', '--count', 'HEAD', '--not', '--branches', '--tags', '--remotes'),
-    git(path, ...tree, 'log', '-1', '--format=%cI', 'HEAD'),
+    onNoBranch(path, 'HEAD'),
+    git(path, ...TREE, 'log', '-1', '--format=%cI', 'HEAD'),
     submodulesInUse(path),
+    unwatched(path),
+    deep ? ignoredRepository(path) : { inside: false, unseen: false },
   ]);
-  if (status === undefined || lost === undefined || modules === undefined)
+  if (status === undefined || lost === undefined || modules === undefined || hidden === undefined)
     state.loss.unknown = true;
   const entries = (status ?? '').split('\0').filter((line) => line !== '');
   // A folder git names as a whole is a repository of its own in it.
   const nested = entries.filter((line) => line.startsWith('?? ') && line.endsWith('/'));
   const files = entries.filter((line) => !nested.includes(line)).map((line) => line.slice(3));
-  state.files = files;
+  state.files = await Promise.all([...files, ...(hidden ?? [])].map((file) => seenAs(path, file)));
   state.loss.files = files.length;
   state.loss.names = files.slice(0, COPY_FILES_SHOWN);
-  state.loss.commits = Number(lost?.trim() || 0);
-  state.loss.inside = nested.length > 0 || modules === true || isThere(join(dir, 'modules'));
+  state.loss.commits = lost ?? 0;
+  state.loss.hidden = hidden?.length ?? 0;
+  state.loss.unseen = ignored.unseen;
+  state.loss.inside =
+    ignored.inside || nested.length > 0 || modules === true || isThere(join(dir, 'modules'));
   state.committedAt = date?.trim() || null;
   return state;
 }
@@ -237,12 +370,13 @@ function reasonOf({ loss, removing }: State): CopyReason {
   if (loss.empty) return 'empty';
   if (loss.unknown) return 'unknown';
   if (loss.locked) return 'locked';
+  if (loss.half !== null) return 'half';
   if (loss.inside) return 'inside';
   return loss.files > 0 ? 'files' : 'left';
 }
 
 // Which task a copy is of, and the page's view of it.
-function copyOf(state: State, owners: Owners): Copy {
+function copyOf(project: Project, state: State, owners: Owners): Copy {
   const { folder, removing } = state;
   const name = removing ? folder.name.slice(0, -LEAVING.length) : folder.name;
   const mark = removing ? undefined : readCopyMark(folder.path);
@@ -263,6 +397,8 @@ function copyOf(state: State, owners: Owners): Copy {
     committedAt: state.committedAt,
     removing,
     loss: state.loss,
+    cannotTell: state.cannotTell,
+    useUnseen: process.platform !== 'win32',
     stamp: stampOf(state, `${group} ${item?.id ?? ''}`),
   };
   if (open !== undefined)
@@ -271,6 +407,8 @@ function copyOf(state: State, owners: Owners): Copy {
       group: 'open',
       item: { id: open.id, title: open.title },
       situation: owners.situationOf(open),
+      // The tidy at a close looks only here (app/tidy.ts).
+      goes: folder.name === open.id && samePlace(folder.checkout, project.root),
     };
   if (group === 'closed' && item !== undefined)
     return {
@@ -310,7 +448,7 @@ export async function listCopies(project: Project, env: Env = process.env): Prom
     stateOf(folder, await listOf(folder.checkout)),
   );
   const owners = ownersOf(project);
-  return states.map((state) => copyOf(state, owners));
+  return states.map((state) => copyOf(project, state, owners));
 }
 
 const folderAt = (project: Project, env: Env, key: string): Folder => {
@@ -329,7 +467,20 @@ export async function sizeOfCopy(
   return sizeOfTree(folderAt(project, env, key).path, signal);
 }
 
-export type CopyRefusal = 'open' | 'changed' | 'in_use' | 'holds_copies' | 'left';
+// One copy read whole, ignored folders looked through too: what the person is shown before a delete,
+// with the stamp the delete takes.
+export async function readCopy(
+  project: Project,
+  key: string,
+  env: Env = process.env,
+): Promise<Copy> {
+  const folder = folderAt(project, env, key);
+  const state = await stateOf(folder, await worktreesOf(folder.checkout), true);
+  return copyOf(project, state, ownersOf(project));
+}
+
+export type CopyRefusal =
+  'open' | 'cannot_tell' | 'changed' | 'in_use' | 'holds_copies' | 'left' | 'unfinished';
 export type Deleted = { deleted: true } | { deleted: false; why: CopyRefusal };
 
 // The person's delete of one copy, as they were shown it (`stamp`). Judged again just before the
@@ -343,23 +494,22 @@ export async function deleteCopy(
   const id = found.name.endsWith(LEAVING) ? found.name.slice(0, -LEAVING.length) : found.name;
   return alone(found.checkout, id, async (): Promise<Deleted> => {
     const folder = folderAt(project, env, key);
-    const state = await stateOf(folder, await worktreesOf(folder.checkout));
-    const copy = copyOf(state, ownersOf(project));
+    const state = await stateOf(folder, await worktreesOf(folder.checkout), true);
+    const copy = copyOf(project, state, ownersOf(project));
     if (copy.group === 'open') return { deleted: false, why: 'open' };
+    if (copy.cannotTell) return { deleted: false, why: 'cannot_tell' };
     if (state.holdsCopies) return { deleted: false, why: 'holds_copies' };
     if (copy.stamp !== stamp) return { deleted: false, why: 'changed' };
     const { checkout, path } = folder;
     if (!isFolder(path) || samePlace(checkout, path)) return { deleted: false, why: 'changed' };
-    if (state.removing) {
-      const tree = path.slice(0, -LEAVING.length);
-      await takeAway(checkout, tree).catch(() => undefined);
-    } else {
+    const tree = state.removing ? path.slice(0, -LEAVING.length) : path;
+    if (!state.removing) {
       // What an earlier removal left under this name is listed apart, and goes first.
       if (isThere(leavingOf(path))) return { deleted: false, why: 'left' };
       if (!(await moveAside(path))) return { deleted: false, why: 'in_use' };
-      // What cannot go stays under the leaving name, listed as a removal not finished.
-      await takeAway(checkout, path).catch(() => undefined);
     }
-    return { deleted: true };
+    // What cannot go stays under the leaving name, listed as a removal not finished.
+    await takeAway(checkout, tree).catch(() => undefined);
+    return isThere(leavingOf(tree)) ? { deleted: false, why: 'unfinished' } : { deleted: true };
   });
 }

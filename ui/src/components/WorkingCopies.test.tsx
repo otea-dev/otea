@@ -18,9 +18,19 @@ const loss = (over: Partial<CopyLoss> = {}): CopyLoss => ({
   locked: false,
   unknown: false,
   empty: false,
+  half: null,
+  hidden: 0,
+  unseen: false,
   ...over,
 });
-const base = { repo: undefined, branch: 'otea/x', committedAt: null, removing: false };
+const base = {
+  repo: undefined,
+  branch: 'otea/x',
+  committedAt: null,
+  removing: false,
+  cannotTell: false,
+  useUnseen: true,
+};
 const COPIES = [
   {
     ...base,
@@ -59,6 +69,11 @@ beforeEach(() => {
     }
     if (url.includes('/copies/count')) return json({ count });
     if (url.includes('/copies/size')) return json({ bytes: 2048 });
+    // Read again for the question: a file more than the list showed, and the stamp of that.
+    if (url.includes('/copies/one'))
+      return json({
+        copy: { ...COPIES[1], stamp: 's3', loss: loss({ files: 8, names: ['a.ts', 'b.ts'] }) },
+      });
     return json({ copies: COPIES });
   });
 });
@@ -94,14 +109,16 @@ describe('the working copies in Disk space', () => {
     await press(
       document.querySelector<HTMLButtonElement>('[aria-label="Delete the copy by-hand"]'),
     );
-    expect(text()).toContain('7 files not committed are lost: a.ts, b.ts and 5 more');
+    await settle();
+    expect(text()).toContain('8 files not saved in git are lost: a.ts, b.ts and 6 more');
+    expect(text()).toContain('Otea cannot tell whether an agent is working in it.');
     expect(text()).toContain('The branch otea/x stays.');
     expect(text()).toContain('This cannot be undone.');
     expect(posted).toEqual([]);
 
     await press(buttonNamed(document.body, 'Delete the copy'));
     await settle();
-    expect(posted).toEqual([{ key: 'a:by-hand', stamp: 's2' }]);
+    expect(posted).toEqual([{ key: 'a:by-hand', stamp: 's3' }]);
   });
 
   it('says it cannot tell, and says nothing is lost only when it knows', () => {
