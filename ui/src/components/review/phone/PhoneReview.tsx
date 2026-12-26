@@ -383,6 +383,12 @@ function Body({
     pin.current = undefined;
   };
   useEffect(() => () => pin.current?.(), []);
+  // Once the person has moved, the review no longer takes them anywhere on its own.
+  const touched = useRef(false);
+  const took = () => {
+    touched.current = true;
+    release();
+  };
   const bring = (key: string, behavior: ScrollBehavior) => {
     release();
     let grows: ResizeObserver | undefined;
@@ -400,6 +406,7 @@ function Body({
   };
   const go = (to: ReviewItem | null | undefined, instant = false) => {
     if (!to) return;
+    touched.current = true;
     setCurrentFile(to.after.id);
     setFocus(null);
     setSheet(null);
@@ -424,8 +431,8 @@ function Body({
     if (began.current || !current || !(review.loaded || data.failed)) return;
     began.current = true;
     // A file of an earlier round or another step is in a card too, one with no files to judge.
-    if (itemOfFile(review, startFile)?.key === current.key && current.key !== order[0]?.key)
-      go(current, true);
+    const asked = itemOfFile(review, startFile);
+    if (!touched.current && asked && asked.key !== order[0]?.key) go(asked, true);
   }, [current?.key, review.loaded, data.failed]);
 
   // Which cards are near enough to draw.
@@ -513,7 +520,9 @@ function Body({
     }
     look.current(seen);
     // The card the screen is on, once the one it was on has mostly left it.
-    const moved = !pin.current && most.key && most.key !== current?.key;
+    // Until the hand-in is read, the file asked for stands as current unless the person moves.
+    const moved =
+      (began.current || touched.current) && !pin.current && most.key && most.key !== current?.key;
     if (!whole && moved && shownOfCurrent < most.shown / 2) {
       const on = list.find((i) => i.key === most.key);
       if (on) setCurrentFile(on.after.id);
@@ -1456,10 +1465,10 @@ function Body({
         <div
           ref={feed}
           className="rvp-feed"
-          onPointerDown={release}
-          onTouchStart={release}
-          onWheel={release}
-          onKeyDown={release}
+          onPointerDown={took}
+          onTouchStart={took}
+          onWheel={took}
+          onKeyDown={took}
           onScroll={() =>
             window.requestAnimationFrame(() => {
               measure();

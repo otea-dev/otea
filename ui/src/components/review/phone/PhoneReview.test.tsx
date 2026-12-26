@@ -431,6 +431,17 @@ describe('the review on a phone', () => {
     expect(card.dataset.current).toBe('true');
   });
 
+  it('still opens on the file tapped when the hand-in takes long to arrive', async () => {
+    handInDelay = 2000;
+    await open({ files: [...files, file(9, 'apuntes.log', 'z')], at: 5 });
+    await wait(1200);
+    await wait(1600);
+    const card = cards().find((c) => c.getAttribute('aria-label') === 'apuntes.log') as HTMLElement;
+    expect(card.dataset.folded).toBeUndefined();
+    expect(topOf(card) - scrolled).toBe(0);
+    expect(card.dataset.current).toBe('true');
+  });
+
   it('steps to the next and the previous file from the head, without scrolling through one', async () => {
     await open();
     await press(t('evidence.nextFile'));
