@@ -21,6 +21,13 @@ function isTip(value: unknown): value is Tip {
   return typeof branch === 'string' && typeof commit === 'string' && typeof tree === 'string';
 }
 
+// Every commit a handoff of the item recorded: the work that is provably its own.
+export function recordedCommits(ctx: Context, id: string): string[] {
+  return selectEvents(ctx.db, id).flatMap(({ type, data }) =>
+    type === 'transitioned' && isTip(data.tip) && !data.tip.unchanged ? [data.tip.commit] : [],
+  );
+}
+
 // What the person approved of an item's branch: the tip its last handoff into a review recorded
 // (P3C-R2-1). A later handoff that recorded none (made outside the repo) leaves nothing to hold the
 // branch to, never an older round's tip; a tip of another branch holds nothing either.

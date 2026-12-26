@@ -24,6 +24,7 @@ import {
 } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { quietGitEnv } from './git-env.ts';
+import { type Judged, judgeNamed, type Look, type Named, namesAnother } from './named-branch.ts';
 import { type Ran, runTree } from './run-tree.ts';
 
 // The copy of the project an agent works in, made by Otea before the agent starts: a git worktree on
@@ -82,7 +83,14 @@ export const markOf = (tree: string, name: string): string | undefined => {
   return dir === undefined ? undefined : join(dir, name);
 };
 
-export type CopyMark = { id: string; branch: string; base: string; baseCommit: string };
+// `borrowed`: the copy was made on a branch Otea did not make here, which is never deleted.
+export type CopyMark = {
+  id: string;
+  branch: string;
+  base: string;
+  baseCommit: string;
+  borrowed?: true;
+};
 
 // What Otea noted when it made the copy at `tree`; undefined when it is no copy of Otea's.
 export function readCopyMark(tree: string): CopyMark | undefined {
@@ -97,6 +105,7 @@ export function readCopyMark(tree: string): CopyMark | undefined {
       branch: String(parsed.branch ?? ''),
       base: String(parsed.base ?? ''),
       baseCommit: String(parsed.baseCommit ?? ''),
+      ...(parsed.borrowed === true ? { borrowed: true as const } : {}),
     };
   } catch {
     return undefined;
@@ -474,8 +483,9 @@ export type CopyIn = {
   title: string;
   base: string;
   prefix: string;
-  // The branch the item names already: where it exists, the copy is made on it, with its work.
-  named?: string;
+  // What the item names already: where that branch is the item's own, the copy is made on it
+  // (app/named-branch.ts).
+  named?: Named;
   // The accepted set-up command and a way to run it in the copy (undefined: none accepted).
   setup?: (tree: string) => Promise<{ ok: boolean; output: string }>;
   // The accepted set-up command itself (what the agent is told to run when Otea could not).
@@ -526,29 +536,20 @@ async function worktreeAt(
   return undefined;
 }
 
-// The branch the item names, where it exists: here, or only on origin (`from`, to make it from).
-// Undefined when there is none to keep: the base, no branch name, or one that nobody made.
-async function existingBranch(
-  checkout: string,
-  named: string,
-  base: string,
-): Promise<{ branch: string; from?: string } | { why: string } | undefined> {
-  if (named === '' || named === base || named.startsWith('-')) return undefined;
-  const valid = await git(checkout, ['check-ref-format', '--branch', named]);
-  if (!valid.started) return { why: `git did not answer (${valid.error ?? 'it did not start'})` };
-  if (valid.code !== 0) return undefined;
-  const has = (ref: string) => git(checkout, ['rev-parse', '--verify', '--quiet', ref]);
-  const local = await has(`refs/heads/${named}`);
-  if (!local.started || (local.code !== 0 && local.code !== 1))
-    return { why: `git did not answer whether ${named} is a branch here` };
-  if (local.code === 0) return { branch: named };
-  const remotes = await git(checkout, ['remote']);
-  if (!remotes.started || !remotes.output.split('\n').includes('origin')) return undefined;
-  // A fetch that fails leaves what was last seen of it.
-  await git(checkout, ['fetch', '--quiet', 'origin', named], FETCH_MS, true);
-  const from = `refs/remotes/origin/${named}`;
-  return (await has(from)).code === 0 ? { branch: named, from } : undefined;
-}
+// git as the judgement of a named branch asks it: every line of a listing, and no prompt on a look
+// at the remote.
+const lookIn =
+  (checkout: string): Look =>
+  (args, options) =>
+    runTree('git', args, {
+      cwd: checkout,
+      timeoutMs: options?.remote ? FETCH_MS : GIT_MS,
+      env: options?.remote
+        ? { ...quietGitEnv(checkout), LC_ALL: 'C' }
+        : { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' },
+      head: 100_000,
+      maxChars: 8_000_000,
+    });
 
 // Makes the copy of `id`: the worktree, its branch from the base as it is on the remote when there is
 // one, and its dependencies. It stops, saying why, on anything it did not expect.
@@ -585,6 +586,13 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
         `${tree} is not a worktree of this repository: it was left as it is, and no copy was made.`,
       );
     branch = known.branch;
+    // The item's Branch was changed since: it is not written over with the copy's.
+    const another = await namesAnother(lookIn(checkout), {
+      base,
+      branch,
+      named: input.named?.branch ?? '',
+    });
+    if (another !== undefined) return refused(`Otea made no copy: ${another}.`);
     kept = true;
     baseCommit = readCopyMark(tree)?.baseCommit ?? '';
   } else {
@@ -612,18 +620,23 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
       );
     baseCommit = resolved.output.trim();
     // Work that stands on a branch already stays where it is: a new one would leave it behind.
-    const theirs = await existingBranch(checkout, input.named ?? '', base);
-    if (theirs !== undefined && 'why' in theirs)
-      return refused(`Otea made no copy: ${theirs.why}.`);
-    const chosen = theirs ?? (await branchFor(checkout, { prefix, id, title, base }));
-    if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
-    branch = chosen.branch;
+    const judged: Judged =
+      input.named === undefined
+        ? { fresh: true }
+        : await judgeNamed(lookIn(checkout), { base, baseCommit, named: input.named });
+    if ('why' in judged) return refused(`Otea made no copy: ${judged.why}.`);
     let from: string | undefined = baseCommit;
-    if (theirs !== undefined) {
+    if ('fresh' in judged) {
+      const chosen = await branchFor(checkout, { prefix, id, title, base });
+      if ('why' in chosen) return refused(`Otea made no copy: ${chosen.why}.`);
+      branch = chosen.branch;
+    } else {
       own = true;
-      from = theirs.from;
+      branch = judged.branch;
+      from = judged.from;
+      lines.push(...judged.lines);
       // What the diff is measured from: where the branch left the base.
-      const fork = await git(checkout, ['merge-base', baseCommit, theirs.from ?? branch]);
+      const fork = await git(checkout, ['merge-base', baseCommit, judged.tip]);
       if (fork.started && fork.code === 0) baseCommit = fork.output.trim();
     }
     mkdirSync(join(checkout, '.otea', 'worktrees'), { recursive: true });
@@ -644,7 +657,10 @@ export async function makeCopy(input: CopyIn): Promise<CopyOut> {
     // Noted in the copy's own git folder, so nothing of Otea's is in its tree.
     const mark = markOf(tree, COPY_MARK);
     if (mark !== undefined)
-      await writeFile(mark, `${JSON.stringify({ id, branch, base, baseCommit })}\n`);
+      await writeFile(
+        mark,
+        `${JSON.stringify({ id, branch, base, baseCommit, ...(own ? { borrowed: true } : {}) })}\n`,
+      );
   }
   // A folder of dependencies a killed claim left half made goes first.
   await removeTree(copyingOf(tree)).catch(() => undefined);

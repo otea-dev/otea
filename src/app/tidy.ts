@@ -11,7 +11,7 @@ import { copyingOf, readCopyMark, removeTree } from './copy.ts';
 // was Done). Only what Otea's own texts tell the agents to make for the item is touched, and only
 // where it is told to make it: `.otea/tmp/<id>/` (scratch, deleted at handoff and never kept) and
 // `.otea/worktrees/<id>/` (the item's own worktree), plus the branch checked out in that worktree once
-// it is in the base. Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
+// it is in the base (never one a copy of Otea's borrowed). Nothing outside `.otea/`, nothing git would refuse to lose: a worktree with
 // changes (or one something still holds) stays where it is, a branch the base does not hold stays,
 // and nothing is forced.
 //
@@ -170,7 +170,11 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // a few at a time so whoever runs this keeps answering. It is checked again just before: the folder
   // is still a real folder under `.otea/worktrees/`, still Otea's copy of this very item.
   const modules = join(tree, 'node_modules');
-  if (isFolder(tree) && readCopyMark(tree)?.id === id) {
+  const mark = readCopyMark(tree);
+  // A copy of Otea's deletes only the branch Otea made it on: a borrowed one, or one it was switched
+  // to since, is not Otea's to delete.
+  const borrowed = mark !== undefined && (mark.borrowed === true || mark.branch !== branch);
+  if (isFolder(tree) && mark?.id === id) {
     await removeTree(modules).catch(() => undefined);
   }
   if (!(await dropLinks(root, tree))) return done;
@@ -181,7 +185,7 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  if (branch !== null && (await inBase(root, branch))) {
+  if (branch !== null && !borrowed && (await inBase(root, branch))) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;

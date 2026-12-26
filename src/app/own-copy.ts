@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { guardedBranch } from '../core/board/model.ts';
 import { OTEA_ACTOR } from '../core/item.ts';
+import { listBoards } from '../store/boards.ts';
 import { checksFor } from './checks.ts';
 import { checkEnv, redact } from './checks-run.ts';
 import { DEPS_BUDGET_MS, makeCopy, prefixOf } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
+import { otherBranches } from './item-copy.ts';
 import { getItem, updateItem } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
@@ -14,6 +16,7 @@ import { processAlive } from './presence.ts';
 import type { Env, Project } from './project.ts';
 import { checkoutsOf, listRepos, projectCheckouts, repoNameAt } from './repos.ts';
 import { runTree } from './run-tree.ts';
+import { recordedCommits } from './tips.ts';
 
 // What `otea next --claim --copy` does for the item it just claimed: Otea makes the agent's copy of
 // the project (app/copy.ts), where the board names a branch and the project has Otea do the
@@ -122,7 +125,16 @@ export async function copyForItem(
   const out = await makeCopy({
     checkout,
     id,
-    named: written,
+    named: {
+      branch: written,
+      recorded: recordedCommits(project, id),
+      guarded: listBoards(project.db, { archived: true }).flatMap((row) => {
+        const each = row.collection === null ? undefined : liveBoardOf(project, row.collection);
+        const protects = each && guardedBranch(each.def)?.guard.base;
+        return protects ? [protects] : [];
+      }),
+      others: otherBranches(project, id),
+    },
     title: item.title,
     base,
     prefix: prefixOf(board.def.parts[guard.id]?.hint),

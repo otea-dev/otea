@@ -68,6 +68,11 @@ export function judgeCopy(
 
 // The other open items of the project that name `branch` as their branch.
 export function othersNaming(project: Project, id: string, branch: string): string[] {
+  return otherBranches(project, id).flatMap((other) => (other.branch === branch ? [other.id] : []));
+}
+
+// The branch each other open item of the project names.
+export function otherBranches(project: Project, id: string): { id: string; branch: string }[] {
   const boards = new Map<string, string | undefined>();
   const fieldOf = (collection: string): string | undefined => {
     if (!boards.has(collection)) {
@@ -79,8 +84,7 @@ export function othersNaming(project: Project, id: string, branch: string): stri
   return selectItems(project.db, {}).flatMap((other) => {
     if (other.id === id || isClosed(positionOf(other.state))) return [];
     const field = fieldOf(other.collection);
-    return field !== undefined && String(other.fields[field] ?? '').trim() === branch
-      ? [other.id]
-      : [];
+    const named = field === undefined ? '' : String(other.fields[field] ?? '').trim();
+    return named === '' ? [] : [{ id: other.id, branch: named }];
   });
 }
