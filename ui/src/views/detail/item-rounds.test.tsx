@@ -249,6 +249,40 @@ describe('a third review, on the desk', () => {
   });
 });
 
+describe('a delivery that is text', () => {
+  const only = (fields: Record<string, unknown>): ItemView =>
+    ({ ...item(4), evidence: [], fields }) as unknown as ItemView;
+  const withDraft = () => {
+    const live = seen.board?.live;
+    const impl = live?.steps.find((s) => s.id === 'simpl');
+    if (!live || !impl) throw new Error('fixture');
+    live.parts.fdraft = { id: 'fdraft', name: 'Draft', kind: 'long', hint: '', options: [] };
+    impl.hand = [{ ref: 'fdraft', req: 'always', fresh: false }];
+    // A long part of a board is a markdown field of the item's type.
+    type.fields.push({ name: 'fdraft', module: 'markdown', label: 'Draft' } as never);
+    type.layout.body.push({ id: 'fdraft', field: 'fdraft', module: 'markdown' } as never);
+  };
+  afterEach(() => {
+    for (const list of [type.fields, type.layout.body] as { id?: string; name?: string }[][]) {
+      const at = list.findIndex((f) => (f.name ?? f.id) === 'fdraft');
+      if (at >= 0) list.splice(at, 1);
+    }
+  });
+
+  it('is not said to have no evidence', () => {
+    withDraft();
+    const html = render(only({ fdraft: 'DRAFT-WORDS' }));
+    const delivery = html.slice(html.indexOf('iv2-delivery'), html.indexOf('iv2-decision'));
+    expect(delivery).toContain('DRAFT-WORDS');
+    expect(delivery).not.toContain('No evidence yet');
+  });
+
+  it('still says there is none when nothing at all was delivered', () => {
+    withDraft();
+    expect(render(only({}))).toContain('No evidence yet');
+  });
+});
+
 describe('a question that waits for you', () => {
   const asked = (): ItemView =>
     ({

@@ -1747,6 +1747,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             canAttach={item.turn !== 'none'}
             others={split?.others ?? 0}
             inCard={item.responsive?.current === true}
+            written={work.length > 0}
             loose={
               delivery.loose.length ? (
                 <EvidenceList evidence={delivery.loose} canWrite={canWrite} />
