@@ -1,4 +1,5 @@
 import { lstatSync, readdirSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 // The one measure of what Otea's files take on the disk: Configuración, what deleting a project
@@ -7,6 +8,38 @@ import { join } from 'node:path';
 // while it was read, counts as nothing.
 
 export type Size = { bytes: number; files: number };
+
+// The same measure for a folder of any size, never holding the process: a copy of the project with
+// its dependencies is hundreds of thousands of files. `signal` stops it (the page went away).
+export async function sizeOfTree(root: string, signal?: AbortSignal): Promise<Size> {
+  const seen = new Set<string>();
+  const sum: Size = { bytes: 0, files: 0 };
+  const waiting = [root];
+  while (waiting.length > 0 && signal?.aborted !== true) {
+    await Promise.all(
+      waiting.splice(-32).map(async (path) => {
+        try {
+          const stat = await lstat(path, { bigint: true });
+          if (stat.isSymbolicLink()) return;
+          if (stat.isDirectory()) {
+            for (const entry of await readdir(path)) waiting.push(join(path, entry));
+            return;
+          }
+          if (stat.ino !== 0n) {
+            const id = `${stat.dev}:${stat.ino}`;
+            if (seen.has(id)) return;
+            seen.add(id);
+          }
+          sum.bytes += Number(stat.size);
+          sum.files += 1;
+        } catch {
+          // gone, or held
+        }
+      }),
+    );
+  }
+  return sum;
+}
 
 export function sizeOf(paths: string | readonly string[], skip?: ReadonlySet<string>): Size {
   const seen = new Set<string>();

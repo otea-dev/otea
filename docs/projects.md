@@ -81,6 +81,8 @@ What goes is the heavy files of items that are done or discarded: captures, vide
 
 A file is kept as its bytes are: while an open item, a closed one that is not due yet, the conversation or Notes also holds the same file, it stays. Nothing outside this project's folder in the Otea home is touched, no link is followed, and a project that keeps its data in `.otea/` inside its repository frees nothing. Each step is written down, so a computer that stops half way finishes it the next time. Once for each project, when its data passes 1 GB, the guide says so and leads to its setting. Only the person chooses and brings back: an agent is refused, and a paired phone has no way to it.
 
+**Working copies of the agents.** When folders are left under a repository's `.otea/worktrees/`, the same section says how many and **See** lists them: the copies of open items (they go by themselves when the item closes, if nothing in them is unsaved), of closed ones (with why each is still there) and of no item (an agent may be using them). The last two can be deleted there. Before it does, Otea says what would be lost (files not committed, commits on no branch or remote, or that it cannot tell what is in the folder); the files git ignores go too, and the branch stays. It cannot be undone. A copy that changed since you saw it, or a folder a program is using, is left untouched.
+
 ## Moving a local project to common storage
 
 A project created in `.otea/` (with `otea init --local`, or before common storage was the default) stays there until you move it; Otea never migrates on its own. `otea migrate --to common`, run from the project:

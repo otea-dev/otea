@@ -35,6 +35,8 @@ const DESK_ONLY: DeskRoute[] = [
   // Freeing disk space: the files of closed items go for good.
   { path: '/api/project/space', body: () => ({ after: 30 }) },
   { path: '/api/project/space/restore', body: () => ({ item: 'X-1' }) },
+  // Deleting an agent's working copy: files on this computer go for good.
+  { path: '/api/project/copies/delete', body: () => ({ key: 'x:y', stamp: 'x' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).
@@ -157,6 +159,19 @@ describe('desk-only routes, with LAN access on', () => {
           code: 'forbidden',
           details: { kind: 'desk_only' },
         });
+      },
+    );
+
+    it.each(['/api/project/copies', '/api/project/copies/count', '/api/project/copies/size?key=x'])(
+      'does not let a paired device read %s',
+      async (path) => {
+        const response = await server.app.request(
+          `/p/${project.identity.id}${path}`,
+          { headers: { host: LAN_HOST, cookie: phoneCookie } },
+          { incoming: { socket: { remoteAddress: PHONE } } },
+        );
+
+        expect(response.status).toBe(403);
       },
     );
 

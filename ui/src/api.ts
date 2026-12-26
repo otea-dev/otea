@@ -17,6 +17,7 @@ import type {
 } from '../../src/core/assistant-link.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { Copy } from '../../src/core/copies.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
 import type { KeptHand } from '../../src/core/diagram-hand.ts';
 import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
@@ -1004,6 +1005,28 @@ export async function postRestore(
   what: { item: string } | { evidence: number },
 ): Promise<{ restored: { files: number; held: number } }> {
   return post('/api/project/space/restore', what);
+}
+
+// The working copies of the agents (src/app/copies.ts): how many, what they are, what each takes,
+// and the person's delete of one.
+export async function fetchCopyCount(signal: AbortSignal): Promise<number> {
+  const body = (await (await get('/api/project/copies/count', signal)).json()) as {
+    count?: number;
+  };
+  return body.count ?? 0;
+}
+
+export async function fetchCopies(signal: AbortSignal): Promise<Copy[]> {
+  return ((await (await get('/api/project/copies', signal)).json()) as { copies: Copy[] }).copies;
+}
+
+export async function fetchCopySize(key: string, signal: AbortSignal): Promise<number> {
+  const response = await get(`/api/project/copies/size?key=${encodeURIComponent(key)}`, signal);
+  return ((await response.json()) as { bytes: number }).bytes;
+}
+
+export async function postDeleteCopy(key: string, stamp: string): Promise<void> {
+  await post('/api/project/copies/delete', { key, stamp });
 }
 
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).

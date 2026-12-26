@@ -28,7 +28,7 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // A half-made copy of dependencies older than this is no claim at work (the foreground budget is 2 min).
 const COPYING_OLD_MS = 30 * 60_000;
 
-function git(cwd: string, ...args: string[]): Promise<string | undefined> {
+export function git(cwd: string, ...args: string[]): Promise<string | undefined> {
   return new Promise((done) => {
     execFile(
       'git',
@@ -47,7 +47,7 @@ function git(cwd: string, ...args: string[]): Promise<string | undefined> {
 }
 
 // A real folder, never a link to somewhere else.
-function isFolder(path: string): boolean {
+export function isFolder(path: string): boolean {
   try {
     const stat = lstatSync(path);
     return stat.isDirectory() && !stat.isSymbolicLink();
@@ -56,18 +56,28 @@ function isFolder(path: string): boolean {
   }
 }
 
+export type Worktree = { path: string; branch: string | null; head: string | null };
+
+// The worktrees the repository lists; undefined when git does not answer.
+export async function worktreesOf(root: string): Promise<Worktree[] | undefined> {
+  const listed = await git(root, '--no-optional-locks', 'worktree', 'list', '--porcelain');
+  if (listed === undefined) return undefined;
+  return listed.split(/\r?\n\r?\n/).flatMap((block) => {
+    const lines = block.split(/\r?\n/);
+    const after = (word: string) =>
+      lines.find((line) => line.startsWith(`${word} `))?.slice(word.length + 1);
+    const path = after('worktree');
+    if (path === undefined) return [];
+    const ref = after('branch');
+    const branch = ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
+    return [{ path, branch, head: after('HEAD') ?? null }];
+  });
+}
+
 // The branch checked out in the worktree at `folder`, when the repository lists it.
 async function branchOfWorktree(root: string, folder: string): Promise<string | undefined | null> {
-  const listed = await git(root, 'worktree', 'list', '--porcelain');
-  if (listed === undefined) return undefined;
-  for (const block of listed.split(/\r?\n\r?\n/)) {
-    const lines = block.split(/\r?\n/);
-    const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length);
-    if (path === undefined || !samePlace(path, folder)) continue;
-    const ref = lines.find((line) => line.startsWith('branch '))?.slice('branch '.length);
-    return ref?.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
-  }
-  return undefined;
+  const listed = await worktreesOf(root);
+  return listed?.find(({ path }) => samePlace(path, folder))?.branch;
 }
 
 // Whether the base (or the remote's copy of it) already holds every commit of `branch`: the one the
@@ -98,7 +108,7 @@ async function stays(root: string, branch: string, bases: readonly string[]): Pr
   return heads === undefined || heads.split(/\r?\n/).includes(branch);
 }
 
-function isThere(path: string): boolean {
+export function isThere(path: string): boolean {
   try {
     lstatSync(path);
     return true;
@@ -120,9 +130,14 @@ async function losesNothing(tree: string): Promise<boolean> {
   if ((await git(tree, 'status', '--porcelain', '--ignore-submodules=none'))?.trim() !== '')
     return false;
   if (keptByGit(tree)) return false;
-  const files = await git(tree, 'ls-files', '-s', '-z');
-  if (files === undefined) return false;
-  return files
+  return (await submodulesInUse(tree)) === false;
+}
+
+// Whether a submodule of the worktree holds anything; undefined when git does not say.
+export async function submodulesInUse(tree: string): Promise<boolean | undefined> {
+  const files = await git(tree, '--no-optional-locks', 'ls-files', '-s', '-z');
+  if (files === undefined) return undefined;
+  return !files
     .split('\0')
     .filter((line) => line.startsWith('160000 '))
     .every((line) => {
@@ -135,7 +150,7 @@ async function losesNothing(tree: string): Promise<boolean> {
 }
 
 // Where the worktree of a closed item goes while it is taken away: beside it, by one rename.
-const LEAVING = '.leaving';
+export const LEAVING = '.leaving';
 export const leavingOf = (tree: string): string => `${tree}${LEAVING}`;
 
 // What git refuses to remove besides changes: a worktree somebody locked, and one with a submodule
@@ -148,7 +163,7 @@ function keptByGit(tree: string): boolean {
 
 // Moves the worktree aside. On Windows this fails, with nothing touched, while a program works in the
 // folder or holds a file of it (macOS and Linux move and remove it all the same, as git does). A virus scanner lets go in a moment, so it is tried a few times.
-async function moveAside(tree: string): Promise<boolean> {
+export async function moveAside(tree: string): Promise<boolean> {
   for (const wait of [0, 200, 600]) {
     if (wait > 0) await new Promise((done) => setTimeout(done, wait));
     try {
@@ -167,7 +182,7 @@ async function moveAside(tree: string): Promise<boolean> {
 // stops at a path longer than 260 characters, or at a file in use, after it has dropped its entry,
 // which left the whole folder there with nobody to know it. `removeTree` takes a link as a link. What
 // cannot be removed now stays under this name, and the next start goes on with it.
-async function takeAway(root: string, tree: string): Promise<void> {
+export async function takeAway(root: string, tree: string): Promise<void> {
   // A copy made again at its place (the item was reopened) has the entry now: it is that copy's.
   if (!isThere(tree)) await forgetWorktree(root, tree);
   await removeTree(leavingOf(tree));
@@ -239,12 +254,11 @@ export async function tidyClosedItem(
 // One tidy of an item at a time: a second close (or the sweep) of the same item waits for the first.
 const running = new Map<string, Promise<unknown>>();
 
-function once(root: string, id: string, bases: readonly string[]): Promise<Tidied> {
+// `work` on the copy named `id`, after any other work on it in this process has ended.
+export function alone<T>(root: string, id: string, work: () => Promise<T>): Promise<T> {
   const key = `${root}\0${id}`;
   const earlier = running.get(key);
-  const next = (earlier ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => tidyClosedItem(root, id, bases));
+  const next = (earlier ?? Promise.resolve()).catch(() => undefined).then(work);
   running.set(key, next);
   const forget = () => {
     if (running.get(key) === next) running.delete(key);
@@ -252,6 +266,9 @@ function once(root: string, id: string, bases: readonly string[]): Promise<Tidie
   next.then(forget, forget);
   return next;
 }
+
+const once = (root: string, id: string, bases: readonly string[]): Promise<Tidied> =>
+  alone(root, id, () => tidyClosedItem(root, id, bases));
 
 // Resolves when no tidy is running (for a test that looks at what a close left).
 export async function tidyIdle(): Promise<void> {

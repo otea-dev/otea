@@ -336,6 +336,76 @@ export const surfaces = {
   'space.confirm.free': 'Pasar {size} a la papelera',
   'space.confirm.on': 'Activar',
 
+  'copies.line': {
+    one: '{count} copia de trabajo de los agentes',
+    other: '{count} copias de trabajo de los agentes',
+  },
+  'copies.see': 'Ver',
+  'copies.title': 'Copias de trabajo de los agentes',
+  'copies.what':
+    'Una copia de trabajo es una carpeta con su propia copia del proyecto, donde un agente trabaja sin tocar la tuya.',
+  'copies.none': 'Ya no queda ninguna.',
+  'copies.group.open': 'De ítems abiertos',
+  'copies.group.open.note':
+    'Se quitan solas cuando el ítem se cierra, si no queda nada sin guardar en ellas.',
+  'copies.group.closed': 'De ítems cerrados',
+  'copies.group.closed.note': 'Siguen aquí por lo que dice cada línea.',
+  'copies.group.none': 'Sin ítem',
+  'copies.group.none.note': 'Puede que un agente las esté usando. Mira antes de borrar.',
+  'copies.stuck': 'Atascado: nadie lo tiene',
+  'copies.yours.question': 'Espera tu respuesta',
+  'copies.yours.review': 'Espera tu revisión',
+  'copies.yours.step': 'Espera un paso tuyo',
+  'copies.waiting': 'Espera a {who} (lo marcaste tú)',
+  'copies.held': 'Lo tiene {agent}: {status}',
+  'copies.queued': 'Ningún agente lo tiene',
+  'copies.why.files': {
+    one: '{count} archivo sin confirmar',
+    other: '{count} archivos sin confirmar',
+  },
+  'copies.why.locked': 'Bloqueada con git',
+  'copies.why.inside': 'Tiene un repositorio propio dentro',
+  'copies.why.unknown': 'Otea no puede saber qué tiene: git no la muestra o no respondió',
+  'copies.why.empty': 'Una carpeta vacía',
+  'copies.why.left': 'Todavía no se quitó',
+  'copies.why.removing': 'Se empezó a quitar y no terminó',
+  'copies.lastCommit': 'último commit: {date}',
+  'copies.delete': 'Borrar',
+  'copies.delete.of': 'Borrar la copia {name}',
+  'copies.lose.files': {
+    one: 'Se pierde {count} archivo sin confirmar: {names}',
+    other: 'Se pierden {count} archivos sin confirmar: {names}',
+  },
+  'copies.lose.more': '{names} y {count} más',
+  'copies.lose.commits': {
+    one: 'Se pierde {count} commit que no está en ninguna rama ni remoto',
+    other: 'Se pierden {count} commits que no están en ninguna rama ni remoto',
+  },
+  'copies.lose.inside':
+    'Tiene un repositorio propio dentro: se pierde lo que solo está ahí, commits incluidos',
+  'copies.lose.unknown': 'Otea no puede saber qué hay dentro: cualquier cosa de ahí puede perderse',
+  'copies.lose.nothing': 'No hay nada que perder: todo lo que git sigue está guardado',
+  'copies.lose.empty': 'La carpeta está vacía: no hay nada que perder',
+  'copies.lose.locked': 'Alguien la bloqueó con git',
+  'copies.confirm.title': '¿Borrar la copia {name}?',
+  'copies.confirm.size': 'Ocupa {size} en el disco.',
+  'copies.confirm.ignored':
+    'También se van los archivos que git ignora, como las dependencias y la configuración local.',
+  'copies.confirm.branch': 'La rama {branch} se queda.',
+  'copies.confirm.branches': 'No se borra ninguna rama.',
+  'copies.confirm.forever': 'No se puede deshacer.',
+  'copies.confirm.back': 'Volver',
+  'copies.confirm.yes': 'Borrar la copia',
+  'copies.refused.copy_open': 'Ahora es la copia de un ítem abierto: no se borra desde aquí.',
+  'copies.refused.copy_changed':
+    'Cambió desde que la viste, así que no se borró nada. Vuelve y mírala de nuevo.',
+  'copies.refused.copy_in_use':
+    'Un programa está usando esta carpeta, así que no se tocó nada. Ciérralo y prueba de nuevo.',
+  'copies.refused.copy_holds_copies':
+    'Git muestra otra copia de trabajo dentro de esta carpeta, así que no se borró.',
+  'copies.refused.copy_left':
+    'Hay una copia anterior con este nombre que no terminó de quitarse. Borra esa primero.',
+
   'settings.copy': 'copiar',
   'settings.copied': 'copiado',
   'settings.copyCommand': 'Copiar el comando',

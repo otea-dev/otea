@@ -1,5 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import {
+  type CopyRefusal,
+  countCopies,
+  deleteCopy,
+  listCopies,
+  sizeOfCopy,
+} from '../app/copies.ts';
 import { diskView, restoreFiles, setFreeAfter } from '../app/disk.ts';
 import type { Env, Project } from '../app/project.ts';
 import { FREE_AFTER_DAYS, type FreeAfter } from '../core/disk.ts';
@@ -14,6 +21,14 @@ import { assertConfigurable } from './writes.ts';
 export type DiskDoors = { auth: Session; env: Env; changed(): void };
 
 const Body = z.object({ after: z.union([z.literal('never'), z.literal([...FREE_AFTER_DAYS])]) });
+const Delete = z.object({ key: z.string().min(1).max(400), stamp: z.string().min(1).max(64) });
+const REFUSED: Record<CopyRefusal, string> = {
+  open: 'This is the copy of an open task: it is not deleted from here',
+  changed: 'This copy is not as you saw it any more. Look again before you delete it',
+  in_use: 'A program is using this folder, so nothing was touched. Close it and try again',
+  holds_copies: 'Git lists another working copy inside this folder, so it was not deleted',
+  left: 'A removal of an earlier copy of this name is not finished. Delete that one first',
+};
 const Restore = z.union([
   z.object({ item: z.string().min(1).max(100) }),
   z.object({ evidence: z.number().int().positive() }),
@@ -21,6 +36,33 @@ const Restore = z.union([
 
 export function diskApi(project: Project, doors: DiskDoors): Hono<OteaEnv> {
   return new Hono<OteaEnv>()
+    .get('/project/copies/count', (c) => {
+      assertDesk(c, doors.auth);
+      return c.json({ count: countCopies(project, doors.env) });
+    })
+    .get('/project/copies', async (c) => {
+      assertDesk(c, doors.auth);
+      return c.json({ copies: await listCopies(project, doors.env) });
+    })
+    .get('/project/copies/size', async (c) => {
+      assertDesk(c, doors.auth);
+      const key = c.req.query('key') ?? '';
+      const { bytes } = await sizeOfCopy(project, key, doors.env, c.req.raw.signal);
+      return c.json({ bytes });
+    })
+    .post('/project/copies/delete', async (c) => {
+      assertConfigurable(c, doors.auth);
+      const parsed = Delete.safeParse(await c.req.json().catch(() => undefined));
+      if (!parsed.success) {
+        throw new RejectedRequest(400, 'invalid_body', 'Expected {"key": string, "stamp": string}');
+      }
+      const done = await deleteCopy(project, parsed.data, doors.env);
+      if (!done.deleted) {
+        throw new RejectedRequest(409, `copy_${done.why}`, REFUSED[done.why]);
+      }
+      doors.changed();
+      return c.json({ deleted: true });
+    })
     .get('/project/space', (c) => {
       assertDesk(c, doors.auth);
       return c.json(diskView(project, doors.env));
