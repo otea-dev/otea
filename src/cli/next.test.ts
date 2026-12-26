@@ -28,7 +28,7 @@ function criaturas(dir: string, def: ReturnType<typeof creatures>): void {
 
 // The line every next ends with, for an agent that declared the profile declareProfiles gives.
 const reminder = (agent: string) =>
-  `Your profile: claude-opus-5-5 · high. If you changed model or effort, update it: otea profile --model <id> --effort <level> --as ${agent}`;
+  `Profile: claude-opus-5-5 · high (changed? otea profile --model <id> --effort <level> --as ${agent})`;
 
 // Agents on a published board: next, handoff, approve and send-back, worded by the one writer.
 describe('next and the board moves', () => {
@@ -131,7 +131,7 @@ describe('next and the board moves', () => {
 
     expect(declared.profile).toMatchObject({ model: 'claude-haiku-5', effort: 'low' });
     expect(declared.item).toBe('CRI-1');
-    expect(declared.text).toContain('Your profile: claude-haiku-5 · low');
+    expect(declared.text).toContain('Profile: claude-haiku-5 · low');
   });
 
   it('leaves Pedidos out of the boards it names while nothing was ever asked there', async () => {

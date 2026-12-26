@@ -14,7 +14,10 @@ function board(dir: string): void {
   declareProfiles(dir, 'claude', 'quill', 'kiln');
   const def = creatures();
   def.parts.fplan = { id: 'fplan', name: 'Plan', kind: 'long', hint: '', options: [] };
-  def.steps[0]?.hand.push({ ref: 'fplan', req: 'no', fresh: false });
+  def.steps[0]?.hand.push(
+    { ref: 'fdesc', req: 'always', fresh: false },
+    { ref: 'fplan', req: 'no', fresh: false },
+  );
   const project = openProject(dir);
   try {
     const record = createBoard(project, { name: 'Criaturas', lang: 'es' });
@@ -147,6 +150,31 @@ describe('short answers', () => {
 
     expect(out).toMatch(/\n {2}Arte conceptual \([^)]*\)\n {4}#1 /);
     expect(out).toContain('\n  Nothing yet: Animación, Cambios de código, Barro\n');
+  });
+
+  it('keeps the small lines of next and show short', async () => {
+    const { out } = await otea('next', '--as', 'quill');
+    // The profile in one short line.
+    expect(out).toMatch(
+      /\nProfile: claude-opus-5-5 · high \(changed\? otea profile --model <id> --effort <level> --as quill\)\n/,
+    );
+
+    // A part still to hand in says what goes there; a met one does not.
+    expect(out).toContain('what goes here: 3 vistas');
+    expect(out).toContain('✓ Descripción: required\n');
+    expect(out).not.toContain('what goes here: cómo es');
+    await otea('claim', 'CRI-1', '--as', 'quill');
+    await otea('update', 'CRI-1', '--field', 'Plan=Tres poses', '--as', 'quill');
+    await otea('attach', 'CRI-1', art(), '--module', 'eart', '--as', 'quill');
+    await otea('handoff', 'CRI-1', '--as', 'quill');
+    decide(approveItem, { way: 'Animar' });
+    const animate = (await otea('next', '--as', 'kiln')).out;
+    expect(animate).toContain('what goes here: un bucle');
+
+    // Who created it is the first event's to say.
+    const shown = (await otea('show', 'CRI-1', '--as', 'kiln')).out;
+    expect(shown).not.toContain('created by ');
+    expect(shown).toMatch(/agent:claude +created/);
   });
 
   it('says to wait only when there is nothing in hand', async () => {

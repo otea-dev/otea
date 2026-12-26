@@ -870,9 +870,11 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
             `      ${looksLine(langOf(def), input.drawStyle)}`,
           ]
         : [];
+    // A met part says no hint; one that asks for a new file each round keeps it.
+    const said = part.hint && (mark !== '✓' || fresh !== '');
     return [
       line,
-      ...(part.hint ? [`      what goes here: ${part.hint}`] : []),
+      ...(said ? [`      what goes here: ${part.hint}`] : []),
       ...loaded,
       ...drawn,
       ...shots,
