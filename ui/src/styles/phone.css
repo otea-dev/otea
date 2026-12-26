@@ -1991,6 +1991,24 @@
 .p-item .p-attach .btn {
   min-height: 44px;
 }
+/* What became of the file, on a line of its own under the two buttons (PhoneAttach). */
+.p-item .p-attach-said {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+  font: 500 13px / 1.4 var(--sans);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.p-item .p-attach-said:empty {
+  display: none;
+}
+.p-item .p-attach-said[data-at="failed"] {
+  color: var(--warn);
+}
 /* The quiet ways out at the page's end, one under the other, each a thumb's height. */
 .p-item .p-last {
   display: grid;
