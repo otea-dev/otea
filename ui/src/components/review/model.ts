@@ -246,10 +246,20 @@ export function reviewOf(
     const ids = also.get(i.key);
     return ids ? { ...i, also: ids } : i;
   });
-  const others = evidence
-    .filter((e) => !copies.has(e.id))
-    .filter((e) => !shown.has(e.id) || (e.id === wanted && !own.has(e.id)))
-    .map((e): ReviewItem => ({ ...plain(e, hand.round), outside: true }));
+  // Of the other files too, the same bytes are one card, as the item's page counts them.
+  const once = new Map<string, ReviewItem>();
+  const others: ReviewItem[] = [];
+  for (const e of evidence) {
+    if (copies.has(e.id) || (shown.has(e.id) && !(e.id === wanted && !own.has(e.id)))) continue;
+    const kept = e.sha256 ? once.get(e.sha256) : undefined;
+    if (kept) {
+      kept.also = [...(kept.also ?? []), e.id];
+      continue;
+    }
+    const item: ReviewItem = { ...plain(e, hand.round), outside: true };
+    if (e.sha256) once.set(e.sha256, item);
+    others.push(item);
+  }
   return {
     round: hand.round,
     ...(prior === undefined ? {} : { prior }),

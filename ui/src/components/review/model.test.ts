@@ -177,6 +177,17 @@ describe('the review of a hand-in', () => {
     expect(itemOfFile(review, before.id)?.after).toBe(now);
   });
 
+  it('lists once the same bytes of two earlier rounds that this one does not hold', () => {
+    const first = file('cambios.diff', { sha: 'old' });
+    const second = file('cambios.diff', { sha: 'old' });
+    const now = file('guia.md', { sha: 'fresh' });
+    const review = reviewOf(served([], [now]), [first, second, now]);
+    expect(review.others.map((i) => i.title)).toEqual(['cambios.diff']);
+    // Either copy asked for opens that one card.
+    expect(itemOfFile(review, second.id)).toBe(review.others[0]);
+    expect(itemOfFile(review, first.id)).toBe(review.others[0]);
+  });
+
   it('never calls new a file that is not of this round', () => {
     const extra = file('acta.pdf');
     const [other] = reviewOf(hand, [...files, extra]).others;
