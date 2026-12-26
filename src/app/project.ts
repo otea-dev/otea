@@ -38,6 +38,7 @@ import { ensureRequestsBoard, syncBoardPresets } from './boards.ts';
 import { filesChangedAt, stampAt } from './branch-files.ts';
 import { nameImplicitTypes } from './collections.ts';
 import type { Context } from './context.ts';
+import { protectedBases } from './gates.ts';
 import {
   addProjectPath,
   findProject,
@@ -246,7 +247,7 @@ function open(
       changed: filesChangedAt(found.root),
       stamp: stampAt(found.root),
       // What a closed item leaves under the checkout's .otea/ goes when it closes (app/tidy.ts).
-      tidy: tidyAt(found.root),
+      tidy: tidyAt(found.root, () => protectedBases(project)),
     };
     // A direct connection the database names counts only where this computer's person chose it.
     trustChoice(db, () => directChoiceHere(env, project));

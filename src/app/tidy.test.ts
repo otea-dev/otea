@@ -8,7 +8,7 @@ import { updateItemState } from '../store/queries.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
-import type { Project } from './project.ts';
+import { initProject, type Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
 import { tidyAt, tidyClosedItem, tidyIdle } from './tidy.ts';
 
@@ -220,6 +220,54 @@ describe('what a closed item leaves under .otea/', () => {
       expect(branches()).toContain(kept);
     },
   );
+
+  // The project as it is opened hands its tidy what its boards protect.
+  it('keeps the branch a board of the project protects', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'otea-tidy-home-'));
+    const opened = initProject(root, { local: true }, { OTEA_HOME: home });
+    try {
+      const def = landing();
+      def.parts.fbranch = {
+        id: 'fbranch',
+        name: 'Rama',
+        kind: 'branch',
+        hint: '',
+        options: [],
+        guard: { push: ['sland'], base: 'staging' },
+      };
+      def.steps = [
+        step('sdo', 'Hacer'),
+        step('sland', 'Integrar', {
+          reviewer: 'none',
+          hand: [{ ref: 'fbranch', req: 'no', fresh: false }],
+        }),
+      ];
+      publishAs(opened, def, 'bguard', now);
+      git(root, 'worktree', 'add', '-q', '-B', 'staging', under('worktrees', 'A-1'), 'main');
+
+      opened.tidy?.('A-1', 'done');
+      await afterTheMove();
+
+      expect(existsSync(under('worktrees', 'A-1'))).toBe(false);
+      expect(branches()).toContain('staging');
+    } finally {
+      opened.db.close();
+      rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+    }
+  });
+
+  it('keeps a branch it is told is a base, and the default one of a remote that is not origin', async () => {
+    git(root, 'worktree', 'add', '-q', '-B', 'staging', under('worktrees', 'A-1'), 'main');
+    expect(await tidyClosedItem(root, 'A-1', ['staging'])).toMatchObject({ branch: undefined });
+
+    git(root, 'remote', 'add', 'upstream', 'https://example.invalid/x.git');
+    git(root, 'update-ref', 'refs/remotes/upstream/principal', 'main');
+    git(root, 'remote', 'set-head', 'upstream', 'principal');
+    git(root, 'worktree', 'add', '-q', '-B', 'principal', under('worktrees', 'A-2'), 'main');
+    expect(await tidyClosedItem(root, 'A-2')).toMatchObject({ branch: undefined });
+
+    expect(branches()).toEqual(expect.arrayContaining(['staging', 'principal']));
+  });
 
   it('leaves a worktree with changes of its own where it is', async () => {
     const id = made();

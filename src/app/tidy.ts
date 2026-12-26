@@ -106,12 +106,19 @@ async function inBase(root: string, branch: string): Promise<boolean> {
 }
 
 // The branches a repository lives on, which no item's close takes away though everything in them is in
-// the base: the usual names, and the one origin gives by default, whatever its name.
+// the base: the usual names, the ones a board protects (`bases`), the one git gives a new repository
+// here, and the one each remote gives by default. A git that does not say the remotes' keeps it.
 const LIVED_ON = new Set(['main', 'master', 'develop', 'development', 'dev', 'trunk']);
-async function livedOn(root: string, branch: string): Promise<boolean> {
-  if (LIVED_ON.has(branch.toLowerCase())) return true;
-  const origin = await git(root, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
-  return origin?.trim() === `refs/remotes/origin/${branch}`;
+async function livedOn(root: string, branch: string, bases: readonly string[]): Promise<boolean> {
+  if (LIVED_ON.has(branch.toLowerCase()) || bases.includes(branch)) return true;
+  if ((await git(root, 'config', '--get', 'init.defaultBranch'))?.trim() === branch) return true;
+  const heads = await git(
+    root,
+    'for-each-ref',
+    '--format=%(symref:lstrip=3)',
+    'refs/remotes/*/HEAD',
+  );
+  return heads === undefined || heads.split(/\r?\n/).includes(branch);
 }
 
 // Takes the links out of a worktree that is about to go, and never what they point at. An agent links
@@ -152,10 +159,18 @@ async function dropLink(path: string): Promise<void> {
   }
 }
 
+// The branches the project's boards protect (`protectedBases`), read when they are needed.
+export type Bases = () => readonly string[];
+
 export type Tidied = { tmp: boolean; worktree: boolean; branch: string | undefined };
 
-// Takes away what the closed item `id` left under `root`'s `.otea/`, and says what went.
-export async function tidyClosedItem(root: string, id: string): Promise<Tidied> {
+// Takes away what the closed item `id` left under `root`'s `.otea/`, and says what went. `bases`: the
+// branches the project's boards protect, which stay.
+export async function tidyClosedItem(
+  root: string,
+  id: string,
+  bases: readonly string[] = [],
+): Promise<Tidied> {
   const done: Tidied = { tmp: false, worktree: false, branch: undefined };
   if (!SAFE_ID.test(id)) return done;
   const tmp = join(root, '.otea', 'tmp', id);
@@ -190,7 +205,7 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   // every worktree of the repository whose folder is not there now, the person's own included (a
   // folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  if (branch !== null && !(await livedOn(root, branch)) && (await inBase(root, branch))) {
+  if (branch !== null && !(await livedOn(root, branch, bases)) && (await inBase(root, branch))) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;
@@ -199,12 +214,12 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
 // One tidy of an item at a time: a second close (or the sweep) of the same item waits for the first.
 const running = new Map<string, Promise<unknown>>();
 
-function once(root: string, id: string): Promise<Tidied> {
+function once(root: string, id: string, bases: readonly string[]): Promise<Tidied> {
   const key = `${root}\0${id}`;
   const earlier = running.get(key);
   const next = (earlier ?? Promise.resolve())
     .catch(() => undefined)
-    .then(() => tidyClosedItem(root, id));
+    .then(() => tidyClosedItem(root, id, bases));
   running.set(key, next);
   const forget = () => {
     if (running.get(key) === next) running.delete(key);
@@ -220,9 +235,14 @@ export async function tidyIdle(): Promise<void> {
 
 // The tidy a project in a checkout at `root` runs when an item closes: in the background, never in the
 // move that closes it and never holding the process that runs it.
-export function tidyAt(root: string): Tidy {
+// `bases` is read as the item closes, while the project is open.
+export function tidyAt(root: string, bases: Bases = () => []): Tidy {
   return (id) => {
-    void once(root, id).catch(() => undefined);
+    try {
+      void once(root, id, bases()).catch(() => undefined);
+    } catch {
+      // Bases that cannot be read: nothing is taken away, and the move that closed the item stands.
+    }
   };
 }
 
@@ -248,9 +268,10 @@ export async function sweepWhereAsked(
   root: string,
   closed: (id: string) => boolean,
   on: boolean,
+  bases: Bases = () => [],
 ): Promise<void> {
   if (!on && !hasMarkedCopy(root)) return;
-  await sweepAt(root, closed);
+  await sweepAt(root, closed, bases);
   await sweepCheckCopies(root, COPYING_OLD_MS);
 }
 
@@ -258,7 +279,11 @@ export async function sweepWhereAsked(
 // (their dependencies, their worktree) go on being taken away, and a half-made folder of dependencies
 // no claim is making any more is removed. Only inside `.otea/worktrees/`, only what `tidyClosedItem`
 // would remove, only after looking at each folder again. `closed` says whether an item is closed.
-export async function sweepAt(root: string, closed: (id: string) => boolean): Promise<void> {
+export async function sweepAt(
+  root: string,
+  closed: (id: string) => boolean,
+  bases: Bases = () => [],
+): Promise<void> {
   const base = join(root, '.otea', 'worktrees');
   if (!isFolder(base)) return;
   let names: string[];
@@ -280,6 +305,6 @@ export async function sweepAt(root: string, closed: (id: string) => boolean): Pr
       }
       continue;
     }
-    if (SAFE_ID.test(name) && closed(name)) await once(root, name).catch(() => undefined);
+    if (SAFE_ID.test(name) && closed(name)) await once(root, name, bases()).catch(() => undefined);
   }
 }
