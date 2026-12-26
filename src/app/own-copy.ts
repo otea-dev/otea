@@ -74,8 +74,8 @@ function namedOf(
   };
 }
 
-// Why Otea commits and pushes nothing on `branch` in `copy`, or undefined: the claim's own judgement
-// of a folder at the item's path, asked again before a handoff writes anything.
+// Why Otea commits and pushes nothing on `branch` in `copy`, or undefined: what is known to be wrong
+// with it (app/named-branch.ts, the handoff), asked before a handoff writes anything.
 export async function branchNotItsOwn(
   project: Project,
   id: string,
@@ -91,7 +91,8 @@ export async function branchNotItsOwn(
 ): Promise<string | undefined> {
   const look = lookIn(copy);
   const base = baseOf(copy, guard.base) ?? 'main';
-  let at: string | undefined;
+  // Only a copy standing on another branch than it was made on needs it.
+  let at = '';
   for (const ref of [`refs/remotes/origin/${base}`, `refs/heads/${base}`]) {
     const found = await look(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
     if (found.started && found.code === 0) {
@@ -99,7 +100,6 @@ export async function branchNotItsOwn(
       break;
     }
   }
-  if (at === undefined) return `git did not say where the base ${base} is`;
   const field = String(getItem(project, id).fields[guard.id] ?? '').trim();
   const judged = await judgeNamed(look, {
     checkout: copy,
@@ -108,6 +108,7 @@ export async function branchNotItsOwn(
     baseCommit: at,
     named: namedOf(project, id, guard, field),
     folder: { path: copy, branch, mark: readCopyMark(copy) },
+    handoff: true,
   });
   return 'why' in judged ? judged.why : undefined;
 }

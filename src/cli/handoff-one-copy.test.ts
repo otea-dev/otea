@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { COPY_MARK, markOf } from '../app/copy.ts';
 import { sendBackItem } from '../app/next.ts';
+import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { itsCopy } from './handoff-one.ts';
 import type { TempRepo } from './testing.ts';
@@ -91,13 +92,24 @@ describe('otea handoff --commit: one command', () => {
     );
 
     it('the worker’s own worktree at the item’s path: next, then its first handoff is accepted', async () => {
+      // Where Otea prepares no copy, and an agent that starts as the worker's text says.
+      const project = openProject(repo.dir);
+      try {
+        setPaperwork(project, 'agent', { kind: 'human', name: 'human' });
+      } finally {
+        project.db.close();
+      }
       const id = await item('default', false);
+      await ok('release', id);
+      const told = await ok(
+        ...['next', '--collection', 'Cambios', '--claim', '--as', 'kiln'],
+        ...['--model', 'm', '--effort', 'low', '--harness', 'x'],
+      );
+      expect(told.out).toContain('--commit');
       byHand(id, 'cambio/default');
       write('shared.txt', 'work\n');
-      const told = await ok('next', '--collection', 'Cambios', '--claim');
-      expect(told.out).toContain('--commit');
 
-      const done = await one(id, '--field', 'Rama=cambio/default');
+      const done = await one(id, '--field', 'Rama=cambio/default', '--as', 'kiln');
 
       expect(done.code, `${done.out}${done.err}`).toBe(0);
       expect(gitIn(world.copy, 'log', '-1', '--format=%s')).toBe('default');

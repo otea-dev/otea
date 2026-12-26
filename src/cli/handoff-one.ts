@@ -435,11 +435,11 @@ export function itsCopy(
   const make = `git worktree add .otea/worktrees/${id} -b <branch> ${guard.base ?? '<base>'}`;
   if (branch === '')
     return refuse(
-      `${id} has no ${guard.name}, and Otea commits only in the item's own copy, never in the folder you are in: make its copy (${make}), commit there yourself, say its branch (--field "${guard.name}=<branch>") and hand in without --commit.`,
+      `${id} has no ${guard.name}, and Otea commits only in the item's own copy, never in the folder you are in: make its copy (${make}) and say its branch (--field "${guard.name}=<branch>").`,
     );
   if (guard.base !== undefined && branch === guard.base)
     return refuse(
-      `${branch} is the base the board protects: Otea never commits on it. Work on a branch of the item's own, in its own copy (${make}), commit there yourself and hand in without --commit.`,
+      `${branch} is the base the board protects: Otea never commits on it. Work on a branch of the item's own, in its own copy (${make}).`,
     );
   const seen = copiesOf(cwd, branch);
   if (seen === undefined)

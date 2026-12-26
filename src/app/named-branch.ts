@@ -15,6 +15,13 @@ import type { Ran } from './run-tree.ts';
 // Otea commits, pushes and deletes where the copy is, so what cannot be proved is refused with what
 // to do, never guessed. Only a branch Otea made is deleted, and only such a one is written in the
 // item as Otea's. Every name is compared as git has it, never as typed.
+//
+// THE HANDOFF ASKS NO PROOF (`otea handoff --commit`, `--push`). The agent holds the item and stands
+// in its folder, on a branch it chose (`git worktree add`, as the worker's text says), while a claim
+// hands a branch to someone who does not know it. So a handoff is refused only for what is known to
+// be wrong: a protected or default branch, another open item's, one the item does not name
+// (app/item-copy.ts), or a copy of Otea's that stands on another branch than it was made on with no
+// handoff of this item to prove that one.
 
 // The mark says Otea made `branch` for `id`: the only thing that lets the tidy delete it.
 export const madeByOtea = (mark: CopyMark | undefined, id: string, branch: string): boolean =>
@@ -225,6 +232,8 @@ type Asked = {
   baseCommit: string;
   named: Named;
   folder?: Folder;
+  // A handoff asks about the folder it commits in, not a claim about one it would give out.
+  handoff?: true;
 };
 
 // Whether the copy of an item may be on the branch it names, or, with `folder`, may stay on the one
@@ -242,7 +251,7 @@ export async function judgeNamed(look: Look, asked: Asked): Promise<Judged> {
 
 async function judge(
   look: Look,
-  { checkout, id, base, baseCommit, named, folder }: Asked,
+  { checkout, id, base, baseCommit, named, folder, handoff }: Asked,
 ): Promise<Judged> {
   const written = named.branch;
   if (folder === undefined && (written === '' || written === base)) return { fresh: true };
@@ -252,6 +261,7 @@ async function judge(
   const baseName = await name(base);
 
   let branch: string;
+  let switched = false;
   if (folder === undefined) {
     const meant = await branchMeant(look, refs, written, origin);
     if (meant === undefined)
@@ -272,14 +282,17 @@ async function judge(
   } else {
     branch = folder.branch;
     const was = folder.mark?.branch ?? '';
-    if (was !== '' && was !== branch)
+    switched = was !== '' && was !== branch;
+    // A handoff may still prove the branch by its records, below.
+    if (switched && !handoff)
       return {
         why: `${folder.path} was made on ${was} and is on ${branch} now: ${refs.heads.has(was) ? `switch it back (git switch ${was} there)` : `${was} is gone, so if it was renamed give it its name back (git branch -m ${was} there)`}, or ${moveAside(folder.path)}, then claim again`,
       };
   }
   const made =
-    madeByOtea(folder?.mark, id, branch) ||
-    (named.written && written === branch && oteaNames(id, branch));
+    !switched &&
+    (madeByOtea(folder?.mark, id, branch) ||
+      (named.written && written === branch && oteaNames(id, branch)));
   // What the refusals speak of, and how to leave it.
   const subject = folder ? `${folder.path} is on ${branch}` : `the item names ${branch}`;
 
@@ -297,7 +310,11 @@ async function judge(
       why: `${subject}, but ${taken.join(', ')} also name${taken.length === 1 ? 's' : ''} ${branch}, so its work may be theirs: ask the person which item it is (otea ask)`,
     };
 
-  if (folder !== undefined && written !== branch) {
+  if (handoff && !switched) return { branch, tip: '', made, lines: [] };
+  const wrongCopy = `its copy was made on ${folder?.mark?.branch} and is on ${branch} now, which no handoff of it proves`;
+  if (handoff && baseCommit === '') return { why: wrongCopy };
+
+  if (folder !== undefined && !handoff && written !== branch) {
     // The item's Branch was changed since: it is not written over with the folder's.
     if (written !== '' && written !== base) {
       const meant = await branchMeant(look, refs, written, origin);
@@ -323,7 +340,9 @@ async function judge(
     if (branch === (await name(each.branch))) mine.push(each.commit);
   const unproved = `if it holds the item's work, ${folder ? 'work there yourself' : 'make the copy yourself'}; else ${folder ? moveAside(folder.path) : 'set its Branch to the right one, or empty it for a new one (otea update)'}`;
   if (!made && mine.length === 0)
-    return { why: `${branch} is a name no handoff of it recorded: ${unproved}` };
+    return {
+      why: handoff ? wrongCopy : `${branch} is a name no handoff of it recorded: ${unproved}`,
+    };
 
   const lines: string[] = [];
   const here = refs.heads.has(branch)
