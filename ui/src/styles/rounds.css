@@ -70,6 +70,12 @@
   max-height: 70dvh;
 }
 
+/* The flat drawing is not panned: a swipe over it scrolls the page, also while a note can be left. */
+.dg-still .dl-still[data-flat] .dl-view {
+  touch-action: auto;
+  cursor: auto;
+}
+
 /* A tap on the picture opens it. */
 .dg-open {
   position: absolute;
