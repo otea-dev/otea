@@ -169,14 +169,17 @@ describe('the drawing changed under the same window', () => {
   const beside = { inset: { top: 0, right: 0, bottom: 0, left: 500 } };
   const world = (root: HTMLElement) => (root.querySelector('.dl-world') as HTMLElement).style;
   const changed = async (root: HTMLElement) => {
-    await act(async () => change({ ...APP, ...beside }));
+    await act(async () =>
+      change({ ...APP, ...beside, positions: { ...places, c: { x: 2000, y: 300 } } }),
+    );
     await act(async () => canvas.current?.keepInSight());
     await settle();
     return world(root).transform;
   };
 
   it('fits again into what the panel leaves free, where the camera chose the view', async () => {
-    const root = await open(APP);
+    // Wider than can be read whole: it opens on the start of the flow.
+    const root = await open({ ...APP, positions: { ...places, c: { x: 2000, y: 300 } } });
     const x = (t: string) => Number(/translate\((-?[\d.]+)px/.exec(t)?.[1]);
 
     expect(x(await changed(root))).toBeGreaterThanOrEqual(500);
