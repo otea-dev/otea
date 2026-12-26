@@ -777,6 +777,12 @@ function below(
   return out;
 }
 
+// A box that stands in another zone than it did.
+export const changedZone = (c: DiagramChange): c is DiagramChange & { id: string } =>
+  c.change !== 'retitled' &&
+  c.what === 'box' &&
+  (c.change === 'moved' || (c.change === 'changed' && c.fields.some((f) => f.field === 'zone')));
+
 // A box's place is kept when the person put it there; one that changed zone since finds a new place
 // unless it stands where its zone now is.
 export function keptPlaces(
@@ -784,7 +790,7 @@ export function keptPlaces(
   view: Drawn,
   changes: readonly DiagramChange[],
 ): Positions {
-  const moved = changes.flatMap((c) => (c.change === 'moved' && c.what === 'box' ? [c.id] : []));
+  const moved = changes.filter(changedZone).map((c) => c.id);
   if (!moved.length) return saved;
   const others = view.nodes.filter((n) => !moved.includes(n.id));
   const zones = zoneRects(others, view.zones, saved);

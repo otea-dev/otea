@@ -22,6 +22,7 @@ import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
   BOX,
+  changedZone,
   clearOf,
   isList,
   keptPlaces,
@@ -314,7 +315,7 @@ export default function LiveDiagram({
     // The places of the round before are for comparing with it: the file alone is laid out by
     // itself, so no gap is left where a box was.
     const held: Positions = final ? {} : { ...base };
-    for (const c of changes ?? []) if (c.change === 'moved' && c.what === 'box') delete held[c.id];
+    for (const c of changes ?? []) if (changedZone(c)) delete held[c.id];
     // Spread, never `Object.assign`: a box may be named `__proto__`.
     const all: Positions = { ...held, ...kept, ...local };
     if (drop) setSpot(all, drop.node, drop.at);

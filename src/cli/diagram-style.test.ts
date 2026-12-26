@@ -217,7 +217,7 @@ describe('the style, for a note given with an approval', () => {
         id,
         note: 'Draw a diagram of it.',
         actor: { kind: 'human', name: 'human' },
-        channel: 'web',
+        channel: 'ui',
       });
     } finally {
       again.db.close();
