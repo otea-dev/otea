@@ -53,6 +53,24 @@ export function checksNotesOf(ctx: Context, id: string): ChecksNotes | undefined
 
 const list = (names: readonly string[]) => names.join(', ');
 
+// «Otea ran no check»: of one item's commit, or of several that share the reason.
+const noCheck = (ids: readonly string[], why: string) =>
+  `Otea ran no check on the ${ids.length === 1 ? 'commit' : 'commits'} of ${list(ids)} under review. ${why}`;
+const NO_CHECK = /^Otea ran no check on the commit of (\S+) under review\. (.*)$/;
+
+// The lines of several reviews with that one said once per reason: `rest` are the others, each
+// still its review's; `shared` says which commits went unchecked.
+export function sharedNoChecks(lines: readonly string[]): { rest: string[]; shared: string[] } {
+  const reasons = new Map<string, string[]>();
+  const rest = lines.filter((line) => {
+    const [, id, why] = NO_CHECK.exec(line) ?? [];
+    if (id === undefined || why === undefined) return true;
+    reasons.set(why, [...(reasons.get(why) ?? []), id]);
+    return false;
+  });
+  return { rest, shared: [...reasons].map(([why, ids]) => noCheck(ids, why)) };
+}
+
 // The lines `otea show` and `otea pending` say of it (the desk says the same through its own words).
 export function checksNotesText(id: string, notes: ChecksNotes | undefined): string[] {
   if (!notes) return [];
@@ -66,7 +84,7 @@ export function checksNotesText(id: string, notes: ChecksNotes | undefined): str
           : notes.none.why === 'unmatched'
             ? 'Checks are set for this project, but Otea could not match them to this repository, so it ran none: the person says it is the same project in Settings.'
             : 'Checks are set for this project, but Otea ran none on this commit.';
-    out.push(`Otea ran no check on the commit of ${id} under review. ${why}`);
+    out.push(noCheck([id], why));
   }
   const ran = notes.ran;
   if (ran) {

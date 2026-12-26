@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
 import { getItem } from '../app/items.ts';
+import { sendBackItem } from '../app/next.ts';
 import { paperworkOf, setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
 import { selectEvents } from '../store/queries.ts';
@@ -161,6 +162,62 @@ describe('otea next --claim --copy', () => {
     await ok('next', '--collection', 'Cambios', '--claim');
     expect(existsSync(join(repo.dir, '.otea', 'worktrees', id))).toBe(false);
   });
+
+  // The work stood on a branch made by hand (no copy of Otea's): the next worker's copy was made on
+  // a new branch from main, written into Rama, and the reviewed commit was left behind.
+  it('makes the copy of a sent-back item on the branch it names, with its work', async () => {
+    await ok(
+      ...['create', '--collection', 'Cambios', '--title', 'Make it faster'],
+      ...['--field', 'Qué quiero=otro puerto', '--field', 'Cómo lo valido=npm test'],
+      ...['--field', 'Clase de cambio=Otro'],
+    );
+    const id = 'CAM-1';
+    await ok('next', '--collection', 'Cambios', '--claim');
+    git('switch', '-q', '-c', 'cambio/by-hand');
+    writeFileSync(join(repo.dir, 'work.txt'), 'reviewed');
+    git('add', 'work.txt');
+    git('commit', '-q', '-m', 'work');
+    const tip = git('rev-parse', 'HEAD');
+    await ok('update', id, '--field', 'Rama=cambio/by-hand');
+    writeFileSync(join(repo.dir, '.otea', 'change.diff'), git('diff', 'main', 'cambio/by-hand'));
+    await ok('attach', id, '.otea/change.diff', '--module', 'Diff');
+    await ok('attach', id, 'shared.txt', '--module', 'Salida de las pruebas');
+    await ok('handoff', id, '--note', 'done');
+    git('switch', '-q', 'main');
+    const project = openProject(repo.dir);
+    try {
+      sendBackItem(project, {
+        id,
+        actor: { kind: 'human', name: 'human' },
+        channel: 'ui',
+        reason: 'once more',
+      });
+    } finally {
+      project.db.close();
+    }
+
+    declareProfiles(repo.dir, 'kiln');
+    const claimed = await ok(
+      'next',
+      '--collection',
+      'Cambios',
+      '--claim',
+      '--copy',
+      '--as',
+      'kiln',
+    );
+
+    const tree = join(repo.dir, '.otea', 'worktrees', id);
+    expect(readFileSync(join(tree, 'work.txt'), 'utf8')).toBe('reviewed');
+    expect(git('rev-parse', 'cambio/by-hand')).toBe(tip);
+    expect(claimed.out).toContain('(branch cambio/by-hand,');
+    const after = openProject(repo.dir);
+    try {
+      expect(Object.values(getItem(after, id).fields)).toContain('cambio/by-hand');
+    } finally {
+      after.db.close();
+    }
+  }, 120_000);
 
   it('a second claim of the same item finds its copy and makes none again', async () => {
     const id = await request('Make it faster');

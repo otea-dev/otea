@@ -754,7 +754,7 @@ export function itemNextText(
 
 // How the text reads, when not whole with the fields one line each: brief (--brief), and how the
 // item's fields come (see NextInput).
-export type Look = Pick<NextInput, 'brief' | 'startsAs'>;
+export type Look = Pick<NextInput, 'brief' | 'startsAs' | 'onFrom'>;
 
 // The agent the person left a stuck item for (Reasignar), while no agent has claimed or moved it
 // since; undefined otherwise.

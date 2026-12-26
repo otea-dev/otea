@@ -37,7 +37,7 @@ import { listBandeja } from './bandeja.ts';
 import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
 import { carriedOf, carriedText } from './carried.ts';
 import { openProposals } from './checks.ts';
-import { checksNotesOf, checksNotesText } from './checks-notes.ts';
+import { checksNotesOf, checksNotesText, sharedNoChecks } from './checks-notes.ts';
 import type { Context } from './context.ts';
 import { escalationShown, parseEscalation } from './escalate.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
@@ -938,8 +938,9 @@ function asideLines(aside: readonly PendingSetAside[], queues: readonly BoardQue
 export function pendingText(
   pending: Pending,
   lang: Lang = 'en',
-  // Handed to the program Otea holds: what it writes is what the person reads.
-  talk?: 'direct',
+  // Who reads: by default the assistant; `direct`, the program Otea holds, whose words are what the
+  // person reads; `worker`, any other reader, who tells the person nothing.
+  talk?: 'direct' | 'worker',
 ): string {
   const { count, entries, blocks, queues } = pending;
   const loads = queues.map(queueLine);
@@ -971,6 +972,10 @@ export function pendingText(
   // item's decision, not a second one: listed, said so, and not counted twice. Any other question of
   // yours about the item is a decision of its own, counted beside it (D-1a5bdc): lineOf names the item.
   const once = new Set(counted(entries));
+  // Said once for every review that shares it, after them.
+  const { shared } = sharedNoChecks(entries.flatMap(({ checks }) => checks ?? []));
+  const own = (entry: PendingEntry): PendingEntry =>
+    entry.checks === undefined ? entry : { ...entry, checks: sharedNoChecks(entry.checks).rest };
   const sections = GROUPS.flatMap(({ kinds, head }) => {
     const mine = entries.filter(({ kind }) => kinds.includes(kind));
     return mine.length === 0
@@ -979,7 +984,7 @@ export function pendingText(
           `${head}:`,
           ...mine.map(
             (entry) =>
-              `  ${lineOf(entry)}${once.has(entry) ? '' : ` (the same decision as ${entry.about}, which waits for them: not counted twice)`}`,
+              `  ${lineOf(own(entry))}${once.has(entry) ? '' : ` (the same decision as ${entry.about}, which waits for them: not counted twice)`}`,
           ),
         ];
   });
@@ -1001,9 +1006,10 @@ export function pendingText(
   return [
     `${count} ${count === 1 ? 'thing waits' : 'things wait'} for the person (${sum}).`,
     ...sections,
+    ...shared,
     ...holds,
     ...loads,
     ...finished,
-    `This is the whole list, computed now: say it as it is, never add or drop one from memory.${talk === 'direct' ? '' : ' News they have not read goes as a notice (otea say "<text>" --links <ids>, no --reply-to).'}`,
+    `This is the whole list, computed now: say it as it is, never add or drop one from memory.${talk === undefined ? ' News they have not read goes as a notice (otea say "<text>" --links <ids>, no --reply-to).' : ''}`,
   ].join('\n');
 }

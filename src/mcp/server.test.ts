@@ -388,15 +388,15 @@ describe('mcp server', () => {
       await data('profile', { model: 'claude-opus-5-5', effort: 'high' });
       const next = await data('next');
 
-      // The profile tool is the old start: the plain handoff, and the line that waits, as always. The
-      // line before it says how to update the profile, on its own surface.
+      // The profile tool is the old start: the plain handoff. With an item in hand no line to wait;
+      // the last says how to update the profile, on its own surface.
       const { text, ...rest } = await json('next');
       expect(next).toEqual({ ...rest, text: expect.any(String) });
-      expect(next.text.split('\n').slice(0, -4)).toEqual(
-        mcpWords(text, COMMANDS).split('\n').slice(0, -4),
+      expect(next.text.split('\n').slice(0, -2)).toEqual(
+        mcpWords(text, COMMANDS).split('\n').slice(0, -2),
       );
-      expect(next.text).toContain('update it: the profile tool with as "claude", model <id>');
-      expect(next.text).toContain('wait in a background shell');
+      expect(next.text).toContain('changed? the profile tool with as "claude", model <id>');
+      expect(next.text).not.toContain('wait in a background shell');
       expect(next).toMatchObject({ item: 'TASKS-1', collection: 'tasks' });
       expect(next.text).toContain('Your turn: do this step.');
     });
@@ -600,7 +600,8 @@ describe('mcp server', () => {
         );
       expect(await channels(id)).toEqual(['mcp', 'mcp']);
       expect(await channels('TASKS-2')).toEqual(['cli', undefined, 'cli', 'cli', 'mcp']);
-      expect((await otea('show', id)).out).toContain('created by agent:claude via mcp at ');
+      // Who and when is the first event's to say; the channel stays in the data, above.
+      expect((await otea('show', id)).out).toMatch(/agent:claude +created/);
     });
 
     it('links and unlinks items as the agent via mcp, with the errors of the CLI', async () => {

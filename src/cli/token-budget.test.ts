@@ -33,11 +33,13 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Over MCP the item's fields come as one JSON line (measured at 603 in the text, 1197 in --json
   // and 507 in MCP).
   // Raised to 655 for the line of the one-command handoff in its Next: (measured at 651).
-  show: { text: 655, json: 1290, mcp: 565 },
+  show: { text: 550, json: 1290, mcp: 565 },
   // The same item read with --brief, for the repeat read of an item the agent holds and already
   // read: without the board's words, the step's "Before you hand it off" and the checklist lines
   // met (measured at 417 in the text, 1013 in --json and 428 in MCP).
-  'show brief': { text: 460, json: 1120, mcp: 470 },
+  // The text of both lowered when show stopped saying things twice: the fields under Next: and
+  // below it, and lines of the events (measured at 501 and 405).
+  'show brief': { text: 445, json: 1120, mcp: 470 },
   // next on that item, whole as on claiming it, and with --brief (measured at 346, 405 and 366;
   // 234, 295 and 251).
   next: { text: 380, json: 450, mcp: 400 },
@@ -411,12 +413,16 @@ describe('token budget', () => {
 
   // The point of --brief: a repeat read costs a clear part less than the whole in the text, and
   // less on every surface (--json and the MCP text carry the fields either way).
-  it('reads brief at most 75% of the whole in the text, and less elsewhere', () => {
-    for (const name of ['show', 'next']) {
+  // show saves less of its whole: that one already leaves out what it used to say twice.
+  it('reads brief a clear part shorter than the whole in the text, and less elsewhere', () => {
+    for (const [name, most] of [
+      ['show', 0.85],
+      ['next', 0.75],
+    ] as const) {
       const whole = sizes[name];
       const brief = sizes[`${name} brief`];
       expect(brief?.text ?? Number.POSITIVE_INFINITY, `${name} text`).toBeLessThanOrEqual(
-        (whole?.text ?? 0) * 0.75,
+        (whole?.text ?? 0) * most,
       );
       for (const surface of ['json', 'mcp'] as const) {
         expect(brief?.[surface] ?? Number.POSITIVE_INFINITY, `${name} ${surface}`).toBeLessThan(
