@@ -679,7 +679,7 @@ function TocaRow({
   );
 }
 
-// Your sections: on the phone, the empty ones join one line instead of each saying it is empty.
+// Your sections: the empty ones join one line instead of each saying it is empty.
 const YOURS: readonly TocaSection[] = ['atasco', 'preguntas', 'revisiones', 'propios'];
 
 // phone (mobile mock 1): only what is yours on top, the empty ones in one italic line, En camino
@@ -874,11 +874,12 @@ export function tocaBlocks(
     // Waiting on others and Set aside are there only while they have a row.
     if (OPTIONAL_SECTIONS.includes(sec) && !by.get(sec)?.length) continue;
     const asked = sec === 'preguntas' ? questions : [];
-    if (phone && YOURS.includes(sec) && !by.get(sec)?.length && asked.length === 0) {
+    // Atasco's own view (`atasco`) is that one section, which says so when it is empty.
+    if (!atasco && YOURS.includes(sec) && !by.get(sec)?.length && asked.length === 0) {
       quiet.push(sec);
       continue;
     }
-    if (phone && !YOURS.includes(sec)) quietBlock();
+    if (!YOURS.includes(sec)) quietBlock();
     if (sec === 'encamino') {
       blocks.push(
         ...offBlocks('avisos', reports, app.now),

@@ -90,23 +90,18 @@ describe('Te toca', () => {
     expect(theirs).not.toContain('es tu turno');
   });
 
-  it('lists every section in order, each with its count, an empty line when it has nothing', () => {
+  it('lists the sections with rows in order, each with its count, and those on the way and closed', () => {
     setLanguage('es');
     const blocks = tocaBlocks(app(), false);
     const secs = blocks
       .filter((b) => b.kind === 'sec')
       .map((b) => [b.title, b.kind === 'sec' && b.count, b.kind === 'sec' && b.gloss]);
     expect(secs).toEqual([
-      ['Atasco', 0, undefined],
-      ['Preguntas para ti', 0, undefined],
       ['Revisiones', 1, undefined],
-      ['Tus propios pasos', 0, undefined],
       ['En camino', 0, 'con los agentes por ahora'],
       ['Cerrados', 1, 'hechos y descartados'],
     ]);
-    expect(blocks.find((b) => b.key === 'empty:atasco')).toMatchObject({
-      content: 'Nada atascado.',
-    });
+    expect(blocks.find((b) => b.key === 'empty:encamino')).toBeDefined();
   });
 
   it('puts each row on its lane, selected when open, closed work on the trunk', () => {
