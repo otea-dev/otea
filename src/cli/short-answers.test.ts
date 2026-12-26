@@ -201,6 +201,20 @@ describe('short answers', () => {
     expect((await terminal('list')).out).toContain('Rana');
   });
 
+  it('pads list columns only for a person at a terminal', async () => {
+    await otea('create', '--collection', 'Criaturas', '--title', 'Rana', '--field', 'fdesc=Verde');
+    await otea('claim', 'CRI-1', '--as', 'quill');
+
+    const { out } = await otea('list', '--as', 'quill');
+    expect(out).toContain('CRI-2  Concepto  agent  Rana\n');
+    expect(out).toMatch(/^CRI-1 {2}Concepto {2}agent {2}Tortuga {2}held by quill until /);
+    // Over a terminal the titles line up.
+    const terminal = cliAt(repo.dir, {}, undefined, undefined, undefined, undefined, true);
+    expect((await terminal('list')).out).toMatch(/^CRI-2 {2}Concepto {2}agent {2}Rana *$/m);
+    const [first = '', second = ''] = (await terminal('list')).out.split('\n');
+    expect(second.indexOf('Rana')).toBe(first.indexOf('Tortuga'));
+  });
+
   it('says to wait only when there is nothing in hand', async () => {
     const wait = 'otea wait --turn agent --unclaimed';
 

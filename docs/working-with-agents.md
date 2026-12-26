@@ -37,6 +37,8 @@ otea hook install --git --forge            # in a repo: a pre-push hook, and Git
 otea help                                  # every command, global options and exit codes
 ```
 
+Read by an agent (piped, or over MCP), `otea list` counts the closed items in one line, with the command that lists them (`8 closed (Dropped 8): otea list --state Dropped`), and separates its columns with two spaces instead of aligning them. A person at a terminal reads every item, aligned; `--json` is the same for both.
+
 ## What your harness must allow
 
 An agent follows Otea's flow with a few commands that a harness may stop to ask about, or block outright in a mode that judges each command itself. In one run, a harness's automatic mode blocked `git push` and `git worktree add`, and the agents stalled mid-step. What to allow depends on your boards, and on who does the git work: where [Otea prepares, checks and lands](#when-otea-prepares-checks-and-lands), as in a new project, the agents need only the first of these:

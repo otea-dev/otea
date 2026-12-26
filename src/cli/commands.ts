@@ -1834,7 +1834,7 @@ const list: Command = {
         text: [
           ...(rows.length === 0 && counted.length > 0
             ? []
-            : [formatItems(rows, typesShown(project), order)]),
+            : [formatItems(rows, typesShown(project), order, input.terminal)]),
           ...closedLine(counted, filter),
         ].join('\n'),
       };

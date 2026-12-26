@@ -38,6 +38,8 @@ otea hook install --git --forge            # en un repositorio: un hook de pre-p
 otea help                                  # todos los comandos, opciones globales y códigos de salida
 ```
 
+Leído por un agente (por una tubería, o por MCP), `otea list` cuenta los ítems cerrados en una sola línea, con el comando que los lista (`8 closed (Dropped 8): otea list --state Dropped`), y separa sus columnas con dos espacios en lugar de alinearlas. Una persona en una terminal lee todos los ítems, alineados; `--json` es igual para ambos.
+
 ## Qué debe permitir tu harness
 
 Un agente sigue el flujo de Otea con unos pocos comandos por los que un harness puede detenerse a preguntar, o que bloquea por completo en un modo que juzga cada comando por su cuenta. En una ejecución, el modo automático de un harness bloqueó `git push` y `git worktree add`, y los agentes se quedaron detenidos a mitad de un paso. Qué permitir depende de tus tableros, y de quién hace el trabajo de git: donde [Otea prepara, prueba e integra](#cuando-otea-prepara-prueba-e-integra), como en un proyecto nuevo, los agentes solo necesitan el primero de estos:
