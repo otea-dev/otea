@@ -329,7 +329,8 @@ export default function LiveDiagram({
     const all: Positions = { ...held, ...kept, ...local };
     if (drop) setSpot(all, drop.node, drop.at);
     const theirs = new Set([...Object.keys(kept), ...moved, ...(drop ? [drop.node] : [])]);
-    return arrange(view, all, shape, theirs);
+    // What is being put somewhere stands there: the others make way.
+    return arrange(view, all, shape, theirs, new Set(drop ? [drop.node] : []));
   }, [ready, final, base, kept, local, moved, view, changes, drop, shape]);
   // What a shape of each arrow of the file is made for, as the file has it.
   const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
@@ -684,17 +685,20 @@ export default function LiveDiagram({
     const added = about({ node }).find((m) => m.proposal.op === 'add-node');
     const into = zone ? { zone } : {};
     if (dropped) {
-      const others = view.nodes.flatMap((x) => {
-        const p = x.id === node ? undefined : spotOf(positions, x.id);
-        return p ? [{ ...p, h: boxHeight(x) }] : [];
+      // Kept as it is seen: the box where it was dropped, and one of the person's own that made
+      // way where it went.
+      const places: Positions = { ...stored, ...local };
+      const pushed = [...theirs].filter((id) => {
+        const was = spotOf(places, id);
+        const is = spotOf(positions, id);
+        return id !== node && was && is && (was.x !== is.x || was.y !== is.y);
       });
-      const to = clearOf(dropped.at, others, boxHeight(n));
-      const next = { ...positions, [node]: to };
-      const along = dropped.again(next, { [node]: to });
-      setLocal((was_) => ({ ...was_, ...placesOf(next, [node]) }));
-      setMoved((was_) => new Set([...was_, node]));
+      const along = dropped.again(positions, { [node]: spotOf(positions, node) as Point });
+      const sent = [node, ...pushed];
+      setLocal((was_) => ({ ...was_, ...placesOf(positions, sent) }));
+      setMoved((was_) => new Set([...was_, ...sent]));
       reshape(along);
-      void keep(next, along, 'live.moveFailed', touched([node], along));
+      void keep(positions, along, 'live.moveFailed', touched(sent, along));
     }
     if (added && added.proposal.op === 'add-node') {
       const { zone: _, zoneName: __, ...rest } = added.proposal;
