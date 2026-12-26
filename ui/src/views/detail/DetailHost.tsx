@@ -1,7 +1,14 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { fetchItem } from '../../api.ts';
 import { ReadOnly, useApp } from '../../app/context.tsx';
-import { type SplitKind, splitKindOf, splitOf, storedWidth, WIDTH_KEYS } from '../../app/widths.ts';
+import {
+  readListw,
+  type SplitKind,
+  splitKindOf,
+  splitOf,
+  storedWidth,
+  WIDTH_KEYS,
+} from '../../app/widths.ts';
 import { closeIntake, useWorkspace, workspace } from '../../app/workspace.ts';
 import { BoardReviewGate } from '../../board-review/BoardReview.tsx';
 import { NewItemForm } from '../../components/NewItemForm.tsx';
@@ -116,7 +123,7 @@ type Kind = SplitKind;
 
 const root = () => document.documentElement;
 const mainEl = () => document.querySelector<HTMLElement>('.main');
-const listw = () => parseFloat(getComputedStyle(root()).getPropertyValue('--listw')) || 520;
+const listw = () => readListw(getComputedStyle(root()).getPropertyValue('--listw'));
 
 function placeSplit(kind: Kind): number {
   const main = mainEl();
@@ -519,7 +526,8 @@ export function DetailHost() {
     const divider = dividerRef.current;
     const sIn = sheet?.querySelector<HTMLElement>(':scope > .sheet-in:not(.sheet-old)');
     if (!sheet || !divider || !sIn || phone) return;
-    const lw = listw() + 9;
+    // Where the sheet starts when not full: over a page there is no divider's width to add.
+    const lw = listw() + (mainEl()?.hasAttribute('data-overlay') ? 0 : 9);
     const v = curView();
     const pn = pen();
     for (const a of sheet.getAnimations()) a.cancel();

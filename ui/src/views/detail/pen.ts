@@ -1,3 +1,4 @@
+import { readListw } from '../../app/widths.ts';
 import { rowOf } from '../../lanes/dom.ts';
 import type { Lane } from '../../lanes/geometry.ts';
 import { laneColor } from '../../lanes/looks.ts';
@@ -65,10 +66,9 @@ export class Pen {
     const mr = main.getBoundingClientRect();
     const hr = head.getBoundingClientRect();
     const sr = sheet.getBoundingClientRect();
-    const set = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--listw'));
+    const lw = readListw(getComputedStyle(document.documentElement).getPropertyValue('--listw'));
     // No list beside the sheet: there is no row to draw the line from.
-    if (set === 0) return null;
-    const lw = set || 520;
+    if (lw === 0) return null;
     let x0: number;
     let y0: number;
     if (row.classList.contains('card')) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listWidth, PAGE_MIN, pageSplit, splitKindOf, splitOf } from './widths.ts';
+import { listWidth, PAGE_MIN, pageSplit, readListw, splitKindOf, splitOf } from './widths.ts';
 
 describe('a page beside a sheet (Configuración, Rendimiento, Studio)', () => {
   it('splits by what the view shows, never by the last board’s Lista or Tabla', () => {
@@ -48,6 +48,12 @@ describe('a page beside a sheet (Configuración, Rendimiento, Studio)', () => {
         const { listw, overlay } = splitOf(room, kind, null);
         expect(overlay && listw > 0 && listw < 200).toBe(false);
       }
+  });
+
+  it('reads a list of no width as none, never as the default', () => {
+    expect(readListw('0px')).toBe(0);
+    expect(readListw('475px')).toBe(475);
+    expect(readListw('')).toBe(520);
   });
 
   it('keeps the lists as they were', () => {

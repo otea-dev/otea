@@ -5,6 +5,13 @@ type ListKind = 'list' | 'table' | 'cards';
 // What sits left of the sheet: a list (by how its board shows it) or a page that lists nothing.
 export type SplitKind = ListKind | 'page';
 
+// `--listw` as the page holds it: 0 is a real width (the sheet covers the list), only an unset one
+// is the default.
+export function readListw(value: string): number {
+  const set = Number.parseFloat(value);
+  return Number.isFinite(set) ? set : 520;
+}
+
 // The list's width beside an open item (SPEC §6.5, mock:2772-2779): room is .main's width, stored
 // what the person dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for
 // the table). The divider is 9 px; the sheet takes all the rest, at least 440 px.
