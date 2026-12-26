@@ -11,6 +11,7 @@ import {
   noWayText,
   refusalText,
 } from './next.ts';
+import { requestsBoard } from './templates.ts';
 import { creatures, step, tareasDeRepo } from './testing.ts';
 
 describe('nextText of a Done item that names no branch', () => {
@@ -103,6 +104,25 @@ describe('nextText', () => {
     expect(boardText(def)).toContain('Antes de entregarlo');
     const english = { ...def, title: 'Title' };
     expect(nextText(english, at)).toContain('\nBefore you hand it off\n');
+  });
+
+  // Where the message goes is told where the hand-in is something to read, in the board's language.
+  it('says what the note holds on a step that hands a long text on a board with no branches', () => {
+    for (const [lang, heading] of [
+      ['en', '\nThe text and the note\n  The text (field or file) stands alone'],
+      ['es', '\nEl texto y la nota\n  El texto (campo o archivo) va solo'],
+    ] as const) {
+      const requests = requestsBoard(lang);
+      const step = requests.steps.find(({ doer }) => doer !== 'you');
+      const at = {
+        ...base,
+        fields: {},
+        position: { step: step?.id ?? '', phase: 'doing' as const },
+        missing: [],
+      };
+      expect(nextText(requests, at)).toContain(heading);
+      expect(nextText(requests, { ...at, brief: true })).not.toContain(heading);
+    }
   });
 
   it('names the item it is part of, and where to read it', () => {

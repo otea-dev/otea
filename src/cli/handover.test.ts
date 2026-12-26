@@ -204,6 +204,28 @@ describe('the handover to a worker', () => {
       expect((await ok('claim', second, '--as', 'quill')).out).toContain(BLOCK);
     });
 
+    it('come with where the message goes when the step hands in something to read, never for code nor on brief', async () => {
+      const MESSAGE = 'El texto y la nota\n  El texto (campo o archivo) va solo';
+      const code = await create('Blue header');
+      await ok('claim', code, '--as', 'quill');
+      expect((await ok('next', '--collection', 'Cambios', '--as', 'quill')).out).not.toContain(
+        'El texto y la nota',
+      );
+      await ok('release', code, '--as', 'quill');
+      await ok(
+        ...['create', '--collection', 'Pedidos', '--title', 'Welcome text'],
+        ...['--field', 'Qué necesitas=A welcome', '--as', 'sol'],
+      );
+
+      const taken = await ok('next', '--collection', 'Pedidos', '--claim', '--as', 'wren');
+      const brief = await ok('next', '--collection', 'Pedidos', '--brief', '--as', 'wren');
+      const mcp = await overMcp('wren', 'next', { collection: 'Pedidos', ...DECLARED });
+
+      expect(taken.out).toContain(MESSAGE);
+      expect(mcp).toContain(MESSAGE);
+      expect(brief.out).not.toContain('El texto y la nota');
+    });
+
     it('come the same over MCP, never rewritten into tool calls', async () => {
       const sent = person(words);
       const id = await create('Blue header', '--from-message', String(sent.id));

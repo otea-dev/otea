@@ -40,6 +40,7 @@ import {
   isEvidence,
   LEVELS,
   motiveById,
+  namesBranch,
   type Part,
   partOf,
   type Step,
@@ -1005,6 +1006,30 @@ function orderLine(order: { pin?: number; rank?: number }): string {
 // instructions, in the language the board speaks (the others name Otea's own commands and fields).
 export const BEFORE_HAND_IN = { en: 'Before you hand it off', es: 'Antes de entregarlo' } as const;
 
+// Where the message to the person goes and what it says: Otea's own words, given only with a step that
+// hands in something to read (handsInText). The message is the handoff note, which the person meets
+// first on the item's page, whole; the text stays alone in its field or file. Nothing on how to write
+// the text itself: told that, agents wrote it worse.
+const MESSAGE = {
+  en: [
+    'The text and the note',
+    '  The text (field or file) stands alone, ready to use, no notes in it. The handoff note is your message to the person, as in conversation, as long as needed: what you chose because of what they said, then what to check before using it and why, and end. Sources in one line (tables if asked), tool or session trouble only if something is left undone. Other fields: one line, not the note again.',
+  ],
+  es: [
+    'El texto y la nota',
+    '  El texto (campo o archivo) va solo, listo para usar, sin notas dentro. La nota de la entrega es tu mensaje a la persona, como en una charla, lo larga que haga falta: lo que elegiste por lo que dijo, luego qué revisar antes de usarlo y por qué, y termina. Fuentes en una línea (tablas si las pidió), tropiezos de herramientas o sesión solo si algo queda sin hacer. Otros campos: una línea, no la nota otra vez.',
+  ],
+} as const;
+
+// Whether what a step hands in is something to read and not code: a board whose items name no branch,
+// and a step that hands a long text or a file and no diff. It misses a document asked for on a board
+// with branches, and takes a change of code made on a board without them when it hands a long field.
+function handsInText(def: BoardDefinition, step: Step): boolean {
+  if (namesBranch(def)) return false;
+  const kinds = step.hand.map(({ ref }) => partOf(def, ref)?.kind);
+  return !kinds.includes('code') && kinds.some((kind) => kind === 'long' || kind === 'file');
+}
+
 function section(title: string, lines: readonly string[]): string[] {
   return lines.length === 0 ? [] : ['', title, ...lines];
 }
@@ -1187,6 +1212,11 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
         ...groupRules(def, step, input),
       ]),
     );
+  // Not on a draft of a board handed in another way, nor again on a brief read.
+  if (!reviewing && !input.brief && !input.handIn && handsInText(def, step)) {
+    const [heading, ...words] = MESSAGE[langOf(def)];
+    lines.push(...section(heading, words));
+  }
 
   let after: string;
   const several = ways.length > 1;

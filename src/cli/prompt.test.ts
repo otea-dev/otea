@@ -35,6 +35,20 @@ describe('otea prompt', () => {
     );
   });
 
+  // The three lines of the note give way where next says what the note holds, on a board that lands
+  // no code; where code is landed the text says what it always did.
+  it('points to next for the note only on a board that lands nowhere', async () => {
+    await otea('init', '--local', '--template', 'changes');
+    const worker = async (board: string, lang: string) =>
+      (await otea('prompt', '--role', 'worker', '--board', board, '--lang', lang)).out;
+
+    expect(await worker('Pedidos', 'en')).toContain(
+      'the conclusion first (for a text, `next` says)',
+    );
+    expect(await worker('Pedidos', 'es')).toContain('(en un texto, lo dice `next`)');
+    expect(await worker('Cambios', 'en')).not.toContain('`next` says');
+  });
+
   it('has no start moment any more', async () => {
     expect((await otea('prompt', 'start')).code).toBe(2);
   });
