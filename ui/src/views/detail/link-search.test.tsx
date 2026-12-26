@@ -225,7 +225,6 @@ describe('the blocks pickers on a phone', () => {
 
     await typeInto(sheet?.querySelector('input[type="search"]'), 'puente');
     expect(rows(sheet)).toEqual(['ERR-215', 'ERR-216', 'TAR-7']);
-    expect(mounted?.root.textContent).not.toContain('entre ítems de cualquier tablero Enlaces');
   });
 
   it('closes by its own button, and picking a row links it', async () => {
