@@ -102,6 +102,9 @@ export type ArrowLook = {
 // The whole diagram's: coloured or sober, boxes by what they are or all alike, icons or none.
 export type Style = { colour: boolean; kinds: boolean; icons: boolean };
 export const DEFAULT_STYLE: Style = { colour: true, kinds: true, icons: true };
+// «Plain boxes», in one tap: no colour, all alike, no icons. On chosen boxes, the same said of each.
+export const PLAIN_STYLE: Style = { colour: false, kinds: false, icons: false };
+export const PLAIN_BOX = { shape: 'rounded', color: 'none', icon: 'none' } as const;
 
 // What the person chose on one diagram; `style` only where it is not their usual one.
 export type Looks = {

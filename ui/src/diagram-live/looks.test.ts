@@ -82,3 +82,13 @@ describe('who decides how a box looks', () => {
     expect(withLook(changed, ['pay'], { icon: undefined })).toEqual({});
   });
 });
+
+describe('the icon of a plain box', () => {
+  it('is drawn only where one was asked for, by the file or by the person', () => {
+    expect(dressBox({}, undefined, DEFAULT_STYLE).icon).toBeUndefined();
+    expect(dressBox({ kind: 'Algo para sumar' }, undefined, DEFAULT_STYLE).icon).toBeUndefined();
+    expect(dressBox({ icon: 'lock' }, undefined, DEFAULT_STYLE).icon).toBe('lock');
+    expect(dressBox({}, { icon: 'bell' }, DEFAULT_STYLE).icon).toBe('bell');
+    expect(dressBox({ kind: 'store' }, undefined, DEFAULT_STYLE).icon).toBe('database');
+  });
+});

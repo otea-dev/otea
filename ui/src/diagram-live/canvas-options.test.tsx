@@ -140,3 +140,56 @@ describe('a panel that comes over the drawing', () => {
     expect(after).not.toBe(before);
   });
 });
+
+const zoom = (root: HTMLElement) =>
+  Number(
+    /scale\(([\d.]+)\)/.exec((root.querySelector('.dl-world') as HTMLElement).style.transform)?.[1],
+  );
+
+describe('one column of boxes on a narrow window', () => {
+  const column = {
+    positions: { a: { x: 0, y: 0 }, b: { x: 0, y: 600 }, c: { x: 0, y: 1200 } },
+  };
+  const narrow = async (asked: Asked) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    page = mount(<Page asked={asked} />);
+    await settle();
+    return page.root;
+  };
+
+  it('opens as wide as the window, not shrunk to hold its whole length', async () => {
+    expect(zoom(await narrow({ ...column, column: true }))).toBeGreaterThan(1.3);
+    page?.unmount();
+    expect(zoom(await narrow(column))).toBeLessThan(1);
+  });
+});
+
+describe('the drawing changed under the same window', () => {
+  const beside = { inset: { top: 0, right: 0, bottom: 0, left: 500 } };
+  const world = (root: HTMLElement) => (root.querySelector('.dl-world') as HTMLElement).style;
+  const changed = async (root: HTMLElement) => {
+    await act(async () =>
+      change({ ...APP, ...beside, positions: { ...places, c: { x: 2000, y: 300 } } }),
+    );
+    await act(async () => canvas.current?.keepInSight());
+    await settle();
+    return world(root).transform;
+  };
+
+  it('fits again into what the panel leaves free, where the camera chose the view', async () => {
+    // Wider than can be read whole: it opens on the start of the flow.
+    const root = await open({ ...APP, positions: { ...places, c: { x: 2000, y: 300 } } });
+    const x = (t: string) => Number(/translate\((-?[\d.]+)px/.exec(t)?.[1]);
+
+    expect(x(await changed(root))).toBeGreaterThanOrEqual(500);
+  });
+
+  it('keeps the view the person set', async () => {
+    const root = await open(APP);
+    await act(async () => canvas.current?.pan(-40, 0));
+    const before = world(root).transform;
+
+    expect(await changed(root)).toBe(before);
+  });
+});

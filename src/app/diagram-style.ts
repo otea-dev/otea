@@ -91,10 +91,11 @@ export function asksDiagram(def: BoardDefinition): boolean {
   );
 }
 
-// The person's style for the text of a step: read only for a board that asks for a diagram, and a
-// machine file that cannot be read says nothing (the diagram is made with the default).
-export function styleFor(def: BoardDefinition, env: Env): Style | undefined {
-  if (!asksDiagram(def)) return undefined;
+// The person's style for the text of a step: read only for a board that asks for a diagram, or an
+// item whose words do (`asked`), and a machine file that cannot be read says nothing (the diagram
+// is made with the default).
+export function styleFor(def: BoardDefinition, env: Env, asked = false): Style | undefined {
+  if (!asked && !asksDiagram(def)) return undefined;
   try {
     return withMachine(env, diagramStyle);
   } catch {

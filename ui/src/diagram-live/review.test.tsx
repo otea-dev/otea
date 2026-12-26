@@ -162,6 +162,9 @@ async function open(
     propose: vi.fn(async () => true),
     withdraw: vi.fn(async () => true),
     change: vi.fn(async () => true),
+    // The tests below read a comparison with its changes drawn; the file alone, which a review
+    // opens on, has its own.
+    diagramMode: { current: 'changes' },
     ...api,
   };
   const again = { draw: () => {} };
@@ -237,6 +240,86 @@ const keydown = async (el: Element, key: string, more: KeyboardEventInit = {}) =
 
 const select = async (root: HTMLElement, id: string) => keydown(box(root, id), 'Enter');
 
+// The round before had a queue the agent took out, joined to the API.
+const taken = {
+  changes: [{ change: 'removed', what: 'box', id: 'mq', name: 'Queue' }] as DiagramChange[],
+  was: {
+    ...doc,
+    nodes: [...doc.nodes, { id: 'mq', label: 'Queue', kind: 'queue' }],
+    edges: [...doc.edges, { id: 'q', from: 'api', to: 'mq' }],
+  },
+};
+
+describe('the file alone or with what changed', () => {
+  const press = async (root: HTMLElement, words: string) => {
+    const button = [...root.querySelectorAll<HTMLButtonElement>('.dl-mode button')].find((b) =>
+      b.textContent?.startsWith(words),
+    ) as HTMLButtonElement;
+    await act(async () => button.click());
+    await settle();
+  };
+  const removed = (root: HTMLElement) => ({
+    box: box(root, 'mq'),
+    line: root.querySelector('[data-mark="removed"]'),
+  });
+
+  it('opens on the file alone, with the count in sight, and shows what went when asked', async () => {
+    const note = {
+      id: 7,
+      evidence: itemOf().after.id,
+      anchor: { t: 'node', node: 'db' },
+      text: 'x',
+      pending: true,
+      round: 2,
+    } as unknown as ReturnType<ReviewApi['notesOf']>[number];
+    const { root } = await open(taken, { diagramMode: {}, notesOf: () => [note] });
+
+    expect(removed(root)).toEqual({ box: null, line: null });
+    expect(root.querySelector('.dl-changed')).toBeNull();
+    expect(root.querySelector('.dl-mode')?.textContent).toContain('1');
+    expect(box(root, 'db').querySelector('.dl-pin')).not.toBeNull();
+
+    await press(root, 'Changes');
+    expect(box(root, 'mq')?.getAttribute('data-mark')).toBe('removed');
+    expect(root.querySelector('.dl-changed')).not.toBeNull();
+    expect(box(root, 'db').querySelector('.dl-pin')).not.toBeNull();
+
+    await press(root, 'Final');
+    expect(box(root, 'mq')).toBeNull();
+  });
+
+  it('keeps the person’s proposal in both', async () => {
+    const asked = note(8, nextFile(), { op: 'remove', node: 'db' });
+    const { root } = await open(taken, { diagramMode: {}, notesOf: () => [asked] });
+
+    expect(box(root, 'db').getAttribute('data-mine')).toContain('removed');
+    await press(root, 'Changes');
+    expect(box(root, 'db').getAttribute('data-mine')).toContain('removed');
+  });
+
+  it('remembers the look chosen, for the review’s other files', async () => {
+    const diagramMode: { current?: 'final' | 'changes' } = {};
+    const { root } = await open(taken, { diagramMode });
+
+    await press(root, 'Changes');
+
+    expect(diagramMode.current).toBe('changes');
+  });
+
+  it('switches to the changes to show something that was removed', async () => {
+    const focus = { anchor: { t: 'node' as const, node: 'mq' } };
+    const { root } = await open(taken, { diagramMode: {}, focus });
+
+    expect(box(root, 'mq')?.getAttribute('data-mark')).toBe('removed');
+  });
+
+  it('has no switch where nothing changed', async () => {
+    const { root } = await open({ changes: [], was: doc }, { diagramMode: {} });
+
+    expect(root.querySelector('.dl-mode')).toBeNull();
+  });
+});
+
 describe('what the canvas says changed', () => {
   it('is what the server compared, never a difference of its own', async () => {
     // The round before held less than this one, and the server says nothing changed.
@@ -281,6 +364,39 @@ describe('what the canvas says changed', () => {
 
     const phone = await open({ changes, was: doc }, { phone: true });
     expect(phone.root.querySelector('.dl-panel-pill')?.textContent).toBe('3 changes');
+  });
+});
+
+describe('what a change and a box say', () => {
+  it('says from which group to which a box moved', async () => {
+    const two = { ...doc, zones: [...(doc.zones ?? []), { id: 'data', label: 'Data' }] };
+    const { root } = await open(
+      {
+        changes: [
+          { change: 'moved', what: 'box', id: 'db', name: 'Postgres', from: 'back', to: 'data' },
+        ],
+        was: two,
+      },
+      {},
+      { ...two, nodes: two.nodes.map((n) => (n.id === 'db' ? { ...n, zone: 'data' } : n)) },
+    );
+
+    expect(root.querySelector('.dl-changed li')?.textContent).toContain('from Backend to Data');
+  });
+
+  it('shows what a box holds before how it looks', async () => {
+    const told = {
+      ...doc,
+      nodes: doc.nodes.map((n) => (n.id === 'db' ? { ...n, description: 'Keeps orders' } : n)),
+    };
+    const { root } = await open({ changes: [] }, {}, told);
+    await select(root, 'db');
+
+    const card_ = card(root);
+    const look = card_.querySelector('.dl-card-look') as HTMLElement;
+    const text = card_.querySelector('.dl-text') as HTMLElement;
+    expect(text.textContent).toBe('Keeps orders');
+    expect(text.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -769,6 +885,33 @@ describe('how the diagram looks', () => {
 
     expect(dressed).toEqual([expect.objectContaining({ style: null })]);
     expect(root.textContent).toContain('Saved. Your diagrams will open like this.');
+  });
+
+  it('draws plain boxes in one tap, also the ones added after, and goes back', async () => {
+    const shaped: DiagramDoc = {
+      ...doc,
+      nodes: [{ id: 'api', label: 'API', kind: 'store', shape: 'hexagon', icon: 'star' }],
+      edges: [],
+    };
+    const { root, dressed } = await open({ changes: [] }, {}, shaped);
+    await press(root.querySelector('.dl-style-open'));
+    await press(buttonIn(root, 'Plain boxes'));
+
+    expect(dressed.at(-1)).toEqual(
+      expect.objectContaining({ style: { colour: false, kinds: false, icons: false } }),
+    );
+    await press(buttonIn(root, 'Box'));
+    await settle();
+    const all = [...root.querySelectorAll('.dl-box')];
+    expect(all).toHaveLength(2);
+    for (const each of all) {
+      expect(each.getAttribute('data-shape')).toBe('rounded');
+      expect(each.hasAttribute('data-noicon')).toBe(true);
+      expect(each.getAttribute('data-hue')).toBeNull();
+    }
+    if (!root.querySelector('.dl-style')) await press(root.querySelector('.dl-style-open'));
+    await press(buttonIn(root, 'Back to my usual style'));
+    expect(box(root, 'api').getAttribute('data-shape')).toBe('hexagon');
   });
 
   // A Mermaid file whose «reads» left: «writes» now answers to the id «reads» had.

@@ -64,6 +64,7 @@ import {
   dropRefusalText,
   handedText,
   idleText,
+  itemAsksDiagram,
   mergeFirstText,
   mergeLines,
   type NextInput,
@@ -1012,7 +1013,15 @@ function textFor(
     states.length === 0
       ? undefined
       : Object.fromEntries(states.map(({ group, state }) => [group.id, state]));
-  const drawStyle = styleFor(def, process.env);
+  const drawStyle = styleFor(
+    def,
+    process.env,
+    itemAsksDiagram(def, {
+      title: item.title,
+      fields: item.fields,
+      notes: [...on.roundNotes.map(({ text }) => text), on.sentBack?.note ?? ''],
+    }),
+  );
   // After a send-back, the captures to take again the same way (app/shots.ts).
   const earlier =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierCaptures(ctx, item);

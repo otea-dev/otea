@@ -280,7 +280,7 @@ export function Card({
         <p className="dl-card-kind" data-hue={node ? dressed?.hue : undefined}>
           {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
-            ? `${kindWord(node.kind)}${zoneName(node.zone) ? ` · ${zoneName(node.zone)}` : ''}`
+            ? [kindWord(node.kind), zoneName(node.zone)].filter(Boolean).join(' · ')
             : `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`}
         </p>
         <button
@@ -310,7 +310,6 @@ export function Card({
       </header>
 
       <div className="dl-card-body">
-        {look ? <div className="dl-card-look">{look}</div> : null}
         {item.mark ? (
           <p className="dl-since" data-mark={item.mark}>
             <b>{markTag(item.mark)}</b>{' '}
@@ -415,6 +414,8 @@ export function Card({
             </ul>
           </>
         ) : null}
+        {/* what the box says comes first, how it looks after */}
+        {look ? <div className="dl-card-look">{look}</div> : null}
       </div>
 
       <footer>

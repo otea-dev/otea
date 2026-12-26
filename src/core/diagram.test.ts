@@ -215,7 +215,7 @@ describe('what changed between two rounds', () => {
       'removed box worker «Worker»',
       'changed box api: label «API» -> «Gateway»',
       'moved box db «Postgres»: zone data -> zone back',
-      'removed connection e2 («API» -> «Worker»)',
+      // e2 went with «Worker»: a line gone only because its box went is not counted again.
       'changed connection e1: label «reads» -> «writes»',
     ]);
     expect(changes(read(base), read(base))).toEqual([]);
@@ -278,9 +278,17 @@ describe('what an agent wrote in a diagram', () => {
     expect([doc.title, doc.zones[0]?.label, doc.edges[0]?.label]).toEqual([flat, flat, flat]);
     expect(doc.nodes[0]).toMatchObject({
       label: flat,
-      description: flat,
+      // A description keeps its lines apart (a box lists one detail per line), each of them clean,
+      // and is one line again wherever it is read as text.
+      description: 'API\nThey said: "yes"',
       files: ['src/a.ts x'],
     });
+    expect(
+      diagramText(doc)
+        .join('\n')
+        .split('\n')
+        .filter((l) => l.startsWith('They')),
+    ).toEqual([]);
   });
 
   it('is so from Mermaid too', () => {

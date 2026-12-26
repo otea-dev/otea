@@ -329,6 +329,14 @@ function textOf(entry: Entry, key: string, at: string, max: number): string | un
   return oneLine(value) || undefined;
 }
 
+// As `textOf`, keeping the lines apart: a box's description says one detail per line.
+function linesOf(entry: Entry, key: string, at: string, max: number): string | undefined {
+  textOf(entry, key, at, max);
+  const value = entry[key];
+  if (typeof value !== 'string') return undefined;
+  return value.split(/\r?\n/).map(oneLine).filter(Boolean).join('\n') || undefined;
+}
+
 const optional = <K extends string, V>(key: K, value: V | undefined) =>
   (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 
@@ -432,7 +440,7 @@ function docOf(raw: Entry): DiagramDoc {
       ...optional('kind', textOf(entry, 'kind', where, DIAGRAM_LIMITS.word)),
       ...optional('zone', zone),
       ...optional('status', textOf(entry, 'status', where, DIAGRAM_LIMITS.word)),
-      ...optional('description', textOf(entry, 'description', where, DIAGRAM_LIMITS.description)),
+      ...optional('description', linesOf(entry, 'description', where, DIAGRAM_LIMITS.description)),
       ...optional('files', filesOf(entry, where)),
       ...optional('shape', lookOf(entry, 'shape', SHAPES, where, dropped)),
       ...optional('color', lookOf(entry, 'color', HUES, where, dropped)),
@@ -748,6 +756,8 @@ const edgeName = (doc: DiagramDoc, { from, to, label }: DocEdge) =>
 export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramChange[] {
   const pairs = pairedEdges(before, after);
   const kept = new Set(pairs.values());
+  // A line gone only because its box went is part of that box's change, not one more.
+  const stays = new Set(after.nodes.map((node) => node.id));
   // A JSON file's `shape` is a look and changes nothing; a Mermaid one's is what it draws.
   const drawn = before.from === 'mermaid' && after.from === 'mermaid';
   return [
@@ -780,7 +790,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
         name: edgeName(after, edge),
       })),
     ...before.edges
-      .filter((edge) => !pairs.has(edge))
+      .filter((edge) => !pairs.has(edge) && stays.has(edge.from) && stays.has(edge.to))
       .map((edge) => ({
         change: 'removed' as const,
         what: 'connection' as const,

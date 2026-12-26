@@ -17,7 +17,9 @@ import { t } from '../i18n/i18n.ts';
 import { F } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { Box, mineTag, type Pin } from './Box.tsx';
+import { boxHeight } from './box-size.ts';
 import {
+  COLUMN_MOST,
   clampK,
   fitClear,
   fitView,
@@ -84,6 +86,8 @@ export type CanvasHandle = {
   zoom: (factor: number) => void;
   pan: (dx: number, dy: number) => void;
   focus: (t: Target) => void;
+  // After what is drawn changed: fits it only when no box is left in sight.
+  keepInSight: () => void;
   // Moves just enough for a box to be clear of the floating controls.
   reveal: (id: string) => void;
   // The middle of what is in sight, in the world.
@@ -135,6 +139,8 @@ type Props = {
   // What comes over the drawing is made room for, however the view stands (the app does it only on the
   // desk, and only where fitting left the view).
   fitRoom?: boolean | undefined;
+  // A narrow window on one column of boxes: it opens as wide as the window, read from the top.
+  column?: boolean | undefined;
   // Drawn in the world, over the diagram: it pans and zooms with it.
   overlay?: React.ReactNode;
 };
@@ -165,13 +171,14 @@ const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 // How near, on screen, a stretch is pulled into line.
 const SNAP = 7;
 
-const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>): Shaped => ({
+// A box where it stands, as tall as it is; a taller one is a plain sheet, with no shape's edge.
+const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>, h: number = BOX.h): Shaped => ({
   x: p.x,
   y: p.y,
   w: BOX.w,
-  h: BOX.h,
-  edge: shape?.edge,
-  bleed: shape?.bleed,
+  h,
+  edge: h === BOX.h ? shape?.edge : undefined,
+  bleed: h === BOX.h ? shape?.bleed : undefined,
 });
 
 const UNWIRED: Map<string, Route> = new Map();
@@ -215,6 +222,7 @@ export function DiagramCanvas({
   onRefused,
   onReconnect,
   fitRoom,
+  column,
   overlay,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -242,7 +250,7 @@ export function DiagramCanvas({
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = spotOf(positions, n.id);
-      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape)));
+      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n)));
     }
     return m;
   }, [nodes, positions, dressed]);
@@ -459,6 +467,8 @@ export function DiagramCanvas({
   // How it opens: never so far out that a box's name cannot be read. A diagram that does not fit at
   // that zoom opens on what changed, or where the flow starts; «Fit» shows all of it.
   const changedNow = useRef<Rect[]>([]);
+  const columnNow = useRef(column);
+  columnNow.current = column;
   const startNow = useRef<Rect>(undefined);
   const first = (list: readonly DrawnNode[]) =>
     list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
@@ -469,6 +479,21 @@ export function DiagramCanvas({
     const all = fitted_();
     const changed = union(changedNow.current);
     const i = insetNow.current;
+    if (columnNow.current) {
+      const r = allNow.current;
+      const free = size.current.w - i.left - i.right;
+      const k = clampK(Math.min(free / r.w, COLUMN_MOST));
+      if (k > all.k) {
+        fitted.current = false;
+        const first_ = changedNow.current[0];
+        const below = first_ && (first_.y + first_.h - r.y) * k > size.current.h - i.top - i.bottom;
+        return {
+          k,
+          x: i.left + (free - r.w * k) / 2 - r.x * k,
+          y: i.top - (below ? first_.y - 8 : r.y) * k,
+        };
+      }
+    }
     // Clear of the controls over the top and the bottom edge.
     const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
     // All that changed when it fits in sight at that zoom, else the first of it.
@@ -505,7 +530,7 @@ export function DiagramCanvas({
       }
       // All of them: setting overlapping runs apart looks at every arrow.
       const rects = new Map<string, Shaped>();
-      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id)));
+      for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id), boxes.get(id)?.h));
       const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
       for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
         const was = s.edges.get(id);
@@ -568,10 +593,25 @@ export function DiagramCanvas({
         opened.current = false;
         flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
       },
+      // What is drawn changed. A view the camera chose is chosen again, clear of what now covers
+      // part of the window; one the person set moves only if no box is left in it.
+      keepInSight: () => {
+        if (fitted.current || opened.current) {
+          flyTo(opening());
+          return;
+        }
+        const v = view.current;
+        const seen = [...boxes.values()].some((r) => {
+          const x = r.x * v.k + v.x;
+          const y = r.y * v.k + v.y;
+          return x < size.current.w && x + r.w * v.k > 0 && y < size.current.h && y + r.h * v.k > 0;
+        });
+        if (!seen) flyTo(fitted_());
+      },
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,
     }),
-    [boxes, edges, flyTo, fitted_, go, settled],
+    [boxes, edges, flyTo, fitted_, opening, go, settled],
   );
 
   useLayoutEffect(() => {
@@ -770,7 +810,7 @@ export function DiagramCanvas({
       for (const id of ids) {
         const p = spotOf(at, id);
         if (!p) continue;
-        moved.set(id, rectOf(p, boxes.get(id)));
+        moved.set(id, rectOf(p, boxes.get(id), boxes.get(id)?.h));
         const box = el.querySelector<HTMLElement>(`.dl-box[data-id="${CSS.escape(id)}"]`);
         if (box) box.style.transform = `translate(${p.x}px, ${p.y}px)`;
       }
@@ -1033,7 +1073,7 @@ export function DiagramCanvas({
     const n = nodes.find((x) => x.id === id);
     const p = spotOf(to, id);
     if (!n || !p) return undefined;
-    const c = { x: p.x + BOX.w / 2, y: p.y + BOX.h / 2 };
+    const c = { x: p.x + BOX.w / 2, y: p.y + boxHeight(n) / 2 };
     const own = n.zone ? zoned.get(n.zone) : undefined;
     if (own && inside(c, own)) return undefined;
     // The smallest zone under it: the innermost.

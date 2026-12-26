@@ -11,13 +11,16 @@ const held = (minutes: number) =>
   item({ id: 'A', turn: 'agent', lease: { holder: 'mender', expiresAt: inMinutes(minutes) } });
 
 describe('when, as a row says it', () => {
-  it('says the time left on the lease of an agent at work', () => {
+  it('says for how long an agent at work has had it, and keeps the lease for the tooltip', () => {
     setLanguage('es');
-    expect(whenText(held(102), NOW)).toEqual({ text: 'reserva: quedan 1 h 42 min', warn: false });
-    expect(whenText(held(125), NOW)).toEqual({ text: 'reserva: quedan 2 h', warn: false });
-    expect(whenText(held(9), NOW)).toEqual({ text: 'reserva: quedan 9 min', warn: false });
+    const since = { ...held(13), heldSince: ago(47) };
+    expect(whenText(since, NOW)).toEqual({
+      text: 'desde hace 47 min',
+      warn: false,
+      tip: 'reserva: quedan 13 min',
+    });
     setLanguage('en');
-    expect(whenText(held(102), NOW)).toEqual({ text: 'lease: 1 h 42 min left', warn: false });
+    expect(whenText(since, NOW).text).toBe('for 47 min');
   });
 
   it('says a lease ran out, in warn', () => {

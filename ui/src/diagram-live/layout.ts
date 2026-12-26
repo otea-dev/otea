@@ -4,8 +4,8 @@
 // neighbours.
 
 import dagre from '@dagrejs/dagre';
+import { BOX, boxHeight, INDENT, STEM_GAP, stackedUnder } from './box-size.ts';
 import type { DiagramZone } from './format.ts';
-import { BOX } from './kinds.ts';
 import type { DrawnEdge, DrawnNode, Point } from './model.ts';
 import { wordsWidth } from './route.ts';
 
@@ -37,6 +37,112 @@ const ROW_GAP = 28;
 export const LARGE = 80;
 
 type Dir = 'LR' | 'TB';
+
+// A kind that says nothing: only such a box is taken for a detail of the one it hangs from. A
+// database or an outside service keeps its own place, outside the frame.
+const plainKind = (kind: string | undefined) => !kind || kind === 'other' || kind === 'otro';
+
+// Which box hangs from which: in no zone, one line into it with no words, none out of it, from a box
+// that is in a zone. The file is not changed: this is only where the box is drawn.
+export function hanging(
+  nodes: readonly { id: string; zone?: string | undefined; kind?: string | undefined }[],
+  edges: readonly { from: string; to: string; label?: string | undefined }[],
+  zones: readonly DiagramZone[],
+): Map<string, string> {
+  const zoneIds = new Set(zones.map((z) => z.id));
+  const framed = new Set(nodes.flatMap((n) => (n.zone && zoneIds.has(n.zone) ? [n.id] : [])));
+  const touching = new Map<string, { from: string; to: string; label?: string | undefined }[]>();
+  for (const e of edges)
+    for (const id of new Set([e.from, e.to])) {
+      const list = touching.get(id);
+      if (list) list.push(e);
+      else touching.set(id, [e]);
+    }
+  const out = new Map<string, string>();
+  for (const n of nodes) {
+    const [e, more] = touching.get(n.id) ?? [];
+    if (framed.has(n.id) || !plainKind(n.kind) || !e || more) continue;
+    if (e.to === n.id && !e.label && framed.has(e.from)) out.set(n.id, e.from);
+  }
+  return out;
+}
+
+// The boxes hanging from each one, in the file's order.
+function childrenOf(nodes: readonly DrawnNode[]): Map<string, DrawnNode[]> {
+  const ids = new Set(nodes.map((n) => n.id));
+  const out = new Map<string, DrawnNode[]>();
+  for (const n of nodes) {
+    if (!n.under || !ids.has(n.under)) continue;
+    const list = out.get(n.under);
+    if (list) list.push(n);
+    else out.set(n.under, [n]);
+  }
+  return out;
+}
+
+// A box with what hangs from it, as one block.
+const blockHeight = (n: DrawnNode, kids: readonly DrawnNode[] = []) =>
+  kids.reduce((h, k) => h + STEM_GAP + boxHeight(k), boxHeight(n));
+const blockWidth = (kids: readonly DrawnNode[] | undefined) => BOX.w + (kids ? INDENT : 0);
+
+function setBlock(out: Positions, n: DrawnNode, kids: readonly DrawnNode[] = [], at: Point) {
+  setSpot(out, n.id, at);
+  let y = at.y + boxHeight(n);
+  for (const kid of kids) {
+    setSpot(out, kid.id, { x: at.x + INDENT, y: y + STEM_GAP });
+    y += STEM_GAP + boxHeight(kid);
+  }
+}
+
+const FRAME_GAP = 28;
+const CELL_GAP = 24;
+// A grid of plain lists is packed closer: with no lines to pass between, air costs size.
+const SHELF_GAP = 16;
+
+// Zones with no line between their boxes, nor between themselves: the file's order, one zone under
+// the other, each a tidy grid. The number of columns is the one read largest in the window.
+function shelf(
+  nodes: readonly DrawnNode[],
+  zones: readonly DiagramZone[],
+  aspect: number,
+): Positions {
+  const kids = childrenOf(nodes);
+  const hung = new Set([...kids.values()].flat().map((n) => n.id));
+  const zoneIds = new Set(zones.map((z) => z.id));
+  const heads = nodes.filter((n) => !hung.has(n.id));
+  const groups = zones.map((z) => heads.filter((n) => n.zone === z.id)).filter((g) => g.length);
+  const loose = heads.filter((n) => !n.zone || !zoneIds.has(n.zone));
+  if (loose.length) groups.push(loose);
+  const step = blockWidth(kids.size ? [] : undefined) + SHELF_GAP;
+  const lay = (cols: number) => {
+    const at: Positions = {};
+    let y = 0;
+    let w = 0;
+    for (const group of groups) {
+      y += ZONE_PAD.top;
+      for (let i = 0; i < group.length; i += cols) {
+        const row = group.slice(i, i + cols);
+        row.forEach((n, col) => {
+          setBlock(at, n, kids.get(n.id), { x: col * step, y });
+        });
+        y += Math.max(...row.map((n) => blockHeight(n, kids.get(n.id)))) + SHELF_GAP;
+        w = Math.max(w, row.length * step - SHELF_GAP);
+      }
+      y += ZONE_PAD.bottom;
+    }
+    // As the window really fits it: the frames' padding across, and about the 40 px of height the
+    // shape given leaves out of the free room.
+    return { at, fits: Math.min(aspect / (w + 2 * ZONE_PAD.x), 1.06 / y) };
+  };
+  // A tall window reads by scrolling down: one across, so that nothing is cut at a side.
+  if (aspect < 1) return lay(1).at;
+  let best = lay(1);
+  for (let cols = 2; cols <= Math.max(...groups.map((g) => g.length)); cols++) {
+    const next = lay(cols);
+    if (next.fits > best.fits) best = next;
+  }
+  return best.at;
+}
 
 function dag(
   items: Item[],
@@ -88,6 +194,17 @@ function pack(items: Item[], aspect = 1.7): Map<string, Point> {
   return out;
 }
 
+// Zones that are plain lists: no line between their boxes, nor between themselves, save the stems of
+// the details that hang from a box.
+export const isList = (
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+): boolean =>
+  zones.some((z) => nodes.some((n) => n.zone === z.id)) &&
+  zones.every((z) => !z.parent) &&
+  edges.every((e) => nodes.some((n) => n.id === e.to && n.under === e.from));
+
 // Which way the zones flow and which way their insides do, or the zones wrapped in rows. The ways
 // are tried and the one that can be read largest in a window of the shape given (`aspect`, wide over
 // tall) is kept.
@@ -97,6 +214,7 @@ export function autoLayout(
   zones: readonly DiagramZone[],
   aspect = 1.8,
 ): Positions {
+  if (isList(nodes, edges, zones)) return shelf(nodes, zones, aspect);
   if (aspect < 1) return columns(nodes, edges, zones);
   const ways: [Dir, Dir, boolean?][] = [['LR', 'LR']];
   // Past this, a way costs too much to try for little gain.
@@ -129,12 +247,14 @@ function columns(
   zones: readonly DiagramZone[],
 ): Positions {
   const down = flow(nodes, edges, zones, 'TB', 'TB').at;
+  const kids = childrenOf(nodes);
+  const hung = new Set([...kids.values()].flat().map((n) => n.id));
   const order = (a: DrawnNode, b: DrawnNode) => {
     const p = spotOf(down, a.id) as Point;
     const q = spotOf(down, b.id) as Point;
     return p.y - q.y || p.x - q.x;
   };
-  const sorted = [...nodes].sort(order);
+  const sorted = nodes.filter((n) => !hung.has(n.id)).sort(order);
   const rank = new Map(sorted.map((n, i) => [n.id, i]));
   const zoneIds = new Set(zones.map((z) => z.id));
   const within = (id: string | undefined) => (id && zoneIds.has(id) ? id : undefined);
@@ -145,7 +265,9 @@ function columns(
       ...zones.filter((z) => z.parent === zone).map((z) => first(z.id)),
     );
   const out: Positions = {};
-  const step = { x: BOX.w + 40, y: BOX.h + 40 };
+  const step = { x: blockWidth(kids.size ? [] : undefined) + 40 };
+  const tall = (row: readonly DrawnNode[]) =>
+    Math.max(...row.map((n) => blockHeight(n, kids.get(n.id)))) + 40;
   // The words of an arrow between two boxes side by side lie in the ground between them: two whose
   // words do not fit there stand one under the other.
   const apart = (a: DrawnNode, b: DrawnNode) =>
@@ -163,14 +285,14 @@ function columns(
       if (open?.length === 1 && !apart(open[0] as DrawnNode, n)) open.push(n);
       else rows.push([n]);
     }
-    rows.forEach((row, r) => {
+    for (const row of rows) {
       row.forEach((n, i) => {
         // One alone in its row stands in the middle.
         const x = row.length === 1 ? step.x / 2 : i * step.x;
-        setSpot(out, n.id, { x, y: y + r * step.y });
+        setBlock(out, n, kids.get(n.id), { x, y });
       });
-    });
-    y += rows.length * step.y;
+      y += tall(row);
+    }
   };
   // The room of a frame around what `inside` lays, and the ground to the next one.
   const framed = (inside: () => void) => {
@@ -209,6 +331,8 @@ function flow(
   const zoneIds = new Set(zones.map((z) => z.id));
   const parentOfZone = new Map(zones.map((z) => [z.id, z.parent]));
   const zoneOf = (n: DrawnNode) => (n.zone && zoneIds.has(n.zone) ? n.zone : undefined);
+  const kids = childrenOf(nodes);
+  const hung = new Set([...kids.values()].flat().map((n) => n.id));
   // The chain from a box up to the root: itself, its zone, that zone's parent…
   const chain = new Map<string, string[]>();
   for (const n of nodes) {
@@ -220,6 +344,9 @@ function flow(
     }
     chain.set(n.id, up);
   }
+  // What hangs from a box goes where that box goes: the line between them ranks nothing.
+  for (const [parent, list] of kids)
+    for (const kid of list) chain.set(kid.id, chain.get(parent) as string[]);
   const solve = (container: string | undefined): { at: Positions; w: number; h: number } => {
     const inside = new Map<string, { at: Positions; w: number; h: number }>();
     const items: Item[] = [];
@@ -235,8 +362,13 @@ function flow(
         zone: true,
       });
     }
-    for (const n of nodes)
-      if (zoneOf(n) === container) items.push({ id: `n:${n.id}`, w: BOX.w, h: BOX.h, zone: false });
+    const heads = new Map<string, DrawnNode>();
+    for (const n of nodes) {
+      if (hung.has(n.id) || zoneOf(n) !== container) continue;
+      heads.set(`n:${n.id}`, n);
+      const under = kids.get(n.id);
+      items.push({ id: `n:${n.id}`, w: blockWidth(under), h: blockHeight(n, under), zone: false });
+    }
     const own = new Set(items.map((i) => i.id));
     const links = new Map<string, [string, string]>();
     for (const e of edges) {
@@ -254,8 +386,28 @@ function flow(
         wrap,
       );
     };
-    const at =
-      top && wrap !== undefined
+    // Zones with no line between them keep the file's order, one under the other, and what is in
+    // no zone comes last.
+    const inOrder = () => {
+      const zoned = items.filter((i) => i.zone);
+      const spots = new Map<string, Point>();
+      let y = 0;
+      for (const i of zoned) {
+        spots.set(i.id, { x: 0, y });
+        y += i.h + FRAME_GAP;
+      }
+      let x = 0;
+      for (const i of items)
+        if (!i.zone) {
+          spots.set(i.id, { x, y });
+          x += i.w + CELL_GAP;
+        }
+      return spots;
+    };
+    const unlinked = top && links.size === 0 && items.length > 1 && items.some((i) => i.zone);
+    const at = unlinked
+      ? inOrder()
+      : top && wrap !== undefined
         ? inRows()
         : items.length > 4 && items.every((i) => i.zone)
           ? pack(items)
@@ -275,8 +427,10 @@ function flow(
     for (const i of items) {
       const p = at.get(i.id) as Point;
       const sub = inside.get(i.id);
-      if (!sub) setSpot(out, i.id.slice(2), { x: p.x - minX, y: p.y - minY });
-      else
+      if (!sub) {
+        const head = heads.get(i.id) as DrawnNode;
+        setBlock(out, head, kids.get(head.id), { x: p.x - minX, y: p.y - minY });
+      } else
         for (const [id, q] of Object.entries(sub.at))
           setSpot(out, id, {
             x: p.x - minX + ZONE_PAD.x + q.x,
@@ -300,9 +454,12 @@ export const union = (rects: readonly Rect[]): Rect | undefined => {
   };
 };
 
-// Each zone around what it holds, inner zones first.
+type Framed = { id: string; zone?: string; under?: string; description?: string | undefined };
+
+// Each zone around what it holds, inner zones first. A box hanging from one of its boxes is inside
+// the frame while it stands under it.
 export function zoneRects(
-  nodes: readonly { id: string; zone?: string }[],
+  nodes: readonly Framed[],
   zones: readonly DiagramZone[],
   at: Positions,
 ): Map<string, Rect> {
@@ -314,7 +471,12 @@ export function zoneRects(
     const parts: Rect[] = [];
     for (const n of nodes) {
       const p = spotOf(at, n.id);
-      if (n.zone === z.id && p) parts.push({ ...p, w: BOX.w, h: BOX.h });
+      if (!p) continue;
+      const head = n.under ? nodes.find((x) => x.id === n.under) : undefined;
+      const spot = head && spotOf(at, head.id);
+      const hangs = !!spot && stackedUnder(p, { ...spot, h: boxHeight(head) });
+      if (n.zone === z.id || (hangs && head?.zone === z.id))
+        parts.push({ ...p, w: BOX.w, h: boxHeight(n) });
     }
     for (const child of zones) {
       if (child.parent !== z.id) continue;
@@ -358,8 +520,33 @@ export function placeNew(
     return edges.filter((e) => (e.from === id && known(e.to)) || (e.to === id && known(e.from)))
       .length;
   }
+  const rectAt = (x: DrawnNode) => ({ ...(known(x.id) as Point), w: BOX.w, h: boxHeight(x) });
+  // Those in no one's block first, so that what hangs from them has where to hang.
+  waiting.sort((a, b) => Number(!!byId.get(a)?.under) - Number(!!byId.get(b)?.under));
   for (const id of waiting) {
     const n = byId.get(id) as DrawnNode;
+    const tallness = boxHeight(n);
+    const head = n.under ? byId.get(n.under) : undefined;
+    if (head && known(head.id)) {
+      // At the foot of what already hangs there, when that ground is free.
+      const top = rectAt(head);
+      const bottom = Math.max(
+        top.y + top.h,
+        ...nodes
+          .filter((x) => x.under === head.id && known(x.id))
+          .map(rectAt)
+          .filter((r) => stackedUnder(r, top))
+          .map((r) => r.y + r.h),
+      );
+      const hang = { x: top.x + INDENT, y: bottom + STEM_GAP };
+      const taken = nodes.some(
+        (x) => known(x.id) && overlaps({ ...hang, w: BOX.w, h: tallness }, rectAt(x), 8),
+      );
+      if (!taken) {
+        setSpot(out, id, hang);
+        continue;
+      }
+    }
     const wishes: Point[] = [];
     // What it joins stands farther off, so the arrow between them has room for its words.
     const joined = new Set(
@@ -386,7 +573,7 @@ export function placeNew(
         x: Math.min(Math.max(wish.x, own.x + ZONE_PAD.x), own.x + own.w - ZONE_PAD.x - BOX.w),
         y: Math.min(
           Math.max(wish.y, own.y + ZONE_PAD.top),
-          own.y + own.h - ZONE_PAD.bottom - BOX.h,
+          own.y + own.h - ZONE_PAD.bottom - tallness,
         ),
       };
     }
@@ -411,23 +598,18 @@ export function placeNew(
     };
     if (own)
       for (const x of placed) {
-        const r = { ...(known(x.id) as Point), w: BOX.w, h: BOX.h };
+        const r = rectAt(x);
         if (!within(x.zone) && !overlaps(own, r, near)) foreign.push(r);
       }
     let best: { p: Point; cost: number } | undefined;
     for (let dx = -960; dx <= 960; dx += 24) {
       for (let dy = -720; dy <= 720; dy += 22) {
         const p = { x: Math.round(wish.x + dx), y: Math.round(wish.y + dy) };
-        const box = { ...p, w: BOX.w, h: BOX.h };
+        const box = { ...p, w: BOX.w, h: tallness };
         // Cheap bound first: a farther spot cannot beat a near one already found.
         let cost = Math.abs(dx) + Math.abs(dy) * 1.2;
         if (best && cost >= best.cost) continue;
-        const crowds = (x: DrawnNode) =>
-          overlaps(
-            box,
-            { ...(known(x.id) as Point), w: BOX.w, h: BOX.h },
-            joined.has(x.id) ? 64 : 24,
-          );
+        const crowds = (x: DrawnNode) => overlaps(box, rectAt(x), joined.has(x.id) ? 64 : 24);
         if (placed.some(crowds)) continue;
         // What its zone would be with it in: grown as little as can be, and over no other.
         let grown: Rect = box;
@@ -449,15 +631,7 @@ export function placeNew(
       }
     }
     // With no spot clear of the other zones, at least one that covers no box.
-    setSpot(
-      out,
-      id,
-      best?.p ??
-        clearOf(
-          wish,
-          placed.map((x) => known(x.id) as Point),
-        ),
-    );
+    setSpot(out, id, best?.p ?? clearOf(wish, placed.map(rectAt), tallness));
   }
   return out;
 }
@@ -465,9 +639,14 @@ export function placeNew(
 // The places of a round: what the person's layout already holds stays, the rest is laid out around
 // it (all of it by dagre when nothing is held yet).
 // The nearest spot to `p` where a box covers none of the others.
-export function clearOf(p: Point, others: readonly Point[]): Point {
+export function clearOf(
+  p: Point,
+  others: readonly (Point & { h?: number })[],
+  // How tall the box being placed is.
+  h = BOX.h,
+): Point {
   const free = (q: Point) =>
-    !others.some((o) => overlaps({ ...q, w: BOX.w, h: BOX.h }, { ...o, w: BOX.w, h: BOX.h }, 12));
+    !others.some((o) => overlaps({ ...q, w: BOX.w, h }, { ...o, w: BOX.w, h: o.h ?? BOX.h }, 12));
   if (free(p)) return p;
   let best: { q: Point; far: number } | undefined;
   for (let dx = -720; dx <= 720; dx += 24)
@@ -519,7 +698,7 @@ function below(
   const held = view.nodes.filter((n) => !missing.has(n.id));
   const under = union([
     ...zoneRects(held, view.zones, fixed).values(),
-    ...held.map((n) => ({ ...(spotOf(fixed, n.id) as Point), w: BOX.w, h: BOX.h })),
+    ...held.map((n) => ({ ...(spotOf(fixed, n.id) as Point), w: BOX.w, h: boxHeight(n) })),
   ]) as Rect;
   const top = union([...zoneRects(fresh, view.zones, block).values()]);
   const spots = Object.values(block);

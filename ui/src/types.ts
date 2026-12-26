@@ -97,6 +97,8 @@ export type Item = {
   // --doing), since when, and until when it said it would go on. Gone with its session, its lease or
   // the time it gave (src/app/items.ts).
   notice?: { doing: string; at: string; until: string };
+  // While the holder's lease is live: since when it has had the item.
+  heldSince?: string;
   // While its holder reads as working on what is known of its session alone and gave no sign for a
   // few minutes: since when, and what is known of the session. How long, never that it stopped
   // (src/app/items.ts `quiet`); no stuck item and no count.

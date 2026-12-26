@@ -4,9 +4,10 @@
 
 import type { Hue, IconName } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
+import { BOX } from './box-size.ts';
 import { type EdgeFn, type Outline, SHAPE_OUTLINES, sheetOf } from './shapes.ts';
 
-export const BOX = { w: 216, h: 64 };
+export { BOX };
 
 export type Kind = Outline & {
   // The colour of its family, none for a plain one: who starts, what runs on its own, what keeps,
@@ -95,8 +96,10 @@ const known = (kind: string | undefined): kind is KindName => !!kind && Object.h
 
 export const kindOf = (kind: string | undefined): Kind => (known(kind) ? KINDS[kind] : OTHER);
 
-// A box may say no kind, and one not listed says its own word.
+// A box may say no kind, and one not listed says its own word. The generic kind (`other`, or none)
+// says nothing: a word on every box that tells nothing.
 export const kindWord = (kind?: string): string => {
   if (known(kind)) return t(`live.kind.${kind}`);
-  return kind ? kind : t('live.kind.other');
+  return kind && !GENERIC.has(kind.toLowerCase()) ? kind : '';
 };
+const GENERIC = new Set(['other', 'otro']);

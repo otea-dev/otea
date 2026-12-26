@@ -236,6 +236,12 @@ export type TablaCells = {
   lease?: string;
 };
 
+// The lease's tooltip says the lease; a lapsed one says what the row says.
+const leaseSaid = (item: Item, now: number) => {
+  const when = whenText(item, now);
+  return when.tip ?? when.text;
+};
+
 export function tablaCells(item: Item, ctx: BoardCtx): TablaCells {
   const time = timeCell(item, ctx.now);
   return {
@@ -244,7 +250,7 @@ export function tablaCells(item: Item, ctx: BoardCtx): TablaCells {
     age: whenText({ ...item, turn: 'none' }, ctx.now).text,
     ...(time.tone === 'age' || item.turn !== 'agent'
       ? {}
-      : { lease: `${whenText(item, ctx.now).text} · ${time.label}` }),
+      : { lease: `${leaseSaid(item, ctx.now)} · ${time.label}` }),
   };
 }
 

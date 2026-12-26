@@ -141,6 +141,40 @@
   --face: color-mix(in oklab, var(--hue-fill) 55%, var(--sheet));
 }
 
+/* a box with details: the head as it is, the list under it */
+.dl-box[data-details] {
+  grid-template-rows: 24px 24px auto;
+  align-content: start;
+}
+.dl-box[data-nokind] > .dl-title,
+.dl-box[data-nokind] > .dl-rename {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.dl-details {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: block;
+  padding: 0 0 0 10px;
+  font: 400 13px / 17px var(--sans);
+  margin-right: -12px;
+  color: var(--ink-2);
+}
+.dl-details > span {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: 9px;
+}
+.dl-details > span[data-bullet]::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  color: var(--ink-3);
+}
+
 /* the silhouette */
 .dl-sheet {
   position: absolute;
@@ -970,7 +1004,7 @@
   --face: color-mix(in oklab, var(--hue-edge) 30%, var(--sheet));
 }
 .dl-view[data-level="far"]
-  :is(.dl-kind, .dl-title, .dl-was, .dl-label, .dl-tag, .dl-shade, .dl-start) {
+  :is(.dl-kind, .dl-title, .dl-details, .dl-was, .dl-label, .dl-tag, .dl-shade, .dl-start) {
   display: none;
 }
 /* From afar the silhouette and a large icon are what tells the boxes apart. */
@@ -1058,6 +1092,36 @@
 }
 .dl-search {
   position: relative;
+}
+/* the file alone, or with what changed */
+.dl-mode {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  background: var(--sheet);
+}
+.dl-mode button {
+  padding: 0 12px;
+  border-radius: 999px;
+  font: 500 13px / 28px var(--sans);
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.dl-mode button[aria-pressed="true"] {
+  background: var(--well);
+  color: var(--ink);
+}
+.dl-mode b {
+  margin-left: 2px;
+  font: 500 11.5px var(--mono);
+  color: var(--ink-3);
+}
+.dl-root[data-phone] .dl-mode button {
+  flex: 1;
+  line-height: 38px;
 }
 .dl-search input {
   width: 228px;
@@ -1293,7 +1357,22 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
+.dl-group > h3,
+.dl-group > summary {
+  margin: 10px 0 4px;
+  font: 600 12px / 1.4 var(--sans);
+  color: var(--ink-2);
+}
+.dl-group > summary {
+  cursor: pointer;
+}
+.dl-count {
+  margin-left: 4px;
+  font: 500 11.5px var(--mono);
+  color: var(--ink-3);
+}
 .dl-text {
+  white-space: pre-line;
   margin-top: 4px;
   font: 400 14.5px / 1.5 var(--serif);
   color: var(--ink);
@@ -1793,6 +1872,11 @@
   top: 10px;
   right: 10px;
   left: 10px;
+  flex-wrap: wrap;
+}
+/* on a phone the switch has a row of its own */
+.dl-root[data-phone] .dl-mode {
+  flex: 1 0 100%;
 }
 .dl-root[data-phone] .dl-search {
   flex: 1;
@@ -1809,6 +1893,10 @@
   top: 62px;
   left: 10px;
   height: 44px;
+}
+/* under the switch's row the pill goes one row further down */
+.dl-root[data-phone]:has(.dl-mode) .dl-panel-pill {
+  top: 114px;
 }
 .dl-root[data-phone] .dl-zoom {
   right: 10px;
