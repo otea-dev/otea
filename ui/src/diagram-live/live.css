@@ -1105,6 +1105,8 @@
 }
 .dl-mode button {
   padding: 0 12px;
+  text-align: center;
+  justify-content: center;
   border-radius: 999px;
   font: 500 13px / 28px var(--sans);
   white-space: nowrap;

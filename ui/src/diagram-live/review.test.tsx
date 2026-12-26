@@ -382,6 +382,45 @@ describe('a box moved in the file alone', () => {
   });
 });
 
+describe('lines and notes on what was removed', () => {
+  const was = { ...doc, nodes: [...doc.nodes, { id: 'mq', label: 'Queue' }] };
+  const gone: DiagramChange = { change: 'removed', what: 'box', id: 'mq', name: 'Queue' };
+
+  it('draws the line that left with its box though another now bears its number', async () => {
+    const { root } = await open(
+      {
+        changes: [gone, { change: 'changed', what: 'connection', id: 'e2', fields: [] }],
+        was: { ...was, edges: [...was.edges, { id: 'e2', from: 'api', to: 'mq' }] },
+      },
+      {},
+      { ...doc, edges: [...doc.edges, { id: 'e2', from: 'db', to: 'api' }] },
+    );
+
+    expect(root.querySelector('.dl-edge[data-id="was:e2"]')).not.toBeNull();
+  });
+
+  it('says in the file alone how many notes are on what was removed, and goes to them', async () => {
+    const note = {
+      id: 1,
+      number: 1,
+      text: 'keep it',
+      target: { node: 'mq' },
+      anchor: { t: 'node', node: 'mq' },
+      pending: false,
+    } as unknown as ReviewNote;
+    const { root } = await open(
+      { changes: [gone], was },
+      { diagramMode: { current: 'final' }, notesOf: () => [note] },
+    );
+    expect(root.querySelector('.dl-box[data-id="mq"]')).toBeNull();
+
+    const chip = root.querySelector('.dl-panel-pill') as HTMLElement;
+    expect(chip.textContent).toBe('1 note on what was removed');
+    await press(chip);
+    expect(root.querySelector('.dl-box[data-id="mq"]')).not.toBeNull();
+  });
+});
+
 describe('what a change and a box say', () => {
   it('says from which group to which a box moved', async () => {
     const two = { ...doc, zones: [...(doc.zones ?? []), { id: 'data', label: 'Data' }] };

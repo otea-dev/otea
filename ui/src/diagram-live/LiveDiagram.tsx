@@ -1027,15 +1027,31 @@ export default function LiveDiagram({
   const cardOpen = (!!single && singleThere) || (!phone && selection.size > 1);
   // Arrows the person drew otherwise no longer tell what the file meant by their line.
   const asWritten = view.edges.filter((e) => !lookOn(worn, e.id)?.line && !e.line);
+  // Over the file alone the switch says it all.
+  const hasChanges = !final && (compared || !!lost || mine.length > 0 || earlier.length > 0);
+  // The notes on what the file alone no longer draws: said, so none is lost from sight.
+  const onRemoved = final
+    ? notes.flatMap((n) =>
+        n.target && !there(final_view, n.target) && there(compared_view, n.target)
+          ? [n.target]
+          : [],
+      )
+    : [];
   const inset: Inset = phone
     ? {
         // under the switch and, when there is one, the pill to the panel
-        top: compares ? (final && !(mine.length || earlier.length) ? 114 : 166) : 64,
+        top: compares ? (final && !onRemoved.length ? 114 : 166) : 64,
         right: 10,
         bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
         left: 10,
       }
-    : { top: 22, right: cardOpen ? 372 : 28, bottom: 22, left: open_panel ? 332 : 28 };
+    : {
+        // Under the bar with the switch, so the first fit leaves the first group clear of it.
+        top: compares ? 62 : 22,
+        right: cardOpen ? 372 : 28,
+        bottom: 22,
+        left: open_panel ? 332 : 28,
+      };
   const matches = found
     ? view.nodes.filter((n) => n.label.toLowerCase().includes(found.toLowerCase())).slice(0, 6)
     : [];
@@ -1043,11 +1059,6 @@ export default function LiveDiagram({
     () => changeRows(changes ?? [], compared_view, was?.zones),
     [changes, compared_view, was],
   );
-  // Over the file alone there is a way to the panel only for what is the person's: their
-  // proposals and their notes of before. The count stands in the switch.
-  const hasChanges = final
-    ? mine.length > 0 || earlier.length > 0
-    : compared || !!lost || mine.length > 0 || earlier.length > 0;
 
   if (!ready)
     return (
@@ -1139,18 +1150,23 @@ export default function LiveDiagram({
         <button
           type="button"
           className="dl-panel-pill dl-float"
-          onClick={() => {
-            if (final) switchTo('changes');
-            setPanel('changes');
-          }}
+          onClick={() => setPanel('changes')}
         >
           <Icon name="list" />
           {[
-            rows.length && !final ? t('live.changes', { count: rows.length }) : undefined,
+            rows.length ? t('live.changes', { count: rows.length }) : undefined,
             mine.length ? t('live.proposals', { count: mine.length }) : undefined,
           ]
             .filter(Boolean)
             .join(' · ') || t('live.changesTitle')}
+        </button>
+      ) : onRemoved[0] ? (
+        <button
+          type="button"
+          className="dl-panel-pill dl-float"
+          onClick={() => go(onRemoved[0] as Target)}
+        >
+          {t('live.removedNotes', { count: onRemoved.length })}
         </button>
       ) : null}
 

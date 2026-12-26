@@ -1421,6 +1421,10 @@ export const detail = {
   'live.changes': { one: '1 change', other: '{count} changes' },
   'live.proposals': { one: '1 proposal of yours', other: '{count} proposals of yours' },
   'live.changesTitle': 'What changed',
+  'live.removedNotes': {
+    one: '{count} note on what was removed',
+    other: '{count} notes on what was removed',
+  },
   'live.view.label': 'What the diagram shows',
   'live.view.final': 'Final',
   'live.view.changes': 'Changes',
