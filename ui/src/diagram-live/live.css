@@ -1894,6 +1894,10 @@
   left: 10px;
   height: 44px;
 }
+/* under the switch's row the pill goes one row further down */
+.dl-root[data-phone]:has(.dl-mode) .dl-panel-pill {
+  top: 114px;
+}
 .dl-root[data-phone] .dl-zoom {
   right: 10px;
   bottom: 10px;

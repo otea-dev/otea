@@ -990,7 +990,8 @@ export default function LiveDiagram({
   const asWritten = view.edges.filter((e) => !lookOn(worn, e.id)?.line && !e.line);
   const inset: Inset = phone
     ? {
-        top: compares ? 116 : 64,
+        // under the switch and, when there is one, the pill to the panel
+        top: compares ? (final && !(mine.length || earlier.length) ? 114 : 166) : 64,
         right: 10,
         bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
         left: 10,
