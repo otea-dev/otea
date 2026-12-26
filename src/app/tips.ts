@@ -21,6 +21,32 @@ function isTip(value: unknown): value is Tip {
   return typeof branch === 'string' && typeof commit === 'string' && typeof tree === 'string';
 }
 
+// Every branch and commit a handoff of the item recorded, oldest first.
+export function recordedTips(ctx: Context, id: string): { branch: string; commit: string }[] {
+  return selectEvents(ctx.db, id).flatMap(({ type, data }) =>
+    type === 'transitioned' && isTip(data.tip) && !data.tip.unchanged
+      ? [{ branch: data.tip.branch, commit: data.tip.commit }]
+      : [],
+  );
+}
+
+// Whether the value of the field (`names`: its id and its name) is one Otea wrote itself, with no
+// change by anyone since.
+export function writtenByOtea(
+  ctx: Context,
+  id: string,
+  names: readonly string[],
+  value: string,
+): boolean {
+  const changes = selectEvents(ctx.db, id).flatMap(({ type, actor, data }) => {
+    if (type !== 'updated') return [];
+    const all = (data.changes ?? {}) as Record<string, { to?: unknown }>;
+    return names.flatMap((name) => (all[name] ? [{ by: actor.kind, to: all[name].to }] : []));
+  });
+  const last = changes.at(-1);
+  return value !== '' && last?.by === 'otea' && last.to === value;
+}
+
 // What the person approved of an item's branch: the tip its last handoff into a review recorded
 // (P3C-R2-1). A later handoff that recorded none (made outside the repo) leaves nothing to hold the
 // branch to, never an older round's tip; a tip of another branch holds nothing either.

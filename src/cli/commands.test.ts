@@ -159,9 +159,7 @@ describe('commands', () => {
           stateName: 'Completar',
           channel: 'cli',
         });
-        expect((await otea('show', 'TASKS-1')).out).toContain(
-          'created by agent:claude via cli at ',
-        );
+        expect((await otea('show', 'TASKS-1')).out).toMatch(/agent:claude +created /);
       });
 
       it('creates an item in Completar when it lacks what Completar asks, with its start values', async () => {
@@ -274,10 +272,10 @@ describe('commands', () => {
       });
 
       describe('list', () => {
-        it('prints aligned columns: id, state, turn, title', async () => {
+        it('prints a row each: id, state, turn, title', async () => {
           expect(await otea('list')).toMatchObject({
             code: 0,
-            out: 'TASKS-1  Hacerlo                agent  Write docs\nBUGS-1   Hacerlo (en revisión)  human  Fix login\n',
+            out: 'TASKS-1  Hacerlo  agent  Write docs\nBUGS-1  Hacerlo (en revisión)  human  Fix login\n',
           });
         });
 
@@ -335,9 +333,10 @@ describe('commands', () => {
           const lines = (await otea('show', 'BUGS-1')).out.split('\n');
           const events = lines.slice(lines.indexOf('Events:') + 1).filter(Boolean);
 
-          expect(events).toHaveLength(3);
-          expect(events[1]).toMatch(/updated +Prioridad: "Media" -> "Alta"$/);
-          expect(events[2]).toMatch(/transitioned {2}Hacerlo -> Hacerlo \(en revisión\)$/);
+          expect(events).toHaveLength(4);
+          expect(events[0]).toMatch(/^ {2}\d{4}-\d\d-\d\d UTC$/);
+          expect(events[2]).toMatch(/updated +Prioridad: "Media" -> "Alta"$/);
+          expect(events[3]).toMatch(/transitioned {2}Hacerlo -> Hacerlo \(en revisión\)$/);
         });
 
         it('prints the item with events with --json', async () => {

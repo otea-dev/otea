@@ -114,7 +114,7 @@ export function requireProfile(
 
 // The line every next ends with: the profile on record and how to update it.
 export function profileReminder(profile: Profile, agent: string, channel: AgentChannel): string {
-  return `Your profile: ${profileLine(profile)}. If you changed model or effort, update it: ${profileCommand(agent, channel)}`;
+  return `Profile: ${profileLine(profile)} (changed? ${profileCommand(agent, channel)})`;
 }
 
 // The profile a person gives an agent they connect (otea connect): its harness is the MCP client's,

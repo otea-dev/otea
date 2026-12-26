@@ -88,19 +88,20 @@ export function formatItems(
   items: readonly Item[],
   typed: Typed = notImplicit,
   order: ReadonlyMap<string, { pin?: number; rank?: number }> = new Map(),
+  // Columns padded for a person's eyes; else two spaces between what each row says.
+  aligned = true,
 ): string {
   if (items.length === 0) return 'No items.';
   const withType = items.some(typed);
   const placed = items.some(({ id }) => orderLabel(order.get(id)) !== '');
-  return columns(
-    items.map((item) => {
-      const [id = '', ...rest] = itemRow(item, withType);
-      const title = rest.splice(withType ? 3 : 2);
-      return placed
-        ? [id, ...rest, orderLabel(order.get(item.id)), ...title]
-        : [id, ...rest, ...title];
-    }),
-  );
+  const rows = items.map((item) => {
+    const [id = '', ...rest] = itemRow(item, withType);
+    const title = rest.splice(withType ? 3 : 2);
+    return placed
+      ? [id, ...rest, orderLabel(order.get(item.id)), ...title]
+      : [id, ...rest, ...title];
+  });
+  return aligned ? columns(rows) : rows.map((row) => row.filter(Boolean).join('  ')).join('\n');
 }
 
 function orderLabel(priority: { pin?: number; rank?: number } | undefined): string {
@@ -115,10 +116,15 @@ function fieldsJson(fields: Record<string, unknown>): string[] {
   return Object.keys(fields).length > 0 ? ['', `fields: ${JSON.stringify(fields)}`] : [];
 }
 
-function fieldLines(fields: Record<string, unknown>): string[] {
+function fieldLines(
+  fields: Record<string, unknown>,
+  origins: ReadonlyMap<string, string>,
+): string[] {
   const lines = Object.entries(fields).map(([name, value]) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
-    return text.includes('\n') ? `${name}:\n${indent(text)}` : `${name}: ${text}`;
+    const from = origins.get(name);
+    const label = from === undefined ? name : `${name} (from ${from})`;
+    return text.includes('\n') ? `${label}:\n${indent(text)}` : `${label}: ${text}`;
   });
   return lines.length > 0 ? ['', ...lines] : [];
 }
@@ -265,9 +271,85 @@ function eventRow(event: Event): string[] {
   return [timeText(event.at), eventActor(event), event.type, describeEvent(event)];
 }
 
-// The latest `count` events as show's own table prints them, one row each.
+// Whether Next: already printed these words as `lead"words"`, line for line.
+function saidAbove(next: string, lead: string, words: string): boolean {
+  if (words.trim() === '') return false;
+  const flat = (text: string) => text.split(/\r?\n/).map((line) => line.trimStart());
+  return flat(next)
+    .join('\n')
+    .includes(`${lead}"${flat(words.trim()).join('\n')}"`);
+}
+
+// What Next: printed whole of a move or a note, said in place of its words: the move's reason (the
+// send-back, approval or reopening the step began with) on its latest event, and a note of this
+// round. Undefined for anything it did not print.
+function aboveLines(events: readonly Event[], next: string): Map<Event, string> {
+  const out = new Map<Event, string>();
+  const moves = [
+    ['Sent back to you: ', 'sent back: above'],
+    ['Reopened: ', 'reopened: above'],
+    ['Approved with a note: ', 'note: above'],
+  ] as const;
+  for (const [lead, said] of moves) {
+    const move = events.findLast(
+      ({ type, data }) =>
+        type === 'transitioned' &&
+        typeof data.reason === 'string' &&
+        saidAbove(next, lead, data.reason),
+    );
+    if (move) {
+      const { data } = move;
+      out.set(
+        move,
+        `${String(data.from)} -> ${String(data.to)} (${said})${relayNote(data)}${surfaceNote(move)}`,
+      );
+    }
+  }
+  for (const event of events) {
+    if (event.type !== 'note_left') continue;
+    const note = String(event.data.note);
+    // The note's line in the notes block: its number, where it is when it says, then its words.
+    const line = next
+      .split('\n')
+      .find((each) => each.trimStart().startsWith(`${note} · `) && each.includes('"'));
+    if (line === undefined) continue;
+    const lead = line.trimStart().slice(0, line.trimStart().indexOf('"'));
+    if (saidAbove(next, lead, String(event.data.text ?? '')))
+      out.set(event, `note ${note} (above)${relayNote(event.data)}`);
+  }
+  return out;
+}
+
+// show's table of events: the date once a day, and without the lines that say what another line of
+// the same answer says: a lease a handoff ended, a claim before the latest (never one that took the
+// item over from another agent or was relayed), and words Next: printed whole. otea events keeps all.
+function showEvents(events: readonly Event[], next: string, last = events.length): string[] {
+  const claimed = events.findLast(({ type }) => type === 'claimed');
+  const above = aboveLines(events, next);
+  const kept = events.filter(({ type, actor, data }, index) => {
+    if (type === 'released')
+      return !(data.cause === 'handoff' && actor.kind === 'agent' && actor.name === data.holder);
+    if (type === 'claimed')
+      return (
+        events[index] === claimed || data.previous !== undefined || typeof data.via === 'string'
+      );
+    return true;
+  });
+  const rows = kept.slice(-last).map((event) => {
+    const [at = '', actor = '', type = '', said = ''] = eventRow(event);
+    return { day: at.slice(0, 10), cells: [at.slice(11, 16), actor, type], event, said };
+  });
+  // Aligned without what each says, which may run over several lines.
+  const heads = columns(rows.map(({ cells }) => [...cells, '|'])).split('\n');
+  return rows.flatMap(({ day, event, said }, index) => [
+    ...(day === rows[index - 1]?.day ? [] : [`${day} UTC`]),
+    `${heads[index]?.slice(0, -1)}${above.get(event) ?? said}`,
+  ]);
+}
+
+// The latest `count` of the events show's table keeps, printed as it prints them.
 export function lastEventRows(events: readonly Event[], count: number): string[] {
-  return columns(events.slice(-count).map(eventRow)).split('\n');
+  return showEvents(events, '', count);
 }
 
 export function formatEvent(event: Event): string {
@@ -351,9 +433,19 @@ function evidenceLines(
   if (groups.modules.length === 0) {
     return evidence.length > 0 ? ['Evidence:', indent(rows(evidence)), ...open, ''] : [];
   }
-  const sections = groups.modules.map(({ module, evidence: held }) =>
-    [moduleHeading(module, named), indent(held.length > 0 ? rows(held) : 'nothing yet')].join('\n'),
-  );
+  const sections = groups.modules
+    .filter((group) => group.evidence.length > 0)
+    .map(({ module, evidence: held }) =>
+      [moduleHeading(module, named), indent(rows(held))].join('\n'),
+    );
+  // The empty ones by name alone, on one line: their kind is in otea board.
+  const empty = groups.modules
+    .filter((group) => group.evidence.length === 0)
+    .map(({ module: { id, label, required } }) => {
+      const name = named && label ? label : id;
+      return required ? `${name} (required)` : name;
+    });
+  if (empty.length > 0) sections.push(`Nothing yet: ${empty.join(', ')}`);
   if (groups.others.length > 0) {
     sections.push(['other files', indent(rows(groups.others))].join('\n'));
   }
@@ -457,6 +549,15 @@ function createdLine({ createdBy, createdAt, events }: ItemView): string {
   return `created by ${actorLabel(createdBy)}${via} at ${timeText(createdAt)}`;
 }
 
+function sameAsFirstEvent({ createdBy, createdAt, events: [first] }: ItemView): boolean {
+  return (
+    first?.type === 'created' &&
+    first.data.via !== 'terminal' &&
+    actorLabel(first.actor) === actorLabel(createdBy) &&
+    timeText(first.at) === timeText(createdAt)
+  );
+}
+
 // With the item type's layout, evidence is grouped by the module that draws it.
 // `named`: the item is on a board and reads by names (states, fields and moves already are).
 export function formatItemWithEvents(
@@ -465,6 +566,8 @@ export function formatItemWithEvents(
   typed: Typed = notImplicit,
   named = false,
   asJson = false,
+  // The step that filled a field, by field name: said beside it, as Starts with would.
+  origins: ReadonlyMap<string, string> = new Map(),
 ): string {
   return [
     `${item.id}  ${item.title}`,
@@ -484,7 +587,8 @@ export function formatItemWithEvents(
           `set aside for later by ${item.setAside.by} since ${timeText(item.setAside.at)}: no agent is offered it and nobody is working on it until it is taken up again (otea claim ${item.id}) or the person acts on it`,
         ]
       : []),
-    createdLine(item),
+    // The first event says who created it and when; only «from a terminal» adds to it.
+    ...(sameAsFirstEvent(item) ? [] : [createdLine(item)]),
     // On a board the hint is next's whole answer, indented under its heading.
     ...(item.hint
       ? [
@@ -493,7 +597,7 @@ export function formatItemWithEvents(
             : `Next: ${item.hint}`,
         ]
       : []),
-    ...(asJson ? fieldsJson(item.fields) : fieldLines(item.fields)),
+    ...(asJson ? fieldsJson(item.fields) : fieldLines(item.fields, origins)),
     '',
     ...(item.missing.length > 0 && item.turn !== 'none'
       ? [`Missing to complete: ${item.missing.join(', ')}`]
@@ -508,7 +612,14 @@ export function formatItemWithEvents(
     ...evidenceLines(item.evidence, layout, named),
     ...decisionLines(item.events),
     'Events:',
-    indent(columns(item.events.map(eventRow))),
+    indent(showEvents(item.events, item.hint ?? '').join('\n')),
+    // showEvents keeps only the latest claim of those that took the item from nobody.
+    ...(item.events.filter(
+      ({ type, data }) =>
+        type === 'claimed' && data.previous === undefined && typeof data.via !== 'string',
+    ).length > 1
+      ? [indent(`Earlier claims are left out: otea events --item ${item.id}`)]
+      : []),
   ].join('\n');
 }
 

@@ -185,9 +185,11 @@ export type NextInput = {
   // whole). Only when the reader asks for it (--brief): the whole is what every reading gives.
   brief?: true;
   // How Starts with gives the item's fields: one line each (the default), as one JSON object line
-  // (what an MCP agent parses without reading `name: value` lines), or not at all when the reader
-  // sees the item's fields elsewhere (show prints them below).
-  startsAs?: 'json' | 'none';
+  // (what an MCP agent parses without reading `name: value` lines), not at all when the reader
+  // sees the item's fields elsewhere, or the files alone when it sees the fields below (show).
+  startsAs?: 'json' | 'none' | 'files';
+  // Told, under `files`, of each field left out that an earlier step filled, and which step.
+  onFrom?: (part: string, step: string) => void;
 };
 
 // Who holds the item and until when. A holder whose session ended works nothing: a reader who says
@@ -921,9 +923,11 @@ function partLines(def: BoardDefinition, step: Step, input: NextInput): string[]
             `      ${looksLine(langOf(def), input.drawStyle)}`,
           ]
         : [];
+    // A met part says no hint; one that asks for a new file each round keeps it.
+    const said = part.hint && (mark !== '✓' || fresh !== '');
     return [
       line,
-      ...(part.hint ? [`      what goes here: ${part.hint}`] : []),
+      ...(said ? [`      what goes here: ${part.hint}`] : []),
       ...loaded,
       ...drawn,
       ...shots,
@@ -1151,6 +1155,10 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
       if (!part) return [];
       // What an earlier step left empty (a deliverable asked only sometimes) is not there to read.
       if (from && isEmpty(part, input)) return [];
+      if (input.startsAs === 'files' && !isEvidence(part)) {
+        if (from) input.onFrom?.(part.name, stepById(def, from)?.name ?? from);
+        return [];
+      }
       return [{ part, from }];
     });
     const given =
@@ -1274,7 +1282,7 @@ function responsiveLines(input: NextInput): string[] {
 
 function theHandoff(def: BoardDefinition, step: Step, input: NextInput, given: string): string[] {
   // An agent that did not start the new way runs exactly what it ran before: the plain handoff,
-  // and `next` ends with the line that waits. Run in the foreground, the one command would block
+  // whose answer gives the line that waits. Run in the foreground, the one command would block
   // it and commit what it did not ask Otea to commit.
   if (input.oneCommand !== true) return [`  otea handoff ${input.id}${given}`];
   const guard = guardedBranch(def);

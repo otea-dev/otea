@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures, errores, step } from '../core/board/testing.ts';
 import { updateItemState } from '../store/queries.ts';
+import { COPY_MARK, markOf } from './copy.ts';
 import { createItem, getItem } from './items.ts';
 import { claimItem } from './leases.ts';
 import { dropItem, handoffItem } from './next.ts';
@@ -40,9 +41,15 @@ const afterTheMove = async () => {
 };
 
 // What an agent leaves: a branch with a commit worked in its own worktree under .otea/worktrees/<id>,
-// and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base.
-function leftBy(id: string, { merged }: { merged: boolean }) {
+// and scratch (a browser profile) in .otea/tmp/<id>. `merged`: the branch is in the base. `made`: by
+// Otea, whose mark the copy then has.
+function leftBy(id: string, { merged, made = true }: { merged: boolean; made?: boolean }) {
   git(root, 'worktree', 'add', under('worktrees', id), '-b', `change/${id}`);
+  if (made)
+    writeFileSync(
+      markOf(under('worktrees', id), COPY_MARK) as string,
+      JSON.stringify({ id, branch: `change/${id}` }),
+    );
   writeFileSync(join(under('worktrees', id), `${id}.txt`), id);
   git(under('worktrees', id), 'add', '.');
   git(under('worktrees', id), 'commit', '-m', id);
@@ -186,6 +193,13 @@ describe('what a closed item leaves under .otea/', () => {
     expect(existsSync(under('tmp', 'mine'))).toBe(true);
     expect(existsSync(join(root, 'README.md'))).toBe(true);
     expect(branches()).toContain('change/OTHER-1');
+  });
+
+  // A worktree made by hand, or by an agent: its branch may be anybody's (`develop`, another item's).
+  it('keeps the branch of a worktree Otea did not make, merged or not', async () => {
+    leftBy('MIO-1', { merged: true, made: false });
+    expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
+    expect(branches()).toContain('change/MIO-1');
   });
 
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {

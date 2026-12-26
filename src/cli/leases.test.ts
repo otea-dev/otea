@@ -247,7 +247,8 @@ describe('leases', () => {
       const { out } = await otea('move', 'TASKS-1', 'todo__review', '--as', 'claude');
 
       expect(out).toBe('TASKS-1  Hacerlo (en revisión)  human  First\n');
-      expect((await otea('show', 'TASKS-1')).out).toMatch(/released +claude \(handed off\)$/m);
+      expect((await json('show', 'TASKS-1')).lease).toBeNull();
+      expect((await otea('events')).out).toMatch(/released +claude \(handed off\)$/m);
     });
 
     it('is shown with its holder in list and show', async () => {
@@ -262,9 +263,9 @@ describe('leases', () => {
       const shown = (await otea('show', 'TASKS-1')).out;
       expect(shown).toMatch(/^state: Hacerlo {2}turn: agent {2}collection: tasks\nheld by claude/m);
       expect(shown).toMatch(
-        new RegExp(`^ +${UTC} +agent:claude +claimed +claude until ${UTC}$`, 'm'),
+        new RegExp(`^ +\\d\\d:\\d\\d +agent:claude +claimed +claude until ${UTC}$`, 'm'),
       );
-      expect(shown).toMatch(new RegExp(`^created by agent:claude via cli at ${UTC}$`, 'm'));
+      expect(shown).toMatch(/^ +\d\d:\d\d +agent:claude +created /m);
       expect((await json('show', 'TASKS-2')).lease).toBeNull();
     });
 

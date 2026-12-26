@@ -114,7 +114,7 @@ describe('notes from the person, on the CLI and over MCP', () => {
     // exact wait command, as handoff and answer do.
     expect(replied).toMatchObject({
       code: 0,
-      out: 'Answered note 1 on CRI-1. Nothing left unanswered: you may hand it off.\nWhen you finish and otea next --as claude has nothing: otea wait --turn agent --unclaimed --as claude in the background if you can.\n',
+      out: 'Answered note 1 on CRI-1. Nothing left unanswered: you may hand it off.\n',
     });
     expect((await otea('handoff', 'CRI-1')).code).toBe(0);
     const events = await otea('events', '--item', 'CRI-1');
