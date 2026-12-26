@@ -15,6 +15,35 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.33.1](https://github.com/otea-dev/otea/compare/v0.33.0...v0.33.1) (2026-12-26)
+
+
+### Features
+
+* **item:** what the person attached stands apart, by the button that attaches it ([e54a816](https://github.com/otea-dev/otea/commit/e54a816a70853c021954114c3417e092229c41af))
+* **review:** the person takes off their own file, and the review reads as they expect ([9fa428d](https://github.com/otea-dev/otea/commit/9fa428d5b009a43d8d197faa48a8427e9da9eb30))
+
+
+### Bug fixes
+
+* **desk:** «Your turn now» stands in line, and the review's shortcuts in the corner ([6b72bcc](https://github.com/otea-dev/otea/commit/6b72bcc47a5ecd447212c4e2b8f248e46b7ce803))
+* **desktop:** one number on the taskbar icon ([2a7d55c](https://github.com/otea-dev/otea/commit/2a7d55ce45be1d54bfac81d23f79e16785397903))
+* **guide:** explain Otea's offer to do the routine of each change ([cc5bee9](https://github.com/otea-dev/otea/commit/cc5bee9065fe42431fed9a6a1f6385b8ddd9ecbb))
+* **item:** a long question and its answer are held to a few lines, with «show all» ([46205ab](https://github.com/otea-dev/otea/commit/46205ab9c874c21a3c5275b5e76d73b02d102ad8))
+* **item:** one set of columns in «Your turn now», and the phone shows an item's parts ([48129f8](https://github.com/otea-dev/otea/commit/48129f8a0c3f8d3f32686994be16eda0c58fc540))
+* **item:** the item's page has the same parts on the desk and the phone ([7d6bffd](https://github.com/otea-dev/otea/commit/7d6bffde9dc1678c6e3753d1e4a1245f54e831d3))
+* **item:** what was asked shows what the person wants, not only how it is checked ([14b4459](https://github.com/otea-dev/otea/commit/14b44590e9797ff84e35234c90b8a8dd0cf270d4))
+* **review:** a big picture shows no holes while it is zoomed or moved ([9faf20a](https://github.com/otea-dev/otea/commit/9faf20a021547ec2b2ef6b2b5b40604b24f4b9c8))
+* **review:** a picture stays whole while it moves, and a file folds on the phone ([4fc586e](https://github.com/otea-dev/otea/commit/4fc586eabd184bc49275f09afdc81b38aae587ab))
+* **review:** the box of shortcuts closes with any press outside it ([b280440](https://github.com/otea-dev/otea/commit/b2804404b8705d56a7fe5a25b1c95f224eb1a1e9))
+* **toca:** the recap tells yesterday while today has nothing, and the phone's count stands clear ([2d1cabc](https://github.com/otea-dev/otea/commit/2d1cabc924b1e0e5a9fa5322acaea7f89d9adf58))
+* what a first user saw wrong on the phone, the diff and the updater ([2036527](https://github.com/otea-dev/otea/commit/2036527d701d5223cb15abf901a6de70d97e4910))
+
+
+### Documentation
+
+* **agents:** a picture is not painted again while it moves ([f412550](https://github.com/otea-dev/otea/commit/f41255063f2e291d2c7d930d0c59932bdb101adb))
+
 ## [0.33.0](https://github.com/otea-dev/otea/compare/v0.32.1...v0.33.0) (2026-12-25)
 
 
