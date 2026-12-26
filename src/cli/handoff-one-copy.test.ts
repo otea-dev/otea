@@ -44,7 +44,7 @@ describe('otea handoff --commit: one command', () => {
 
   // The claim's rule for whose branch it is holds here too, before anything is written.
   describe('only on a branch that is the item’s own', () => {
-    const nothingDone = async (id: string, branch: string, why: RegExp) => {
+    const nothingDone = async (id: string, why: RegExp) => {
       write('shared.txt', 'work\n');
       const head = git('rev-parse', 'HEAD');
       const remote = gitIn(repo.dir, 'ls-remote', '--heads', origin);
@@ -55,7 +55,6 @@ describe('otea handoff --commit: one command', () => {
       expect(git('rev-parse', 'HEAD')).toBe(head);
       expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(remote);
       expect(stateOfItem(id)).not.toContain('__review');
-      expect(fieldOf(id, 'Rama')).toBe(branch);
     };
 
     it.each(['master', 'develop'])(
@@ -69,14 +68,14 @@ describe('otea handoff --commit: one command', () => {
         git('switch', '-q', '-c', branch);
         git('push', '-q', '-u', 'origin', branch);
         await ok('update', id, '--field', `Rama=${branch}`);
-        await nothingDone(id, branch, /made on cambio\/switched|protected or default/);
+        await nothingDone(id, /made on cambio\/switched|protected or default/);
       },
       90_000,
     );
 
     it('a copy made by hand on a branch nothing proves: the agent commits it itself', async () => {
       const id = await item('byhand', true, { byHand: true });
-      await nothingDone(id, 'cambio/byhand', /no handoff of it recorded/);
+      await nothingDone(id, /no handoff of it recorded/);
     }, 90_000);
   });
 

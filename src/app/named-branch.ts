@@ -144,6 +144,11 @@ const read = (file: string): string => {
   }
 };
 
+// The way out of a folder a claim will not use. Never «remove it»: on Windows `git worktree remove`
+// goes through a junction and empties what it points at (app/tidy.ts). A move is a rename.
+const moveAside = (folder: string): string =>
+  `move that folder aside (git worktree move "${folder}" "${folder}-old"; do not remove it with git, which on Windows goes through a linked node_modules and empties the folder it points at)`;
+
 // What to do about a worktree git still lists whose folder is not there. Never `git worktree prune`,
 // which takes every such entry of the repository; `remove` takes this one.
 export const goneWorktree = (folder: string): string =>
@@ -249,7 +254,18 @@ async function judge(
   let branch: string;
   if (folder === undefined) {
     const meant = await branchMeant(look, refs, written, origin);
-    if (meant === undefined) return { fresh: true };
+    if (meant === undefined)
+      return {
+        fresh: true,
+        // A name Otea wrote is about to be written over: the old one is said.
+        ...(named.written
+          ? {
+              lines: [
+                `${written}, the branch the item named, is not here or on origin: this copy is on a new one.`,
+              ],
+            }
+          : {}),
+      };
     if ('why' in meant) return meant;
     branch = meant.branch;
     if (branch === baseName) return { fresh: true };
@@ -258,7 +274,7 @@ async function judge(
     const was = folder.mark?.branch ?? '';
     if (was !== '' && was !== branch)
       return {
-        why: `${folder.path} was made on ${was} and is on ${branch} now: switch it back (git switch ${was} there), or remove it (git worktree remove), then claim again`,
+        why: `${folder.path} was made on ${was} and is on ${branch} now: ${refs.heads.has(was) ? `switch it back (git switch ${was} there)` : `${was} is gone, so if it was renamed give it its name back (git branch -m ${was} there)`}, or ${moveAside(folder.path)}, then claim again`,
       };
   }
   const made =
@@ -271,7 +287,7 @@ async function judge(
   for (const each of [base, ...named.guarded, 'main', 'master', byDefault ?? ''])
     if (each !== '' && branch === (await name(each)))
       return {
-        why: `${subject}, a protected or default branch, where no copy is made: ${folder ? 'switch that folder to the item’s own branch or remove it (git worktree remove)' : "set its Branch to the item's own branch (otea update), or empty it for a new one"}`,
+        why: `${subject}, a protected or default branch, where Otea does no work: ${folder ? `switch that folder to the item’s own branch, or ${moveAside(folder.path)}` : "set its Branch to the item's own branch (otea update), or empty it for a new one"}`,
       };
   const taken: string[] = [];
   for (const other of named.others)
@@ -288,7 +304,7 @@ async function judge(
       if (meant !== undefined && 'why' in meant) return meant;
       if (meant !== undefined && meant.branch !== branch && meant.branch !== baseName)
         return {
-          why: `its copy is on ${branch}, but the item names ${meant.branch}: set its Branch to ${branch} (otea update), or remove the copy (git worktree remove) for a claim to judge ${meant.branch}`,
+          why: `its copy is on ${branch}, but the item names ${meant.branch}: set its Branch to ${branch} (otea update), or ${moveAside(folder.path)} for a claim to judge ${meant.branch}`,
         };
     }
     if (!made)
@@ -305,7 +321,7 @@ async function judge(
   const mine: string[] = [];
   for (const each of named.recorded)
     if (branch === (await name(each.branch))) mine.push(each.commit);
-  const unproved = `if it holds the item's work, ${folder ? 'work there yourself' : 'make the copy yourself'}; else ${folder ? 'remove that folder (git worktree remove)' : 'set its Branch to the right one, or empty it for a new one (otea update)'}`;
+  const unproved = `if it holds the item's work, ${folder ? 'work there yourself' : 'make the copy yourself'}; else ${folder ? moveAside(folder.path) : 'set its Branch to the right one, or empty it for a new one (otea update)'}`;
   if (!made && mine.length === 0)
     return { why: `${branch} is a name no handoff of it recorded: ${unproved}` };
 
@@ -357,7 +373,7 @@ async function judge(
       return { fresh: true, landed: true, lines: [...lines, `${gone}: this copy starts from it.`] };
     if (!made)
       return {
-        why: `${gone}, so nothing shows the folder is still for this item: remove it (git worktree remove) for a new copy`,
+        why: `${gone}, so nothing shows the folder is still for this item: ${moveAside(folder.path)} for a new copy`,
       };
     lines.push(`${gone}: check that before you add to it.`);
   }
@@ -405,6 +421,12 @@ async function judge(
       return {
         why: `${branch} is behind origin/${branch} and git would not bring it up to it: update it, then claim again`,
       };
+  }
+  if (!made) {
+    const [count] = await said(look, ['rev-list', '--count', `${baseCommit}..${tip}`]);
+    lines.push(
+      `${branch} is not a branch Otea made: it holds ${count} commit${count === '1' ? '' : 's'} over ${base}.`,
+    );
   }
   return { branch, tip, made, lines, ...(here === undefined ? { from: tip } : {}) };
 }

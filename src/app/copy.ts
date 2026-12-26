@@ -558,7 +558,7 @@ async function worktreeAt(
 
 // git as the judgement of a named branch asks it: every line of a listing, and no prompt on a look
 // at the remote.
-const lookIn =
+export const lookIn =
   (checkout: string): Look =>
   (args, options) =>
     runTree('git', args, {

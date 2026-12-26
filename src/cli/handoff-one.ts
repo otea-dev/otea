@@ -17,6 +17,7 @@ import { judgeCopy, othersNaming } from '../app/item-copy.ts';
 import { getItem, updateItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { replyNote } from '../app/notes.ts';
+import { branchNotItsOwn } from '../app/own-copy.ts';
 import type { Project } from '../app/project.ts';
 import { attachResponsive, responsiveLine } from '../app/responsive.ts';
 import { runTree } from '../app/run-tree.ts';
@@ -434,11 +435,11 @@ export function itsCopy(
   const make = `git worktree add .otea/worktrees/${id} -b <branch> ${guard.base ?? '<base>'}`;
   if (branch === '')
     return refuse(
-      `${id} has no ${guard.name}, and Otea commits only in the item's own copy, never in the folder you are in: make its copy (${make}) and say its branch (--field "${guard.name}=<branch>").`,
+      `${id} has no ${guard.name}, and Otea commits only in the item's own copy, never in the folder you are in: make its copy (${make}), commit there yourself, say its branch (--field "${guard.name}=<branch>") and hand in without --commit.`,
     );
   if (guard.base !== undefined && branch === guard.base)
     return refuse(
-      `${branch} is the base the board protects: Otea never commits on it. Work on a branch of the item's own, in its own copy (${make}).`,
+      `${branch} is the base the board protects: Otea never commits on it. Work on a branch of the item's own, in its own copy (${make}), commit there yourself and hand in without --commit.`,
     );
   const seen = copiesOf(cwd, branch);
   if (seen === undefined)
@@ -581,6 +582,18 @@ async function paperwork(
       if (folder === undefined) throw error;
       via = folder;
     }
+  }
+  // Nothing is committed or pushed on a branch that is not the item's (app/named-branch.ts).
+  if (one.commit !== undefined && copy !== undefined && guard) {
+    const why = await branchNotItsOwn(project, id, {
+      copy,
+      branch: branch === '' ? given : branch,
+      guard: { id: guard.id, name: guard.name, base },
+    });
+    if (why !== undefined)
+      refuse(
+        `Otea committed nothing: ${why}. If the work in it is the item's, commit it yourself in that copy and hand in without --commit.`,
+      );
   }
   const work = copy ?? root;
   const scratch = join(work, '.otea', 'tmp', id);

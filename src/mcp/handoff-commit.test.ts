@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { COPY_MARK, markOf } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
@@ -169,6 +170,11 @@ describe('handoff { commit } over MCP never touches the person’s checkout', ()
     await as('update', id, '--field', 'Rama=cambio/over-mcp');
     const copy = join(repo.dir, '.otea', 'worktrees', id);
     git(repo.dir, 'worktree', 'add', '-q', '-b', 'cambio/over-mcp', copy, 'main');
+    // Otea's own copy: what it made carries its mark.
+    writeFileSync(
+      markOf(copy, COPY_MARK) as string,
+      JSON.stringify({ id, branch: 'cambio/over-mcp', base: 'main' }),
+    );
     writeFileSync(join(copy, 'shared.txt'), 'the agent’s work\n');
     const before = persons();
 

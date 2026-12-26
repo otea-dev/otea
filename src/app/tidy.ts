@@ -75,17 +75,13 @@ async function branchOfWorktree(root: string, folder: string): Promise<string | 
   return undefined;
 }
 
-// Whether the base the person's checkout is on (or the remote's copy of it) already holds every commit
-// of `branch`: a squash merge leaves none of it as an ancestor, and that branch is kept.
-async function inBase(root: string, branch: string): Promise<boolean> {
-  const head = (await git(root, 'symbolic-ref', '--short', 'HEAD'))?.trim();
-  if (!head) return false;
-  if ((await git(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)) === undefined)
-    return false;
-  for (const base of [head, `origin/${head}`])
-    if (
-      (await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, base)) !== undefined
-    )
+// Whether `base`, the one the copy was made from (or the remote's copy of it), already holds every
+// commit of `branch`: a squash merge leaves none of it as an ancestor, and that branch is kept, as is
+// one whose base cannot be read. What the person has checked out says nothing of it.
+async function inBase(root: string, branch: string, base: string): Promise<boolean> {
+  if (base === '') return false;
+  for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`])
+    if ((await git(root, 'merge-base', '--is-ancestor', `refs/heads/${branch}`, ref)) !== undefined)
       return true;
   return false;
 }
@@ -169,7 +165,11 @@ export async function tidyClosedItem(root: string, id: string): Promise<Tidied> 
   done.worktree = true;
   // Only a branch Otea made for this item is deleted (app/named-branch.ts): a borrowed one, one the
   // copy was switched to, and the branch of a worktree with no mark of Otea's stay.
-  if (branch !== null && madeByOtea(mark, id, branch) && (await inBase(root, branch))) {
+  if (
+    branch !== null &&
+    madeByOtea(mark, id, branch) &&
+    (await inBase(root, branch, mark?.base ?? ''))
+  ) {
     if ((await git(root, 'branch', '-D', branch)) !== undefined) done.branch = branch;
   }
   return done;

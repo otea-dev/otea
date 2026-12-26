@@ -5,11 +5,12 @@ import { OTEA_ACTOR } from '../core/item.ts';
 import { listBoards } from '../store/boards.ts';
 import { checksFor } from './checks.ts';
 import { checkEnv, redact } from './checks-run.ts';
-import { DEPS_BUDGET_MS, makeCopy, prefixOf } from './copy.ts';
+import { DEPS_BUDGET_MS, lookIn, makeCopy, prefixOf, readCopyMark } from './copy.ts';
 import { repoOfItem } from './gates.ts';
 import { oteaHome } from './home.ts';
 import { otherBranches } from './item-copy.ts';
 import { getItem, updateItem } from './items.ts';
+import { judgeNamed, type Named } from './named-branch.ts';
 import { liveBoardOf } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
 import { processAlive } from './presence.ts';
@@ -51,6 +52,64 @@ function baseOf(checkout: string, named: string | undefined): string | undefined
     }
   }
   return undefined;
+}
+
+// What the records of the item say of its branch, for the one rule of app/named-branch.ts.
+function namedOf(
+  project: Project,
+  id: string,
+  guard: { id: string; name: string },
+  branch: string,
+): Named {
+  return {
+    branch,
+    written: writtenByOtea(project, id, [guard.id, guard.name], branch),
+    recorded: recordedTips(project, id),
+    guarded: listBoards(project.db, { archived: true }).flatMap((row) => {
+      const each = row.collection === null ? undefined : liveBoardOf(project, row.collection);
+      const protects = each && guardedBranch(each.def)?.guard.base;
+      return protects ? [protects] : [];
+    }),
+    others: otherBranches(project, id),
+  };
+}
+
+// Why Otea commits and pushes nothing on `branch` in `copy`, or undefined: the claim's own judgement
+// of a folder at the item's path, asked again before a handoff writes anything.
+export async function branchNotItsOwn(
+  project: Project,
+  id: string,
+  {
+    copy,
+    branch,
+    guard,
+  }: {
+    copy: string;
+    branch: string;
+    guard: { id: string; name: string; base?: string | undefined };
+  },
+): Promise<string | undefined> {
+  const look = lookIn(copy);
+  const base = baseOf(copy, guard.base) ?? 'main';
+  let at: string | undefined;
+  for (const ref of [`refs/remotes/origin/${base}`, `refs/heads/${base}`]) {
+    const found = await look(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    if (found.started && found.code === 0) {
+      at = found.output.trim();
+      break;
+    }
+  }
+  if (at === undefined) return `git did not say where the base ${base} is`;
+  const field = String(getItem(project, id).fields[guard.id] ?? '').trim();
+  const judged = await judgeNamed(look, {
+    checkout: copy,
+    id,
+    base,
+    baseCommit: at,
+    named: namedOf(project, id, guard, field),
+    folder: { path: copy, branch, mark: readCopyMark(copy) },
+  });
+  return 'why' in judged ? judged.why : undefined;
 }
 
 export async function copyForItem(
@@ -125,17 +184,7 @@ export async function copyForItem(
   const out = await makeCopy({
     checkout,
     id,
-    named: {
-      branch: written,
-      written: writtenByOtea(project, id, [guard.id, guard.name], written),
-      recorded: recordedTips(project, id),
-      guarded: listBoards(project.db, { archived: true }).flatMap((row) => {
-        const each = row.collection === null ? undefined : liveBoardOf(project, row.collection);
-        const protects = each && guardedBranch(each.def)?.guard.base;
-        return protects ? [protects] : [];
-      }),
-      others: otherBranches(project, id),
-    },
+    named: namedOf(project, id, guard, written),
     title: item.title,
     base,
     prefix: prefixOf(board.def.parts[guard.id]?.hint),
