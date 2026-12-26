@@ -1202,8 +1202,8 @@ section.evidence,
   }
 }
 
-/* a narrow detail keeps its bar on one line */
-@container detail (max-width: 720px) {
+/* a narrow detail keeps its bar on one line, and where it is in the board is never cut by it */
+@container detail (max-width: 900px) {
   .crumb .ttag,
   .crumb .turn {
     display: none;
@@ -1212,6 +1212,22 @@ section.evidence,
   .bar-r .ampliar .wl,
   .bar-r .cz .wl {
     display: none;
+  }
+}
+/* the narrowest stands beside its list, which has the next item and the board's own editing: the bar
+   leaves the room to where the item is */
+@container detail (max-width: 520px) {
+  .bar-r [data-nav],
+  .bar-r .cz,
+  .bar-r .vr {
+    display: none;
+  }
+  .bar-r {
+    gap: 0;
+  }
+  .crumb > .swin,
+  .crumb > span[aria-hidden="true"] {
+    gap: 5px;
   }
 }
 @container detail (max-width: 560px) {
