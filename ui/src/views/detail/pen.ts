@@ -65,8 +65,10 @@ export class Pen {
     const mr = main.getBoundingClientRect();
     const hr = head.getBoundingClientRect();
     const sr = sheet.getBoundingClientRect();
-    const lw =
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--listw')) || 520;
+    const set = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--listw'));
+    // No list beside the sheet: there is no row to draw the line from.
+    if (set === 0) return null;
+    const lw = set || 520;
     let x0: number;
     let y0: number;
     if (row.classList.contains('card')) {

@@ -23,6 +23,7 @@ export const PAGE_MIN = 960;
 const PAGE_SHEET = 1040;
 const SHEET_MIN = 560;
 const OVERLAY_SHEET = 680;
+const OVERLAY_STRIP = 200;
 
 export function pageBounds(room: number): [number, number] {
   return [PAGE_MIN, room - 9 - SHEET_MIN];
@@ -42,7 +43,9 @@ export function pageSplit(
 const LIST_READABLE = 460;
 
 function overlaid(room: number): { listw: number; overlay: boolean } {
-  return { listw: Math.max(0, room - 9 - Math.min(OVERLAY_SHEET, room - 9)), overlay: true };
+  // A strip nothing can be read in is no list: the sheet takes the whole room then.
+  const strip = room - 9 - OVERLAY_SHEET;
+  return { listw: strip < OVERLAY_STRIP ? 0 : strip, overlay: true };
 }
 
 export function splitOf(
