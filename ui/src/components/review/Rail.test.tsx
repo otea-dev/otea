@@ -75,21 +75,22 @@ describe('the reader’s list of files', () => {
     expect(html).toContain(`Earlier rounds and other files · ${rest} not in this round`);
   });
 
-  // A file with the same bytes as one of the round was left out of the fold's number, and with
-  // nothing else there the fold was not drawn at all: its row could not be reached.
-  it('reaches every row it counts, the copies of the round’s files too', async () => {
+  // The same bytes are one row, wherever they were handed in: a copy of one of the round's files is
+  // that file's own card (which opens for it), so the fold's number is its rows and nothing is lost.
+  it('counts the rows it holds, and every file has a card that opens it', async () => {
     const copy = { ...shot('copy.png'), sha256: (round2[3] as Evidence).sha256 };
-    const wanted = { ...shot('wanted.png'), sha256: (round2[2] as Evidence).sha256 };
+    const again = { ...shot('again.png'), sha256: (round1[3] as Evidence).sha256 };
     for (const [all, inFold] of [
-      [[...files, copy], 5],
-      [[...round2, copy, wanted], 2],
+      [[...files, copy, again], 4],
+      [[...round2, copy], 0],
     ] as const) {
-      const alone = all.includes(wanted as Evidence)
-        ? ({ ...hand, items: hand.items.map(({ counterpart: _, ...i }) => i) } as HandInView)
-        : hand;
+      const alone = inFold
+        ? hand
+        : ({ ...hand, items: hand.items.map(({ counterpart: _, ...i }) => i) } as HandInView);
+      const review = reviewOf(alone, all);
       const page = mount(
         <Rail
-          review={reviewOf(alone, all)}
+          review={review}
           current={undefined}
           status={() => ({ verdict: null, unseen: [], unopened: [] }) as never}
           sizes={{}}
@@ -100,12 +101,23 @@ describe('the reader’s list of files', () => {
       const fold = [...page.root.querySelectorAll<HTMLButtonElement>('.rv-foldbtn')].find((b) =>
         b.textContent?.startsWith('Earlier rounds'),
       );
-      await press(fold);
-      const rows = fold?.nextElementSibling?.querySelectorAll('.rv-row') ?? [];
-      expect(rows.length).toBe(inFold);
-      expect(fold?.textContent).toContain(String(inFold));
-      for (const f of [copy, ...(all.includes(wanted as Evidence) ? [wanted] : [])])
-        expect([...rows].map((r) => r.querySelector('b')?.textContent)).toContain(f.filename);
+      expect(fold !== undefined).toBe(inFold > 0);
+      if (fold) {
+        await press(fold);
+        expect(fold.nextElementSibling?.querySelectorAll('.rv-row').length).toBe(inFold);
+        expect(fold.textContent).toContain(String(inFold));
+      }
+      const cards = [...review.changed, ...review.folded, ...review.others];
+      const opened = new Set(
+        cards.flatMap((i) => [
+          ...i.files.map((f) => f.id),
+          i.after.id,
+          ...(i.before ? [i.before.id] : []),
+          ...(i.pairs ?? []).flatMap((p) => (p.before ? [p.before.id] : [])),
+          ...(i.also ?? []),
+        ]),
+      );
+      expect(all.filter((f) => !opened.has(f.id)).map((f) => f.filename)).toEqual([]);
       page.unmount();
     }
   });

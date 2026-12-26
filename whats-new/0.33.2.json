@@ -2,8 +2,12 @@
   "version": "0.33.2",
   "date": "2026-12-26",
   "en": {
-    "title": "As handy on the phone as on the computer",
+    "title": "Clearer diagrams, and more from the phone",
     "news": [
+      {
+        "title": "Diagrams you can read",
+        "text": "Details stand inside each box, and the groups follow their order. From the second round, choose «Final» or «Changes». «Plain boxes» changes only that diagram."
+      },
       {
         "title": "More from the phone",
         "text": "On an item’s page you can take a photo or attach a file, link it to another item, discard it, or mark that it waits on someone. «New item» has the rest of the board’s fields."
@@ -13,32 +17,32 @@
         "text": "The top bar has a «Search» button, and Ctrl+K (Cmd+K on a Mac) opens it: find an item by its words, whatever its board."
       },
       {
-        "title": "«Review one by one» shows everything",
-        "text": "Each card shows what you asked and every file the agent delivered, so you approve with both in front of you."
+        "title": "Old questions, out of the way",
+        "text": "Your assistant’s questions start with the question and say when the item is already done. «No longer needed» takes one away."
       },
       {
-        "title": "No text to paste when it is not needed",
-        "text": "Where your assistant can start the agents, Otea says so instead of asking you to paste a text. Connecting one by hand is still there."
-      },
-      {
-        "title": "The direct connection, explained",
-        "text": "If you connected your assistant by hand and could connect it directly, the guide tells you once what changes. By hand still works."
+        "title": "Agents without pasting texts",
+        "text": "Where your assistant can start the agents, Otea says so. If you connected it by hand, the guide tells you once how the direct way differs."
       }
     ],
     "fixes": [
-      "The button that sends an item back is no longer covered by the bar at the foot.",
-      "«All projects» says the same as Your turn: who delivered, who holds it and what comes next.",
-      "«New item» on the phone says the step where the item really lands.",
-      "A change of many files has a list to jump to each one.",
-      "The number beside a project says when it belongs to the others.",
-      "Long titles, narrow rows and the board’s bar in a small window are no longer cut.",
-      "Small pictures are no longer enlarged and blurred on an item’s page.",
-      "Small links on the phone are easier to touch, and «unverified» reads better in the light theme."
+      "On the phone, the file you tap is the one that opens, with buttons for the next and the one before.",
+      "An item’s page has one text width, with the notes on the left.",
+      "«Review one by one» shows what you asked and every file delivered.",
+      "The scroll bar’s dots no longer show over an open item, and the wheel works at the right edge.",
+      "The count of files is the same on the item’s page and in the review.",
+      "«All projects» says the same as Your turn, and the number beside a project says when it belongs to the others.",
+      "Notices on the phone no longer cover the title, and the route’s loops stay inside the screen.",
+      "Plainer words, and fewer cut titles, labels and buttons in small windows."
     ]
   },
   "es": {
-    "title": "Tan cómoda en el teléfono como en la computadora",
+    "title": "Diagramas más claros, y más desde el teléfono",
     "news": [
+      {
+        "title": "Diagramas que se entienden",
+        "text": "Los detalles van dentro de cada caja y los grupos, en su orden. Desde la segunda ronda eliges «Final» o «Cambios». «Cajas simples» cambia solo ese diagrama."
+      },
       {
         "title": "Más desde el teléfono",
         "text": "En la página de un ítem puedes sacar una foto o adjuntar, enlazarlo con otro, descartarlo o marcar que espera a alguien. «Nuevo ítem» tiene los demás campos del tablero."
@@ -48,27 +52,23 @@
         "text": "La barra de arriba tiene un botón «Buscar», y Ctrl+K (Cmd+K en Mac) lo abre: encuentras un ítem por sus palabras, esté en el tablero que esté."
       },
       {
-        "title": "«Revisar uno por uno» muestra todo",
-        "text": "Cada tarjeta muestra lo que pediste y todos los archivos que entregó el agente, para que apruebes con las dos cosas a la vista."
+        "title": "Las preguntas viejas ya no molestan",
+        "text": "Lo que te pregunta tu asistente empieza por la pregunta y dice si el ítem ya está hecho. Con «Ya no hace falta» la quitas."
       },
       {
-        "title": "Sin textos que pegar cuando no hace falta",
-        "text": "Si tu asistente puede lanzar los agentes, Otea lo dice en vez de pedirte que pegues un texto. Conectar uno a mano sigue estando."
-      },
-      {
-        "title": "La conexión directa, explicada",
-        "text": "Si conectaste tu asistente a mano y puedes conectarlo directo, la guía te cuenta una vez qué cambia. A mano sigue funcionando."
+        "title": "Agentes sin pegar textos",
+        "text": "Si tu asistente puede lanzar los agentes, Otea lo dice. Si lo conectaste a mano, la guía te cuenta una vez qué cambia con la conexión directa."
       }
     ],
     "fixes": [
-      "El botón que devuelve un ítem ya no queda tapado por la barra de abajo.",
-      "«Todos los proyectos» dice lo mismo que Te toca: quién entregó, quién lo tiene y qué sigue.",
-      "«Nuevo ítem» en el teléfono dice el paso al que de verdad llega el ítem.",
-      "Un cambio de muchos archivos tiene una lista para saltar a cada uno.",
-      "El número junto a un proyecto dice cuándo es de los otros.",
-      "Los títulos largos, las filas angostas y la barra del tablero en una ventana chica ya no se cortan.",
-      "Las imágenes chicas ya no se agrandan y se ven borrosas en la página de un ítem.",
-      "Los enlaces chicos del teléfono son más fáciles de tocar, y «sin verificar» se lee mejor en el tema claro."
+      "En el teléfono, el archivo que tocas es el que se abre, con botones para el siguiente y el anterior.",
+      "La página de un ítem tiene un solo ancho de texto, con las notas a la izquierda.",
+      "«Revisar uno por uno» muestra lo que pediste y todos los archivos entregados.",
+      "Los puntos de la barra ya no aparecen sobre un ítem abierto, y la rueda funciona en el borde derecho.",
+      "La cantidad de archivos es la misma en la página del ítem y en la revisión.",
+      "«Todos los proyectos» dice lo mismo que Te toca, y el número junto a un proyecto dice cuándo es de los otros.",
+      "Los avisos en el teléfono ya no tapan el título, y las vueltas del recorrido no se salen de la pantalla.",
+      "Palabras más claras, y menos títulos, etiquetas y botones cortados en ventanas chicas."
     ]
   }
 }
