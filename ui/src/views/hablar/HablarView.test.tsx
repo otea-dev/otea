@@ -1450,7 +1450,7 @@ describe('the assistant thinking', () => {
       page?.unmount();
       const never = await open(holder(null));
       expect(text(q(never.root, '.hb-status'))).toContain('quill está conectado · sesión 4242');
-      expect(text(q(never.root, '.hb-status'))).toContain('todavía no escuchó');
+      expect(text(q(never.root, '.hb-status'))).toContain('todavía no recibe tus mensajes');
     });
 
     // D-2aeeed (truth audit rc12): the line said «sin escuchar desde las 05:45» and offered
@@ -1470,16 +1470,16 @@ describe('the assistant thinking', () => {
         }),
       );
       expect(text(q(root, '.hb-status'))).toBe('quill está trabajando');
-      expect(buttonNamed(root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(root, 'Quitar como asistente')).toBeUndefined();
     });
 
     it('frees the post with a second tap, from the desk only', async () => {
       const { root, calls } = await open(holder(ago(40)));
-      await press(buttonNamed(root, 'Liberar el puesto') as HTMLElement);
+      await press(buttonNamed(root, 'Quitar como asistente') as HTMLElement);
       expect(calls.filter(({ method }) => method === 'POST')).toEqual([]);
-      expect(text(q(root, '.hb-status'))).toContain('Quedará sin asistente');
+      expect(text(q(root, '.hb-status'))).toContain('Te quedas sin asistente');
 
-      await press(buttonNamed(root, 'Sí, liberar') as HTMLElement);
+      await press(buttonNamed(root, 'Sí, quitarlo') as HTMLElement);
 
       expect(calls.filter(({ method }) => method === 'POST')).toMatchObject([
         { url: expect.stringContaining('/assistant/free') },
@@ -1488,13 +1488,13 @@ describe('the assistant thinking', () => {
 
     it('offers nothing to free while it listens, on a phone, or without the right to configure', async () => {
       const listening = await open(conversation({ messages: read, assistant: LISTENING }));
-      expect(buttonNamed(listening.root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(listening.root, 'Quitar como asistente')).toBeUndefined();
       page?.unmount();
       const phone = await open(holder(ago(40)), {
         session: { canWrite: true, canConfigure: false, canManageDevices: false },
       });
       expect(text(q(phone.root, '.hb-status'))).toContain('sesión 4242');
-      expect(buttonNamed(phone.root, 'Liberar el puesto')).toBeUndefined();
+      expect(buttonNamed(phone.root, 'Quitar como asistente')).toBeUndefined();
     });
   });
 

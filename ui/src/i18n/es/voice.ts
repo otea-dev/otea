@@ -8,7 +8,7 @@ export const voice = {
   'voice.computer.offline': 'No hay conexión y el modelo no está en tu equipo.',
   'voice.computer.full': 'No hay espacio en tu equipo para el modelo.',
   'voice.computer.memory': 'A tu equipo le faltó memoria para el modelo.',
-  'voice.computer.gone': 'No se llega a tu equipo.',
+  'voice.computer.gone': 'Ahora no se puede conectar con tu equipo.',
   'voice.kept.all': 'Lo último que dijiste sigue aquí.',
   'voice.kept.cut': 'Solo quedan aquí los últimos 10 minutos de lo que dijiste.',
   'voice.computer.cpu': 'El procesador de tu equipo es demasiado antiguo para los modelos.',

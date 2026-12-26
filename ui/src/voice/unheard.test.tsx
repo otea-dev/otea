@@ -145,7 +145,9 @@ describe('the computer drops out while it listens', () => {
     await droppedOut();
     expect(fake.micOpen()).toBe(false);
     expect(box().value).toBe('Hola que tal');
-    expect(strip()).toContain('No se llega a tu equipo. Lo último que dijiste sigue aquí.');
+    expect(strip()).toContain(
+      'Ahora no se puede conectar con tu equipo. Lo último que dijiste sigue aquí.',
+    );
     await retry();
     expect(computer.asked).toBe(1);
     expect(box().value).toBe('Hola que tal estás.');
@@ -288,9 +290,12 @@ describe('dictation in Preferences with the computer out of reach', () => {
       held: () => Promise.reject(new EngineError('unreachable')),
     });
     page = mount(<VoiceSettings />);
-    await until(() => page?.root.textContent?.includes('No se llega a tu equipo.'));
-    expect(page.root.textContent).toContain('No se llega a tu equipo.');
+    const gone = 'Ahora no se puede conectar con tu equipo.';
+    await until(() => page?.root.textContent?.includes(gone));
+    expect(page.root.textContent).toContain(gone);
     expect(page.root.textContent).not.toContain('caja');
+    // Nothing is promised to download where the computer cannot be reached.
+    expect(page.root.textContent).not.toContain('Se descarga en tu equipo');
   });
 
   it('says a processor that cannot run the models, and offers no download', async () => {
