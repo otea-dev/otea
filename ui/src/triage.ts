@@ -410,11 +410,15 @@ export function cardFigures(evidence: readonly Evidence[]): Evidence[] {
 }
 
 // What a card draws of the round's files: the pictures, and the names of every other one, a picture
-// past the two included.
+// past the two included. The same bytes attached twice are one, as the line beside Aprobar counts
+// them (distinctFiles); a before and an after that came out the same are still both drawn.
 export function cardFiles(round: readonly Evidence[]): { figures: Evidence[]; files: Evidence[] } {
-  const figures = cardFigures(round);
-  const drawn = new Set(figures.map(({ id }) => id));
-  return { figures, files: round.filter((e) => !drawn.has(e.id)) };
+  const bytes = (e: Evidence) => e.sha256 || String(e.id);
+  const once = (list: readonly Evidence[], of: (e: Evidence) => string) =>
+    [...new Map(list.toReversed().map((e) => [of(e), e])).values()].toReversed();
+  const figures = cardFigures(once(round, (e) => `${e.role}:${bytes(e)}`));
+  const drawn = new Set(figures.map(bytes));
+  return { figures, files: once(round, bytes).filter((e) => !drawn.has(bytes(e))) };
 }
 
 // The fields the step under review hands in that hold a value, by the board's names, each value

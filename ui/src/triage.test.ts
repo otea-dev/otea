@@ -853,6 +853,24 @@ describe('roundEvidence: the files of the round under review', () => {
 });
 
 describe('cardFigures: the images a card shows', () => {
+  // The line beside Aprobar counts the same bytes once: the card names them once.
+  it('names a file attached twice once', () => {
+    const log = { contentType: 'text/plain', sha256: 'same' };
+    const { files } = cardFiles([proof(1, T(1), log), proof(2, T(2), log)]);
+    expect(files.map((e) => e.id)).toEqual([1]);
+    const shot = { sha256: 'shot' };
+    const twice = cardFiles([proof(3, T(1), shot), proof(4, T(2), shot)]);
+    expect([...twice.figures, ...twice.files]).toHaveLength(1);
+  });
+
+  it('keeps a before and an after that came out the same', () => {
+    const { figures } = cardFiles([
+      proof(1, T(1), { role: 'before', sha256: 'x' }),
+      proof(2, T(2), { role: 'after', sha256: 'x' }),
+    ]);
+    expect(figures.map((e) => e.id)).toEqual([1, 2]);
+  });
+
   it('leaves no file of the round unnamed, a third picture included', () => {
     const { figures, files } = cardFiles([proof(1, T(1)), proof(2, T(2)), proof(3, T(3))]);
     expect([...figures, ...files].map((e) => e.id).sort()).toEqual([1, 2, 3]);
