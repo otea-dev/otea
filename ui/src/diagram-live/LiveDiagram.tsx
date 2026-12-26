@@ -17,16 +17,16 @@ import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
-import { carried, carriedBy, type Hand, madeAt, madeFor, sameArrow, shifted } from './hand.ts';
+import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
   BOX,
   clearOf,
   isList,
+  keptPlaces,
   LARGE,
   type Positions,
-  type Rect,
   setSpot,
   spotOf,
   zoneRects,
@@ -135,29 +135,6 @@ function sizedAs(view: ReturnType<typeof drawn>, now: { nodes: DiagramFile['node
       says.has(n.id) ? { ...n, description: says.get(n.id) as string } : n,
     ),
   };
-}
-
-// A box's place is kept when the person put it there; one that changed zone since finds a new place
-// unless it stands where its zone now is.
-function keptPlaces(
-  saved: Positions,
-  view: ReturnType<typeof drawn>,
-  changes: readonly DiagramChange[],
-): Positions {
-  const moved = changes.flatMap((c) => (c.change === 'moved' && c.what === 'box' ? [c.id] : []));
-  if (!moved.length) return saved;
-  const others = view.nodes.filter((n) => !moved.includes(n.id));
-  const zones = zoneRects(others, view.zones, saved);
-  const within = (p: Point, r: Rect, h: number) =>
-    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + h > r.y && p.y < r.y + r.h;
-  const out = { ...saved };
-  for (const id of moved) {
-    const p = spotOf(out, id);
-    const node = view.nodes.find((n) => n.id === id);
-    const rect = node?.zone ? zones.get(node.zone) : undefined;
-    if (p && !(rect && within(p, rect, boxHeight(node ?? {})))) delete out[id];
-  }
-  return out;
 }
 
 const NO_PATHS: Readonly<Record<string, KeptHand>> = {};
@@ -349,22 +326,10 @@ export default function LiveDiagram({
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
   // arrow it was made for and only while its two boxes stand where they stood then, or both the same
   // distance from there. The place of the words goes with the arrow, along whatever line it has.
-  const { shapes, aside } = useMemo(() => {
-    const used = new Map<string, Hand>();
-    const aside: unknown[] = [];
-    for (const [id, made] of madeNow) {
-      const hand = keptHands.get(id);
-      const now = hand && madeAt(made, positions);
-      if (!hand || !now) continue;
-      const same = sameArrow(id, hand, now);
-      const by = same && hand.path ? carriedBy(hand.places, now.places) : undefined;
-      if (!same || (hand.path && !by)) aside.push([id, hand.places, made]);
-      const path = by ? shifted(hand, by.x, by.y).path : undefined;
-      const label = same ? hand.label : undefined;
-      if (path || label !== undefined) used.set(id, { path, label });
-    }
-    return { shapes: used, aside };
-  }, [keptHands, madeNow, positions]);
+  const { shapes, aside } = useMemo(
+    () => handsDrawn(madeNow, keptHands, positions),
+    [keptHands, madeNow, positions],
+  );
 
   const say = useCallback((text: string) => setSaid({ text, key: Date.now() }), []);
   useEffect(() => {

@@ -141,6 +141,9 @@ type Props = {
   fitRoom?: boolean | undefined;
   // A narrow window on one column of boxes: it opens as wide as the window, read from the top.
   column?: boolean | undefined;
+  // A picture of the diagram, outside the reader: it opens whole, however small, and writes on each
+  // box all it says.
+  still?: boolean | undefined;
   // Drawn in the world, over the diagram: it pans and zooms with it.
   overlay?: React.ReactNode;
 };
@@ -223,6 +226,7 @@ export function DiagramCanvas({
   onReconnect,
   fitRoom,
   column,
+  still,
   overlay,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -378,15 +382,15 @@ export function DiagramCanvas({
     const { k } = view.current;
     const el = root.current;
     if (!el || !world.current) return;
-    const level = levelOf(k);
+    const level = still ? 'near' : levelOf(k);
     if (el.dataset.level !== level) el.dataset.level = level;
-    const zs = `${Math.round(Math.min(7, Math.max(1, 0.72 / k)) * 4) / 4}`;
+    const zs = still ? '1' : `${Math.round(Math.min(7, Math.max(1, 0.72 / k)) * 4) / 4}`;
     if (world.current.style.getPropertyValue('--zs') !== zs)
       world.current.style.setProperty('--zs', zs);
     world.current.style.setProperty('--ik', `${Math.round((1 / k) * 100) / 100}`);
     if (shapingNow.current) setRested(k);
     settlePins(el, k);
-  }, []);
+  }, [still]);
 
   const apply = useCallback(() => {
     const v = view.current;
@@ -477,6 +481,10 @@ export function DiagramCanvas({
   startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
   const opening = useCallback((): View => {
     const all = fitted_();
+    if (still) {
+      fitted.current = true;
+      return all;
+    }
     const changed = union(changedNow.current);
     const i = insetNow.current;
     if (columnNow.current) {
@@ -505,7 +513,7 @@ export function DiagramCanvas({
     fitted.current = all.k >= OPENS || !at || !size.current.w;
     if (fitted.current) return all;
     return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
-  }, [fitted_]);
+  }, [fitted_, still]);
   const go = useCallback(
     (to: View) => {
       stop();
@@ -770,7 +778,8 @@ export function DiagramCanvas({
     const el = root.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest('.dl-float')) return;
+      // A still picture leaves the wheel and the keys to the page it is on.
+      if ((e.target as Element).closest('.dl-float') || el.closest('[data-flat]')) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
       const unit = e.deltaMode === 1 ? 24 : 1;
@@ -783,7 +792,7 @@ export function DiagramCanvas({
       go(zoomAt(view.current, { x: e.clientX - r.left, y: e.clientY - r.top }, factor));
     };
     const key = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
+      if (e.code !== 'Space' || el.closest('[data-flat]')) return;
       const t = e.target as Element;
       if (t.closest('input, textarea, button, select, [role="button"]')) return;
       space.current = e.type === 'keydown';

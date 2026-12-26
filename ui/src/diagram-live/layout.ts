@@ -5,8 +5,8 @@
 
 import dagre from '@dagrejs/dagre';
 import { BOX, boxHeight, INDENT, STEM_GAP, stackedUnder } from './box-size.ts';
-import type { DiagramZone } from './format.ts';
-import type { DrawnEdge, DrawnNode, Point } from './model.ts';
+import type { DiagramChange, DiagramZone } from './format.ts';
+import type { Drawn, DrawnEdge, DrawnNode, Point } from './model.ts';
 import { wordsWidth } from './route.ts';
 
 export { BOX };
@@ -769,6 +769,29 @@ function below(
   for (const n of fresh) {
     const p = spotOf(block, n.id) as Point;
     setSpot(out, n.id, { x: Math.round(p.x + x), y: Math.round(p.y + y) });
+  }
+  return out;
+}
+
+// A box's place is kept when the person put it there; one that changed zone since finds a new place
+// unless it stands where its zone now is.
+export function keptPlaces(
+  saved: Positions,
+  view: Drawn,
+  changes: readonly DiagramChange[],
+): Positions {
+  const moved = changes.flatMap((c) => (c.change === 'moved' && c.what === 'box' ? [c.id] : []));
+  if (!moved.length) return saved;
+  const others = view.nodes.filter((n) => !moved.includes(n.id));
+  const zones = zoneRects(others, view.zones, saved);
+  const within = (p: Point, r: Rect, h: number) =>
+    p.x + BOX.w > r.x && p.x < r.x + r.w && p.y + h > r.y && p.y < r.y + r.h;
+  const out = { ...saved };
+  for (const id of moved) {
+    const p = spotOf(out, id);
+    const node = view.nodes.find((n) => n.id === id);
+    const rect = node?.zone ? zones.get(node.zone) : undefined;
+    if (p && !(rect && within(p, rect, boxHeight(node ?? {})))) delete out[id];
   }
   return out;
 }

@@ -57,25 +57,26 @@
   min-width: 0;
 }
 
-.dg-stage {
-  padding: 16px;
-  overflow-x: auto;
-  scrollbar-width: thin;
+.dg-still {
+  position: relative;
+  padding: 6px;
 }
 
-/* The column's width, never under 0.85 of the drawing's own size (a box's name stays at 11 px);
-   wider, the stage scrolls sideways. */
-.dg {
-  display: block;
-  width: max(min(100%, calc(var(--dg-w) * 1px)), calc(var(--dg-w) * 0.85px));
-  max-width: none;
-  height: auto;
-  margin: 0 auto;
-  overflow: visible;
+/* The whole drawing in the column's width: as tall as its proportions ask, to most of a screen. */
+.dg-still .dl-still {
+  position: relative;
+  width: 100%;
+  min-height: 140px;
+  max-height: 70dvh;
 }
 
-.dg[data-zoom] {
-  max-width: none;
+/* A tap on the picture opens it. */
+.dg-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: zoom-in;
 }
 
 /* Enlarged, the diagram takes the screen's width (pops.css places it on the dialogs' line). */
@@ -84,9 +85,14 @@
 }
 
 .dg-stage-big {
-  max-height: calc(100dvh - var(--dlg-top) - var(--dlg-foot) - 92px);
-  overflow: auto;
-  touch-action: pan-x pan-y;
+  position: relative;
+  height: calc(100dvh - var(--dlg-top) - var(--dlg-foot) - 92px);
+  overflow: hidden;
+}
+
+.dg-stage-big .dl-still {
+  position: absolute;
+  inset: 0;
 }
 
 .dg-level {
@@ -94,55 +100,6 @@
   place-items: center;
   min-width: 52px;
   cursor: default;
-}
-
-.dg-node rect,
-.dg-node path {
-  fill: var(--sheet);
-  stroke: var(--ink);
-  stroke-width: 1.25;
-}
-
-.dg-node[data-added] rect,
-.dg-node[data-added] path {
-  stroke-dasharray: 4 3;
-}
-
-.dg-title {
-  font: 600 13px var(--sans);
-  fill: var(--ink);
-  text-anchor: middle;
-}
-
-.dg-sub {
-  font: 400 11px var(--mono);
-  fill: var(--ink-2);
-  text-anchor: middle;
-}
-
-.dg-edge {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.25;
-}
-
-.dg-edge[data-dashed],
-.dg-edge[data-added] {
-  stroke-dasharray: 4 3;
-}
-
-.dg-head {
-  fill: var(--ink);
-}
-
-.dg-label rect {
-  fill: var(--well);
-}
-
-.dg-label text {
-  font: 400 11px var(--mono);
-  fill: var(--ink);
-  text-anchor: middle;
 }
 
 .dg-source {

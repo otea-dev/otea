@@ -124,9 +124,9 @@ export function pickAt(target: EventTarget | null): { el: HTMLElement; pick: Rea
     });
     return pick ? { el: line, pick } : null;
   }
-  const node = target.closest<HTMLElement>('.dg-node');
+  const node = target.closest<HTMLElement>('.dl-box');
   if (node) {
-    const pick = pickOf({ node: node.textContent ?? '' });
+    const pick = pickOf({ node: boxName(node) });
     return pick ? { el: node, pick } : null;
   }
   const block = target.closest<HTMLElement>(DOC_BLOCK);
@@ -136,6 +136,8 @@ export function pickAt(target: EventTarget | null): { el: HTMLElement; pick: Rea
   }
   return null;
 }
+
+const boxName = (box: Element) => box.querySelector('.dl-title')?.textContent?.trim() ?? '';
 
 // The blocks of a document read in the reader that a note can be on (P5-6).
 const DOC_BLOCK = '.ev-doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote, pre)';
@@ -222,8 +224,8 @@ export function findPick(root: ParentNode, pick: ReaderPick): HTMLElement | null
   }
   if (pick.node !== undefined) {
     return (
-      [...root.querySelectorAll<HTMLElement>('.dg-node')].find(
-        (n) => n.textContent?.trim() === pick.node,
+      [...root.querySelectorAll<HTMLElement>('.dl-box')].find(
+        (n) => boxName(n) === pick.node || n.dataset.id === pick.node,
       ) ?? null
     );
   }

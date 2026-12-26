@@ -155,6 +155,7 @@ export const detail = {
   'diagram.close': 'Cerrar',
   'diagram.unreadable':
     'No se puede dibujar este archivo: línea {line}, {message}. Debajo está su fuente.',
+  'diagram.unreadableWhy': 'No se puede dibujar este archivo: {message}. Debajo está su fuente.',
   'diagram.why.header':
     'tiene que empezar con «flowchart LR» (o TD, RL, BT); solo se dibujan diagramas de flujo',
   'diagram.why.unread': 'no se entiende «{at}»',
@@ -166,10 +167,6 @@ export const detail = {
   'diagram.newEdges': {
     one: 'nuevo en v{version}: {count} conexión',
     other: 'nuevo en v{version}: {count} conexiones',
-  },
-  'diagram.part': {
-    one: 'Una parte: {count} caja en total',
-    other: 'Una parte: {count} cajas en total',
   },
 
   'options.title': 'Opciones',
