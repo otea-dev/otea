@@ -1228,8 +1228,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   {hand.length ? (
                     <HandChecklist item={item} rows={hand} canWrite={app.session.canWrite} />
                   ) : null}
-                  {agentStep ? (
+                  {agentStep && !facts.question ? (
                     <HandChecklist
+                      forAgent
                       item={item}
                       rows={agentHand}
                       canWrite={false}

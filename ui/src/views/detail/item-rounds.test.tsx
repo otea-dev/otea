@@ -303,6 +303,13 @@ describe('a question that waits for you', () => {
     expect(html).toContain('data-lane="ag"');
     expect(html).toContain('What the agent has to hand in');
   });
+
+  it('follows the same rule on the phone', () => {
+    expect(render(asked(), true)).not.toContain('bi-hand');
+    expect(
+      render({ ...item(3), state: 'simpl', turn: 'agent' } as unknown as ItemView, true),
+    ).toContain('What the agent has to hand in');
+  });
 });
 
 describe('the send-backs under the route', () => {
