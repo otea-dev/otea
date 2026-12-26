@@ -670,7 +670,8 @@ export function PartsSection({
   links: ItemLinks;
   boardName: string;
   childItem: string;
-  childCollection: string;
+  // Null on a board that does not split: nothing to make another on.
+  childCollection: string | null;
   canWrite: boolean;
   now: number;
 }) {
@@ -686,7 +687,7 @@ export function PartsSection({
           <Prow key={x.id} x={x} now={now} />
         ))}
       </div>
-      {canWrite ? (
+      {canWrite && childCollection ? (
         <div className="addrow">
           <button
             type="button"
@@ -800,7 +801,10 @@ export function LinksSection({
           </div>
         </div>
       ))}
-      {!links.blockers.length && !links.blocking.length && !links.related.length ? (
+      {!links.parts.length &&
+      !links.blockers.length &&
+      !links.blocking.length &&
+      !links.related.length ? (
         <p className="emptyx">{t('bi.links.none')}</p>
       ) : null}
       {canWrite ? (

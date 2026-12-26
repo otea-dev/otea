@@ -1016,7 +1016,9 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     live && links
       ? [
           ...proofSections,
-          ...(split && childCollection
+          // Its parts are shown whatever its step: `otea create --parent` splits any item. Only a
+          // board that splits offers to make another.
+          ...((split && childCollection) || links.parts.length
             ? [
                 {
                   key: 'bi:parts',
@@ -1332,13 +1334,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               links={
                 links &&
                 (app.session.canWrite ||
-                  (split && childCollection && links.parts.length) ||
+                  links.parts.length ||
                   links.blockers.length ||
                   links.blocking.length ||
                   links.related.length) ? (
                   <>
                     {live ? <WaitChecklist rows={waits} child={partsName} now={now} /> : null}
-                    {split && childCollection && links.parts.length ? (
+                    {links.parts.length ? (
                       <PartsSection
                         item={item}
                         links={links}
@@ -1362,7 +1364,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               linksSummary={
                 links
                   ? [
-                      ...(split && childCollection ? links.parts : []),
+                      ...links.parts,
                       ...links.blockers,
                       ...links.blocking,
                       ...links.related.flatMap((g) => g.items),
@@ -1871,7 +1873,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'links',
             title: t('iv2.f.links'),
             summary: links
-              ? [...links.blockers, ...links.blocking, ...links.related.flatMap((g) => g.items)]
+              ? [
+                  ...links.parts,
+                  ...links.blockers,
+                  ...links.blocking,
+                  ...links.related.flatMap((g) => g.items),
+                ]
                   .map((x) => x.id)
                   .join(' · ')
               : undefined,
