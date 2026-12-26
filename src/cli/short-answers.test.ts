@@ -2,8 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
+import { checksNotesText } from '../app/checks-notes.ts';
 import { approveItem, sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
+import { pendingText } from '../app/pending.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
 import {
@@ -213,6 +215,45 @@ describe('short answers', () => {
     expect((await terminal('list')).out).toMatch(/^CRI-2 {2}Concepto {2}agent {2}Rana *$/m);
     const [first = '', second = ''] = (await terminal('list')).out.split('\n');
     expect(second.indexOf('Rana')).toBe(first.indexOf('Tortuga'));
+  });
+
+  it('gives the assistant alone, in pending, how to pass news on', async () => {
+    await otea('attach', 'CRI-1', art(), '--module', 'eart', '--as', 'quill');
+    await otea('handoff', 'CRI-1', '--as', 'quill');
+    const news = 'News they have not read goes as a notice';
+
+    expect((await otea('pending', '--as', 'quill')).out).not.toContain(news);
+    const role = await otea(
+      ...['profile', '--role', 'assistant', '--model', 'claude-opus-5-5', '--effort', 'high'],
+      ...['--harness', 'claude-code', '--as', 'sol'],
+    );
+    expect(role.err).toBe('');
+    expect((await otea('pending', '--as', 'sol')).out).toContain(news);
+  });
+
+  it('says once, in pending, that Otea ran no check, for every review with that reason', () => {
+    const review = (ref: string, why: 'none' | 'unchecked') => ({
+      kind: 'review' as const,
+      ref,
+      title: ref,
+      since: null,
+      checks: checksNotesText(ref, { none: { why } }),
+    });
+    const entries = [
+      review('CAM-6', 'none'),
+      review('CAM-7', 'none'),
+      review('CAM-8', 'unchecked'),
+    ];
+
+    const out = pendingText({ count: 3, entries, blocks: [], queues: [], assistant: null });
+
+    expect(out).toContain(
+      '\nOtea ran no check on the commits of CAM-6, CAM-7 under review. No checks are set for this project: Otea ran nothing.\n',
+    );
+    expect(out).toContain(
+      '\nOtea ran no check on the commit of CAM-8 under review. Checks are set',
+    );
+    expect(out.match(/Otea ran no check/g)).toHaveLength(2);
   });
 
   it('says to wait only when there is nothing in hand', async () => {

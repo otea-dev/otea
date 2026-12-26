@@ -7784,8 +7784,9 @@ const pending: Command = {
   options: {},
   execute: (input) =>
     withReader(input, (project) => {
+      const assistant = assistantName(project.db) === input.reader.name;
       const waiting = pendingOf(project, undefined, {
-        held: assistantName(project.db) === input.reader.name,
+        held: assistant,
       });
       // The assistant's pending is what it reads of what waits (and which escalations it was shown).
       if (sessionVerdictOf(input) === 'bound') {
@@ -7794,7 +7795,9 @@ const pending: Command = {
         );
         noteAssistantRead(project.db, input.reader.name, ['*', ...escalations], systemClock);
       }
-      return { data: waiting, text: pendingText(waiting, projectLanguage(project)) };
+      // Only the assistant passes news on to the person.
+      const talk = assistant ? undefined : ('worker' as const);
+      return { data: waiting, text: pendingText(waiting, projectLanguage(project), talk) };
     }),
 };
 
