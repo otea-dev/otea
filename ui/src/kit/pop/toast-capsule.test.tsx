@@ -410,6 +410,48 @@ describe('a move that changes the page', () => {
     page.unmount();
   });
 
+  it('goes soon after the person moves on to another page', async () => {
+    phone();
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado', id: 'TAR-2', undo: () => undefined });
+    await run(1600);
+    await act(async () => navigate());
+    await run(3000);
+    // Still time to undo.
+    expect(standing()).not.toBeNull();
+    await run(4000);
+    expect(standing()).toBeNull();
+    page.unmount();
+  });
+
+  it('comes down for a page’s title, not only for the tabs under it', async () => {
+    phone();
+    const title = { top: 50, bottom: 90 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const at = this.hasAttribute('data-toast-clear')
+        ? title
+        : this.classList.contains('hb-tabs')
+          ? { top: 100, bottom: 130 }
+          : { top: 64, bottom: 64 };
+      return new DOMRect(0, at.top, 300, at.bottom - at.top);
+    });
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<header data-toast-clear>Asistente</header><nav class="hb-tabs"></nav>',
+    );
+    const page = mount(<ToastHost />);
+    await send({ msg: 'Aprobado' });
+    await run(1600);
+    // The tabs are clear of it where they are; the title is not.
+    const room = document.documentElement.style.getPropertyValue('--toast-room');
+    expect(Number.parseInt(room, 10)).toBeGreaterThan(0);
+    await click('[data-close]');
+    await run(2500);
+    page.unmount();
+  });
+
   it('is not held when no page change comes', async () => {
     phone();
     const first = opening();

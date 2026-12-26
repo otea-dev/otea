@@ -441,6 +441,17 @@ export function ToastHost() {
     dwell.current.due = Number.POSITIVE_INFINITY;
     dwell.current.left = afterHold(dwell.current.left - (performance.now() - dwell.current.t0));
   };
+  // On the phone the toast stands over the page: once the person is on another one, it keeps only
+  // what a late look at its undo needs. The page change that follows the move itself comes before
+  // it opens (awaitPage), and counts for nothing.
+  const moveOn = () => {
+    if (!dwell.current.armed || !Number.isFinite(dwell.current.left)) return;
+    const running = !paused.current;
+    const left = running ? dwell.current.due - performance.now() : dwell.current.left;
+    if (left <= RESUME) return;
+    dwell.current.left = RESUME;
+    if (running) arm();
+  };
   // The time runs only while nothing holds it.
   // Before the capsule is open there is no time running to hold: the holds are read when it arms.
   const sync = () => {
@@ -827,9 +838,12 @@ export function ToastHost() {
       frame = 0;
       if (!born || leaving.current) return;
       // The page in front: a page pushed over another (the item over its board) comes later.
-      const head = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)]
-        .reverse()
-        .find((n) => n.checkVisibility?.() ?? true);
+      const heads = [...document.querySelectorAll<HTMLElement>(PAGE_HEADS)].filter(
+        (n) => n.checkVisibility?.() ?? true,
+      );
+      // A title says more than the tabs under it: they come down with it.
+      const titles = heads.filter((n) => n.hasAttribute('data-toast-clear'));
+      const head = (titles.length ? titles : heads).at(-1);
       // The capsule's own height once open (the box holds none: it stands over the page).
       const tall = (node.querySelector<HTMLElement>('.tin')?.offsetHeight ?? 42) + 2;
       const was = room.current;
@@ -882,6 +896,13 @@ export function ToastHost() {
       document.documentElement.style.removeProperty('--toast-room');
     };
   }, [mounted, narrow, closing]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: moveOn reads refs only
+  useEffect(() => {
+    if (!mounted || !narrow) return;
+    window.addEventListener('hashchange', moveOn);
+    return () => window.removeEventListener('hashchange', moveOn);
+  }, [mounted, narrow]);
 
   // A page that was in the background (a phone locked, a hidden tab) throttles its timers: its
   // toast sat there an hour over Te toca (field study 4). Back in view, a toast past its time goes.

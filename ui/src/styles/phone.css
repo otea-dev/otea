@@ -749,12 +749,18 @@
      under the top bar, and what the page holds there comes down, and goes back up after, with motion. */
   .tri .thd[data-toast-clear],
   .stepchips[data-toast-clear],
+  .head[data-toast-clear],
   .hb-tabs,
   .p-item .p-title[data-toast-clear] {
     transition: margin-top 420ms var(--o-glide);
   }
   .tri .thd[data-toast-clear],
-  .hb-tabs {
+  .head[data-toast-clear],
+  .hb:not(:has(.head[data-toast-clear])) .hb-tabs {
+    margin-top: var(--toast-room, 0px);
+  }
+  /* over the Asistente's short head (room.css), which sets its own margins */
+  :root .hb:not([data-none]) .hb-top > .head[data-toast-clear] {
     margin-top: var(--toast-room, 0px);
   }
   .stepchips[data-toast-clear] {

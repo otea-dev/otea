@@ -241,7 +241,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   return (
     <div className="panel">
       <section className="listcol">
-        <header className="head" data-enter="head">
+        <header className="head" data-enter="head" data-toast-clear="">
           <div className="kicker" data-leaf="">
             <b>{app.project?.name ?? ''}</b> &nbsp;·&nbsp; {dayLine(app.now)}
           </div>

@@ -1025,7 +1025,7 @@ export function HablarView({
               read downwards (phone/fold.ts, hablar.css) without moving a line of what is read. */}
           <div className="hb-top" ref={top}>
             {inTopic ? null : compact ? null : (
-              <header className="head" data-enter="head">
+              <header className="head" data-enter="head" data-toast-clear="">
                 {/* The title says «Asistente»; the kicker says whose: the project, as every page's does. */}
                 <div className="kicker">
                   <b>{name}</b>
