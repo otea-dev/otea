@@ -49,12 +49,11 @@ export function WorkingCopies({
         size="md"
         className="wc-dlg"
       >
-        <Copies connection={connection} onDeleted={() => setChanges((n) => n + 1)} />
-        <div className="dbtns">
-          <Button variant="quiet" onClick={() => setOpen(false)}>
-            {t('common.close')}
-          </Button>
-        </div>
+        <Copies
+          connection={connection}
+          onClose={() => setOpen(false)}
+          onDeleted={() => setChanges((n) => n + 1)}
+        />
       </Dialog>
     </>
   );
@@ -87,7 +86,15 @@ function useSizes(copies: readonly Copy[]): ReadonlyMap<string, number> {
 
 const GROUPS: readonly CopyGroup[] = ['open', 'closed', 'none'];
 
-function Copies({ connection, onDeleted }: { connection: Connection; onDeleted: () => void }) {
+function Copies({
+  connection,
+  onClose,
+  onDeleted,
+}: {
+  connection: Connection;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
   const [reads, setReads] = useState(0);
   const read = useRemote(fetchCopies, reads, connection);
   const [asked, setAsked] = useState<Copy>();
@@ -142,6 +149,11 @@ function Copies({ connection, onDeleted }: { connection: Connection; onDeleted: 
             </section>
           );
         })}
+        <div className="dbtns">
+          <Button variant="quiet" onClick={onClose}>
+            {t('common.close')}
+          </Button>
+        </div>
       </div>
     </>
   );

@@ -248,7 +248,8 @@
 /* what it is, its size, its way out: the size keeps its width before it is known */
 .wc-group li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7ch auto;
+  /* the way out keeps its column in a row with none, so the sizes line up across the groups */
+  grid-template-columns: minmax(0, 1fr) 7ch minmax(66px, auto);
   align-items: center;
   column-gap: 12px;
   padding: 9px 0;
