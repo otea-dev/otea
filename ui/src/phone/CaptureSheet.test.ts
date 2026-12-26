@@ -55,6 +55,8 @@ const props = (o: Partial<CaptureBodyProps> = {}): CaptureBodyProps => ({
   title: '',
   note: '',
   photo: null,
+  values: {},
+  onValue: () => {},
   posting: false,
   onPick: () => {},
   onChoose: () => {},
@@ -103,7 +105,11 @@ describe('the capture sheet (mock screen 3)', () => {
     setLanguage('es');
     const html = render(props());
     const inputs = [...html.matchAll(/<input type="file"[^>]*>/g)].map(([tag]) => tag);
-    expect(inputs).toHaveLength(2);
+    // And a third, last on the page's own line above them, for a file of any kind.
+    expect(inputs).toHaveLength(3);
+    const any = inputs.shift();
+    expect(any).not.toContain('accept=');
+    expect(any).toContain('aria-label="Adjuntar un archivo"');
     expect(inputs[0]).toMatch(/accept="image\/\*"/);
     expect(inputs[0]).toContain('capture="environment"');
     expect(inputs[0]).toContain('aria-label="Hacer una foto"');

@@ -96,6 +96,8 @@ function CaptureForm() {
     title: 'x',
     note,
     photo: null,
+    values: {},
+    onValue: () => undefined,
     posting: false,
     onPick: () => undefined,
     onChoose: () => undefined,

@@ -176,6 +176,27 @@ describe('where it lands and what it sends', () => {
     expect(landsStep(todo, false, def)).toBe(step('Hacerlo'));
   });
 
+  it('says the person’s own step once they say they do it, and sends what they picked', () => {
+    const def = instantiate(requireTemplate('todos'), 'es', {}, sequenceIds());
+    const step = (name: string) => def.steps.find((s) => s.name === name)?.id ?? '';
+    const mine = Object.values(def.parts).find((p) => p.name === 'Lo hago yo')?.id ?? '';
+    const todo = type({
+      initial: step('Tu parte'),
+      states: [
+        { name: step('Tu parte'), turn: 'human' },
+        { name: step('Hacerlo'), turn: 'agent' },
+      ] as TypeView['states'],
+    });
+    expect(landsStep(todo, false, def, { [mine]: 'yes' })).toBe(step('Tu parte'));
+    const { fields } = capturePayload(todo, {
+      title: 'A',
+      note: '',
+      values: { [mine]: 'yes' },
+      photo: null,
+    });
+    expect(fields).toEqual({ title: 'A', [mine]: 'yes' });
+  });
+
   it('puts the note in the description, else the first long text, else nowhere', () => {
     expect(noteField(requests.types[0] as TypeView)).toBe('description');
     expect(

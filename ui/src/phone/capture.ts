@@ -5,12 +5,19 @@ import type { LayoutEntry as CoreEntry } from '../../../src/core/modules.ts';
 import { moduleAccepts } from '../../../src/core/placement.ts';
 import type { NewFile } from '../api.ts';
 import { evidenceEntries } from '../evidence.ts';
-import { fieldLabel, landingOf, missingToCreate } from '../intake.ts';
+import {
+  type FormValues,
+  fieldLabel,
+  initialValues,
+  landingOf,
+  missingToCreate,
+  payloadOf,
+} from '../intake.ts';
 import { rolesFor } from '../intake-files.ts';
-import { intakeTypes } from '../item-types.ts';
+import { intakeSlots, intakeTypes } from '../item-types.ts';
 import { KEPT_MS } from '../kept-files.ts';
 import { fieldWord, stateWord } from '../preset-words.ts';
-import type { CollectionView, EvidenceRole, LayoutSlot, TypeView } from '../types.ts';
+import type { CollectionView, EvidenceRole, FieldView, LayoutSlot, TypeView } from '../types.ts';
 
 // The phone's quick capture (mock "Captura rápida", screen 3): a sheet from below with the title
 // focused, the board it goes to as a chip, an optional note and photo, and Guardar. This file is
@@ -148,14 +155,33 @@ export function pickBoard(
 
 // The step a captured item lands in, in the board's words: with its note when one is written or
 // the board asks for it (a note can fill what the board needs to complete it), and past the step
-// the published board (`def`) skips, as the desk's form says it.
-export function landsStep(type: TypeView, noteWritten = false, def?: BoardDefinition): string {
+// the published board (`def`) skips, as the desk's form says it. `extra`: what was picked in «More
+// fields» («Lo hago yo» takes it to the person's own step).
+export function landsStep(
+  type: TypeView,
+  noteWritten = false,
+  def?: BoardDefinition,
+  extra: FormValues = {},
+): string {
   const note = noteField(type);
   const given =
     note !== undefined &&
     (noteWritten || type.fields.some((f) => f.name === note && f.required === 'create'));
-  const values = given ? { ...TITLE_ONLY, [note]: 'x' } : TITLE_ONLY;
+  const values = {
+    ...initialValues(type),
+    ...extra,
+    ...TITLE_ONLY,
+    ...(given ? { [note]: 'x' } : {}),
+  };
   return stateWord(type, landingOf(type, values, def).state);
+}
+
+// The other fields of the board's form, past the title and the note: under «More fields».
+export function moreFields(type: TypeView): FieldView[] {
+  const note = noteField(type);
+  return intakeSlots(type)
+    .map(({ field }) => field)
+    .filter((field) => field.name !== 'title' && field.name !== note);
 }
 
 // Where the note goes: the long text the board asks for at creation, else the description, else
@@ -208,16 +234,19 @@ export function capturePayload(
     photo,
     place,
     marks,
+    values = {},
   }: {
     title: string;
     note: string;
+    // What was filled under «More fields».
+    values?: FormValues | undefined;
     photo: File | null;
     place?: PhotoPlace | undefined;
     // What was marked on the photo: it goes with the photo, whatever fields the board has.
     marks?: MarksInput | null | undefined;
   },
 ): { fields: Record<string, string>; files: NewFile[] } {
-  const fields: Record<string, string> = { title: title.trim() };
+  const fields: Record<string, string> = { ...payloadOf(values), title: title.trim() };
   const into = noteField(type);
   if (into && note.trim() !== '') fields[into] = note.trim();
   if (!photo) return { fields, files: [] };
@@ -288,7 +317,7 @@ const DRAFT = 'otea.capture.draft';
 const draftKey = (project: string | undefined) => (project ? `${DRAFT}:${project}` : DRAFT);
 
 // The words and, when one was picked, the board.
-export type CaptureDraft = { title: string; note: string; board?: string };
+export type CaptureDraft = { title: string; note: string; board?: string; values?: FormValues };
 // `loose`: typed and never tried: it goes when the person closes the form, as its photo does.
 // What a save failed with stays until one succeeds.
 type Stored = CaptureDraft & { at?: number; loose?: boolean };
@@ -297,11 +326,19 @@ function stored(project: string | undefined): Stored | undefined {
   try {
     const draft: unknown = JSON.parse(localStorage.getItem(draftKey(project)) ?? 'null');
     if (typeof draft !== 'object' || draft === null) return undefined;
-    const { title, note, board, at, loose } = draft as Partial<Stored>;
+    const { title, note, board, values, at, loose } = draft as Partial<Stored>;
     if (typeof title !== 'string' || typeof note !== 'string') return undefined;
     if (typeof at === 'number' && at <= Date.now() - KEPT_MS) return undefined;
-    if (title.trim() === '' && note.trim() === '' && typeof board !== 'string') return undefined;
-    return { title, note, ...(typeof board === 'string' ? { board } : {}), loose: loose === true };
+    const filled = typeof values === 'object' && values !== null ? values : undefined;
+    if (title.trim() === '' && note.trim() === '' && typeof board !== 'string' && !filled)
+      return undefined;
+    return {
+      title,
+      note,
+      ...(typeof board === 'string' ? { board } : {}),
+      ...(filled ? { values: filled } : {}),
+      loose: loose === true,
+    };
   } catch {
     return undefined;
   }
@@ -329,8 +366,13 @@ export function keepDraft(
 export function readDraft(project: string | undefined): CaptureDraft | undefined {
   const kept = stored(project);
   if (!kept) return undefined;
-  const { title, note, board } = kept;
-  return { title, note, ...(board === undefined ? {} : { board }) };
+  const { title, note, board, values } = kept;
+  return {
+    title,
+    note,
+    ...(board === undefined ? {} : { board }),
+    ...(values === undefined ? {} : { values }),
+  };
 }
 
 // Whether what is kept outlives the sheet being closed: a save failed with it.
