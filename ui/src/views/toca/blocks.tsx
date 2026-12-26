@@ -327,9 +327,13 @@ export function OffRow({
   entry,
   now,
   aboutTitle,
+  connect,
 }: {
   entry: PendingEntry;
   now: number;
+  // The way to connect an agent, on the notice of the boards while it stands for the «No agent
+  // connected» card.
+  connect?: ReactNode;
   // The title of the item a question of the assistant's is about: the question is a decision beside
   // the item's own (D-615c59), so its row says which item it is.
   aboutTitle?: string | undefined;
@@ -363,21 +367,20 @@ export function OffRow({
               <WorkerBoards boards={entry.boards} copy={!assistantStarts(starter)} />
             </div>
           ) : (
-            <>
-              <div className="m" data-leaf="">
-                <span className="id">{entry.ref}</span>
-                <span className="bd">
-                  <span className="bdc">{t('toca.off.worker')}</span>
-                </span>
-              </div>
-              {/* Where the person starts them, the text the row speaks of is here. */}
-              {assistantStarts(starter) ? null : (
-                <div className="pw-acts" data-leaf="">
-                  <WorkerCopy board={entry.ref} />
-                </div>
-              )}
-            </>
+            <div className="m" data-leaf="">
+              <span className="id">{entry.ref}</span>
+              <span className="bd">
+                <span className="bdc">{t('toca.off.worker')}</span>
+              </span>
+            </div>
           )}
+          {/* Where the person starts them, the text the row speaks of is here. */}
+          {connect || (!entry.boards && !assistantStarts(starter)) ? (
+            <div className="pw-acts" data-leaf="">
+              {!entry.boards && !assistantStarts(starter) ? <WorkerCopy board={entry.ref} /> : null}
+              {connect}
+            </div>
+          ) : null}
         </div>
         <div className="a" data-leaf="">
           {t(
@@ -713,7 +716,12 @@ function FoldLine({ rows, ctx, o }: { rows: Item[]; ctx: TocaContext; o: TocaPho
 
 // A heading of its own for what waits for you that is neither an item nor a question: the reports
 // agents escalated and the boards nobody works. Nothing at all when there are none.
-function offBlocks(key: 'avisos' | 'sinagente', entries: PendingEntry[], now: number): LaneBlock[] {
+function offBlocks(
+  key: 'avisos' | 'sinagente',
+  entries: PendingEntry[],
+  now: number,
+  connect?: ReactNode,
+): LaneBlock[] {
   if (entries.length === 0) return [];
   return [
     {
@@ -729,7 +737,7 @@ function offBlocks(key: 'avisos' | 'sinagente', entries: PendingEntry[], now: nu
         lane: 'you',
         look: 'yours',
         sec: key,
-        content: <OffRow entry={entry} now={now} />,
+        content: <OffRow entry={entry} now={now} connect={connect} />,
       }),
     ),
   ];
@@ -838,7 +846,7 @@ export function callSub(call: RowCall): ReactNode {
 export function tocaBlocks(
   app: TocaApp,
   atasco: boolean,
-  o: { onTriage?: () => void; phone?: TocaPhone } = {},
+  o: { onTriage?: () => void; phone?: TocaPhone; connect?: ReactNode } = {},
 ): LaneBlock[] {
   const phone = atasco ? undefined : o.phone;
   const ctx = tocaContext(app);
@@ -883,7 +891,7 @@ export function tocaBlocks(
     if (sec === 'encamino') {
       blocks.push(
         ...offBlocks('avisos', reports, app.now),
-        ...offBlocks('sinagente', noWorker, app.now),
+        ...offBlocks('sinagente', noWorker, app.now, o.connect),
         ...unverifiedBlocks(
           app.pending?.unverified ?? [],
           app.pending?.unverifiedMore ?? 0,

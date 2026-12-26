@@ -360,9 +360,18 @@ describe('what waits for you, on every surface', () => {
       const connect = [...toca.querySelectorAll('.row[data-sec="sinagente"] button')].find(
         (button) => button.textContent?.includes('Connect an agent'),
       );
-      const card = toca.querySelector('.noagents')?.closest('.noagents-fold');
+      const card = toca.querySelector('.noagents')?.closest('.lonely-fold');
       return { card: card?.hasAttribute('data-show') === true, connect };
     };
+
+    // Before pending is read the card would flash and fold on every load: it waits for the read.
+    const loading = await draw(<TocaView />, {
+      pending: undefined,
+      pendingLoading: true,
+      assistant: null,
+      agents: [],
+    });
+    expect(loading.querySelector('.noagents')).toBeNull();
 
     expect(await said(none)).toEqual({ card: true, connect: undefined });
 
@@ -622,7 +631,11 @@ describe('«agents» means the same agents everywhere', () => {
     });
 
     it('says it on Your turn, in the notice of an item that waits for an agent, and on its row', async () => {
-      const toca = await draw(<TocaView />, alone);
+      // The card stands while no notice of the boards is listed (the notice says it then).
+      const toca = await draw(<TocaView />, {
+        ...alone,
+        pending: { ...pending, entries: entries.filter(({ kind }) => kind !== 'worker') },
+      });
       const block = toca.querySelector('.noagents')?.textContent ?? '';
       expect(block).toContain('No worker is connected');
       expect(block).toContain('Your assistant is listening');

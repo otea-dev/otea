@@ -48,6 +48,31 @@
   font-size: 11px;
   color: var(--ink-3);
 }
+/* a block that opens and closes its own room (components/Fold.tsx); the pixel at each side keeps a
+   card's hairline out of the clip */
+.fold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  margin: 0 -1px;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--t-pane) var(--o-glide),
+    opacity var(--t-surface) var(--o-drift),
+    visibility 0s var(--t-pane);
+}
+.fold[data-show] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.fold > div {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 1px;
+}
 /* nobody connected: one block with the way to connect one, on the lanes' reading edge */
 .noagents {
   margin: 4px 0 22px 72px;
