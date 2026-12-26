@@ -773,7 +773,7 @@ export function PictureView({
           <span className="vw-chip vw-ui" data-role={side}>
             <b>{round(after ?? before) || (after ? rv('now') : rv('before'))}</b>
             <span>{(after ?? before)?.name}</span>
-            {item.change === 'new' ? <i>{rv('state.new')}</i> : null}
+            {item.change === 'new' && !item.outside ? <i>{rv('state.new')}</i> : null}
           </span>
         </div>
       );
