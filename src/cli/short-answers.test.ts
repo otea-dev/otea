@@ -6,7 +6,14 @@ import { approveItem, sendBackItem } from '../app/next.ts';
 import { leaveNote } from '../app/notes.ts';
 import { openProject } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
-import { type Cli, declareProfiles, seedOnce, type TempRepo } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  dropItemDirectly,
+  seedOnce,
+  type TempRepo,
+} from './testing.ts';
 
 // Otea's answers to agents say each thing once: what these leave out is printed elsewhere in the
 // same answer, or says nothing the reader needs at that moment.
@@ -50,6 +57,8 @@ describe('short answers', () => {
   });
 
   afterEach(() => repo.remove());
+
+  const json = async (...argv: string[]) => JSON.parse((await otea(...argv, '--json')).out);
 
   const art = () => {
     const path = join(repo.dir, 'art.png');
@@ -175,6 +184,21 @@ describe('short answers', () => {
     const shown = (await otea('show', 'CRI-1', '--as', 'kiln')).out;
     expect(shown).not.toContain('created by ');
     expect(shown).toMatch(/agent:claude +created/);
+  });
+
+  it('counts the closed items in a list an agent reads, and lists them when asked', async () => {
+    await otea('create', '--collection', 'Criaturas', '--title', 'Rana', '--field', 'fdesc=Verde');
+    dropItemDirectly(repo.dir, 'CRI-2');
+
+    const { out } = await otea('list', '--as', 'quill');
+    expect(out).toContain('CRI-1');
+    expect(out).not.toContain('Rana');
+    expect(out).toContain('\n1 closed (Dropped 1): otea list --state Dropped\n');
+    expect((await otea('list', '--state', 'Dropped')).out).toContain('Rana');
+    expect(await json('list')).toHaveLength(2);
+    // A person at a terminal reads them all.
+    const terminal = cliAt(repo.dir, {}, undefined, undefined, undefined, undefined, true);
+    expect((await terminal('list')).out).toContain('Rana');
   });
 
   it('says to wait only when there is nothing in hand', async () => {

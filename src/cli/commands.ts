@@ -344,7 +344,7 @@ import {
   stepIndex,
   workedBase,
 } from '../core/board/model.ts';
-import { reviewAgainText, wayByName } from '../core/board/next.ts';
+import { quoted, reviewAgainText, wayByName } from '../core/board/next.ts';
 import { askedWaitText } from '../core/board/questions.ts';
 import { attachedPart, partByName } from '../core/board/reading.ts';
 import { type ShotFinding, shotLines } from '../core/board/shots-advice.ts';
@@ -1796,11 +1796,6 @@ const list: Command = {
       const order = priorityOf(project.db);
       const listed = listItems(project, stored).filter(readerFilter(project, filter));
       const items = input.option('sort') === 'order' ? byPersonOrder(listed, order) : listed;
-      noteItemsRead(
-        project,
-        input,
-        items.map(({ id }) => id),
-      );
       // Done with its branch not merged yet reads as the desk says it, never as merged (P6-R2-11).
       const boards = liveBoards(project);
       const shown = items.map((item) => {
@@ -1815,17 +1810,60 @@ const list: Command = {
           : named;
       });
       const boardOf = boardsOf(project);
+      // Read by an agent, the closed items are a count, or the list grows without limit; a person
+      // at a terminal, --json and a list that asks for them (a step, a turn, a parent, a field)
+      // give each.
+      const asked = [filter.state, filter.turn, filter.parent, filter.fields].some(Boolean);
+      const counted =
+        input.terminal || readsData(input) || asked
+          ? []
+          : shown.filter((item) => item.turn === 'none' && !item.state.includes(', not merged'));
+      const rows = shown.filter((item) => !counted.includes(item));
+      // Only what was printed was read.
+      noteItemsRead(
+        project,
+        input,
+        (readsData(input) ? items : rows).map(({ id }) => id),
+      );
       return {
         data: items.map((item) => {
           const placed = order.get(item.id);
           const data = itemData(project, item, boardOf);
           return placed && Object.keys(placed).length > 0 ? { ...data, priority: placed } : data;
         }),
-        text: formatItems(shown, typesShown(project), order),
+        text: [
+          ...(rows.length === 0 && counted.length > 0
+            ? []
+            : [formatItems(rows, typesShown(project), order)]),
+          ...closedLine(counted, filter),
+        ].join('\n'),
       };
     });
   },
 };
+
+// Whether the reader is given the data rather than the text: --json, also under otea mcp --json.
+const readsData = (input: Input): boolean =>
+  input.flag('json') || (input.channel === 'mcp' && input.fieldsAsJson !== true);
+
+// «8 closed (Dropped 8)», with the command that lists each step of them.
+function closedLine(closed: readonly Item[], filter: ListItemsFilter): string[] {
+  if (closed.length === 0) return [];
+  const steps = new Map<string, number>();
+  for (const { state } of closed) {
+    const step = state.replace(/(, set aside)$| \(.*\)$/g, '');
+    steps.set(step, (steps.get(step) ?? 0) + 1);
+  }
+  const within = [
+    ...(filter.collection === undefined ? [] : [`--collection ${quoted(filter.collection)}`]),
+    ...(filter.type === undefined ? [] : [`--type ${quoted(filter.type)}`]),
+  ];
+  const commands = [...steps.keys()].map((step) =>
+    ['otea list', ...within, `--state ${quoted(step)}`].join(' '),
+  );
+  const said = [...steps].map(([step, n]) => `${step} ${n}`).join(', ');
+  return [`${closed.length} closed (${said}): ${commands.join(', ')}`];
+}
 
 // --brief on next and show leaves out the board's words and the step's "Before you hand it off":
 // for the repeat read of an item the agent holds and already read in this session. Every reading
@@ -1882,7 +1920,7 @@ const show: Command = {
         ...(brief || asJson
           ? { startsAs: 'none' as const }
           : // Over MCP without the fields as JSON is otea mcp --json: the CLI's --json.
-            input.flag('json') || channel === 'mcp'
+            readsData(input)
             ? {}
             : {
                 startsAs: 'files' as const,
