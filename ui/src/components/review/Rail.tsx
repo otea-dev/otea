@@ -166,12 +166,11 @@ export function Rail({
       ),
     ).values(),
   ];
+  // One list is the fold's number and its rows: a copy of one of the round's files has a row of
+  // its own and is counted in it, or the fold could hide the only way to it.
+  const extra = [...apart.others.map((i) => i.after), ...beside.map((b) => b.file)];
   const here = new Set(roundFiles.map((f) => f.sha256));
-  const notHere = distinctFiles(
-    [...apart.others.map((i) => i.after), ...beside.map((b) => b.file)].filter(
-      (f) => !here.has(f.sha256),
-    ),
-  );
+  const copies = extra.some((f) => here.has(f.sha256));
   const othersOpen = others || holds(apart.others);
   const besideRound = useRoundWords([
     ...apart.others.map((i) => i.after),
@@ -202,11 +201,11 @@ export function Rail({
   };
   return (
     <nav className="rv-rail" aria-label={rv('rail.label')}>
-      {notHere > 0 ? (
+      {extra.length > 0 ? (
         <p className="rv-counts">
           {t('sheet.files.round', {
             count: distinctFiles(roundFiles),
-            all: distinctFiles(roundFiles) + notHere,
+            all: distinctFiles([...roundFiles, ...extra]),
           })}
         </p>
       ) : null}
@@ -244,7 +243,7 @@ export function Rail({
             () => setYours((o) => !o),
           )
         : null}
-      {notHere > 0 ? (
+      {extra.length > 0 ? (
         <>
           <button
             type="button"
@@ -253,7 +252,10 @@ export function Rail({
             onClick={() => setOthers((o) => !o)}
           >
             <Icon name="chevron" />
-            {t('evidence.earlier', { count: notHere })}
+            {/* The page's words, unless a copy of a file of the round stands among them. */}
+            {copies
+              ? rv('rail.earlier', { count: extra.length })
+              : t('evidence.earlier', { count: extra.length })}
           </button>
           {othersOpen ? (
             <ul className="rv-folded">

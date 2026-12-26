@@ -1,8 +1,10 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { changeOf, pairRounds } from '../../../../src/core/pairing.ts';
 import type { HandInView } from '../../api.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { mount, press } from '../../test-dom.tsx';
 import type { Evidence } from '../../types.ts';
 import { distinctFiles } from '../../views/detail/phone-review.ts';
 import { reviewOf } from './model.ts';
@@ -71,5 +73,40 @@ describe('the reader’s list of files', () => {
     expect(rest).toBe(4);
     expect(html).toContain(`4 files this round · 8 in all`);
     expect(html).toContain(`Earlier rounds and other files · ${rest} not in this round`);
+  });
+
+  // A file with the same bytes as one of the round was left out of the fold's number, and with
+  // nothing else there the fold was not drawn at all: its row could not be reached.
+  it('reaches every row it counts, the copies of the round’s files too', async () => {
+    const copy = { ...shot('copy.png'), sha256: (round2[3] as Evidence).sha256 };
+    const wanted = { ...shot('wanted.png'), sha256: (round2[2] as Evidence).sha256 };
+    for (const [all, inFold] of [
+      [[...files, copy], 5],
+      [[...round2, copy, wanted], 2],
+    ] as const) {
+      const alone = all.includes(wanted as Evidence)
+        ? ({ ...hand, items: hand.items.map(({ counterpart: _, ...i }) => i) } as HandInView)
+        : hand;
+      const page = mount(
+        <Rail
+          review={reviewOf(alone, all)}
+          current={undefined}
+          status={() => ({ verdict: null, unseen: [], unopened: [] }) as never}
+          sizes={{}}
+          noted={new Map()}
+          onGo={() => undefined}
+        />,
+      );
+      const fold = [...page.root.querySelectorAll<HTMLButtonElement>('.rv-foldbtn')].find((b) =>
+        b.textContent?.startsWith('Earlier rounds'),
+      );
+      await press(fold);
+      const rows = fold?.nextElementSibling?.querySelectorAll('.rv-row') ?? [];
+      expect(rows.length).toBe(inFold);
+      expect(fold?.textContent).toContain(String(inFold));
+      for (const f of [copy, ...(all.includes(wanted as Evidence) ? [wanted] : [])])
+        expect([...rows].map((r) => r.querySelector('b')?.textContent)).toContain(f.filename);
+      page.unmount();
+    }
   });
 });
