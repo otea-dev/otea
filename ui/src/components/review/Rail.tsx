@@ -173,7 +173,10 @@ export function Rail({
     ),
   );
   const othersOpen = others || holds(apart.others);
-  const besideRound = useRoundWords(beside.map((b) => b.file));
+  const besideRound = useRoundWords([
+    ...apart.others.map((i) => i.after),
+    ...beside.map((b) => b.file),
+  ]);
   const besideRow = ({ file, item }: (typeof beside)[number]) => {
     const line = [besideRound(file), rv('rail.beside', { title: item.title })]
       .filter(Boolean)

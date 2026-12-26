@@ -9,12 +9,13 @@ import {
   heldByGap,
   isDeviceMoment,
 } from '../../src/core/guide.ts';
+import { changeOf, pairRounds } from '../../src/core/pairing.ts';
 import { parsePreset } from '../../src/core/preset.ts';
 import { typeViews } from '../../src/core/views.ts';
 import type { App } from '../../ui/src/app/context.tsx';
 import type { Message } from '../../ui/src/conversation.ts';
 import { toast } from '../../ui/src/kit/pop/toast.tsx';
-import type { Item, TypeView } from '../../ui/src/types.ts';
+import type { Evidence, Item, TypeView } from '../../ui/src/types.ts';
 
 // Fixture data and a fetch stub for the toast check's page: one small world (a board, three items
 // to review, three agent questions, a conversation with the assistant) the scenes show from their
@@ -1180,7 +1181,7 @@ function v2Kit(name: string): V2Kit {
   // `ready`: the review of the first scene with nothing that holds it back (the decision bar's calm look).
   const asked = name.replace(/^item-v2-?/, '') || 'review';
   const ready = asked === 'ready';
-  const variant = ready ? 'review' : asked;
+  const variant = ready || asked === 'sizes' ? 'review' : asked;
   const base = (o: Partial<Item>) =>
     live('CAM-3', V2_TITLE, {
       round: 3,
@@ -1546,6 +1547,23 @@ function v2Kit(name: string): V2Kit {
         body: LOG_TEST,
       }),
     );
+  // `sizes`: a page shot at two sizes in the round before and in this one (the reader's «not seen»).
+  if (asked === 'sizes')
+    for (const [round, min] of [
+      [2, 610],
+      [3, 25],
+    ] as const)
+      for (const width of [1280, 390])
+        evi.push(
+          v2File(files, {
+            item: 'CAM-3',
+            part: 'eshots',
+            name: `portada-${width}.png`,
+            kind: 'image',
+            min,
+            sha: `sha-portada-${width}-r${round}`,
+          }),
+        );
   const thread = [
     // What the person sent back with at round 1: the agent answered it in round 2, so no page says it
     // is a comment still waiting to go with a send-back.
@@ -1935,6 +1953,61 @@ const json = (value: unknown, status = 200) =>
     status,
     headers: { 'content-type': 'application/json' },
   });
+
+// The hand-in as the server reads it (core/pairing.ts over the files of this round and of the one
+// before): the item-v2 scenes' rounds are cut by when the person sent the item back.
+const handInOf = (id: string) => {
+  const files = (state.live?.evidence[id] ?? []) as Evidence[];
+  const events = (state.live?.events[id] ?? []) as { at: string; data: { from?: string } }[];
+  const backs = events.filter((e) => e.data.from === 'sdo__review').map((e) => e.at);
+  const last = backs.at(-1);
+  if (!last) return null;
+  const now = files.filter((f) => f.createdAt > last);
+  const before = files.filter((f) => f.createdAt <= last && f.createdAt > (backs.at(-2) ?? ''));
+  if (now.length === 0) return null;
+  const items = pairRounds(before, now).flatMap(({ after, before: was, how }) =>
+    after
+      ? [
+          {
+            evidence: after.id,
+            filename: after.filename,
+            kind: after.kind,
+            module: after.module,
+            role: after.role,
+            sha256: after.sha256,
+            size: after.size,
+            change: changeOf({ after, ...(was ? { before: was } : {}), how }),
+            changed: changeOf({ after, ...(was ? { before: was } : {}), how }) !== 'same',
+            how,
+            ...(was
+              ? {
+                  counterpart: {
+                    evidence: was.id,
+                    filename: was.filename,
+                    round: backs.length,
+                    sha256: was.sha256,
+                    size: was.size,
+                  },
+                }
+              : {}),
+            delta: { bytes: 0 },
+            mark: {},
+            facts: {},
+          },
+        ]
+      : [],
+  );
+  const total = items.length;
+  return {
+    item: id,
+    handoff: `sdo:${backs.length + 1}`,
+    round: backs.length + 1,
+    earlier: backs.length,
+    rounds: [backs.length, backs.length + 1],
+    items,
+    progress: { total, seen: 0, unseen: total, same: 0, ok: 0, fix: 0 },
+  };
+};
 
 const view = (id: string) => {
   const it = state.items.find((x) => x.id === id);
@@ -2417,7 +2490,11 @@ export function installFetch(): void {
     if (path.endsWith('/opened')) return json({ evidence: [] });
     // Nothing left to see, as the server says it: unread, Aprobar would ask before it went.
     if (path.endsWith('/hand-in'))
-      return json({ progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 } });
+      return json(
+        handInOf(path.split('/').at(-2) ?? '') ?? {
+          progress: { total: 0, seen: 0, unseen: 0, same: 0, ok: 0, fix: 0 },
+        },
+      );
     if (path.endsWith('/bandeja')) return json({ entries: state.notes });
     const m = path.match(/\/items\/([^/]+)$/);
     if (m) return json(view(m[1] ?? '') ?? {}, view(m[1] ?? '') ? 200 : 404);
