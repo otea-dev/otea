@@ -118,6 +118,13 @@ describe('the next-step card', () => {
     expect(mounted.root.textContent).toContain('Tu primer ítem está terminado');
   });
 
+  // With five items closed the card still said «your first item is done».
+  it('says a first item is done only while it is the only one', () => {
+    mounted = drawn('two', [closed('A-1', 2), closed('A-2')]);
+
+    expect(mounted.root.textContent).toBe('');
+  });
+
   it('says it is remembered on this device', () => {
     mounted = drawn('p0', [closed('A-1')]);
 
