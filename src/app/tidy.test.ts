@@ -48,7 +48,7 @@ function leftBy(id: string, { merged, made = true }: { merged: boolean; made?: b
   if (made)
     writeFileSync(
       markOf(under('worktrees', id), COPY_MARK) as string,
-      JSON.stringify({ id, branch: `change/${id}` }),
+      JSON.stringify({ id, branch: `change/${id}`, base: 'main' }),
     );
   writeFileSync(join(under('worktrees', id), `${id}.txt`), id);
   git(under('worktrees', id), 'add', '.');
@@ -193,6 +193,19 @@ describe('what a closed item leaves under .otea/', () => {
     expect(existsSync(under('tmp', 'mine'))).toBe(true);
     expect(existsSync(join(root, 'README.md'))).toBe(true);
     expect(branches()).toContain('change/OTHER-1');
+  });
+
+  // «Merged» is into the base the copy was made from, whatever the person's checkout is on.
+  it('judges a branch against the copy’s base, not what the person has checked out', async () => {
+    git(root, 'switch', '-q', '-c', 'side');
+    leftBy('MIO-1', { merged: true });
+    expect((await tidyClosedItem(root, 'MIO-1')).worktree).toBe(true);
+    expect(branches()).toContain('change/MIO-1');
+    leftBy('MIO-2', { merged: false });
+    git(root, 'switch', '-q', 'main');
+    git(root, 'merge', '-q', '--no-edit', 'change/MIO-2');
+    git(root, 'switch', '-q', 'side');
+    expect((await tidyClosedItem(root, 'MIO-2')).branch).toBe('change/MIO-2');
   });
 
   // A worktree made by hand, or by an agent: its branch may be anybody's (`develop`, another item's).

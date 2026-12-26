@@ -42,6 +42,44 @@ describe('otea handoff --commit: one command', () => {
     expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(before.remote);
   };
 
+  // The claim's rule for whose branch it is holds here too, before anything is written.
+  describe('only on a branch that is the item’s own', () => {
+    const nothingDone = async (id: string, branch: string, why: RegExp) => {
+      write('shared.txt', 'work\n');
+      const head = git('rev-parse', 'HEAD');
+      const remote = gitIn(repo.dir, 'ls-remote', '--heads', origin);
+      const done = await one(id);
+      expect(done.code, `${done.out}${done.err}`).not.toBe(0);
+      expect(done.err).toMatch(why);
+      expect(done.err).toContain('commit it yourself');
+      expect(git('rev-parse', 'HEAD')).toBe(head);
+      expect(gitIn(repo.dir, 'ls-remote', '--heads', origin)).toBe(remote);
+      expect(stateOfItem(id)).not.toContain('__review');
+      expect(fieldOf(id, 'Rama')).toBe(branch);
+    };
+
+    it.each(['master', 'develop'])(
+      'Otea’s copy switched to %s, typed as its Branch: nothing committed or pushed',
+      async (branch) => {
+        const id = await item('switched');
+        if (branch === 'develop') {
+          gitIn(repo.dir, 'push', '-q', 'origin', 'main:refs/heads/develop');
+          gitIn(repo.dir, 'remote', 'set-head', 'origin', 'develop');
+        }
+        git('switch', '-q', '-c', branch);
+        git('push', '-q', '-u', 'origin', branch);
+        await ok('update', id, '--field', `Rama=${branch}`);
+        await nothingDone(id, branch, /made on cambio\/switched|protected or default/);
+      },
+      90_000,
+    );
+
+    it('a copy made by hand on a branch nothing proves: the agent commits it itself', async () => {
+      const id = await item('byhand', true, { byHand: true });
+      await nothingDone(id, 'cambio/byhand', /no handoff of it recorded/);
+    }, 90_000);
+  });
+
   describe('never in the person’s checkout', () => {
     it('on the base, with the item’s Branch empty: refused, not one file of theirs touched', async () => {
       const id = await item('nobranch', false);

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect } from 'vitest';
+import { COPY_MARK, markOf } from '../app/copy.ts';
 import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
@@ -77,8 +78,9 @@ export function handoffOneWorld() {
       project.db.close();
     }
   };
-  // An item of Cambios in Hacerlo, claimed, with its own copy: a worktree of its branch.
-  const item = async (title: string, branch = true) => {
+  // An item of Cambios in Hacerlo, claimed, with its own copy: a worktree of its branch, as Otea
+  // makes it (with its mark), or `byHand`.
+  const item = async (title: string, branch = true, { byHand = false } = {}) => {
     const created = await ok(
       'create',
       '--collection',
@@ -97,6 +99,16 @@ export function handoffOneWorld() {
       const at = join(repo.dir, '.otea', 'worktrees', id);
       gitIn(repo.dir, 'worktree', 'add', '-q', '-b', `cambio/${title}`, at, 'main');
       copy = at;
+      if (!byHand)
+        writeFileSync(
+          markOf(at, COPY_MARK) as string,
+          JSON.stringify({
+            id,
+            branch: `cambio/${title}`,
+            base: 'main',
+            baseCommit: git('rev-parse', 'main'),
+          }),
+        );
       git('push', '-q', 'origin', `cambio/${title}`);
     }
     return id;

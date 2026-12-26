@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeCopy, readCopyMark } from '../app/copy.ts';
-import { getItem } from '../app/items.ts';
+import { getItem, updateItem } from '../app/items.ts';
 import { judgeNamed, type Look } from '../app/named-branch.ts';
 import { sendBackItem } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
@@ -243,6 +243,61 @@ describe('the copy of an item that names a branch', () => {
     git('merge', '-q', '--ff-only', own);
     expect((await tidyClosedItem(repo.dir, id)).worktree).toBe(true);
     expect(git('branch', '--list', own)).toContain(own);
+  }, 120_000);
+
+  // On Windows `git worktree remove` goes through a junction and empties what it points at, so the
+  // way out the claim says is run here as said, over one.
+  it('says a way out of a folder that keeps what a link in it points at', async () => {
+    await sentBack();
+    byHand(own);
+    git('merge', '-q', '--ff-only', own);
+    const theirs = join(repo.dir, '.otea', 'theirs');
+    mkdirSync(theirs);
+    writeFileSync(join(theirs, 'kept.txt'), 'the person’s');
+    symlinkSync(theirs, join(tree(), 'node_modules'), 'junction');
+    const claimed = await claim();
+    expect(claimed.out).not.toContain('git worktree remove');
+    const said = /git worktree move "([^"]+)" "([^"]+)"/.exec(claimed.out);
+    expect(said, claimed.out).not.toBeNull();
+    git('worktree', 'move', said?.[1] as string, said?.[2] as string);
+    expect(readFileSync(join(theirs, 'kept.txt'), 'utf8')).toBe('the person’s');
+    await ok('release', id, '--as', 'kiln');
+    expect((await claim()).out).toContain('Your copy:');
+    expect(readFileSync(join(theirs, 'kept.txt'), 'utf8')).toBe('the person’s');
+  }, 120_000);
+
+  it('says how to give a renamed branch its name back, and when a new one takes a lost one’s place', async () => {
+    await create('Make it faster');
+    await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    const branch = readCopyMark(tree())?.branch as string;
+    await ok('release', id);
+    git('-C', tree(), 'branch', '-m', 'renamed');
+    const renamed = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(renamed.out).toContain(`git branch -m ${branch}`);
+    await ok('release', id);
+    git('worktree', 'remove', tree());
+    git('branch', '-q', '-D', 'renamed');
+    await ok('update', id, '--field', 'Rama=cambio/lost');
+    await ok('update', id, '--field', `Rama=${branch}`);
+    const project = openProject(repo.dir);
+    try {
+      updateItem(project, {
+        id,
+        fields: { Rama: 'cambio/lost' },
+        actor: { kind: 'otea', name: 'otea' },
+      });
+    } finally {
+      project.db.close();
+    }
+    const lost = await ok('next', '--collection', 'Cambios', '--claim', '--copy');
+    expect(lost.out).toContain('Your copy:');
+    expect(lost.out).toContain('cambio/lost, the branch the item named');
+  }, 120_000);
+
+  it('says when the branch is not one Otea made, and how many commits it holds', async () => {
+    await sentBack();
+    const claimed = await claim();
+    expect(claimed.out).toContain(`${own} is not a branch Otea made: it holds 1 commit over main`);
   }, 120_000);
 
   it('does not take a branch made again from a base that has the recorded commit', async () => {
