@@ -808,9 +808,11 @@ function Shell({
 
   // ---- the parts ----
   const [sizes, setSizes] = useState<Record<string, string>>({});
+  const [diagramMode] = useState<NonNullable<ReviewApi['diagramMode']>>(() => ({}));
   const api: ReviewApi = useMemo(
     () => ({
       phone: false,
+      diagramMode,
       pin,
       // A proposed change is a note with no words: its place says it, and it goes with the rest.
       // None while an agent works on the item: it would have it at once, with no way back.
@@ -862,6 +864,7 @@ function Shell({
       startFile,
     }),
     [
+      diagramMode,
       pin,
       notesOf,
       writing,

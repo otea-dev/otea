@@ -85,6 +85,8 @@ export type CanvasHandle = {
   zoom: (factor: number) => void;
   pan: (dx: number, dy: number) => void;
   focus: (t: Target) => void;
+  // After what is drawn changed: fits it only when no box is left in sight.
+  keepInSight: () => void;
   // Moves just enough for a box to be clear of the floating controls.
   reveal: (id: string) => void;
   // The middle of what is in sight, in the world.
@@ -569,6 +571,16 @@ export function DiagramCanvas({
         fitted.current = false;
         opened.current = false;
         flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
+      },
+      // What is drawn changed: the view moves only if no box is left in it.
+      keepInSight: () => {
+        const v = view.current;
+        const seen = [...boxes.values()].some((r) => {
+          const x = r.x * v.k + v.x;
+          const y = r.y * v.k + v.y;
+          return x < size.current.w && x + r.w * v.k > 0 && y < size.current.h && y + r.h * v.k > 0;
+        });
+        if (!seen) flyTo(fitted_());
       },
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,

@@ -215,7 +215,7 @@ describe('what changed between two rounds', () => {
       'removed box worker «Worker»',
       'changed box api: label «API» -> «Gateway»',
       'moved box db «Postgres»: zone data -> zone back',
-      'removed connection e2 («API» -> «Worker»)',
+      // e2 went with «Worker»: a line gone only because its box went is not counted again.
       'changed connection e1: label «reads» -> «writes»',
     ]);
     expect(changes(read(base), read(base))).toEqual([]);

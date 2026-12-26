@@ -197,6 +197,10 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         doc={doc}
         was={was}
         changes={changes}
+        mode={review.diagramMode?.current}
+        onMode={(mode) => {
+          if (review.diagramMode) review.diagramMode.current = mode;
+        }}
         lost={lost}
         mine={mine}
         notes={notes}

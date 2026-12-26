@@ -310,7 +310,6 @@ export function Card({
       </header>
 
       <div className="dl-card-body">
-        {look ? <div className="dl-card-look">{look}</div> : null}
         {item.mark ? (
           <p className="dl-since" data-mark={item.mark}>
             <b>{markTag(item.mark)}</b>{' '}
@@ -415,6 +414,8 @@ export function Card({
             </ul>
           </>
         ) : null}
+        {/* what the box says comes first, how it looks after */}
+        {look ? <div className="dl-card-look">{look}</div> : null}
       </div>
 
       <footer>

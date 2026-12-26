@@ -64,8 +64,19 @@ export type ChangeRow = {
   target?: Target;
 };
 
-// The server's changes, each in words with the names the drawing has.
-export function changeRows(changes: readonly DiagramChange[], drawn: Drawn): ChangeRow[] {
+const GROUPS = ['changed', 'added', 'removed'] as const;
+// Past this, what was removed is folded: a long run of struck names says little more than its count.
+const FOLD_OVER = 8;
+
+// The server's changes, each in words with the names the drawing has; `before` names the zones a
+// box left.
+export function changeRows(
+  changes: readonly DiagramChange[],
+  drawn: Drawn,
+  before: Drawn['zones'] = [],
+): ChangeRow[] {
+  const zone = (id: string | undefined, zones: Drawn['zones']) =>
+    id === undefined ? t('live.noZone') : (zones.find((z) => z.id === id)?.label ?? id);
   return changes.map((c): ChangeRow => {
     if (c.change === 'retitled')
       return { key: 'title', change: c.change, text: t('live.retitled') };
@@ -90,7 +101,10 @@ export function changeRows(changes: readonly DiagramChange[], drawn: Drawn): Cha
             )
             .join(', ')
         : c.change === 'moved'
-          ? t('live.field.zone')
+          ? t('live.movedZone', {
+              from: zone(c.from, [...before, ...drawn.zones]),
+              to: zone(c.to, drawn.zones),
+            })
           : undefined;
     return {
       key,
@@ -138,28 +152,52 @@ export function ChangesPanel(props: ChangesProps) {
     >
       {lost ? <p className="dl-hint">{lost}</p> : null}
       {rows.length ? (
-        <ul className="dl-changed">
-          {rows.map((r) => (
-            <li key={r.key} data-mark={r.change === 'retitled' ? 'changed' : STATUS[r.change]}>
-              <button
-                type="button"
-                disabled={!r.target}
-                onClick={() => r.target && props.onGo(r.target)}
-              >
-                <span className="dl-sign" aria-hidden="true">
-                  {SIGN[r.change]}
-                </span>
-                <span className="visually-hidden">
-                  {r.change === 'retitled' ? '' : markTag(STATUS[r.change]).slice(2)}
-                </span>
-                <span>
-                  <b>{r.text}</b>
-                  {r.sub ? <i>{r.sub}</i> : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        GROUPS.map((group) => {
+          const own = rows.filter(
+            (r) => (r.change === 'retitled' ? 'changed' : STATUS[r.change]) === group,
+          );
+          if (!own.length) return null;
+          const list = (
+            <ul key="list" className="dl-changed">
+              {own.map((r) => (
+                <li key={r.key} data-mark={group}>
+                  <button
+                    type="button"
+                    disabled={!r.target}
+                    onClick={() => r.target && props.onGo(r.target)}
+                  >
+                    <span className="dl-sign" aria-hidden="true">
+                      {SIGN[r.change]}
+                    </span>
+                    <span className="visually-hidden">
+                      {r.change === 'retitled' ? '' : markTag(group).slice(2)}
+                    </span>
+                    <span>
+                      <b>{r.text}</b>
+                      {r.sub ? <i>{r.sub}</i> : null}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          );
+          const head = (
+            <>
+              {t(`live.group.${group}`)} <span className="dl-count">{own.length}</span>
+            </>
+          );
+          return group === 'removed' && own.length > FOLD_OVER ? (
+            <details key={group} className="dl-group">
+              <summary>{head}</summary>
+              {list}
+            </details>
+          ) : (
+            <section key={group} className="dl-group">
+              <h3>{head}</h3>
+              {list}
+            </section>
+          );
+        })
       ) : compared && !lost ? (
         <p className="dl-hint">{rv('diagram.same')}</p>
       ) : null}

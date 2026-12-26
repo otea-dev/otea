@@ -76,6 +76,9 @@ export type ChangeLine = {
 
 const STATUS = { added: 'add', removed: 'remove', changed: 'change', moved: 'change' } as const;
 
+const zoneName = (doc: DiagramDoc, id: string | undefined) =>
+  id === undefined ? t('live.noZone') : (doc.zones.find((z) => z.id === id)?.label ?? id);
+
 // The changes between two versions in lines for the card: one for each that the server, the canvas
 // and `otea show` count (compareDiagrams), so every place gives the same number.
 export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
@@ -118,7 +121,7 @@ export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
     const renamed = c.what === 'box' ? fields.find((f) => f.field === 'label') : undefined;
     const sub =
       c.change === 'moved'
-        ? t('live.field.zone')
+        ? t('live.movedZone', { from: zoneName(was, c.from), to: zoneName(now, c.to) })
         : fields
             .filter((f) => f !== renamed)
             .map((f) => t(`live.field.${f.field as 'label'}`))

@@ -754,8 +754,10 @@ function Body({
     return sent.length === 0 || !!(await note?.onTakeBack?.(sent));
   };
 
+  const [diagramMode] = useState<NonNullable<ReviewApi['diagramMode']>>(() => ({}));
   const api: ReviewApi = {
     phone: true,
+    diagramMode,
     pin: (item, evidence, anchor) => openNote({ item, evidence, anchor }),
     notesOf: (item) => notes.filter((n) => n.item === item.key),
     withdraw: takeBack,

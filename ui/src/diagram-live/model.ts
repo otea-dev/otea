@@ -108,6 +108,16 @@ export function drawn(
     }
   }
 
+  // A gone box's arrows are part of its removal (the comparison counts them with it): drawn gone
+  // beside it.
+  for (const gone of was?.edges ?? []) {
+    const lost = [gone.from, gone.to].some((id) => nodes.get(id)?.mark === 'removed');
+    const counted = changes.some((c) => c.change !== 'retitled' && c.id === gone.id);
+    if (!lost || counted) continue;
+    const id = edges.has(gone.id) ? `was:${gone.id}` : gone.id;
+    edges.set(id, { ...gone, id, mine: [], mark: 'removed' });
+  }
+
   for (const p of proposals) {
     if (p.op === 'add-node') {
       const id = newNodeId(p);

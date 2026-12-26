@@ -107,6 +107,10 @@ export type LiveDiagramProps = {
   ask?: Asking | undefined;
   // A place the review was asked to show.
   focus?: Target | undefined;
+  // The look of the comparison this review was left in, and told when it changes: it lasts while
+  // the person moves between the review's files.
+  mode?: DiagramMode | undefined;
+  onMode?: ((mode: DiagramMode) => void) | undefined;
   // Told once the diagram stands drawn; answers how to say it left the screen.
   onDrawn?: (() => () => void) | undefined;
 };
@@ -160,6 +164,8 @@ const NO_PATHS: Readonly<Record<string, KeptHand>> = {};
 // What one step changed of the arrows: each one's shape as it is kept, or null for none.
 type Shapes = ReadonlyMap<string, KeptHand | null>;
 
+export type DiagramMode = 'final' | 'changes';
+
 export default function LiveDiagram({
   id,
   keptAt,
@@ -183,8 +189,14 @@ export default function LiveDiagram({
   onNote,
   ask,
   focus,
+  mode: kept_mode,
+  onMode,
   onDrawn,
 }: LiveDiagramProps) {
+  // With something to compare, the file as it is opens first; its changes are one press away.
+  const compares = !!changes?.length;
+  const [mode, setMode] = useState<DiagramMode>(kept_mode ?? 'final');
+  const final = compares && mode === 'final';
   const canvas = useRef<CanvasHandle>(null);
   const search = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<Set<string>>(new Set());
@@ -225,6 +237,8 @@ export default function LiveDiagram({
   const [panel, setPanel] = useState<'changes' | 'list' | undefined>(
     !phone && toSay ? 'changes' : undefined,
   );
+  // «What changed» belongs to the changes: it does not stand over the file alone.
+  const open_panel = panel === 'changes' && final ? undefined : panel;
   const [dim, setDim] = useState(false);
   const [found, setFound] = useState('');
   const [percent, setPercent] = useState(100);
@@ -267,10 +281,13 @@ export default function LiveDiagram({
     if (drop) list.push({ op: 'move-zone', node: drop.node, zone: drop.zone });
     return list;
   }, [mine, fresh, drop]);
-  const view = useMemo(
+  const compared_view = useMemo(
     () => drawn(doc, was, changes ?? [], proposals),
     [doc, was, changes, proposals],
   );
+  // The file alone: no removed box or line, no mark and no name it had. The person's own stay.
+  const final_view = useMemo(() => drawn(doc, undefined, [], proposals), [doc, proposals]);
+  const view = final ? final_view : compared_view;
 
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
   const large = doc.nodes.length > LARGE;
@@ -280,8 +297,8 @@ export default function LiveDiagram({
   // resized later moves no box.
   const [shape, setShape] = useState<number>();
   useLayoutEffect(() => {
-    if (shape === undefined) setShape(shapeOf(root.current, phone, !phone && toSay));
-  }, [shape, phone, toSay]);
+    if (shape === undefined) setShape(shapeOf(root.current, phone, !phone && toSay && !final));
+  }, [shape, phone, toSay, final]);
   const ready = laid && shape !== undefined;
   useEffect(() => {
     if (laid) return;
@@ -306,13 +323,15 @@ export default function LiveDiagram({
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
-    const held: Positions = { ...base };
+    // The places of the round before are for comparing with it: the file alone is laid out by
+    // itself, so no gap is left where a box was.
+    const held: Positions = final ? {} : { ...base };
     for (const c of changes ?? []) if (c.change === 'moved' && c.what === 'box') delete held[c.id];
     // Spread, never `Object.assign`: a box may be named `__proto__`.
     const all: Positions = { ...held, ...kept, ...local };
     if (drop) setSpot(all, drop.node, drop.at);
     return arrange(view, all, shape);
-  }, [ready, base, kept, local, view, changes, drop, shape]);
+  }, [ready, final, base, kept, local, view, changes, drop, shape]);
   // What a shape of each arrow of the file is made for, as the file has it.
   const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
@@ -765,10 +784,50 @@ export default function LiveDiagram({
     setRenaming({ node: node.id });
   }
 
-  const go = useCallback((target: Target) => {
-    setSelection(new Set([keyOf(target)]));
-    canvas.current?.focus(target);
-  }, []);
+  // What is to be shown once the other look stands.
+  const wanted = useRef<Target>(undefined);
+  const switched = useRef(false);
+  const switchTo = useCallback(
+    (to: DiagramMode) => {
+      switched.current = true;
+      setMode(to);
+      onMode?.(to);
+      setSelection(new Set());
+      if (to === 'changes' && !phone) setPanel('changes');
+    },
+    [onMode, phone],
+  );
+  const there = useCallback(
+    (in_: ReturnType<typeof drawn>, target: Target) =>
+      'node' in target
+        ? in_.nodes.some((n) => n.id === target.node)
+        : in_.edges.some((e) => e.id === target.edge),
+    [],
+  );
+  const go = useCallback(
+    (target: Target) => {
+      // What was removed is only seen among the changes.
+      if (final && !there(final_view, target) && there(compared_view, target)) {
+        wanted.current = target;
+        switchTo('changes');
+        return;
+      }
+      setSelection(new Set([keyOf(target)]));
+      canvas.current?.focus(target);
+    },
+    [final, final_view, compared_view, there, switchTo],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each switch of the look
+  useEffect(() => {
+    if (!switched.current) return;
+    switched.current = false;
+    const target = wanted.current;
+    wanted.current = undefined;
+    if (target) {
+      setSelection(new Set([keyOf(target)]));
+      canvas.current?.focus(target);
+    } else canvas.current?.keepInSight();
+  }, [final]);
   // The place asked for, once the boxes stand.
   const shown = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -863,6 +922,7 @@ export default function LiveDiagram({
       else if (styling) closeStyle();
       else if (selection.size) setSelection(new Set());
       else setPanel(undefined);
+      // (a hidden «What changed» is already closed to the eye)
     } else if (from.closest('.dl-look, .dl-style')) {
       // The panels of the look keep the rest of their keys.
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && editable && picked.length) {
@@ -930,17 +990,24 @@ export default function LiveDiagram({
   const asWritten = view.edges.filter((e) => !lookOn(worn, e.id)?.line && !e.line);
   const inset: Inset = phone
     ? {
-        top: 64,
+        top: compares ? 116 : 64,
         right: 10,
         bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
         left: 10,
       }
-    : { top: 22, right: cardOpen ? 372 : 28, bottom: 22, left: panel ? 332 : 28 };
+    : { top: 22, right: cardOpen ? 372 : 28, bottom: 22, left: open_panel ? 332 : 28 };
   const matches = found
     ? view.nodes.filter((n) => n.label.toLowerCase().includes(found.toLowerCase())).slice(0, 6)
     : [];
-  const rows = useMemo(() => changeRows(changes ?? [], view), [changes, view]);
-  const hasChanges = compared || !!lost || mine.length > 0 || earlier.length > 0;
+  const rows = useMemo(
+    () => changeRows(changes ?? [], compared_view, was?.zones),
+    [changes, compared_view, was],
+  );
+  // Over the file alone there is a way to the panel only for what is the person's: their
+  // proposals and their notes of before. The count stands in the switch.
+  const hasChanges = final
+    ? mine.length > 0 || earlier.length > 0
+    : compared || !!lost || mine.length > 0 || earlier.length > 0;
 
   if (!ready)
     return (
@@ -959,7 +1026,7 @@ export default function LiveDiagram({
       className="dl-root"
       data-phone={phone || undefined}
       data-card={cardOpen || undefined}
-      data-panel={panel ? true : undefined}
+      data-panel={open_panel ? true : undefined}
       onKeyDown={keys}
       onFocus={(e) => {
         focused.current = e.target;
@@ -979,7 +1046,7 @@ export default function LiveDiagram({
         pins={pins}
         editable={editable}
         movable={movable}
-        dimSame={dim}
+        dimSame={dim && !final}
         renaming={renaming}
         inset={inset}
         map={!phone}
@@ -1001,7 +1068,7 @@ export default function LiveDiagram({
         onZoom={setPercent}
       />
 
-      {panel === 'changes' ? (
+      {open_panel === 'changes' ? (
         <ChangesPanel
           rows={rows}
           lost={lost}
@@ -1031,11 +1098,14 @@ export default function LiveDiagram({
         <button
           type="button"
           className="dl-panel-pill dl-float"
-          onClick={() => setPanel('changes')}
+          onClick={() => {
+            if (final) switchTo('changes');
+            setPanel('changes');
+          }}
         >
           <Icon name="list" />
           {[
-            rows.length ? t('live.changes', { count: rows.length }) : undefined,
+            rows.length && !final ? t('live.changes', { count: rows.length }) : undefined,
             mine.length ? t('live.proposals', { count: mine.length }) : undefined,
           ]
             .filter(Boolean)
@@ -1044,6 +1114,16 @@ export default function LiveDiagram({
       ) : null}
 
       <div className="dl-top dl-float">
+        {compares ? (
+          <fieldset className="dl-mode" aria-label={t('live.view.label')}>
+            <button type="button" aria-pressed={final} onClick={() => switchTo('final')}>
+              {t('live.view.final')}
+            </button>
+            <button type="button" aria-pressed={!final} onClick={() => switchTo('changes')}>
+              {t('live.view.changes')} <b>{rows.length}</b>
+            </button>
+          </fieldset>
+        ) : null}
         <Button
           size="sm"
           aria-expanded={panel === 'list'}

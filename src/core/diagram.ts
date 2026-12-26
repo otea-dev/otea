@@ -756,6 +756,8 @@ const edgeName = (doc: DiagramDoc, { from, to, label }: DocEdge) =>
 export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramChange[] {
   const pairs = pairedEdges(before, after);
   const kept = new Set(pairs.values());
+  // A line gone only because its box went is part of that box's change, not one more.
+  const stays = new Set(after.nodes.map((node) => node.id));
   // A JSON file's `shape` is a look and changes nothing; a Mermaid one's is what it draws.
   const drawn = before.from === 'mermaid' && after.from === 'mermaid';
   return [
@@ -788,7 +790,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
         name: edgeName(after, edge),
       })),
     ...before.edges
-      .filter((edge) => !pairs.has(edge))
+      .filter((edge) => !pairs.has(edge) && stays.has(edge.from) && stays.has(edge.to))
       .map((edge) => ({
         change: 'removed' as const,
         what: 'connection' as const,
