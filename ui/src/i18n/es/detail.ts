@@ -706,6 +706,8 @@ export const detail = {
   },
   'sheet.attachFailed': 'No se adjuntó: {why}',
   'sheet.noEvidence': 'Sin evidencia todavía.',
+  'sheet.noFiles.agent': '{agent} todavía no entregó archivos.',
+  'sheet.noFiles.nobody': 'Ningún agente entregó archivos todavía.',
   'sheet.files': { one: '{count} archivo', other: '{count} archivos' },
   'sheet.files.round': {
     one: '{count} archivo en esta ronda · {all} en total',

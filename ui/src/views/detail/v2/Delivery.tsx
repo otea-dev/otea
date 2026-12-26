@@ -504,7 +504,10 @@ export function DeliverySection({
   inCard = false,
   past,
   written = false,
+  holder,
 }: {
+  // The agent that has the item: with only the person's own files, named as who has not delivered.
+  holder?: string | undefined;
   // The delivery holds text as well (the step's fields): no files is then no «no evidence».
   written?: boolean;
   // The number of the newest round handed in, when it does not wait for the person.
@@ -597,7 +600,15 @@ export function DeliverySection({
         </p>
       ) : null}
       {nothingDrawn && !written ? (
-        <p className="iv2-empty">{t(inCard ? 'sheet.evidence.inCard' : 'sheet.noEvidence')}</p>
+        <p className="iv2-empty">
+          {inCard
+            ? t('sheet.evidence.inCard')
+            : delivery.yours.length === 0 || delivery.looseBefore.length > 0
+              ? t('sheet.noEvidence')
+              : holder
+                ? t('sheet.noFiles.agent', { agent: holder })
+                : t('sheet.noFiles.nobody')}
+        </p>
       ) : null}
       <div className="iv2-parts" data-key="evidence">
         {unmet.map((part) => (
