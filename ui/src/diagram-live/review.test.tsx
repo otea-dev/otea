@@ -441,7 +441,10 @@ describe('a box dropped into another zone', () => {
       two,
     );
     const spot = (id: string) => {
-      const [x = 0, y = 0] = box(root, id).style.transform.match(/-?[\d.]+/g)?.map(Number) ?? [];
+      const [x = 0, y = 0] =
+        box(root, id)
+          .style.transform.match(/-?[\d.]+/g)
+          ?.map(Number) ?? [];
       return { x, y };
     };
     const k = Number(

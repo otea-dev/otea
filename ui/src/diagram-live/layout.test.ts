@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import {
+  arrange,
+  arrangementShape,
+  BOX,
+  nameGround,
+  type Positions,
+  type Rect,
+  zoneRects,
+} from './layout.ts';
 import { drawn } from './model.ts';
-import { arrange, arrangementShape, BOX, nameGround, type Positions, type Rect, zoneRects } from './layout.ts';
 import { routeAll, spreadLabels, wordsWidth } from './route.ts';
 
 // A round that adds more boxes than were there: each still stands on a spot of its own, and what
@@ -452,9 +460,7 @@ describe('a box moved into another zone', () => {
     return rects.every((a, i) =>
       rects
         .slice(i + 1)
-        .every(
-          (b) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h,
-        ),
+        .every((b) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h),
     );
   };
   // Dropped over the lower box of the shop, a little to the side.
@@ -474,9 +480,7 @@ describe('a box moved into another zone', () => {
 
   it('reads the same once proposed and opened again, on a desk or a phone', () => {
     for (const phone of [false, true])
-      expect(arrange(asked, { pay: dropped }, arrangementShape(phone, true), pay)).toEqual(
-        pending,
-      );
+      expect(arrange(asked, { pay: dropped }, arrangementShape(phone, true), pay)).toEqual(pending);
   });
 
   it('stands in its own zone once the proposal is gone, the place notwithstanding', () => {
