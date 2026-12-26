@@ -571,6 +571,10 @@
   .hb-te-list > li > .wboards {
     padding: 0 12px 8px;
   }
+  /* its words take the whole line, over how long and what it asks */
+  .hb-te-row[data-boards] .hb-te-t {
+    grid-column: 1 / -1;
+  }
 }
 /* the rest of a long list sits behind «Ver todas»: three rows show, never half the screen */
 .hb-te-foot {

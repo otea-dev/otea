@@ -247,6 +247,7 @@ function TeRows({
               type="button"
               className="hb-te-row"
               data-kind={entry.kind}
+              data-boards={entry.boards ? '' : undefined}
               onClick={() => onJump(card ?? entry)}
             >
               <span className="hb-te-ref">{refOf(entry)}</span>

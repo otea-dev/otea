@@ -338,19 +338,24 @@
   font: 400 12.5px / 1.3 var(--sans);
   color: var(--ink-3);
 }
+/* A long name takes the line and its count and button go under it, rather than squeezing it. */
 .wboards li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 4px 7px;
   min-width: 0;
   max-width: 100%;
 }
 .wboards a {
-  max-width: 22ch;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-width: 30ch;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 .wboards-n {
