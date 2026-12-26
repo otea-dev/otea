@@ -26,7 +26,7 @@ export const hablar = {
   'hablar.status.quietSinceOn': 'sin escuchar desde el {day} a las {time}',
   'hablar.status.neverHeard': 'todavía no recibe tus mensajes',
   'hablar.free': 'Quitar como asistente',
-  'hablar.free.ask': 'Te quedas sin asistente hasta que conectes otro.',
+  'hablar.free.ask': 'Te quedas sin asistente hasta que una sesión tome el puesto.',
   'hablar.free.yes': 'Sí, quitarlo',
   'hablar.free.no': 'Cancelar',
   'hablar.free.done': '{name} ya no es tu asistente',

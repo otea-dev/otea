@@ -26,7 +26,7 @@ export const hablar = {
   'hablar.status.quietSinceOn': 'not listening since {day} at {time}',
   'hablar.status.neverHeard': 'is not receiving your messages yet',
   'hablar.free': 'Remove as assistant',
-  'hablar.free.ask': 'You have no assistant until you connect another one.',
+  'hablar.free.ask': 'You have no assistant until a session takes the role.',
   'hablar.free.yes': 'Yes, remove it',
   'hablar.free.no': 'Cancel',
   'hablar.free.done': '{name} is no longer your assistant',
