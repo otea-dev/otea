@@ -1139,14 +1139,10 @@ export const detail = {
   'notes.anyAgent': 'el agente',
   'notes.title': 'Notas',
   'notes.leave': 'Dejar una nota',
-  'notes.leaveSaysAny':
-    'le llega al agente la próxima vez que consulte Otea · no cambia paso, ronda ni reserva',
-  'notes.leaveSays':
-    'le llega a {agent} la próxima vez que consulte Otea · no cambia paso, ronda ni reserva',
-  'notes.leaveSaysAsideAny':
-    'le llega al agente la próxima vez que consulte Otea y lo retoma · no cambia paso, ronda ni reserva',
-  'notes.leaveSaysAside':
-    'le llega a {agent} la próxima vez que consulte Otea y lo retoma · no cambia paso, ronda ni reserva',
+  'notes.leaveSaysAny': 'le llega al agente la próxima vez que consulte Otea, sin pararlo',
+  'notes.leaveSays': 'le llega a {agent} la próxima vez que consulte Otea, sin pararlo',
+  'notes.leaveSaysAsideAny': 'le llega al agente la próxima vez que consulte Otea y lo retoma',
+  'notes.leaveSaysAside': 'le llega a {agent} la próxima vez que consulte Otea y lo retoma',
   'notes.quiet': '{agent} no da señales desde hace {minutes} min; puede que no la lea',
   'notes.form.title': 'Tu nota',
   'notes.form.for': 'para {agent}, sin pararlo',

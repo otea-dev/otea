@@ -1136,14 +1136,11 @@ export const detail = {
   'notes.anyAgent': 'the agent',
   'notes.title': 'Notes',
   'notes.leave': 'Leave a note',
-  'notes.leaveSaysAny':
-    'reaches the agent the next time it checks Otea · step, round and lease stay as they are',
-  'notes.leaveSays':
-    'reaches {agent} the next time it checks Otea · step, round and lease stay as they are',
+  'notes.leaveSaysAny': 'reaches the agent the next time it checks Otea, without stopping it',
+  'notes.leaveSays': 'reaches {agent} the next time it checks Otea, without stopping it',
   'notes.leaveSaysAsideAny':
-    'reaches the agent the next time it checks Otea, and takes it up again · step, round and lease stay as they are',
-  'notes.leaveSaysAside':
-    'reaches {agent} the next time it checks Otea, and takes it up again · step, round and lease stay as they are',
+    'reaches the agent the next time it checks Otea, and takes it up again',
+  'notes.leaveSaysAside': 'reaches {agent} the next time it checks Otea, and takes it up again',
   'notes.quiet': '{agent} has given no sign of life for {minutes} min; it may not read it',
   'notes.form.title': 'Your note',
   'notes.form.for': 'for {agent}, without stopping it',
