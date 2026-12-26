@@ -423,11 +423,20 @@ export function RoundsModule({
     />
   ) : null;
   if (told) {
-    const relayed = latest.verdict?.relayedBy ? <VerdictLine round={latest} name={name} /> : null;
-    return compared || verdict || relayed ? (
+    // What the cards do not say: the words given with an approval or a close (a discard's stand at
+    // the top of the page), and who relayed the latest verdict.
+    const lines = rounds.filter(({ n, verdict: v }) => {
+      if (!v) return false;
+      if (n === latest.n && v.relayedBy) return true;
+      return v.kind !== 'sent-back' && v.closes !== 'discarded' && !!v.reason;
+    });
+    return compared || verdict || lines.length ? (
       <section className="rd-module" aria-label={title} {...slot}>
         {compared}
-        {verdict ?? relayed}
+        {verdict}
+        {lines.map((round) => (
+          <VerdictLine key={round.n} round={round} name={name} />
+        ))}
       </section>
     ) : null;
   }

@@ -246,6 +246,34 @@ describe('the rounds of a board step', () => {
     expect(html).not.toContain('<b>aprobada');
   });
 
+  // The cards tell each round and its notes, never the words given with an approval or a close.
+  it('beside the board’s cards, still says the words given with an approval or a close, once', () => {
+    for (const to of ['sanimate', 'done']) {
+      const words = 'Quedó perfecto, sigue';
+      const given: ItemView = {
+        ...onBoard,
+        events: [
+          ...onBoard.events.slice(0, 4),
+          step('09:40', you, 'sconcept__review', to, { reason: words }),
+        ],
+      };
+      const html = renderToStaticMarkup(
+        <RoundsModule
+          item={given}
+          type={{ ...bug, states }}
+          entry={{ module: 'rounds' }}
+          canWrite
+          quiet
+          told
+          board={{ def, step: 'sconcept' }}
+        />,
+      );
+      expect(html.split(words)).toHaveLength(2);
+      // The send-back's reason stands on its card, not here.
+      expect(html).not.toContain('Más barro');
+    }
+  });
+
   it('names the step whose rounds it shows when the item went through several', () => {
     setLanguage('es');
     const html = renderToStaticMarkup(
