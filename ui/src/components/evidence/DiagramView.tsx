@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { compareDiagrams, type DiagramDoc, readDiagramDoc } from '../../../../src/core/diagram.ts';
 import { addedLines, parseDiagram } from '../../diagram.ts';
 import type { CanvasHandle } from '../../diagram-live/DiagramCanvas.tsx';
@@ -136,9 +136,21 @@ function Version({
 }) {
   const text = useEvidenceText(shown);
   const prior = useEvidenceText(before ?? shown);
-  if (text.status !== 'ready') return <TextState state={text} evidence={shown} />;
+  // Read once per text: a note typed beside the drawing renders this again, and a new document
+  // would lay the whole diagram out again.
+  const source = text.status === 'ready' ? text.text : undefined;
   const previousText = before && prior.status === 'ready' ? prior.text : undefined;
-  const read = readDiagramDoc(text.text, shown.filename);
+  const read = useMemo(
+    () => (source === undefined ? undefined : readDiagramDoc(source, shown.filename)),
+    [source, shown.filename],
+  );
+  const prev = useMemo(() => {
+    if (previousText === undefined) return undefined;
+    const earlier = readDiagramDoc(previousText, shown.filename);
+    return earlier.ok ? earlier.doc : undefined;
+  }, [previousText, shown.filename]);
+  if (text.status !== 'ready') return <TextState state={text} evidence={shown} />;
+  if (!read) return null;
   const lines = addedLines(text.text, previousText);
   if (!read.ok) {
     const parsed = parseDiagram(text.text);
@@ -160,9 +172,6 @@ function Version({
       </div>
     );
   }
-  const earlier =
-    previousText === undefined ? undefined : readDiagramDoc(previousText, shown.filename);
-  const prev = earlier?.ok ? earlier.doc : undefined;
   const added = (prev ? compareDiagrams(prev, read.doc) : []).flatMap((c) =>
     c.change === 'added' ? [c] : [],
   );

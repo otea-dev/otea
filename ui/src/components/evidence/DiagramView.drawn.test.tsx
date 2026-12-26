@@ -6,6 +6,17 @@ import type { Evidence } from '../../types.ts';
 import { DiagramView } from './DiagramView.tsx';
 import { findPick, pickAt } from './reader-pick.ts';
 
+const reads = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../../../../src/core/diagram.ts', async (actual) => {
+  const real = await actual<typeof import('../../../../src/core/diagram.ts')>();
+  return {
+    ...real,
+    readDiagramDoc: (...args: Parameters<typeof real.readDiagramDoc>) => {
+      reads.count += 1;
+      return real.readDiagramDoc(...args);
+    },
+  };
+});
 vi.mock('../../motion/reduced.ts', () => ({ reduced: () => true }));
 
 const evidence: Evidence = {
@@ -78,5 +89,13 @@ describe('a diagram on an item’s page', () => {
     const title = root.querySelector('.dl-box[data-id="permit"] .dl-title') as HTMLElement;
     expect(pickAt(title)?.pick).toEqual({ node: 'City permit' });
     expect(findPick(root, { node: 'City permit' })?.dataset.id).toBe('permit');
+  });
+
+  it('reads the file once, however often the page is drawn again', async () => {
+    await open(true);
+    const read = reads.count;
+    await act(async () => page?.render(<DiagramView evidence={[evidence]} picking={true} />));
+    await act(async () => page?.render(<DiagramView evidence={[evidence]} picking={false} />));
+    expect(reads.count).toBe(read);
   });
 });
