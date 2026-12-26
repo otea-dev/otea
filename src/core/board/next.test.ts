@@ -108,9 +108,17 @@ describe('nextText', () => {
 
   // Where the message goes is told where the hand-in is something to read, in the board's language.
   it('says what the note holds on a step that hands a long text on a board with no branches', () => {
-    for (const [lang, heading] of [
-      ['en', '\nThe text and the note\n  The text (field or file) stands alone'],
-      ['es', '\nEl texto y la nota\n  El texto (campo o archivo) va solo'],
+    for (const [lang, heading, note] of [
+      [
+        'en',
+        '\nThe text and the note\n  The text (field or file) stands alone',
+        '--note "<your message to the person>"',
+      ],
+      [
+        'es',
+        '\nEl texto y la nota\n  El texto (campo o archivo) va solo',
+        '--note "<tu mensaje a la persona>"',
+      ],
     ] as const) {
       const requests = requestsBoard(lang);
       const step = requests.steps.find(({ doer }) => doer !== 'you');
@@ -121,7 +129,21 @@ describe('nextText', () => {
         missing: [],
       };
       expect(nextText(requests, at)).toContain(heading);
-      expect(nextText(requests, { ...at, brief: true })).not.toContain(heading);
+      // The board asks for no note: the command has it all the same, or the message never arrives.
+      expect(nextText(requests, at)).toContain(note);
+      const { position } = at;
+      const others = [
+        nextText(requests, { ...at, brief: true }),
+        nextText(requests, { ...at, position: { ...position, phase: 'review' } }),
+        nextText(requests, { ...at, handIn: { command: 'otea x', after: 'y' } }),
+        ...(['any', 'none'] as const).map((reviewer) =>
+          nextText({ ...requests, steps: requests.steps.map((s) => ({ ...s, reviewer })) }, at),
+        ),
+      ];
+      for (const text of others) {
+        expect(text).not.toContain(heading);
+        expect(text).not.toContain(note);
+      }
     }
   });
 
