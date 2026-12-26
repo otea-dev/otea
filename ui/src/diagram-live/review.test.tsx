@@ -6,7 +6,7 @@ import type { Proposal } from '../../../src/core/note-place.ts';
 import { type App, AppTestProvider } from '../app/context.tsx';
 import { type ReviewApi, ReviewContext } from '../components/review/context.tsx';
 import type { ReviewItem } from '../components/review/model.ts';
-import { placeFrom, type ReviewNote } from '../components/review/notes.ts';
+import { anchorWord, placeFrom, type ReviewNote } from '../components/review/notes.ts';
 import { DiagramView } from '../components/review/views/DiagramView.tsx';
 import { type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
 import type { Evidence } from '../types.ts';
@@ -697,7 +697,7 @@ describe('while an agent works on the item', () => {
     expect(buttonIn(root, 'Add a box')).toBeUndefined();
     await select(root, 'db');
     expect(buttonIn(card(root), 'Rename')).toBeUndefined();
-    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove box')).toBeUndefined();
     expect(card(root).textContent).not.toContain('Connect with…');
     expect(buttonIn(card(root), 'Add a note')).toBeDefined();
     await keydown(box(root, 'db'), 'Delete');
@@ -922,7 +922,7 @@ describe('where nothing can be taken back', () => {
 
     expect(card(root).textContent).toContain('why');
     expect(buttonIn(card(root), 'Undo')).toBeUndefined();
-    expect(buttonIn(card(root), 'Remove')).toBeUndefined();
+    expect(buttonIn(card(root), 'Remove box')).toBeUndefined();
   });
 });
 
@@ -1491,5 +1491,22 @@ describe('a place of a diagram, as a note keeps it', () => {
     expect(
       placeFrom({ t: 'proposal', proposal: { op: 'rename', node: 'db', to: 'DB' } }, rounds),
     ).toMatchObject({ kind: 'proposal', op: 'rename', node: 'db', to: 'DB' });
+  });
+});
+
+describe('a note on a box, from its card', () => {
+  it('is on the box by its name, and each removal says what it takes', async () => {
+    const { root, review } = await open({ changes: [] });
+
+    await select(root, 'db');
+    await press(buttonIn(card(root), 'Add a note'));
+
+    expect(review.pin).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      t: 'node',
+      node: 'db',
+      name: 'Postgres',
+    });
+    expect(anchorWord({ t: 'node', node: 'db', name: 'Postgres' })).toBe('box «Postgres»');
+    expect(buttonIn(card(root), 'Remove box')).toBeDefined();
   });
 });

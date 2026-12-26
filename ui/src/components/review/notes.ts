@@ -32,7 +32,7 @@ export type Anchor =
   | { t: 'time'; seconds: number; frame?: number; round: Side; box?: Box }
   // A node of a diagram, by its id or (pinned on the still drawing) its label; an arrow; and a
   // change the person proposes, which says itself and may come with no words.
-  | { t: 'node'; node: string }
+  | { t: 'node'; node: string; name?: string }
   | { t: 'edge'; edge: string; name?: string }
   | { t: 'proposal'; proposal: Proposal };
 
@@ -169,7 +169,7 @@ export function anchorFrom(place: AnyPlace, rounds: Rounds): Anchor {
         ...(place.box ? { box: place.box } : {}),
       };
     case 'node':
-      return { t: 'node', node: place.node };
+      return { t: 'node', node: place.node, ...(place.name ? { name: place.name } : {}) };
   }
 }
 
@@ -282,7 +282,7 @@ export function anchorWord(a: Anchor): string {
       return `${round}${momentWord(a.seconds, a.frame)}${box}`;
     }
     case 'node':
-      return `${spanish ? 'nodo' : 'node'} «${a.node}»`;
+      return `${spanish ? 'caja' : 'box'} «${a.name ?? a.node}»`;
     case 'edge':
       return `${spanish ? 'conexión' : 'connection'} ${a.name ?? a.edge}`;
     case 'proposal':

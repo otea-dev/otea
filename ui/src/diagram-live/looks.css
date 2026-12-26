@@ -209,7 +209,12 @@
   text-underline-offset: 3px;
   color: var(--ink-2);
 }
-.dl-original:hover {
+.dl-original:disabled {
+  opacity: 0.5;
+  text-decoration: none;
+  cursor: default;
+}
+.dl-original:not(:disabled):hover {
   color: var(--ink);
   text-decoration-color: var(--you);
 }
