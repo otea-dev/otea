@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import {
-  type AnswerWords,
+  type AssistantAnswer,
   answerAssistantQuestion,
   correctTurn,
   joinTopic,
@@ -629,7 +629,7 @@ export function HablarView({
 
   // A tap on a question of the assistant's goes back to it as your own message; the page reads the
   // conversation again so what you chose is in the thread at once.
-  const onAnswer = (message: Message, given: AnswerWords) =>
+  const onAnswer = (message: Message, given: AssistantAnswer) =>
     answerAssistantQuestion(message.id, given).then(() => {
       near.current = true;
       reloadAll();

@@ -3117,3 +3117,38 @@ describe('what the thread draws of a turn’s items', () => {
     expect(button(again.root).getAttribute('aria-expanded')).toBe('true');
   });
 });
+
+describe('a question of the assistant’s the person thinks settled', () => {
+  const ask = (extra: Partial<Message> = {}) =>
+    conversation({
+      messages: [
+        say({ id: 1, author: 'person', text: 'guardé mis respuestas' }),
+        say({
+          id: 2,
+          author: 'assistant',
+          replyTo: 1,
+          root: 1,
+          text: '¿Lo encargo?',
+          options: ['Sí', 'No'],
+          ...extra,
+        }),
+      ],
+    });
+
+  it('can be put away beside its options, as the person’s answer', async () => {
+    const { root, calls } = await open(ask());
+
+    await press(buttonNamed(root, 'Ya no hace falta'));
+
+    expect(calls.find((c) => c.url.endsWith('/messages/2/answer'))?.body).toEqual({
+      dismiss: true,
+    });
+  });
+
+  it('is not offered on a card, whose own tap decides', async () => {
+    const card = { kind: 'drop' as const, item: 'CAM-7', note: 'ya no va', round: 1 };
+    const { root } = await open(ask({ options: ['Descartar', 'No'], action: card as never }));
+
+    expect(buttonNamed(root, 'Ya no hace falta')).toBeUndefined();
+  });
+});

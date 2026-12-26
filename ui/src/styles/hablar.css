@@ -588,6 +588,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the context of the assistant's question, after the question itself (components/Asked.tsx) */
+.ask-ctx {
+  color: var(--ink-3);
+  font-weight: 400;
+}
 /* a board nobody works says what it needs in words: they wrap, the copy button keeps its place */
 .hb-te-row[data-kind="worker"] .hb-te-t {
   white-space: normal;

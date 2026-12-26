@@ -7,6 +7,7 @@ import { expectHandIn, type NoteAnchorInput, refusalOf, showsHandIn } from '../.
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { boardOfCollection, boardsOf, useBoards } from '../../board-studio/home/boards-store.ts';
 import { boardSpeech } from '../../board-words.ts';
+import { AskedAbout } from '../../components/Asked.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
@@ -1241,6 +1242,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               from={
                 <>
                   <FromTurns turns={item.fromMessages} />
+                  <AskedAbout item={item.id} />
                   <FromBandeja from={item.fromBandeja} />
                 </>
               }
@@ -1606,6 +1608,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           ) : null}
           {links ? <PartOfLine parent={links.parent} /> : null}
           <FromTurns turns={item.fromMessages} />
+          <AskedAbout item={item.id} />
           <FromBandeja from={item.fromBandeja} />
           <div data-c>
             <Swap

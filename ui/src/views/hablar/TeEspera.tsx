@@ -2,6 +2,7 @@ import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
+import { closedNote } from '../../components/Asked.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { splitQuestion } from '../../conversation.ts';
@@ -242,6 +243,12 @@ function TeRows({
               <span className="hb-te-ref">{refOf(entry)}</span>
               <span className="hb-te-t">
                 <Ticked text={rowText(entry, entries, starter)} />
+                {entry.kind === 'assistant' && splitQuestion(entry.text ?? '').rest !== '' ? (
+                  <span className="ask-ctx">
+                    {' '}
+                    <Ticked text={splitQuestion(entry.text ?? '').rest} />
+                  </span>
+                ) : null}
               </span>
               <time className="hb-te-age" dateTime={entry.since ?? undefined}>
                 {waitedText(entry.since, app.now)}
@@ -256,6 +263,7 @@ function TeRows({
                   { agent: entry.by === undefined ? '' : calledBy(entry.by, app) },
                 )}
                 {card?.card ? ` · ${t(`toca.card.${card.card}` as 'toca.card.drop')}` : ''}
+                {closedNote(entry) ? ` · ${closedNote(entry)}` : ''}
               </span>
             </button>
             {entry.kind === 'worker' && offersCopy ? <WorkerCopy board={entry.ref} /> : null}

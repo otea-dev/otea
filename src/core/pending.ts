@@ -53,6 +53,9 @@ export type PendingEntry = {
   turn?: number;
   // An assistant question about an item: which (CAM-12), so a row never asks about «it» alone.
   about?: string;
+  // How `about` closed, when it has: a question stays open after its item closes, and each surface
+  // says so (`unmerged`: approved, its branch not merged yet).
+  aboutClosed?: 'done' | 'discarded' | 'unmerged';
   // An escalation: the number the person dismisses it by.
   signal?: number;
   // A board nobody works: the items that wait on it.

@@ -739,6 +739,8 @@ const AssistantAnswerBody = z.union([
     })
     .strict(),
   z.object({ delegate: z.literal(true) }).strict(),
+  // «Ya no hace falta»: the person puts the question away.
+  z.object({ dismiss: z.literal(true) }).strict(),
 ]);
 
 export async function assistantAnswerRequest(c: Context): Promise<GivenAnswer> {
@@ -748,7 +750,7 @@ export async function assistantAnswerRequest(c: Context): Promise<GivenAnswer> {
     throw new RejectedRequest(
       400,
       'invalid_body',
-      'Expected {"text": string}, {"option": number} or {"delegate": true}',
+      'Expected {"text": string}, {"option": number}, {"delegate": true} or {"dismiss": true}',
     );
   return parsed.data;
 }

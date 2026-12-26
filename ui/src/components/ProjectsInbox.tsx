@@ -26,6 +26,7 @@ import { hablarHash } from '../selection.ts';
 import type { Item, ProjectOverview } from '../types.ts';
 import { callSub, OffRow, rowCall, tocaContext } from '../views/toca/blocks.tsx';
 import { dayLine } from '../views/toca/TocaView.tsx';
+import { AskedText, closedNote } from './Asked.tsx';
 
 // Te espera (#/projects, SPEC §10.4, mock:1494-1502, 1776-1784): what waits for you in every
 // project on this machine, on the lanes. This project, open now, with its rows as Te toca draws
@@ -189,7 +190,13 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
           <div className="main-c">
             <div className="t" data-leaf="" data-title="">
               <span className="tt">
-                {permit ? t('live.asks.mine') : (entry.text ?? entry.title)}
+                {permit ? (
+                  t('live.asks.mine')
+                ) : entry.kind === 'assistant' ? (
+                  <AskedText text={entry.text ?? entry.title} />
+                ) : (
+                  (entry.text ?? entry.title)
+                )}
               </span>
             </div>
             <div className="m" data-leaf="">
@@ -201,9 +208,17 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
               <span className="mpt">
                 <span className="sep">·</span>
                 <span className="stp you">
-                  {t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}
+                  {entry.kind === 'assistant'
+                    ? t('toca.off.asked')
+                    : t(`hablar.te.k.${entry.kind}`, { agent: entry.by ?? '' })}
                 </span>
               </span>
+              {closedNote(entry) ? (
+                <span className="mpt ask-closed">
+                  <span className="sep">·</span>
+                  <span>{closedNote(entry)}</span>
+                </span>
+              ) : null}
             </div>
           </div>
         ),

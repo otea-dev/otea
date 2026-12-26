@@ -1331,9 +1331,11 @@ export function correctTurn(message: number, kind: MessageKind): Promise<Message
 }
 
 // The person's tap on a question of the assistant's (a message with options): one of its options
-// (by number, from 1), their own words, or the decision left to the assistant. It is their own
-// message in reply to it, which the assistant hears.
-export function answerAssistantQuestion(message: number, given: AnswerWords): Promise<Message> {
+// (by number, from 1), their own words, the decision left to the assistant, or «Ya no hace falta».
+// It is their own message in reply to it, which the assistant hears.
+export type AssistantAnswer = AnswerWords | { dismiss: true };
+
+export function answerAssistantQuestion(message: number, given: AssistantAnswer): Promise<Message> {
   return post<Message>(`/api/conversation/messages/${message}/answer`, given);
 }
 
