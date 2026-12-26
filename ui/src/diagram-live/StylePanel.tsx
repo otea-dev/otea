@@ -6,7 +6,7 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { ShapeMark } from './LookPanel.tsx';
-import type { Style } from './looks.ts';
+import { PLAIN_STYLE, type Style, sameStyle } from './looks.ts';
 import './looks.css';
 
 // Otea's three dots, in colour or not: what the diagram's colour is now.
@@ -84,9 +84,14 @@ type Props = {
   style: Style;
   // The style is already the person's usual one.
   usual: boolean;
+  // This diagram has a style of its own, apart from the usual one.
+  apart: boolean;
   // Something was chosen on this diagram.
   touched: boolean;
   onStyle: (style: Style) => void;
+  // One tap: plain boxes, or back from them.
+  onPlain: () => void;
+  onMine: () => void;
   onUsual: () => void;
   onOriginal: () => void;
   onClose: () => void;
@@ -95,8 +100,11 @@ type Props = {
 export function StylePanel({
   style,
   usual,
+  apart,
   touched,
   onStyle,
+  onPlain,
+  onMine,
   onUsual,
   onOriginal,
   onClose,
@@ -115,6 +123,10 @@ export function StylePanel({
           <Icon name="close" />
         </button>
       </header>
+      <p className="dl-hint">{t('style.onlyThis')}</p>
+      <Button size="sm" aria-pressed={sameStyle(style, PLAIN_STYLE)} onClick={onPlain}>
+        {t('style.plain')}
+      </Button>
       <StyleChoices style={style} onStyle={onStyle} />
       <p className="dl-hint">{t('style.hint')}</p>
       <footer>
@@ -128,8 +140,13 @@ export function StylePanel({
             {t('style.useAlways')}
           </Button>
         )}
+        {apart ? (
+          <Button size="sm" variant="text" onClick={onMine}>
+            {t('style.backToMine')}
+          </Button>
+        ) : null}
         <Button size="sm" variant="text" disabled={!touched} onClick={onOriginal}>
-          {t('look.original')}
+          {t('style.clearAll')}
         </Button>
       </footer>
     </section>

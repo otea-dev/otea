@@ -771,6 +771,33 @@ describe('how the diagram looks', () => {
     expect(root.textContent).toContain('Saved. Your diagrams will open like this.');
   });
 
+  it('draws plain boxes in one tap, also the ones added after, and goes back', async () => {
+    const shaped: DiagramDoc = {
+      ...doc,
+      nodes: [{ id: 'api', label: 'API', kind: 'store', shape: 'hexagon', icon: 'star' }],
+      edges: [],
+    };
+    const { root, dressed } = await open({ changes: [] }, {}, shaped);
+    await press(root.querySelector('.dl-style-open'));
+    await press(buttonIn(root, 'Plain boxes'));
+
+    expect(dressed.at(-1)).toEqual(
+      expect.objectContaining({ style: { colour: false, kinds: false, icons: false } }),
+    );
+    await press(buttonIn(root, 'Box'));
+    await settle();
+    const all = [...root.querySelectorAll('.dl-box')];
+    expect(all).toHaveLength(2);
+    for (const each of all) {
+      expect(each.getAttribute('data-shape')).toBe('rounded');
+      expect(each.hasAttribute('data-noicon')).toBe(true);
+      expect(each.getAttribute('data-hue')).toBeNull();
+    }
+    if (!root.querySelector('.dl-style')) await press(root.querySelector('.dl-style-open'));
+    await press(buttonIn(root, 'Back to my usual style'));
+    expect(box(root, 'api').getAttribute('data-shape')).toBe('hexagon');
+  });
+
   // A Mermaid file whose «reads» left: «writes» now answers to the id «reads» had.
   const counted: DiagramDoc = {
     ...doc,

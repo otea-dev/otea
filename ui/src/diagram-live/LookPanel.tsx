@@ -8,6 +8,7 @@ import {
   type Hue,
   type IconName,
   LINES,
+  PLAIN_BOX,
   SHAPES,
 } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
@@ -225,9 +226,22 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
     setPicking(false);
     requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
   };
+  const plain =
+    boxes.length > 0 &&
+    boxes.every((b) => b.dressed.shape === PLAIN_BOX.shape && !b.dressed.hue && !b.dressed.icon);
   return (
     // biome-ignore lint/a11y/useSemanticElements: a panel of choices, not a form
     <div className="dl-look" role="group" aria-label={t('look.title')}>
+      {boxes.length ? (
+        <button
+          type="button"
+          className="dl-original"
+          aria-pressed={plain}
+          onClick={() => onBoxes({ ...PLAIN_BOX })}
+        >
+          {t('style.plain')}
+        </button>
+      ) : null}
       <span className="dl-lab">{t('look.colour')}</span>
       <Choices<Hue | 'none'>
         className="dl-swatches"

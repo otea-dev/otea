@@ -42,6 +42,7 @@ import {
   lookChanges,
   lookOn,
   NO_LOOKS,
+  PLAIN_STYLE,
   type Style,
   sameStyle,
   withLook,
@@ -1102,8 +1103,19 @@ export default function LiveDiagram({
         <StylePanel
           style={style}
           usual={!!preferred && sameStyle(style, preferred)}
+          apart={looks.style !== undefined}
           touched={hasLooks(looks)}
           onStyle={restyle}
+          onPlain={() =>
+            restyle(
+              !sameStyle(style, PLAIN_STYLE)
+                ? PLAIN_STYLE
+                : sameStyle(usual, PLAIN_STYLE)
+                  ? DEFAULT_STYLE
+                  : usual,
+            )
+          }
+          onMine={() => changeLooks({ ...looks, style: undefined })}
           onUsual={() => {
             // Its own style is let go only once the usual one is kept, or it would be lost.
             void keepStyle(style).then((went) => {
