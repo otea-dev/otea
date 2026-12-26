@@ -371,7 +371,12 @@ describe('what a change and a box say', () => {
   it('says from which group to which a box moved', async () => {
     const two = { ...doc, zones: [...(doc.zones ?? []), { id: 'data', label: 'Data' }] };
     const { root } = await open(
-      { changes: [{ change: 'moved', what: 'box', id: 'db', from: 'back', to: 'data' }], was: two },
+      {
+        changes: [
+          { change: 'moved', what: 'box', id: 'db', name: 'Postgres', from: 'back', to: 'data' },
+        ],
+        was: two,
+      },
       {},
       { ...two, nodes: two.nodes.map((n) => (n.id === 'db' ? { ...n, zone: 'data' } : n)) },
     );

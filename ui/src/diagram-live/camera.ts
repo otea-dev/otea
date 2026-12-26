@@ -101,4 +101,6 @@ export const READABLE = 0.62;
 // The least a diagram opens at, or is shrunk to for a list or a card: a box's name (16.5px) at about
 // 11px on the screen. «Fit» alone goes further out.
 export const OPENS = 0.67;
+// The most a phone's one column is enlarged to fill the width.
+export const COLUMN_MOST = 1.45;
 export const levelOf = (k: number): Level => (k >= READABLE ? 'near' : k >= 0.3 ? 'mid' : 'far');

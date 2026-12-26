@@ -101,6 +101,17 @@ it('keeps the file order of the boxes in a zone, row by row', () => {
   expect([...places].sort((a, b) => a.y - b.y || a.x - b.x)).toEqual(places);
 });
 
+// A window of 1440x900 leaves the canvas about 1.66 wide over tall: six across would be read
+// smaller than the same boxes wrapped.
+it('wraps a long zone where that draws the whole larger, every zone by the same count', () => {
+  const { at } = laid(detailed, 1.66);
+  const across = (zone: string) =>
+    new Set(detailed.nodes.filter((n) => n.zone === zone).map((n) => at[n.id]?.x));
+
+  expect(across('learn').size).toBeLessThan(6);
+  expect([...across('read')]).toEqual([...across('learn')]);
+});
+
 it('gives a box with no details exactly the size it had', () => {
   expect(boxHeight({})).toBe(BOX.h);
   expect(boxHeight({ description: '  \n ' })).toBe(BOX.h);

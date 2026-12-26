@@ -19,6 +19,7 @@ import { reduced } from '../motion/reduced.ts';
 import { Box, mineTag, type Pin } from './Box.tsx';
 import { boxHeight } from './box-size.ts';
 import {
+  COLUMN_MOST,
   clampK,
   fitClear,
   fitView,
@@ -138,6 +139,8 @@ type Props = {
   // What comes over the drawing is made room for, however the view stands (the app does it only on the
   // desk, and only where fitting left the view).
   fitRoom?: boolean | undefined;
+  // A narrow window on one column of boxes: it opens as wide as the window, read from the top.
+  column?: boolean | undefined;
   // Drawn in the world, over the diagram: it pans and zooms with it.
   overlay?: React.ReactNode;
 };
@@ -219,6 +222,7 @@ export function DiagramCanvas({
   onRefused,
   onReconnect,
   fitRoom,
+  column,
   overlay,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
@@ -463,6 +467,8 @@ export function DiagramCanvas({
   // How it opens: never so far out that a box's name cannot be read. A diagram that does not fit at
   // that zoom opens on what changed, or where the flow starts; «Fit» shows all of it.
   const changedNow = useRef<Rect[]>([]);
+  const columnNow = useRef(column);
+  columnNow.current = column;
   const startNow = useRef<Rect>(undefined);
   const first = (list: readonly DrawnNode[]) =>
     list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
@@ -473,6 +479,21 @@ export function DiagramCanvas({
     const all = fitted_();
     const changed = union(changedNow.current);
     const i = insetNow.current;
+    if (columnNow.current) {
+      const r = allNow.current;
+      const free = size.current.w - i.left - i.right;
+      const k = clampK(Math.min(free / r.w, COLUMN_MOST));
+      if (k > all.k) {
+        fitted.current = false;
+        const first_ = changedNow.current[0];
+        const below = first_ && (first_.y + first_.h - r.y) * k > size.current.h - i.top - i.bottom;
+        return {
+          k,
+          x: i.left + (free - r.w * k) / 2 - r.x * k,
+          y: i.top - (below ? first_.y - 8 : r.y) * k,
+        };
+      }
+    }
     // Clear of the controls over the top and the bottom edge.
     const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
     // All that changed when it fits in sight at that zoom, else the first of it.
@@ -572,8 +593,13 @@ export function DiagramCanvas({
         opened.current = false;
         flyTo({ k: v.k, x: v.x + dx, y: v.y + dy }, 440);
       },
-      // What is drawn changed: the view moves only if no box is left in it.
+      // What is drawn changed. A view the camera chose is chosen again, clear of what now covers
+      // part of the window; one the person set moves only if no box is left in it.
       keepInSight: () => {
+        if (fitted.current || opened.current) {
+          flyTo(opening());
+          return;
+        }
         const v = view.current;
         const seen = [...boxes.values()].some((r) => {
           const x = r.x * v.k + v.x;
@@ -585,7 +611,7 @@ export function DiagramCanvas({
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,
     }),
-    [boxes, edges, flyTo, fitted_, go, settled],
+    [boxes, edges, flyTo, fitted_, opening, go, settled],
   );
 
   useLayoutEffect(() => {

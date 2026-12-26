@@ -84,7 +84,9 @@ export function dressBox(node: Box, mine: BoxLook | undefined, style: Style): Dr
   const kind = kindOf(node.kind);
   const shape = mine?.shape ?? (style.kinds ? node.shape : 'rounded');
   const color = mine?.color ?? (style.colour ? (node.color ?? kind.hue) : undefined);
-  const icon = mine?.icon ?? (style.icons ? (node.icon ?? kind.icon) : 'none');
+  // The plain box's own icon tells nothing and reads as a checkbox: drawn only when asked for.
+  const own = kind.icon === 'box' ? 'none' : kind.icon;
+  const icon = mine?.icon ?? (style.icons ? (node.icon ?? own) : 'none');
   return {
     shape,
     hue: color === 'none' ? undefined : color,

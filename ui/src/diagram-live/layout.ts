@@ -96,6 +96,8 @@ function setBlock(out: Positions, n: DrawnNode, kids: readonly DrawnNode[] = [],
 
 const FRAME_GAP = 28;
 const CELL_GAP = 24;
+// A grid of plain lists is packed closer: with no lines to pass between, air costs size.
+const SHELF_GAP = 16;
 
 // Zones with no line between their boxes, nor between themselves: the file's order, one zone under
 // the other, each a tidy grid. The number of columns is the one read largest in the window.
@@ -111,7 +113,7 @@ function shelf(
   const groups = zones.map((z) => heads.filter((n) => n.zone === z.id)).filter((g) => g.length);
   const loose = heads.filter((n) => !n.zone || !zoneIds.has(n.zone));
   if (loose.length) groups.push(loose);
-  const step = blockWidth(kids.size ? [] : undefined) + CELL_GAP;
+  const step = blockWidth(kids.size ? [] : undefined) + SHELF_GAP;
   const lay = (cols: number) => {
     const at: Positions = {};
     let y = 0;
@@ -123,12 +125,14 @@ function shelf(
         row.forEach((n, col) => {
           setBlock(at, n, kids.get(n.id), { x: col * step, y });
         });
-        y += Math.max(...row.map((n) => blockHeight(n, kids.get(n.id)))) + CELL_GAP;
-        w = Math.max(w, row.length * step - CELL_GAP);
+        y += Math.max(...row.map((n) => blockHeight(n, kids.get(n.id)))) + SHELF_GAP;
+        w = Math.max(w, row.length * step - SHELF_GAP);
       }
-      y += ZONE_PAD.bottom - CELL_GAP + FRAME_GAP;
+      y += ZONE_PAD.bottom;
     }
-    return { at, fits: Math.min(aspect / (w + 80), 1 / (y + 80)) };
+    // As the window really fits it: the frames' padding across, and about the 40 px of height the
+    // shape given leaves out of the free room.
+    return { at, fits: Math.min(aspect / (w + 2 * ZONE_PAD.x), 1.06 / y) };
   };
   // A tall window reads by scrolling down: one across, so that nothing is cut at a side.
   if (aspect < 1) return lay(1).at;
@@ -190,6 +194,17 @@ function pack(items: Item[], aspect = 1.7): Map<string, Point> {
   return out;
 }
 
+// Zones that are plain lists: no line between their boxes, nor between themselves, save the stems of
+// the details that hang from a box.
+export const isList = (
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+  zones: readonly DiagramZone[],
+): boolean =>
+  zones.some((z) => nodes.some((n) => n.zone === z.id)) &&
+  zones.every((z) => !z.parent) &&
+  edges.every((e) => nodes.some((n) => n.id === e.to && n.under === e.from));
+
 // Which way the zones flow and which way their insides do, or the zones wrapped in rows. The ways
 // are tried and the one that can be read largest in a window of the shape given (`aspect`, wide over
 // tall) is kept.
@@ -199,13 +214,7 @@ export function autoLayout(
   zones: readonly DiagramZone[],
   aspect = 1.8,
 ): Positions {
-  const framed = zones.some((z) => nodes.some((n) => n.zone === z.id));
-  if (
-    framed &&
-    zones.every((z) => !z.parent) &&
-    edges.every((e) => nodes.some((n) => n.id === e.to && n.under === e.from))
-  )
-    return shelf(nodes, zones, aspect);
+  if (isList(nodes, edges, zones)) return shelf(nodes, zones, aspect);
   if (aspect < 1) return columns(nodes, edges, zones);
   const ways: [Dir, Dir, boolean?][] = [['LR', 'LR']];
   // Past this, a way costs too much to try for little gain.

@@ -74,6 +74,7 @@ describe('the catalogs', () => {
   // equal to its English one was left untranslated.
   const SAID_ALIKE = new Set([
     'app.studio',
+    'live.view.final',
     'nav.studio',
     'phone.nav',
     'phone.transport.tailscale',

@@ -23,6 +23,7 @@ import {
   arrange,
   BOX,
   clearOf,
+  isList,
   LARGE,
   type Positions,
   type Rect,
@@ -1050,6 +1051,7 @@ export default function LiveDiagram({
         dimSame={dim && !final}
         renaming={renaming}
         inset={inset}
+        column={phone && isList(view.nodes, view.edges, view.zones)}
         map={!phone}
         onSelect={select}
         onMove={move}
