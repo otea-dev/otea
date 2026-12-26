@@ -188,6 +188,38 @@ describe('a worktree git cannot take away whole', () => {
     expect(git(root, 'worktree', 'list')).not.toContain('CRI-1');
   });
 
+  it('never costs a copy made again for a reopened item its place in git', async () => {
+    leftBy('CRI-1', { merged: true });
+    mkdirSync(under('worktrees', 'CRI-1.leaving'));
+    writeFileSync(join(under('worktrees', 'CRI-1.leaving'), 'old.txt'), 'x');
+    const tree = under('worktrees', 'CRI-1');
+    writeFileSync(join(tree, 'staged.txt'), 'work');
+    git(tree, 'add', 'staged.txt');
+    await sweepAt(root, () => true);
+    expect(git(tree, 'status', '--porcelain').trim()).toBe('A  staged.txt');
+    expect(readdirSync(under('worktrees'))).toEqual(['CRI-1']);
+  });
+
+  it('stays when a repository inside it has commits of its own', async () => {
+    leftBy('CRI-1', { merged: false });
+    const tree = under('worktrees', 'CRI-1');
+    const inner = join(tree, 'inner');
+    mkdirSync(inner);
+    git(inner, 'init', '-q');
+    git(inner, 'commit', '-q', '--allow-empty', '-m', 'only here');
+    git(tree, 'add', 'inner');
+    git(tree, 'commit', '-qm', 'inner');
+    expect((await tidyClosedItem(root, 'CRI-1')).worktree).toBe(false);
+    expect(git(inner, 'log', '--format=%s').trim()).toBe('only here');
+  });
+
+  it('goes with its branch where git keeps relative paths', async () => {
+    git(root, 'config', 'worktree.useRelativePaths', 'true');
+    leftBy('CRI-1', { merged: true });
+    expect(await tidyClosedItem(root, 'CRI-1')).toMatchObject({ branch: 'change/CRI-1' });
+    expect(git(root, 'worktree', 'list')).not.toContain('CRI-1');
+  });
+
   it('stays when somebody locked it', async () => {
     leftBy('CRI-1', { merged: true });
     git(root, 'worktree', 'lock', under('worktrees', 'CRI-1'));

@@ -98,6 +98,42 @@ async function stays(root: string, branch: string, bases: readonly string[]): Pr
   return heads === undefined || heads.split(/\r?\n/).includes(branch);
 }
 
+function isThere(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    // One that cannot be read may be there.
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
+
+// Whether git lists a worktree at `folder`; a git that does not answer may have one there.
+async function mayBeListed(root: string, folder: string): Promise<boolean> {
+  if ((await git(root, 'worktree', 'list')) === undefined) return true;
+  return (await branchOfWorktree(root, folder)) !== undefined;
+}
+
+// Whether git would lose nothing with the worktree: no change, no file nobody committed, no lock, and
+// no repository inside it (a submodule, or a clone somebody added), whose own commits may be nowhere else.
+async function losesNothing(tree: string): Promise<boolean> {
+  if ((await git(tree, 'status', '--porcelain', '--ignore-submodules=none'))?.trim() !== '')
+    return false;
+  if (keptByGit(tree)) return false;
+  const files = await git(tree, 'ls-files', '-s', '-z');
+  if (files === undefined) return false;
+  return files
+    .split('\0')
+    .filter((line) => line.startsWith('160000 '))
+    .every((line) => {
+      try {
+        return readdirSync(join(tree, line.slice(line.indexOf('\t') + 1))).length === 0;
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'ENOENT';
+      }
+    });
+}
+
 // Where the worktree of a closed item goes while it is taken away: beside it, by one rename.
 const LEAVING = '.leaving';
 export const leavingOf = (tree: string): string => `${tree}${LEAVING}`;
@@ -107,18 +143,11 @@ export const leavingOf = (tree: string): string => `${tree}${LEAVING}`;
 function keptByGit(tree: string): boolean {
   const dir = gitDirOf(tree);
   if (dir === undefined) return true;
-  return ['locked', 'modules'].some((name) => {
-    try {
-      lstatSync(join(dir, name));
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  return ['locked', 'modules'].some((name) => isThere(join(dir, name)));
 }
 
 // Moves the worktree aside. On Windows this fails, with nothing touched, while a program works in the
-// folder or holds a file of it. A virus scanner lets go in a moment, so it is tried a few times.
+// folder or holds a file of it (macOS and Linux move and remove it all the same, as git does). A virus scanner lets go in a moment, so it is tried a few times.
 async function moveAside(tree: string): Promise<boolean> {
   for (const wait of [0, 200, 600]) {
     if (wait > 0) await new Promise((done) => setTimeout(done, wait));
@@ -139,7 +168,8 @@ async function moveAside(tree: string): Promise<boolean> {
 // which left the whole folder there with nobody to know it. `removeTree` takes a link as a link. What
 // cannot be removed now stays under this name, and the next start goes on with it.
 async function takeAway(root: string, tree: string): Promise<void> {
-  await forgetWorktree(root, tree);
+  // A copy made again at its place (the item was reopened) has the entry now: it is that copy's.
+  if (!isThere(tree)) await forgetWorktree(root, tree);
   await removeTree(leavingOf(tree));
 }
 
@@ -178,10 +208,15 @@ export async function tidyClosedItem(
   }
   // One git would refuse (changes, files nobody committed, a lock) keeps everything it has, links and
   // dependencies too: it stays to be worked in.
-  if ((await git(tree, 'status', '--porcelain'))?.trim() !== '' || keptByGit(tree)) return done;
+  if (!(await losesNothing(tree))) return done;
+  // A folder an earlier tidy could not end is in the way of the name: while it is, this one waits. It
+  // may take minutes, so the worktree is looked at again after it, just before it is moved.
+  if (isThere(leavingOf(tree))) {
+    if (await mayBeListed(root, leavingOf(tree))) return done;
+    await removeTree(leavingOf(tree)).catch(() => undefined);
+    if (!(await losesNothing(tree))) return done;
+  }
   const mark = readCopyMark(tree);
-  // A folder an earlier tidy could not end is in the way of the name: while it is, this one waits.
-  await removeTree(leavingOf(tree)).catch(() => undefined);
   if (!isFolder(tree) || samePlace(root, tree) || !(await moveAside(tree))) return done;
   await takeAway(root, tree).catch(() => undefined);
   // No `git worktree prune`: it takes every worktree of the repository whose folder is not there now,
@@ -300,7 +335,7 @@ export async function sweepAt(
       const tree = join(base, id);
       // Only what a tidy moved aside: of a closed item, and no worktree git lists under this name.
       if (!SAFE_ID.test(id) || !closed(id) || !isFolder(leavingOf(tree))) continue;
-      if ((await branchOfWorktree(root, leavingOf(tree))) !== undefined) continue;
+      if (await mayBeListed(root, leavingOf(tree))) continue;
       await takeAway(root, tree).catch(() => undefined);
       continue;
     }
