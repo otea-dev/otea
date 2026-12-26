@@ -284,11 +284,7 @@ export function HandChecklist({
           <div className={notes.unanswered ? 'hc miss nt-gate' : 'hc ok nt-gate'}>
             <span className="bx">{notes.unanswered ? null : <Icon name="check" />}</span>
             <span className="hn">{t('notes.hand')}</span>
-            <small>
-              {notes.unanswered
-                ? t('notes.unanswered', { count: notes.unanswered })
-                : t('bi.hand.ready')}
-            </small>
+            <small>{notes.unanswered ? t('bi.hand.missing') : t('bi.hand.ready')}</small>
           </div>
         </>
       ) : null}

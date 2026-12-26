@@ -146,7 +146,6 @@ describe('the thread of notes', () => {
       <Thread notes={notes} evidence={[gif]} now={NOW} agent="claude-d" />,
     );
     expect(html).toContain('class="nt-msg you open"');
-    expect(html).toContain('sin respuesta');
     expect(html).toContain('class="nt-msg wait"');
     expect(html).toContain('claude-d todavía no contestó.');
   });
@@ -251,7 +250,6 @@ describe('the thread of notes', () => {
       <NotesSection notes={notes} evidence={[gif]} now={NOW} agent="claude-d" />,
     );
     expect(html).toContain('2 notas');
-    expect(html).toContain('1 sin respuesta');
     expect(html).toContain('id="nt-thread"');
   });
 });
@@ -315,9 +313,33 @@ describe('the handoff checklist while the agent works', () => {
       </AppTestProvider>,
     );
     expect(html).toContain('Que conteste tus notas');
-    expect(html).toContain('1 sin respuesta');
+    expect(html).toContain('class="hc miss nt-gate"');
     expect(html).toContain('class="sep"');
     expect(html).not.toContain('Rellenar');
+  });
+});
+
+describe('a note that waits for its answer', () => {
+  it('is said to be unanswered once, over the thread and the checklist', () => {
+    const one = notes.slice(1);
+    for (const [lang, said] of [
+      ['es', /sin respuesta|no contestó/g],
+      ['en', /unanswered|not answered/g],
+    ] as const) {
+      setLanguage(lang);
+      const html = renderToStaticMarkup(
+        <AppTestProvider value={testApp()}>
+          <NotesSection notes={one} evidence={[gif]} now={NOW} agent="claude-d" />
+          <HandChecklist
+            item={{ id: 'TAR-7', title: 'Menú', fields: {} }}
+            rows={[]}
+            canWrite={false}
+            notes={{ unanswered: 1 }}
+          />
+        </AppTestProvider>,
+      );
+      expect(html.match(said)).toHaveLength(1);
+    }
   });
 });
 

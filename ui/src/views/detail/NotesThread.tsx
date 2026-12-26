@@ -188,13 +188,8 @@ function Exchange({
       <div className={open ? 'nt-msg you open' : 'nt-msg you'}>
         {note.anchor ? <Cite anchor={note.anchor} evidence={cited} /> : null}
         <NoteText className="nt-q" text={noteSaid(note.text, note.anchor?.place)} />
+        {/* That it waits for an answer is said once, by the box under it. */}
         <div className="by">
-          {open ? (
-            <>
-              <span className="nt-un">{t('notes.open')}</span>
-              <span>·</span>
-            </>
-          ) : null}
           <b>{noteSigner(note)}</b>
           <span>· {noteTime(note.at, now)}</span>
         </div>
@@ -293,7 +288,8 @@ export function NotesSection({
         {t('notes.title')}
         <span className={open ? 'you' : undefined}>
           {words.count}
-          {words.state ? ` · ${words.state}` : null}
+          {/* The notes still open say so themselves, right below. */}
+          {!open && words.state ? ` · ${words.state}` : null}
         </span>
       </div>
       <Thread notes={notes} evidence={evidence} now={now} agent={agent} at={at} />
