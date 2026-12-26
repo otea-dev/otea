@@ -351,8 +351,9 @@ function DiagramFile({ versions }: { versions: readonly Evidence[] }) {
     <div className="dg-module">
       <div className="dg-bar">
         <span className="dg-file">{shown.filename}</span>
+        {/* A number only where there is more than one version here to tell apart. */}
         <span className="t-cap">
-          {t('diagram.version', { version: index + 1 })} ·{' '}
+          {versions.length > 1 ? `${t('diagram.version', { version: index + 1 })} · ` : ''}
           {momentLabel(shown.createdAt, Date.now())}
         </span>
         <span className="dg-switch">

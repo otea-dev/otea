@@ -18,6 +18,7 @@ import {
   type Line,
   type LookChanges,
   type Looks,
+  PLAIN_STYLE,
   type Style,
 } from '../../../src/core/diagram-look.ts';
 import type { EdgeStyle } from './format.ts';
@@ -25,7 +26,7 @@ import { kindOf } from './kinds.ts';
 import { type Outline, SHAPE_OUTLINES } from './shapes.ts';
 
 export type { ArrowLook, BoxLook, LookChanges, Looks, Style };
-export { DEFAULT_STYLE };
+export { DEFAULT_STYLE, PLAIN_STYLE };
 export const NO_LOOKS: Looks = { boxes: {}, arrows: {} };
 
 // What has to be told to the server to go from one set of looks to another: each box and arrow
@@ -83,7 +84,9 @@ export function dressBox(node: Box, mine: BoxLook | undefined, style: Style): Dr
   const kind = kindOf(node.kind);
   const shape = mine?.shape ?? (style.kinds ? node.shape : 'rounded');
   const color = mine?.color ?? (style.colour ? (node.color ?? kind.hue) : undefined);
-  const icon = mine?.icon ?? (style.icons ? (node.icon ?? kind.icon) : 'none');
+  // The plain box's own icon tells nothing and reads as a checkbox: drawn only when asked for.
+  const own = kind.icon === 'box' ? 'none' : kind.icon;
+  const icon = mine?.icon ?? (style.icons ? (node.icon ?? own) : 'none');
   return {
     shape,
     hue: color === 'none' ? undefined : color,

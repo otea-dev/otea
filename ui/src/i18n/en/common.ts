@@ -168,8 +168,10 @@ export const common = {
   'move.comes': 'it comes to Your turn',
   'move.asksReason': 'asks a reason first',
 
-  // When, as a row says it (derive/when.ts): the lease left, or how long it has been where it is
-  // Said as the lease it is, never as a guess at when the work will be done (rc16 D-9b31c6, D-7cb02e)
+  // When, as a row says it (derive/when.ts): how long the agent has had it, or how long it has been
+  // where it is. The lease is for the tooltip and the details, said as the lease it is, never as a
+  // guess at when the work will be done (rc16 D-9b31c6, D-7cb02e)
+  'when.since': 'for {time}',
   'when.left': 'lease: {time} left',
   'when.hoursMinutes': '{hours} h {minutes} min',
   'when.hours': '{hours} h',

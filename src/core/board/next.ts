@@ -1,3 +1,4 @@
+import { asksForDiagram } from '../diagram-asked.ts';
 import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
@@ -757,8 +758,8 @@ function diagramLine(lang: Lang, id: string): string {
     '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
   const read = `otea show ${id} --diagram all`;
   return lang === 'es'
-    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Para leerlo: ${read}`
-    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. To read it back: ${read}`;
+    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Los detalles de una caja van en su description, uno por línea, nunca una caja por detalle; una línea solo para una relación real; los grupos, como zonas en orden de lectura. Para leerlo: ${read}`
+    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. A box's details go in its description, one per line, never a box for each; a line only for a real relation; groups as zones, in reading order. To read it back: ${read}`;
 }
 
 // After a send-back: the diagram to start from, so one change asked is one change made. Said only
@@ -803,6 +804,45 @@ function looksLine(lang: Lang, chosen: Style | undefined): string {
   return es
     ? `${said}: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
     : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
+}
+
+// Whether the item's own words ask for a diagram: its title, its request and the person's notes on
+// it (a send-back's and an approval's too).
+export function itemAsksDiagram(
+  def: BoardDefinition,
+  item: {
+    title: string;
+    fields: Readonly<Record<string, unknown>>;
+    notes?: readonly string[];
+  },
+): boolean {
+  const request = def.form.map(({ ref }) => item.fields[ref]);
+  return asksForDiagram(
+    [item.title, ...request, item.fields.description, ...(item.notes ?? [])].filter(
+      (value): value is string => typeof value === 'string',
+    ),
+  );
+}
+
+// The item asks for a diagram on a step with no diagram part: said in Otea's voice, or the agent
+// draws a picture. A step with such a part says how under the part.
+function askedDiagramLines(def: BoardDefinition, step: Step, input: NextInput): string[] {
+  if (step.hand.some(({ ref, req }) => req !== 'no' && partOf(def, ref)?.kind === 'diagram'))
+    return [];
+  const notes = [
+    ...(input.notes ?? []).map(({ text }) => text),
+    input.sentBack?.note ?? '',
+    input.approved?.note ?? '',
+  ];
+  if (!itemAsksDiagram(def, { title: input.title, fields: input.fields, notes })) return [];
+  const lang = langOf(def);
+  return [
+    lang === 'es'
+      ? '  El ítem pide un diagrama: Otea los dibuja desde un archivo, y así la persona comenta cada caja. Una imagen de un diagrama no es un diagrama de Otea.'
+      : '  The item asks for a diagram: Otea draws them from a file, so the person comments on each box. A picture of a diagram is not one.',
+    `  ${lang === 'es' ? 'Entrégalo' : 'Hand it in'} ${diagramLine(lang, input.id)}`,
+    `  ${looksLine(lang, input.drawStyle)}`,
+  ];
 }
 
 // What the doer is told of a part's captures: after a send-back the ones to take again, in the first
@@ -1121,6 +1161,8 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
       indent(mentionText(def, instruction)),
     ),
   );
+  if (!reviewing && !input.handIn)
+    lines.push(...section('Diagram', askedDiagramLines(def, step, input)));
   // Work handed in some other way carries nothing of an otea handoff.
   if (reviewing || !input.handIn) lines.push(...section('Handoff', handLines(def, step, input)));
   if (!reviewing) lines.push(...section('Estimate', estimateLines(def, input)));

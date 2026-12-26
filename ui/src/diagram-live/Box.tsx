@@ -1,10 +1,12 @@
-// One box: a sheet with a hairline, its icon, its kind named, its name in the serif. The shape and
-// the colour are the kind's, the file's or the person's (looks.ts); every shape keeps the one size
-// the layout knows, so no layout depends on a look.
+// One box: a sheet with a hairline, its icon, its kind named, its name in the serif, and under them
+// its details as a short list. The shape and the colour are the kind's, the file's or the person's
+// (looks.ts). Its size is its words' (box-size.ts), never a look's: a box with details is a sheet,
+// since a pill or a drum cannot hold a list.
 
 import { memo, useRef } from 'react';
 import type { BoxShape, Hue, IconName } from '../../../src/core/diagram-look.ts';
 import { t } from '../i18n/i18n.ts';
+import { BOX, boxHeight, detailLines, sheetPath } from './box-size.ts';
 import { selectOnce } from './focus.ts';
 import { ICON_SET } from './icons.ts';
 import { kindWord } from './kinds.ts';
@@ -21,12 +23,23 @@ export function Glyph({ icon }: { icon: IconName }) {
 }
 
 // The ring is drawn only where it shows: hundreds of boxes are that many paths less.
-function Sheet({ drawing, ring, fresh }: { drawing: Outline; ring: boolean; fresh: boolean }) {
+function Sheet({
+  drawing,
+  ring,
+  fresh,
+  height,
+}: {
+  drawing: Outline;
+  ring: boolean;
+  fresh: boolean;
+  height: number;
+}) {
   const { outline, face, detail } = drawing;
   return (
     <svg
       className="dl-sheet"
-      viewBox="0 0 216 64"
+      viewBox={`0 0 216 ${height}`}
+      style={height === BOX.h ? undefined : { height }}
       aria-hidden="true"
       data-fresh={fresh || undefined}
     >
@@ -99,15 +112,23 @@ export const Box = memo(function Box({
   onRenamed,
 }: Props) {
   const mine = mineTag(node);
+  const lines = detailLines(node.description);
+  const height = boxHeight(node);
+  const kind = kindWord(node.kind);
   const said = [
-    `${kindWord(node.kind)} ${node.label}`,
+    [kind, node.label].filter(Boolean).join(' '),
+    ...lines.map((line) => line.text),
     zoneName,
     node.mark ? t(`live.mark.${node.mark}`) : '',
     mine ?? '',
   ]
     .filter(Boolean)
     .join(', ');
-  const drawing = outlineOf(node.kind, shape);
+  const tall = lines.length > 0;
+  const drawing = tall
+    ? { outline: sheetPath(height, shape === 'rect' ? 0 : 12) }
+    : outlineOf(node.kind, shape);
+  const shown = tall ? (shape === 'rect' ? 'rect' : 'rounded') : (shape ?? 'kind');
   // A new shape arrives softly; the first drawing is the diagram's own arrival.
   const first = useRef(shape);
   const changed = useRef(false);
@@ -118,8 +139,10 @@ export const Box = memo(function Box({
       className="dl-box"
       data-id={node.id}
       data-kind={node.kind}
-      data-shape={shape ?? 'kind'}
+      data-shape={shown}
       data-hue={hue}
+      data-details={tall || undefined}
+      data-nokind={!(kind || node.status) || undefined}
       data-noicon={!icon || undefined}
       data-long={node.label.length > LONG_NAME || undefined}
       data-mark={node.mark}
@@ -130,14 +153,25 @@ export const Box = memo(function Box({
       role="button"
       aria-pressed={selected}
       aria-label={said}
-      style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
+      style={{
+        transform: `translate(${at.x}px, ${at.y}px)`,
+        ...(tall ? { height } : {}),
+      }}
     >
-      <Sheet key={shape ?? 'kind'} drawing={drawing} ring={selected} fresh={changed.current} />
+      <Sheet
+        key={shape ?? 'kind'}
+        drawing={drawing}
+        ring={selected}
+        fresh={changed.current}
+        height={height}
+      />
       {icon ? <Glyph icon={icon} /> : null}
-      <span className="dl-kind">
-        {kindWord(node.kind)}
-        {node.status ? <i>{node.status}</i> : null}
-      </span>
+      {kind || node.status ? (
+        <span className="dl-kind">
+          {kind}
+          {node.status ? <i>{node.status}</i> : null}
+        </span>
+      ) : null}
       {renaming ? (
         <input
           className="dl-rename"
@@ -156,6 +190,16 @@ export const Box = memo(function Box({
           {node.label}
         </span>
       )}
+      {tall ? (
+        <span className="dl-details">
+          {lines.map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines of one text, never reordered
+            <span key={i} data-bullet={line.bullet || undefined}>
+              {line.text}
+            </span>
+          ))}
+        </span>
+      ) : null}
       {node.was ? <del className="dl-was">{t('live.was', { what: node.was })}</del> : null}
       {mine ? (
         <span className="dl-tag mine">{mine}</span>

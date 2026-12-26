@@ -11,6 +11,7 @@ import type {
   DiagramZone,
   Proposal,
 } from './format.ts';
+import { hanging } from './layout.ts';
 
 export type Point = { x: number; y: number };
 export type Target = { node: string } | { edge: string };
@@ -45,6 +46,8 @@ export type DrawnNode = DiagramNode & {
   was?: string;
   // What the agent changed on it, by the format's field names.
   fields?: string[];
+  // The box it hangs from, when it is only a detail of it (layout.ts `hanging`).
+  under?: string;
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -105,6 +108,16 @@ export function drawn(
     }
   }
 
+  // A gone box's arrows are part of its removal (the comparison counts them with it): drawn gone
+  // beside it.
+  for (const gone of was?.edges ?? []) {
+    const lost = [gone.from, gone.to].some((id) => nodes.get(id)?.mark === 'removed');
+    const counted = changes.some((c) => c.change !== 'retitled' && c.id === gone.id);
+    if (!lost || counted) continue;
+    const id = edges.has(gone.id) ? `was:${gone.id}` : gone.id;
+    edges.set(id, { ...gone, id, mine: [], mark: 'removed' });
+  }
+
   for (const p of proposals) {
     if (p.op === 'add-node') {
       const id = newNodeId(p);
@@ -145,6 +158,10 @@ export function drawn(
         x.mine = x.mine.includes('renamed') ? x.mine : [...x.mine, 'renamed'];
       }
     }
+  }
+  for (const [id, head] of hanging([...nodes.values()], [...edges.values()], zones)) {
+    const node = nodes.get(id) as DrawnNode;
+    nodes.set(id, { ...node, under: head });
   }
   return { nodes: [...nodes.values()], edges: [...edges.values()], zones };
 }

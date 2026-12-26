@@ -163,7 +163,7 @@ function CardView({
   meta.push({
     k: 'when',
     node: (
-      <span className={when.warn ? 'warn' : undefined} data-s={`${it.id}:when`}>
+      <span className={when.warn ? 'warn' : undefined} data-s={`${it.id}:when`} data-tip={when.tip}>
         {when.text}
       </span>
     ),

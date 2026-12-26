@@ -63,7 +63,7 @@ import {
   placeFrom,
   type ReviewNote,
 } from './notes.ts';
-import { Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
+import { besideState, Glyph, ICON, Rail, stateWord, useOlderRound } from './Rail.tsx';
 import { useAskBeforeTakingBack } from './take-back.tsx';
 import { askKey, forgetDrafts, settleDrafts, useDrafts, useUnsentIn } from './unsent.ts';
 import { useHandIn } from './use-hand-in.ts';
@@ -808,9 +808,11 @@ function Shell({
 
   // ---- the parts ----
   const [sizes, setSizes] = useState<Record<string, string>>({});
+  const [diagramMode] = useState<NonNullable<ReviewApi['diagramMode']>>(() => ({}));
   const api: ReviewApi = useMemo(
     () => ({
       phone: false,
+      diagramMode,
       pin,
       // A proposed change is a note with no words: its place says it, and it goes with the rest.
       // None while an agent works on the item: it would have it at once, with no way back.
@@ -862,6 +864,7 @@ function Shell({
       startFile,
     }),
     [
+      diagramMode,
       pin,
       notesOf,
       writing,
@@ -1442,7 +1445,7 @@ function Shell({
                         {stateWord(review, current)}
                       </em>
                     ) : null}
-                    {sizes[current.key] ? (
+                    {besideState(review, current, sizes[current.key]) ? (
                       <span className="rv-size" title={rv('size')}>
                         {sizes[current.key]}
                       </span>

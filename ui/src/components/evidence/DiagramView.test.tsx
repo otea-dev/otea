@@ -40,6 +40,15 @@ describe('DiagramView', () => {
     expect(html.match(/class="dg-switch dg-versions"/g)?.length).toBe(1);
   });
 
+  it('numbers a version only when the file has more than one to tell apart', () => {
+    const alone = renderToStaticMarkup(<DiagramView evidence={[diagram(1, 'flujo.mmd')]} />);
+    expect(alone).not.toContain('v1');
+    const twice = renderToStaticMarkup(
+      <DiagramView evidence={[diagram(1, 'flujo.mmd'), diagram(2, 'flujo.mmd')]} />,
+    );
+    expect(twice).toContain('v2');
+  });
+
   it('offers to enlarge every diagram', () => {
     const html = renderToStaticMarkup(<DiagramView evidence={[diagram(1, 'flujo.mmd')]} />);
     expect(html).toMatch(/class="dg-seg dg-enlarge"[^>]*>Enlarge</);

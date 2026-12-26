@@ -1,6 +1,7 @@
 // Arrows drawn as the lanes are: straight runs and small elbows, out of one side of a box and
 // into one side of another, passing around the boxes in between.
 
+import { INDENT, stackedUnder } from './box-size.ts';
 import { type Hand, handPoints, pointAt } from './hand.ts';
 import type { Rect } from './layout.ts';
 import type { Point } from './model.ts';
@@ -363,10 +364,22 @@ export function routeAll(
       .filter(([id]) => id !== l.from && id !== l.to)
       .map(([, r]) => ({ ...groundOf(r), cost: BOX_COST })),
   ];
+  // A box hanging under another is joined by a stem down that one's left and into its side: it takes
+  // no port, and crosses none of the others hanging there.
+  const stems = new Map<string, Point[]>();
   for (const l of links) {
     const a = boxes.get(l.from);
     const b = boxes.get(l.to);
     if (!a || !b) continue;
+    if (!hands.get(l.id)?.path && stackedUnder(b, a)) {
+      const x = a.x + INDENT / 2;
+      stems.set(l.id, [
+        { x, y: a.y + a.h },
+        { x, y: cy(b) },
+        { x: b.x, y: cy(b) },
+      ]);
+      continue;
+    }
     const was = only && before?.get(l.id);
     let s: [Side, Side];
     // What is not held stands where it was found.
@@ -456,6 +469,8 @@ export function routeAll(
   });
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
   if (!only) separate(paths);
+  // Stems are left out of that: those of one box lie on each other on purpose.
+  for (const [id, points] of stems) paths.push({ id, points, obstacles: [] });
   const ports = new Map<string, Port>();
   for (const [key, list] of order)
     for (const [rank, e] of list.entries())
@@ -468,7 +483,10 @@ export function routeAll(
       d: rounded(points),
       head: arrowhead(points),
       label: along === undefined ? labelAt(points) : { ...pointAt(points, along), fixed: true },
-      ports: [ports.get(`${id}|0`) as Port, ports.get(`${id}|1`) as Port],
+      ports: [
+        ports.get(`${id}|0`) ?? { side: 'b', rank: 0 },
+        ports.get(`${id}|1`) ?? { side: 'l', rank: 0 },
+      ],
       ...(hand ? { hand } : {}),
     });
   }
