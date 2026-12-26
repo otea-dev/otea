@@ -78,7 +78,11 @@ export function VRoute({ board, role }: { board?: ReadyDraft; role?: PairRole } 
       const doer = step.doer;
       meta = (
         <>
-          {doer === 'you' ? <AgentMark you decorative /> : <span className="mk any">ag</span>}
+          {doer === 'you' ? (
+            <AgentMark you decorative />
+          ) : (
+            <span className="mk any">{t('bs.editor.lane.ag')}</span>
+          )}
           <span>{whoWord(doer)}</span>
           <span className="sep">·</span>
           <span className={step.reviewer === 'you' ? 'stp you' : undefined}>

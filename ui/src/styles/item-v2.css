@@ -530,7 +530,7 @@
   margin-top: 12px;
 }
 /* What was written and the Responsive card stand apart from the parts above them. */
-.iv2-delivery .iv2-parts + div:not([class]) {
+.iv2-delivery .iv2-parts ~ div:not([class]) {
   margin-top: 18px;
 }
 /* A question's buttons never touch the box for one's own words. */
@@ -552,6 +552,10 @@
 }
 .iv2-decision .actions {
   margin-top: 0;
+}
+/* A checklist's editor keeps its buttons off the box, as everywhere. */
+.iv2-decision .bi-fill .actions {
+  margin-top: 10px;
 }
 /* what is left of the moves in the page (closing as, dropping) is a line of text buttons at the
    column's edge, their padding taken back */

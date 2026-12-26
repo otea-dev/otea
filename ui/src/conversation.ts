@@ -500,10 +500,12 @@ function askedIn(text: string): string {
   return asked;
 }
 
-// What a question to you leads with: the question itself (its last sentence that ends in «?», from
-// its «¿» when it has one), never the sentence that happens to come first. The buttons under a card
-// answer it, so it is read before them; the context (what was approved, what it would change) is
-// what folds. A text with no such question, or whose question already leads, is set as any reply.
+// What a question to you leads with: the question itself (its last sentence that ends in «?»), never
+// the sentence that happens to come first. The buttons under a card answer it, so it is read before
+// them; the context (what was approved, what it would change) is what folds. The words are never
+// rewritten, so only a whole sentence is moved: one that begins inside another («Antes de cerrar:
+// ¿…?») or in lowercase stays as it was written, and one after a line that leads into it («…:») goes
+// with that line. So does a text with no such question, or whose question already leads.
 export function splitQuestion(text: string): Reply {
   const usual = splitReply(text);
   const lines = text.trim().split(/\r?\n/);
@@ -514,7 +516,7 @@ export function splitQuestion(text: string): Reply {
       const end = from + sentenceEnd(line.slice(from));
       const sentence = line.slice(from, end);
       if (/[?？]\s*$/.test(sentence)) {
-        found = { line: at, from: from + Math.max(0, sentence.lastIndexOf('¿')), to: end };
+        found = { line: at, from, to: end };
       }
       from = end;
       while (line[from] === ' ') from += 1;
@@ -524,28 +526,27 @@ export function splitQuestion(text: string): Reply {
   const question = (lines[found.line] ?? '').slice(found.from, found.to).trim();
   // The question already is the first sentence.
   if (found.line === 0 && found.from === 0) return usual;
+  const before = [...lines.slice(0, found.line), (lines[found.line] ?? '').slice(0, found.from)]
+    .join('\n')
+    .trim();
+  // A line that leads into it goes with it, the two in their order.
+  const into =
+    found.from === 0 && /[:：,]$/.test(before)
+      ? lines.findLastIndex((line, at) => at < (found?.line ?? 0) && line.trim() !== '')
+      : -1;
+  if (into < 0 && (/[:：,]$/.test(before) || /^¿?\p{Ll}/u.test(question))) return usual;
   const context = lines
     .map((line, at) =>
-      at === found?.line
-        ? `${line.slice(0, found.from)}${line.slice(found.to)}`.trim()
-        : line.trim(),
+      at === into
+        ? ''
+        : at === found?.line
+          ? `${line.slice(0, found.from)}${line.slice(found.to)}`.trim()
+          : line.trim(),
     )
     .filter((line) => line !== '')
     .join('\n');
-  // What is left of the text is only a label («CAM-2:» before the question): it is no context to
-  // fold. The question stands whole, begun as a sentence, never a lowercase title with the label
-  // loose under it (D-214272).
-  if (/^\S{1,24}:$/.test(context)) {
-    return {
-      lead: question.replace(
-        /^(¿?)(\p{Ll})/u,
-        (_, mark, letter) => `${mark}${letter.toUpperCase()}`,
-      ),
-      rest: '',
-      folds: false,
-    };
-  }
-  return { lead: question, rest: context, folds: context !== '' };
+  const lead = into < 0 ? question : `${(lines[into] ?? '').trim()}\n${question}`;
+  return { lead, rest: context, folds: context !== '' };
 }
 
 // A text to copy inside a message: what the assistant pastes for another session to read (the

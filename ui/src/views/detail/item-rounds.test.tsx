@@ -343,6 +343,43 @@ describe('the first review', () => {
   });
 });
 
+// At full width «Rondas y notas» said the rounds three times: the board's cards, then the Rounds
+// module's path between the lanes with a box for the newest, then «Earlier» again.
+describe('a board whose layout places Rounds too', () => {
+  const placed = {
+    ...type,
+    layout: { ...type.layout, body: [{ module: 'rounds' }] },
+  } as unknown as TypeView;
+  const both = { ...tareas, types: [placed] } as CollectionView;
+  const page = (upTo: number) =>
+    renderToStaticMarkup(
+      <AppTestProvider
+        value={{ ...app(false), collections: [both], collectionOf: () => both } as unknown as App}
+      >
+        <ItemSheet
+          item={item(upTo)}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+
+  it('says each round once: the cards, with no second path or list of the same rounds', () => {
+    const html = page(8);
+    expect(html).toContain('bi-rounds');
+    // The module draws no path, no box of the newest round and no earlier list: only the
+    // comparison of files, which the cards do not have.
+    for (const again of ['rd-head', 'rd-rail', 'rd-current', 'rd-earlier'])
+      expect(html).not.toContain(again);
+    expect(html).toContain('cr-pins');
+    // The notes of the rounds before are still read.
+    for (const words of [ASK1, SAID1, SAID2]) expect(html).toContain(words);
+  });
+});
+
 describe('a closed item on the phone', () => {
   it('does not say «new in round 3» and does not say it is your turn', () => {
     const done = { ...item(8, 'none'), state: 'done' } as ItemView;

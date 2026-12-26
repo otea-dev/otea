@@ -47,9 +47,18 @@ describe('the pen (mock:2845-2863)', () => {
   // At 721 px the item covers the list: the pen ran from a row under the sheet across the item's
   // own content (UI3-3). It is drawn only from a row the sheet leaves in view.
   it('is drawn only when the row ends left of where the sheet begins', () => {
-    expect(penReaches({ x0: 500, sheetLeft: 547 })).toBe(true);
-    expect(penReaches({ x0: 590, sheetLeft: 10 })).toBe(false);
-    expect(penReaches({ x0: 500, sheetLeft: 500 })).toBe(false);
+    const seen = { y0: 120, height: 840 };
+    expect(penReaches({ ...seen, x0: 500, sheetLeft: 547 })).toBe(true);
+    expect(penReaches({ ...seen, x0: 590, sheetLeft: 10 })).toBe(false);
+    expect(penReaches({ ...seen, x0: 500, sheetLeft: 500 })).toBe(false);
+  });
+
+  // After a send-back the row moves far down the list: the line ran down the divider to nothing.
+  it('is drawn only from a row that is on the screen', () => {
+    const beside = { x0: 500, sheetLeft: 547, height: 840 };
+    expect(penReaches({ ...beside, y0: 1400 })).toBe(false);
+    expect(penReaches({ ...beside, y0: -40 })).toBe(false);
+    expect(penReaches({ ...beside, y0: 839 })).toBe(true);
   });
 
   it('bends with an S when the row and the headline are almost level', () => {

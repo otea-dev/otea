@@ -532,20 +532,39 @@ describe('a question leading its card', () => {
     expect(reply.folds).toBe(true);
   });
 
-  it('starts at the inverted mark when the question shares its sentence with a statement', () => {
-    expect(splitQuestion('Ya probé el modo oscuro y se ve bien ¿lo sigo con el menú?').lead).toBe(
-      '¿lo sigo con el menú?',
-    );
+  // A question that begins inside a sentence is never cut out of it: what was left read as a
+  // lowercase title and a loose «Antes de cerrar el número:» under it.
+  it('keeps the words as they were written when the question cannot be cut out cleanly', () => {
+    for (const asked of [
+      'Antes de cerrar el número: ¿incluimos el calendario aunque ya salió en redes?',
+      'Ya probé el modo oscuro y se ve bien ¿lo sigo con el menú?',
+      'CAM-2: ¿qué importe en pesos muestro en el carrito?',
+    ]) {
+      expect(splitQuestion(asked)).toEqual(splitReply(asked));
+    }
   });
 
-  // D-214272: «CAM-2: ¿qué importe…?» led with the question in lowercase and the label «CAM-2:» loose
-  // under it, folded as if it were context.
-  it('drops a lone label before the question and begins the question as a sentence', () => {
-    expect(splitQuestion('CAM-2: ¿qué importe en pesos muestro en el carrito?')).toEqual({
-      lead: '¿Qué importe en pesos muestro en el carrito?',
-      rest: '',
-      folds: false,
-    });
+  // Its buttons are on the card: folded behind «ver más», they answered a question nobody could read.
+  it('keeps in sight a question whose line before leads into it, the two as written', () => {
+    const context = 'Aprobaste el arreglo y ya está en tu copia. '.repeat(12).trim();
+    for (const [asked, lead] of [
+      [
+        `${context}\nFalta decidir una cosa:\n¿Corto el menú?`,
+        'Falta decidir una cosa:\n¿Corto el menú?',
+      ],
+      [`${context}\nY si no entra,\n¿lo corto?`, 'Y si no entra,\n¿lo corto?'],
+    ] as const) {
+      expect(splitQuestion(asked)).toEqual({ lead, rest: context, folds: true });
+    }
+  });
+
+  it('leads with a question that stands as its own sentence, after a full stop or on its line', () => {
+    expect(splitQuestion('Ya se ve bien. ¿Lo sigo con el menú?').lead).toBe(
+      '¿Lo sigo con el menú?',
+    );
+    expect(splitQuestion('Ya se ve bien\n¿Lo sigo con el menú?').lead).toBe(
+      '¿Lo sigo con el menú?',
+    );
   });
 
   it('keeps the usual lead when the question is the first sentence, or there is none', () => {

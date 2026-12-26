@@ -607,3 +607,8 @@
 .detail-panel {
   padding: 24px 20px;
 }
+/* the search's chosen row (arrows and Enter): the rows' own look is with the sheet's */
+.search .srow[aria-selected="true"] {
+  background: var(--hov);
+  box-shadow: inset 2px 0 0 var(--you);
+}

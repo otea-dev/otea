@@ -1,5 +1,15 @@
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { fileViewOf } from '../../evidence/file-view.ts';
+import { ItemReview } from '../../evidence/item-evidence.ts';
 import { placeAsked, useReview } from '../context.tsx';
 import {
   badJson,
@@ -12,7 +22,7 @@ import {
   separatorOf,
   type Table,
 } from '../data-diff.ts';
-import { earlierKey, type ReviewItem } from '../model.ts';
+import { earlierKey, fileRound, type ReviewItem } from '../model.ts';
 import type { Anchor, ReviewNote } from '../notes.ts';
 import { cellPlace, pathPlace } from '../stale.ts';
 import { useTexts } from '../use-text.ts';
@@ -796,6 +806,7 @@ function JsonView({ item, json }: { item: ReviewItem; json: JsonDiff }) {
 
 export function DataReview({ item }: { item: ReviewItem }) {
   const review = useReview();
+  const { roundOf } = useContext(ItemReview);
   const texts = useTexts(item.after, item.before);
   const isJson = fileViewOf(item.after) === 'json';
   const ready = texts.status === 'ready' ? texts : undefined;
@@ -854,14 +865,15 @@ export function DataReview({ item }: { item: ReviewItem }) {
     );
   if (table) return <TableView item={item} table={table} hasBefore={ready.before !== undefined} />;
   if (json) return <JsonView item={item} json={json} />;
+  // With no earlier round of its own, the file before is of this same round.
   const round =
     badJson(ready.before, ready.after) === 'before'
-      ? (item.priorRound ?? item.round - 1)
-      : item.round;
+      ? (item.priorRound ?? item.round)
+      : fileRound(item, roundOf);
   return (
     <div className="rv-notjson">
       <p className="rv-dim" role="status">
-        {cw('data.notJson', { n: round })}
+        {round ? cw('data.notJson', { n: round }) : cw('data.notJson.file')}
       </p>
       <CodeView item={item} />
     </div>

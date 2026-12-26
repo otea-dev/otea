@@ -344,6 +344,7 @@ export function bodySections(o: {
               {board?.rounds}
               <RoundsModule
                 key={board?.steps.step}
+                told={!!board?.rounds}
                 slot={slotData(block.at)}
                 item={item}
                 type={type}
