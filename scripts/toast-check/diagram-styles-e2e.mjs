@@ -1,9 +1,10 @@
 // The looks of a diagram, end to end, on a served desk and a paired phone: the assistant makes work
 // that draws and asks once how the person likes their diagrams; the person taps a drawn answer; the
-// drawing agent is told it; the person dresses boxes on the canvas, reloads, and goes back to the
-// original; Preferences shows and changes the answer. Takes pictures (light, dark, phone) and checks
-// what the eye would: the name of a diamond in its middle, one line between the parts of a card, room
-// inside the style's buttons, no words of an arrow over a box, outlines that read at 3:1.
+// drawing agent is told it; the person mixes a plain drawing box by hand (colour, icon, a picture of
+// the item), reloads, styles the whole drawing and changes their usual liking, and their boxes stay;
+// undoes just those. Takes pictures (light, dark, phone) and checks what the eye would: the name of a
+// diamond in its middle, one line between the parts of a card, room inside the style's buttons, no
+// words of an arrow over a box, outlines that read at 3:1.
 //
 //   node scripts/toast-check/diagram-styles-e2e.mjs [--out <dir>]
 //
@@ -63,10 +64,20 @@ async function board() {
       hint: '',
       options: [],
     };
+    definition.parts.eshot = {
+      id: 'eshot',
+      name: 'Pantallas',
+      kind: 'images',
+      hint: '',
+      options: [],
+    };
     const [first] = definition.steps;
     Object.assign(first, {
       name: 'Dibujar',
-      hand: [{ ref: 'emap', req: 'always', fresh: true }],
+      hand: [
+        { ref: 'emap', req: 'always', fresh: true },
+        { ref: 'eshot', req: 'always', fresh: false },
+      ],
       ways: [],
     });
     definition.steps = [first];
@@ -77,7 +88,8 @@ async function board() {
   }
 }
 
-const box = (id, label, kind, zone, more = {}) => ({ id, label, kind, zone, ...more });
+// A plain drawing: no box says what it is, so nothing is coloured until the person dresses it.
+const box = (id, label, _kind, zone, more = {}) => ({ id, label, zone, ...more });
 const link = (id, from, to, label, style = 'sync') => ({ id, from, to, label, style });
 const diagram = {
   format: 1,
@@ -172,7 +184,7 @@ async function quiet(page) {
 
 async function desk(browser, server, scheme = 'light') {
   const context = await browser.newContext({
-    viewport: { width: 1366, height: 820 },
+    viewport: { width: 1440, height: 900 },
     colorScheme: scheme,
     locale: 'es-AR',
   });
@@ -230,6 +242,11 @@ async function openCanvas(page) {
   await open.waitFor();
   await sleep(900);
   await open.click();
+  await page
+    .locator('.dl-root')
+    .waitFor({ timeout: 4000 })
+    // The review opens on the screen attached first: on to the drawing.
+    .catch(() => page.locator('.rv').getByText(FILE).first().click());
   await page.locator('.dl-root').waitFor();
   await page.waitForFunction(
     (n) => document.querySelectorAll('.dl-box').length >= n,
@@ -241,7 +258,55 @@ const lookOf = (page, id) =>
   boxOf(page, id).evaluate((el) => ({
     shape: el.dataset.shape,
     hue: el.dataset.hue ?? 'none',
+    picture: el.querySelector('.dl-picture img')?.getAttribute('src') ?? 'none',
   }));
+
+// A small screen to attach, drawn by the browser: two colours and a few bars.
+async function screen(browser, file, hue) {
+  const page = await browser.newPage({ viewport: { width: 480, height: 300 } });
+  await page.setContent(
+    `<body style="margin:0;background:hsl(${hue} 45% 94%)">
+      <div style="height:54px;background:hsl(${hue} 45% 40%)"></div>
+      ${[92, 70, 84].map((w) => `<div style="margin:26px 30px 0;width:${w}%;max-width:420px;height:30px;border-radius:8px;background:hsl(${hue} 30% 72%)"></div>`).join('')}
+    </body>`,
+  );
+  await page.screenshot({ path: join(project, file) });
+  await page.close();
+}
+
+// As the desk's own upload would: the person's, not an agent's.
+async function personAttaches(id, path) {
+  const { attachEvidence } = await import('../../src/app/evidence.ts');
+  const { openProject } = await import('../../src/app/project.ts');
+  const opened = openProject(project);
+  try {
+    attachEvidence(opened, { id, path, actor: { kind: 'human', name: 'human' }, channel: 'ui' });
+  } finally {
+    opened.db.close();
+  }
+}
+
+// Where the person's liking stands on the Preferences page.
+const likingNow = (page) =>
+  page.locator('.dl-likings [role="radio"][aria-checked="true"]').getAttribute('data-value');
+
+async function chooseLiking(page, base, value) {
+  await page.goto(`${base}#/preferences`);
+  await page.locator(`.dl-likings [data-value="${value}"]`).click();
+  await sleep(900);
+}
+
+// Every box's look, to say whether anything moved.
+const allLooks = async (page) => {
+  const out = {};
+  for (const { id } of diagram.nodes) out[id] = await lookOf(page, id);
+  return out;
+};
+
+async function pick(page, ids) {
+  await boxOf(page, ids[0]).click();
+  for (const id of ids.slice(1)) await boxOf(page, id).click({ modifiers: ['Shift'] });
+}
 
 // ---- what the eye would check ----
 
@@ -278,7 +343,7 @@ const doubledRules = (page) =>
 const room = (page) =>
   page.evaluate(() =>
     Math.min(
-      ...[...document.querySelectorAll('.dl-style-rows button')].map((button) => {
+      ...[...document.querySelectorAll('.dl-whole button')].map((button) => {
         const own = button.getBoundingClientRect();
         const control = button.parentElement.getBoundingClientRect();
         const outer = {
@@ -440,8 +505,8 @@ try {
   await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').first().waitFor();
   await sleep(1500);
   check(
-    'the question draws four pictures on the desk',
-    (await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').count()) === 4,
+    'the question draws three pictures on the desk',
+    (await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').count()) === 3,
   );
   // The notices of a first visit put away, and the answers brought into sight.
   const known = page.getByRole('button', { name: 'Entendido' });
@@ -450,7 +515,7 @@ try {
     await sleep(700);
   }
   // A window tall enough for the whole message: the thread fades what scrolls out at its top.
-  await page.setViewportSize({ width: 1366, height: 1000 });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('.hb-chat').evaluate((el) => el.scrollTo({ top: 0 }));
   await sleep(700);
   await shot(page, '1-pregunta-claro');
@@ -458,24 +523,37 @@ try {
   await sleep(500);
   await shot(page, '1-pregunta-oscuro');
   await light(page);
-  await page.setViewportSize({ width: 1366, height: 820 });
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await phone.page.goto(`${phone.base}#/hablar`);
   await phone.page.locator('.hb-opts[data-pictures] .dl-mini-diagram').first().waitFor();
   await sleep(1500);
+  const lefts = await phone.page
+    .locator('.hb-opts[data-pictures] > .hb-opt')
+    .evaluateAll((all) => [...new Set(all.map((o) => Math.round(o.getBoundingClientRect().left)))]);
+  check('on the phone the three answers stand one under another', lefts.length === 1, `${lefts}`);
   await shot(phone.page, '1-pregunta-telefono');
+  await dark(phone.page);
+  await sleep(500);
+  await shot(phone.page, '1-pregunta-telefono-oscuro');
+  await light(phone.page);
 
-  // No answer holds nothing back: the agent draws with the default, and is told so.
+  // No answer holds nothing back: the agent chooses, and is told the person said nothing.
   const told = await otea(['next', '--claim'], 'quill');
   check(
-    'next tells the preference and the names',
-    told.includes('con color') && told.includes('icon: box'),
+    'next says nothing was said, and the names',
+    told.includes('no dijo cómo le gustan') && told.includes('icon: box'),
   );
+  await screen(browser, 'pantalla-pago.png', 210);
+  await screen(browser, 'mi-captura.png', 30);
   writeFileSync(join(project, FILE), JSON.stringify(diagram, null, 2));
   await otea(['attach', item, FILE], 'quill');
+  await otea(['attach', item, 'pantalla-pago.png', '--module', 'eshot'], 'quill');
   await otea(['handoff', item, '--note', 'Así se cobra hoy.'], 'quill');
+  // One of the person's own.
+  await personAttaches(item, join(project, 'mi-captura.png'));
 
-  // The person taps «Con color» on the phone.
+  // The person taps «Que elija el agente» on the phone.
   await phone.page.locator('.hb-opts[data-pictures] .hb-opt').first().tap();
   await phone.page.locator('.hb-said').first().waitFor();
   await sleep(1200);
@@ -486,24 +564,105 @@ try {
   await page.locator('.dl-preference').waitFor();
   await page.locator('.dl-preference').scrollIntoViewIfNeeded();
   await sleep(1000);
-  const colourOn = await page
-    .locator('.dl-preference .dl-style-rows')
-    .getByRole('radio', { name: 'Con color' })
-    .getAttribute('aria-checked');
-  check('Preferences shows the answer given on the phone', colourOn === 'true', String(colourOn));
+  const shown = await likingNow(page);
+  check('Preferences shows the answer given on the phone', shown === 'agent', String(shown));
   await shot(page, '3-preferencias-claro');
   await dark(page);
   await sleep(500);
   await shot(page, '3-preferencias-oscuro');
   await light(page);
+  await phone.page.goto(`${phone.base}#/preferences`);
+  await phone.page.locator('.dl-preference').waitFor();
+  await phone.page.locator('.dl-preference').scrollIntoViewIfNeeded();
+  await sleep(900);
+  const likings = await phone.page.locator('.dl-likings > button').evaluateAll((all) =>
+    all.map((b) => {
+      const picture = b.querySelector('.dl-mini-diagram').getBoundingClientRect();
+      const words = b.querySelector(':scope > span').getBoundingClientRect();
+      return words.left >= picture.right;
+    }),
+  );
+  check(
+    'on the phone each answer in Preferences is one line, picture then words',
+    likings.length === 3 && likings.every(Boolean),
+    `${likings}`,
+  );
+  await shot(phone.page, '3-preferencias-telefono');
+  await dark(phone.page);
+  await sleep(500);
+  await shot(phone.page, '3-preferencias-telefono-oscuro');
+  await light(phone.page);
 
-  // The canvas, in the review.
+  // The canvas, in the review: the drawing plain.
   await page.goto(`${server.base}#/toca`);
   await openCanvas(page);
-  await shot(page, '4-lienzo-claro');
+  await shot(page, '4-lienzo-liso-claro');
+  const plain = await allLooks(page);
+  check(
+    'the plain drawing wears no colour',
+    Object.values(plain).every((l) => l.hue === 'none' && l.picture === 'none'),
+    JSON.stringify(plain),
+  );
+
+  // Dressed by hand, box by box: colour and icon, another colour, a picture of the item, the
+  // person's own.
+  const look = page.locator('.dl-look').first();
+  await boxOf(page, 'cobros').click();
+  await look.locator('[data-value="violet"]').click();
+  await look.getByRole('button', { name: /Sin icono/ }).click();
+  await look.locator('[data-icon="card"]').click();
+  await sleep(600);
+  await boxOf(page, 'pedidos').click();
+  await look.locator('[data-value="teal"]').click();
+  await look.locator('[data-value="drum"]').click();
+  await sleep(600);
+  await boxOf(page, 'avisos').click();
+  await look.getByRole('button', { name: /Sin imagen/ }).click();
+  await look.locator('.dl-pictures button[title="pantalla-pago.png"]').waitFor();
+  await sleep(500);
+  await look.locator('.dl-pictures').scrollIntoViewIfNeeded();
+  await sleep(300);
+  await shot(page, '5-selector-imagen-claro');
+  await dark(page);
+  await sleep(500);
+  await shot(page, '5-selector-imagen-oscuro');
+  await light(page);
+  await look.locator('.dl-pictures button[title="pantalla-pago.png"]').click();
+  await sleep(900);
+  await boxOf(page, 'app').click();
+  await look.getByRole('button', { name: /Sin imagen/ }).click();
+  await look.locator('.dl-pictures button[title="mi-captura.png"]').click();
+  await sleep(900);
+  await shot(page, '5-tarjeta-con-imagen');
+  const doubled = await doubledRules(page);
+  check('one rule between the parts of the card', doubled === 0, `${doubled} doubled`);
+  await page.keyboard.press('Escape');
+  await pick(page, ['api', 'pasarela']);
+  await page.locator('.dl-many-look').waitFor();
+  await sleep(700);
+  await shot(page, '5-varias-cajas');
+  await page.locator('.dl-many-look [data-value="amber"]').click();
+  await sleep(900);
+  await page.keyboard.press('Escape');
+
+  const mixed = await allLooks(page);
+  await sleep(600);
+  await page.reload();
+  await openCanvasAgain(page);
+  const kept = await allLooks(page);
+  check(
+    'the mix holds after a reload',
+    JSON.stringify(kept) === JSON.stringify(mixed) &&
+      kept.cobros.hue === 'violet' &&
+      kept.avisos.picture !== 'none' &&
+      kept.app.picture !== 'none' &&
+      kept.aprobado.hue === 'none',
+    JSON.stringify(kept),
+  );
+  await shot(page, '6-mezcla-claro');
   await dark(page);
   await sleep(600);
-  await shot(page, '4-lienzo-oscuro');
+  await shot(page, '6-mezcla-oscuro');
   const edgeDark = await outlineContrast(page);
   check('coloured outlines read at 3:1 in dark', edgeDark >= 3, `${edgeDark}:1`);
   await light(page);
@@ -519,62 +678,69 @@ try {
   const under = await hueUnderMarks(page, 'pedidos');
   check('a mark wins over the chosen colour', under.length === 0, under.join('; '));
 
-  // The card of a box: one with words and files, and one with nothing between its look and its
-  // connections.
-  for (const [id, name] of [
-    ['api', '5-tarjeta'],
-    ['cobros', '5-tarjeta-sin-texto'],
-  ]) {
-    await boxOf(page, id).focus();
-    await page.keyboard.press('Enter');
-    await page.locator('.dl-card').waitFor();
-    await sleep(700);
-    await shot(page, name);
-    const doubled = await doubledRules(page);
-    check(`one rule between the parts of the card (${id})`, doubled === 0, `${doubled} doubled`);
-    await page.keyboard.press('Escape');
-    await page.locator('.dl-card').waitFor({ state: 'detached' });
-  }
-
-  // «Estilo».
+  // «Estilo»: the whole drawing apart from the boxes, and a style for all keeps each box's.
   await page.getByRole('button', { name: 'Estilo' }).click();
   await page.locator('.dl-style').waitFor();
   await sleep(700);
-  await shot(page, '6-estilo');
+  await shot(page, '7-estilo-claro');
+  await dark(page);
+  await sleep(500);
+  await shot(page, '7-estilo-oscuro');
+  await light(page);
   const spare = await room(page);
   check('room inside the style’s buttons', spare >= 6, `${spare}px`);
+  const said = await page.locator('.dl-dressed p').textContent();
+  check('the panel counts what was dressed', said.startsWith('6 cajas'), said);
+  for (const name of ['Sobrio', 'Con color']) {
+    await page.locator('.dl-whole').getByRole('radio', { name }).click();
+    await sleep(900);
+    const now = await allLooks(page);
+    check(
+      `«${name}» for the whole keeps what was chosen on boxes`,
+      now.cobros.hue === 'violet' && now.avisos.picture === mixed.avisos.picture,
+      JSON.stringify(now),
+    );
+  }
+  await page.locator('.dl-whole').getByRole('radio', { name: 'Como viene' }).click();
   await page.keyboard.press('Escape');
 
-  // The person dresses a box; it holds after a reload.
-  await boxOf(page, 'cobros').click();
-  await page.locator('.dl-look').first().waitFor();
-  await page.locator('.dl-look').first().locator('[data-value="pill"]').click();
-  await page.locator('.dl-look').first().locator('[data-value="violet"]').click();
-  await sleep(1200);
-  await page.reload();
+  // The usual liking changes: the boxes stay.
+  await chooseLiking(page, server.base, 'sober');
+  await page.goto(`${server.base}#/toca`);
   await openCanvasAgain(page);
-  const kept = await lookOf(page, 'cobros');
+  const after = await allLooks(page);
   check(
-    'the look holds after a reload',
-    kept.shape === 'pill' && kept.hue === 'violet',
-    JSON.stringify(kept),
+    'changing the usual liking keeps every box dressed',
+    JSON.stringify(after) === JSON.stringify(mixed),
+    JSON.stringify(after),
   );
-  await shot(page, '7-guardado-tras-recargar');
+  await shot(page, '8-mezcla-con-costumbre-sobria');
 
-  // «Volver al original» after that reload, and it holds too; Undo brings the choice back.
+  // «Como lo envió el agente» takes back one box; Undo brings it back.
   await boxOf(page, 'cobros').click();
-  await page.getByRole('button', { name: 'Volver al original' }).first().click();
+  await page.getByRole('button', { name: 'Como lo envió el agente' }).first().click();
   await sleep(1000);
   const original = await lookOf(page, 'cobros');
-  check('back to the original after a reload', original.hue !== 'violet', JSON.stringify(original));
+  check('back to how the agent sent it', original.hue === 'none', JSON.stringify(original));
   await page.keyboard.press('Control+z');
   await sleep(1000);
   const undone = await lookOf(page, 'cobros');
   check('Undo brings the choice back', undone.hue === 'violet', JSON.stringify(undone));
-  await page.reload();
-  await openCanvasAgain(page);
-  const again = await lookOf(page, 'cobros');
-  check('and that is what the server keeps', again.hue === 'violet', JSON.stringify(again));
+  await page.keyboard.press('Escape');
+
+  // Only those boxes, from the panel.
+  await page.getByRole('button', { name: 'Estilo' }).click();
+  await page.getByRole('button', { name: 'Quitar solo eso' }).click();
+  await sleep(1000);
+  const bare = await allLooks(page);
+  check(
+    'undoing just those leaves the drawing as the agent sent it',
+    Object.values(bare).every((l) => l.hue === 'none' && l.picture === 'none'),
+    JSON.stringify(bare),
+  );
+  await page.keyboard.press('Control+z');
+  await sleep(1000);
+  await page.keyboard.press('Escape');
 
   // The phone's canvas.
   await phone.page.goto(`${phone.base}#/toca`);
@@ -587,14 +753,14 @@ try {
   const card = phone.page.locator('.rvp-card', { hasText: FILE });
   await card.locator('img').first().waitFor();
   await sleep(1200);
-  await shot(phone.page, '8-entrega-telefono');
+  await shot(phone.page, '9-entrega-telefono');
   await card
     .getByRole('button', { name: /^Abrir/ })
     .last()
     .tap();
   await phone.page.locator('.dl-root').waitFor();
   await sleep(1800);
-  await shot(phone.page, '8-lienzo-telefono');
+  await shot(phone.page, '9-lienzo-telefono');
   const overPhone = await wordsOverBoxes(phone.page);
   check('no words of an arrow over a box (phone)', overPhone.length === 0, overPhone.join('; '));
   const struckPhone = await arrowsOverNames(phone.page);
@@ -607,12 +773,16 @@ try {
   check('the phone sees the desk’s choice', phoneLook.hue === 'violet', JSON.stringify(phoneLook));
   await dark(phone.page);
   await sleep(600);
-  await shot(phone.page, '8-lienzo-telefono-oscuro');
+  await shot(phone.page, '9-lienzo-telefono-oscuro');
   await light(phone.page);
   await phone.page.locator('.dl-style-open').tap();
   await phone.page.locator('.dl-style').waitFor();
   await sleep(900);
-  await shot(phone.page, '9-estilo-telefono');
+  await shot(phone.page, '10-estilo-telefono');
+  await dark(phone.page);
+  await sleep(500);
+  await shot(phone.page, '10-estilo-telefono-oscuro');
+  await light(phone.page);
   const phoneRoom = await room(phone.page);
   check('room inside the style’s buttons (phone)', phoneRoom >= 6, `${phoneRoom}px`);
 

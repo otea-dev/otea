@@ -538,6 +538,30 @@
   font: 460 14.5px / 1.2 var(--serif);
 }
 
+/* Where three do not fit in a line, three lines: never two and one. */
+.hb-opts[data-pictures],
+.dl-likings {
+  container-type: inline-size;
+  width: 100%;
+}
+@container (max-width: 420px) {
+  .hb-opts[data-pictures] > .hb-opt,
+  .dl-likings > button {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    text-align: start;
+  }
+  .hb-opts[data-pictures] > .hb-opt .dl-mini-diagram,
+  .dl-likings > button .dl-mini-diagram {
+    flex: none;
+    width: 46%;
+    height: auto;
+  }
+}
+
 /* the button in the top bar */
 .dl-style-open {
   gap: 8px;
