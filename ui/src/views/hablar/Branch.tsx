@@ -487,7 +487,7 @@ export function AskBody({
                 >
                   {pictured ? (
                     <Suspense fallback={null}>
-                      <StyleOptionPicture index={index} />
+                      <StyleOptionPicture option={text} />
                     </Suspense>
                   ) : null}
                   <span>

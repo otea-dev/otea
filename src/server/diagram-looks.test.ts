@@ -5,10 +5,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { pairDevice } from '../app/devices.ts';
-import { evidenceDir, evidenceFile } from '../app/evidence.ts';
+import { detachEvidence, evidenceDir, evidenceFile } from '../app/evidence.ts';
 import { createItem } from '../app/items.ts';
 import type { Project } from '../app/project.ts';
 import { creatures } from '../core/board/testing.ts';
+import type { Actor } from '../core/item.ts';
 import { insertEvidence, selectEvents } from '../store/queries.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -193,5 +194,63 @@ describe('a diagram’s looks, over the API', () => {
     expect(stranger.status).toBeGreaterThanOrEqual(401);
     expect(other.status).toBe(403);
     expect(await looks()).toEqual({ boxes: {}, arrows: {} });
+  });
+
+  const picture = (item: string, filename: string, actor: Actor = kiln) =>
+    insertEvidence(project.db, {
+      itemId: item,
+      role: 'single',
+      module: null,
+      kind: 'image',
+      filename,
+      contentType: 'image/png',
+      size: 1,
+      sha256: createHash('sha256').update(`${item}/${filename}`).digest('hex'),
+      caption: null,
+      createdAt: '2026-11-17T09:00:00.000Z',
+      actor,
+      channel: actor.kind === 'human' ? 'ui' : 'cli',
+    });
+
+  it('puts a picture of the item in a box, the person’s own too, and lists those only', async () => {
+    createItem(project, {
+      collection: 'Criaturas',
+      title: 'Otra',
+      fields: { fdesc: 'x' },
+      actor: kiln,
+      channel: 'cli',
+    });
+    const mine = picture('CRI-1', 'mine.png', { kind: 'human', name: 'human' });
+    const theirs = picture('CRI-2', 'other.png');
+
+    const listed = await (await call('/items/CRI-1/diagram-pictures', {}, 'phone')).json();
+    expect(listed).toEqual({ pictures: [{ id: mine, name: 'mine.png', same: [] }] });
+
+    expect((await change({ boxes: { api: { picture: mine } } })).status).toBe(200);
+    expect(await looks('phone')).toEqual({ boxes: { api: { picture: mine } }, arrows: {} });
+
+    for (const not of [theirs, mine + 50]) {
+      expect((await change({ boxes: { db: { picture: not } } })).status).toBeGreaterThanOrEqual(
+        400,
+      );
+    }
+    expect(await looks()).toEqual({ boxes: { api: { picture: mine } }, arrows: {} });
+  });
+
+  it('draws a box in its words once its picture left the item', async () => {
+    const mine = picture('CRI-1', 'mine.png', { kind: 'human', name: 'human' });
+    await change({ boxes: { api: { picture: mine, color: 'teal' } } });
+
+    detachEvidence(project, {
+      id: 'CRI-1',
+      evidence: mine,
+      actor: { kind: 'human', name: 'human' },
+      channel: 'ui',
+    });
+
+    expect(await looks()).toEqual({
+      boxes: { api: { color: 'teal', picture: 'none' } },
+      arrows: {},
+    });
   });
 });

@@ -11,6 +11,7 @@ import {
   fetchDiagram,
   fetchDiagramLayout,
   fetchDiagramLooks,
+  fetchDiagramPictures,
   postDiagramLayout,
   postDiagramLooks,
 } from '../../../api.ts';
@@ -219,6 +220,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         mayShape={app?.session.canConfigure === true}
         savedLooks={looks === 'unread' ? undefined : looks}
         onLooks={looks === 'unread' ? undefined : onLooks}
+        itemPictures={(signal) => fetchDiagramPictures(id, signal)}
         atWork={review.atWork}
         onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
         onChange={review.change}

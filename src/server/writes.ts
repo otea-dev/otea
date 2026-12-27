@@ -16,10 +16,11 @@ import {
   ARROW_WIDTHS,
   HUES,
   ICONS,
+  LIKINGS,
   LINES,
+  type Liking,
   type LookChanges,
   SHAPES,
-  type Style,
 } from '../core/diagram-look.ts';
 import {
   EVIDENCE_ROLES,
@@ -891,6 +892,8 @@ const LooksBody = z.strictObject({
       shape: z.enum(SHAPES).exactOptional(),
       color: Colour.exactOptional(),
       icon: z.enum([...ICONS, 'none']).exactOptional(),
+      // The evidence number of a picture of the item (checked against it, app/diagram-looks.ts).
+      picture: z.union([z.number().int().positive(), z.literal('none')]).exactOptional(),
     }),
     DIAGRAM_LIMITS.nodes,
   ).optional(),
@@ -908,17 +911,17 @@ const LooksBody = z.strictObject({
   style: StyleBody.nullable().optional(),
 });
 
-const StylePreferenceBody = z.strictObject({ style: StyleBody.nullable() });
+const StylePreferenceBody = z.strictObject({ style: z.enum(LIKINGS).nullable() });
 
-// How the person likes their diagrams; null forgets it.
-export async function styleRequest(c: Context): Promise<Style | undefined> {
+// Where the person likes their diagrams to start; null forgets it.
+export async function styleRequest(c: Context): Promise<Liking | undefined> {
   const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = StylePreferenceBody.safeParse(raw);
   if (!parsed.success)
     throw new RejectedRequest(
       400,
       'invalid_body',
-      'Expected {"style": {"colour", "kinds", "icons"} | null}',
+      'Expected {"style": "agent" | "colour" | "sober" | null}',
     );
   return parsed.data.style ?? undefined;
 }

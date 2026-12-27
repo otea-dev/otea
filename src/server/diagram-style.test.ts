@@ -5,6 +5,7 @@ import { pairDevice } from '../app/devices.ts';
 import { pendingOf } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { selectMessage } from '../store/conversation.ts';
+import { upsertPreference } from '../store/machine.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
@@ -13,7 +14,7 @@ import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 const DESK = '192.168.1.24';
 const PHONE = '192.168.1.50';
-const sober = { colour: false, kinds: true, icons: true };
+const sober = 'sober';
 
 describe('the person’s diagram style', () => {
   let project: Project;
@@ -78,9 +79,8 @@ describe('the person’s diagram style', () => {
     expect((await call('/diagram-style', { body: { style: sober } })).status).toBe(200);
     expect(await style('phone')).toEqual(sober);
 
-    const loud = { colour: true, kinds: false, icons: false };
-    expect((await call('/diagram-style', { body: { style: loud } }, 'phone')).status).toBe(200);
-    expect(await style()).toEqual(loud);
+    expect((await call('/diagram-style', { body: { style: 'agent' } }, 'phone')).status).toBe(200);
+    expect(await style()).toBe('agent');
 
     await call('/diagram-style', { body: { style: null } });
     expect(await style()).toBeNull();
@@ -90,18 +90,53 @@ describe('the person’s diagram style', () => {
     const body = { style: sober };
     expect((await call('/diagram-style', { body, cookie: '' })).status).toBeGreaterThanOrEqual(401);
     expect((await call('/diagram-style', { body, origin: 'http://evil.test' })).status).toBe(403);
-    expect((await call('/diagram-style', { body: { style: { colour: true } } })).status).toBe(400);
+    expect((await call('/diagram-style', { body: { style: 'loud' } })).status).toBe(400);
     expect((await call('/diagram-style', { body: {} })).status).toBe(400);
     expect(await style()).toBeNull();
   });
 
-  it('asks with four answers of Otea’s, which wait like any question of the assistant’s', async () => {
+  // What this computer kept before there were likings, and what a question of that time asked.
+  it.each([
+    [{ colour: true, kinds: true, icons: true }, 'colour'],
+    [{ colour: false, kinds: true, icons: true }, 'sober'],
+    [{ colour: true, kinds: false, icons: true }, 'colour'],
+    [{ colour: false, kinds: false, icons: false }, 'sober'],
+  ])('reads the three switches %j kept before as the nearest answer', async (kept, liking) => {
+    upsertPreference(server.machine, 'diagram_style', JSON.stringify(kept));
+
+    expect(await style()).toBe(liking);
+  });
+
+  it.each([
+    [1, 'colour'],
+    [2, 'sober'],
+    [3, 'colour'],
+    [4, 'sober'],
+  ])('reads answer %i of a question asked with four of them', async (option, liking) => {
+    const question = ask();
+    project.db
+      .prepare('UPDATE conversation_messages SET options = ? WHERE id = ?')
+      .run(
+        JSON.stringify([
+          'Con color',
+          'Sobrio',
+          'Con color, cajas iguales',
+          'Sobrio, cajas iguales',
+        ]),
+        question.id,
+      );
+
+    expect((await answer(question.id, { option })).status).toBe(201);
+    expect(await style()).toBe(liking);
+  });
+
+  it('asks with three answers of Otea’s, which wait like any question of the assistant’s', async () => {
     const before = await waiting();
 
     const question = ask();
 
     expect(question.asks).toBe('diagram_style');
-    expect(question.options).toHaveLength(4);
+    expect(question.options).toEqual(['Que elija el agente', 'Con color', 'Sobrio']);
     expect(await waiting()).toBe(before + 1);
   });
 
@@ -109,7 +144,7 @@ describe('the person’s diagram style', () => {
     const question = ask();
     const before = await waiting();
 
-    expect((await answer(question.id, { option: 2 }, 'phone')).status).toBe(201);
+    expect((await answer(question.id, { option: 3 }, 'phone')).status).toBe(201);
     expect(await style()).toEqual(sober);
     expect(await waiting()).toBe(before - 1);
 

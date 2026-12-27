@@ -1,9 +1,10 @@
-// How each box, arrow and zone is drawn. Four voices, the later one only where the earlier is
+// How each box, arrow and zone is drawn. Five voices, the later one only where the earlier are
 // silent:
 //   1. what the person chose on that box or arrow,
-//   2. «Estilo» of the whole diagram (sober, all boxes alike, no icons): it silences 3 and 4,
+//   2. «Estilo» of this one diagram (in colour, sober, all boxes alike, no icons),
 //   3. what the agent's file asks,
-//   4. what the kind gives.
+//   4. the person's usual liking, a place to start (sober gives no colour of its own),
+//   5. what the kind gives.
 // A look belongs to the person as the arrangement does: it is never a proposal, a note or a change
 // between rounds.
 
@@ -15,6 +16,7 @@ import {
   DEFAULT_STYLE,
   type Hue,
   type IconName,
+  type Liking,
   type Line,
   type LookChanges,
   type Looks,
@@ -25,7 +27,7 @@ import type { EdgeStyle } from './format.ts';
 import { kindOf } from './kinds.ts';
 import { type Outline, SHAPE_OUTLINES } from './shapes.ts';
 
-export type { ArrowLook, BoxLook, LookChanges, Looks, Style };
+export type { ArrowLook, BoxLook, Liking, LookChanges, Looks, Style };
 export { DEFAULT_STYLE, PLAIN_STYLE };
 export const NO_LOOKS: Looks = { boxes: {}, arrows: {} };
 
@@ -80,13 +82,23 @@ type Box = {
   icon?: IconName | undefined;
 };
 
-export function dressBox(node: Box, mine: BoxLook | undefined, style: Style): Dressed {
+export function dressBox(
+  node: Box,
+  mine: BoxLook | undefined,
+  style: Style | undefined,
+  liking: Liking = 'agent',
+): Dressed {
   const kind = kindOf(node.kind);
-  const shape = mine?.shape ?? (style.kinds ? node.shape : 'rounded');
-  const color = mine?.color ?? (style.colour ? (node.color ?? kind.hue) : undefined);
+  const shape = mine?.shape ?? (style?.kinds === false ? 'rounded' : node.shape);
+  const asked = style
+    ? style.colour
+      ? (node.color ?? kind.hue)
+      : undefined
+    : (node.color ?? (liking === 'sober' ? undefined : kind.hue));
+  const color = mine?.color ?? asked;
   // The plain box's own icon tells nothing and reads as a checkbox: drawn only when asked for.
   const own = kind.icon === 'box' ? 'none' : kind.icon;
-  const icon = mine?.icon ?? (style.icons ? (node.icon ?? own) : 'none');
+  const icon = mine?.icon ?? (style?.icons === false ? 'none' : (node.icon ?? own));
   return {
     shape,
     hue: color === 'none' ? undefined : color,
@@ -110,9 +122,9 @@ export type DressedArrow = { hue?: Hue | undefined; line: Line; thick: boolean }
 export function dressArrow(
   edge: { style?: EdgeStyle | undefined; color?: Hue | undefined; line?: Line | undefined },
   mine: ArrowLook | undefined,
-  style: Style,
+  style: Style | undefined,
 ): DressedArrow {
-  const color = mine?.color ?? (style.colour ? edge.color : undefined);
+  const color = mine?.color ?? (style?.colour === false ? undefined : edge.color);
   return {
     hue: color === 'none' ? undefined : color,
     line: mine?.line ?? edge.line ?? LINE_OF[edge.style ?? 'sync'],
@@ -123,6 +135,23 @@ export function dressArrow(
 // Read as a key of its own: a box may be called anything, `__proto__` too.
 export const lookOn = <T>(of: Readonly<Record<string, T>>, id: string): T | undefined =>
   Object.hasOwn(of, id) ? of[id] : undefined;
+
+// The drawing with the picture the person chose on each box in place of the file's, or with none.
+export function wearingPictures<V extends { nodes: { id: string; picture?: number }[] }>(
+  view: V,
+  boxes: Readonly<Record<string, BoxLook>>,
+): V {
+  if (!Object.values(boxes).some((look) => look.picture !== undefined)) return view;
+  return {
+    ...view,
+    nodes: view.nodes.map((node) => {
+      const picture = lookOn(boxes, node.id)?.picture;
+      if (picture === undefined) return node;
+      const { picture: _, ...bare } = node;
+      return picture === 'none' ? bare : { ...bare, picture };
+    }),
+  };
+}
 
 // The arrow looks that are those of the arrows the file has at their ids: one kept for another
 // arrow is left out, neither drawn nor built on.

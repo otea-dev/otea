@@ -6,6 +6,7 @@ import {
   lookChanges,
   lookOn,
   NO_LOOKS,
+  wearingPictures,
   withLook,
 } from './looks.ts';
 
@@ -33,6 +34,36 @@ describe('who decides how a box looks', () => {
       shape: 'diamond',
       icon: 'lock',
     });
+  });
+
+  // The order of voices, each heard only where the ones before are silent: the box > the style of
+  // this diagram > the file > the usual liking > the kind. `store` is a kind with a hue of its own.
+  const whole = (colour: boolean) => ({ colour, kinds: true, icons: true });
+  it.each([
+    // mine, this diagram's, file, liking -> drawn
+    ['teal', whole(false), 'rose', 'sober', 'teal'],
+    ['none', whole(true), 'rose', 'colour', undefined],
+    [undefined, whole(false), 'rose', 'colour', undefined],
+    [undefined, whole(true), 'rose', 'sober', 'rose'],
+    [undefined, whole(true), undefined, 'sober', 'teal'],
+    [undefined, undefined, 'rose', 'sober', 'rose'],
+    [undefined, undefined, 'rose', 'colour', 'rose'],
+    [undefined, undefined, undefined, 'sober', undefined],
+    [undefined, undefined, undefined, 'colour', 'teal'],
+    [undefined, undefined, undefined, 'agent', 'teal'],
+  ] as const)('box %s, diagram %o, file %s, liking %s: %s', (mine, own, file, liking, drawn) => {
+    const box = { kind: 'store', ...(file ? { color: file } : {}) };
+    const chosen = mine ? { color: mine } : undefined;
+
+    expect(dressBox(box, chosen, own, liking).hue).toBe(drawn);
+  });
+
+  it('wears the person’s picture in place of the file’s, or none, on those boxes alone', () => {
+    const view = { nodes: [{ id: 'a', picture: 1 }, { id: 'b', picture: 2 }, { id: 'c' }] };
+
+    const worn = wearingPictures(view, { a: { picture: 'none' }, c: { picture: 7 } });
+
+    expect(worn.nodes).toEqual([{ id: 'a' }, { id: 'b', picture: 2 }, { id: 'c', picture: 7 }]);
   });
 
   it('draws an arrow as the person says, else as the file, else as its style', () => {

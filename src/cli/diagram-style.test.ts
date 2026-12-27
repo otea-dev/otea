@@ -89,7 +89,7 @@ describe('the diagram style, from the command line', () => {
     await ok(sol, 'say', 'How do you like your diagrams?', '--diagram-style');
 
     expect(questions()).toHaveLength(1);
-    expect(questions()[0]?.options).toHaveLength(4);
+    expect(questions()[0]?.options).toHaveLength(3);
     expect(await make('Mapas')).not.toContain('--diagram-style');
     const again = await sol('say', 'And now?', '--diagram-style');
     expect(again.code).not.toBe(0);
@@ -98,9 +98,7 @@ describe('the diagram style, from the command line', () => {
   });
 
   it('asks nothing of a person who already chose', async () => {
-    withMachine(process.env, (machine) =>
-      setDiagramStyle(machine, { colour: false, kinds: true, icons: true }),
-    );
+    withMachine(process.env, (machine) => setDiagramStyle(machine, 'agent'));
 
     expect(await make('Mapas')).not.toContain('--diagram-style');
     const asked = await sol('say', 'How do you like them?', '--diagram-style');
@@ -122,22 +120,19 @@ describe('the diagram style, from the command line', () => {
     await make('Mapas');
     // This board speaks Spanish, so its step does.
     const first = await ok(quill, 'next', '--claim', '--collection', 'Mapas');
-    expect(first).toContain('con color');
-    // Nobody said it: it is the default, and is not put in their mouth.
-    expect(first).not.toContain('le gustan así');
+    // Nobody said it: the agent chooses, and nothing is put in the person's mouth.
+    expect(first).not.toContain('a la persona le gusta');
     expect(first).toContain('la persona no dijo cómo le gustan');
     expect(first).toContain('shape: rect');
     expect(first).toContain('color: amber');
     expect(first).toContain('icon: box');
 
-    withMachine(process.env, (machine) =>
-      setDiagramStyle(machine, { colour: false, kinds: true, icons: false }),
-    );
+    withMachine(process.env, (machine) => setDiagramStyle(machine, 'sober'));
     const sober = await ok(quill, 'next', '--collection', 'Mapas');
-    expect(sober).toContain('sin color');
-    expect(sober).toContain('shape: rect');
-    expect(sober).not.toContain('color: amber');
-    expect(sober).not.toContain('icon: box');
+    // A place to start, never a rule: every name stays on offer.
+    expect(sober).toContain('partir sobrio (no es regla)');
+    expect(sober).toContain('color: amber');
+    expect(sober).toContain('icon: box');
   });
 
   it('keeps a diagram with a name Otea does not have, and says which', async () => {
@@ -178,9 +173,7 @@ describe('the style, for a note given with an approval', () => {
       return done.out;
     };
     expect((await cliAt(repo.dir)('init', '--template', 'none')).code).toBe(0);
-    withMachine(process.env, (machine) =>
-      setDiagramStyle(machine, { colour: false, kinds: false, icons: false }),
-    );
+    withMachine(process.env, (machine) => setDiagramStyle(machine, 'sober'));
     const project = openProject(repo.dir);
     try {
       const board = createBoard(project, { name: 'Notas', lang: 'en' });
@@ -225,6 +218,6 @@ describe('the style, for a note given with an approval', () => {
 
     const shown = await ok('show', id);
     expect(shown).toContain('pide un diagrama');
-    expect(shown).toContain('a la persona le gustan así');
+    expect(shown).toContain('a la persona le gusta partir sobrio');
   });
 });

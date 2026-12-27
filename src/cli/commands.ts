@@ -7568,7 +7568,7 @@ const say: Command = {
     recommend: { placeholder: 'n', about: 'number (from 1) of the one you pick' },
     'diagram-style': {
       flag: true,
-      about: 'your text asks how they like diagrams, once: Otea adds four drawn answers',
+      about: 'your text asks how they like diagrams, once: Otea adds three drawn answers',
     },
     'send-back': {
       placeholder: 'id',
