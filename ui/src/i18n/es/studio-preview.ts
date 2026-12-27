@@ -9,6 +9,8 @@ export const studioPreview = {
   'bs.preview.board': 'El tablero',
   'bs.preview.noSteps': 'Agrega un paso para ver la página de un ítem.',
   'bs.preview.sampleTitle': '{item} de ejemplo',
+  // Donde un ítem real lleva su código: la vista previa no inventa ninguno.
+  'bs.preview.example': 'Ejemplo',
   'bs.preview.value.date': '14 nov',
   'bs.preview.value.text': 'Un texto de una línea',
   'bs.preview.value.long':

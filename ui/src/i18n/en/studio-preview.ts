@@ -7,6 +7,8 @@ export const studioPreview = {
   'bs.preview.board': 'The board',
   'bs.preview.noSteps': 'Add a step to see an item’s page.',
   'bs.preview.sampleTitle': 'Sample {item}',
+  // Where a real item shows its code: the preview invents none.
+  'bs.preview.example': 'Example',
   'bs.preview.value.date': 'Nov 14',
   'bs.preview.value.text': 'A one-line text',
   'bs.preview.value.long':

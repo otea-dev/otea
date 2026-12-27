@@ -35,7 +35,7 @@ import { PartValue } from './PartValue.tsx';
 import { partsLabel, sampleBlocker, sampleParts } from './practice.ts';
 import { definitionRoute } from './route.ts';
 import { sampleRowBlock } from './SampleRow.tsx';
-import { boardPrefix, type SampleItem, sampleId, sampleSkipped, sampleTitle } from './samples.ts';
+import { asExamples, type SampleItem, sampleId, sampleSkipped, sampleTitle } from './samples.ts';
 import { arrangeToast } from './toasts.tsx';
 
 // Lo que ves: the item page at the selected step, in the item page's own grammar (its crumb,
@@ -89,7 +89,7 @@ export function ItemPreview({
   const hasReview = step.reviewer !== 'none';
   const at: Phase = hasReview ? phase : 'doing';
   const look = lookAt(step, at);
-  const id = sampleId(def);
+  const id = sampleId();
   const title = sampleTitle(def);
   const yours = look === 'yours';
   const doer = step.doer === 'you' ? t('bs.preview.you') : t('bs.preview.anAgent');
@@ -186,9 +186,7 @@ export function ItemPreview({
         <p className="bsp-relln">
           {tx('bs.preview.partOf', {
             item: (
-              <span className="lnk">
-                {`${boardPrefix(context.parent.def)}-3 · ${sampleTitle(context.parent.def)}`}
-              </span>
+              <span className="lnk">{`${sampleId()} · ${sampleTitle(context.parent.def)}`}</span>
             ),
             board: <span className="pvtag">{context.parent.def.name}</span>,
           })}
@@ -262,8 +260,9 @@ export function ItemPreview({
           ))}
           {step.waits.map((wait) => {
             const ok = at !== 'doing';
-            const linked =
-              wait === 'parts' ? sampleParts(def, context.child) : [sampleBlocker(def)];
+            const linked = asExamples(
+              wait === 'parts' ? sampleParts(def, context.child) : [sampleBlocker(def)],
+            );
             const open = linked.filter(({ closed }) => !closed);
             const name =
               wait === 'parts'

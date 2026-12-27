@@ -55,7 +55,14 @@ export function boardPrefix(def: Pick<BoardDefinition, 'name' | 'item'>): string
   return known.get(def.name) ?? itemPrefix(def.item);
 }
 
-export const sampleId = (def: BoardDefinition, n = 12): string => `${boardPrefix(def)}-${n}`;
+// What the preview shows where a real item shows its code: the word «Example», never a code, which
+// could be a real item's over an invented title (B54). `n` tells several apart.
+export const sampleId = (n?: number): string =>
+  n === undefined ? t('bs.preview.example') : `${t('bs.preview.example')} ${n}`;
+
+// The parts and blockers a preview draws, under those words instead of codes.
+export const asExamples = <T extends { id: string }>(linked: readonly T[]): T[] =>
+  linked.map((each, i) => ({ ...each, id: sampleId(i + 2) }));
 
 // The k-th sample title: the board's own samples in turn, numbered once they run out.
 export function sampleTitle(def: BoardDefinition, k = 0): string {
@@ -76,7 +83,7 @@ export function sampleItems(def: BoardDefinition): SampleItem[] {
   const add = (item: Omit<SampleItem, 'id' | 'title' | 'closed'>, closed = false) => {
     const n = out.length;
     out.push({
-      id: `${boardPrefix(def)}-${n + 1}`,
+      id: sampleId(n + 1),
       title: sampleTitle(def, n),
       closed,
       ...item,

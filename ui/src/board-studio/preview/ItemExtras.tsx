@@ -19,7 +19,7 @@ import { NodeGlyph } from '../../lanes/NodeGlyph.tsx';
 import type { ReadyDraft } from '../use-board-draft.ts';
 import { groupOptions, setListAs, setListGroup } from './arrange.ts';
 import { sampleParts } from './practice.ts';
-import { sampleSkipped, sampleTitle, sampleValue } from './samples.ts';
+import { asExamples, sampleSkipped, sampleTitle, sampleValue } from './samples.ts';
 import { plainToast } from './toasts.tsx';
 
 // What Lo que ves adds for the new capabilities: the Rondas and Partes tiles, the branch strip under
@@ -60,7 +60,7 @@ export function PlaceValue({
       </div>
     );
   const on = child ?? def;
-  const parts = sampleParts(def, child);
+  const parts = asExamples(sampleParts(def, child));
   const looks: Look[] = ['yours', 'working', 'done'];
   return (
     <div className="bsp-plist">

@@ -30,7 +30,7 @@ import {
   takenBackText,
 } from '../../../../src/core/board/next.ts';
 import { sampleBlocker, sampleParts } from './practice.ts';
-import { boardPrefix, type SampleFacts, sampleFacts, sampleId } from './samples.ts';
+import { asExamples, type SampleFacts, sampleFacts, sampleId } from './samples.ts';
 
 // Lo que lee el agente: `next`'s answer for a sample item at the step and phase on screen, from the
 // same writer the server uses (core/board/next.ts), and below it the exact answers to what an agent
@@ -120,11 +120,13 @@ export function agentView(
   const phase = agentPhase(def, step.id, wanted);
   if (!phase) return { kind: 'yours', step: step.id, backs: backWaysOf(def, step.id) };
 
-  const itemId = sampleId(def);
+  const itemId = sampleId();
   const facts = sampleFacts(def, step.id, phase);
   const child = childOf(def, context);
-  const parts: Linked[] = def.split ? sampleParts(def, child) : [];
-  const blockers: Linked[] = step.waits.includes('blockers') ? [sampleBlocker(def)] : [];
+  const parts: Linked[] = def.split ? asExamples(sampleParts(def, child)) : [];
+  const blockers: Linked[] = step.waits.includes('blockers')
+    ? asExamples([sampleBlocker(def)])
+    : [];
   const linked = { ...facts.engine, parts, blockers };
   const missing = handoffCheck(def, step.id, linked).missing;
   const position = { step: step.id, phase };
@@ -282,7 +284,6 @@ export function agentView(
   const first = def.steps[0];
   const second = def.steps[1];
   if (first && second && first.id === step.id && first.skipWhenReady && first.reviewer === 'none') {
-    const prefix = boardPrefix(def);
     const created = `otea create --collection "${def.name}" --title "…"`;
     const lacking = handoffCheck(def, first.id, { fields: {}, evidence: [] }).missing.filter(
       ({ ref }) => ref !== NOTE_REF,
@@ -293,14 +294,14 @@ export function agentView(
       runs: [
         {
           command: `${created} (with everything)`,
-          text: createdText(def, `${prefix}-13`, { step: second.id, phase: 'doing' }, []),
+          text: createdText(def, sampleId(2), { step: second.id, phase: 'doing' }, []),
           kind: 'answer',
         },
         {
           command: created,
           text: createdText(
             def,
-            `${prefix}-14`,
+            sampleId(3),
             { step: first.id, phase: 'doing' },
             lacking.slice(0, 2),
           ),
@@ -323,7 +324,7 @@ export function agentView(
     );
   // A parent whose parts live on another board: something else linked as its part.
   if (def.split && def.split.board !== SAME && def.split.always && child) {
-    const other = `${boardPrefix(def) === 'TAR' ? 'BUG' : 'TAR'}-3`;
+    const other = sampleId(2);
     answers.push(
       one(
         'ifOtherPart',
