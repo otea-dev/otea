@@ -1,0 +1,211 @@
+// How an agent picks a diagram's form: first what the person has to understand, then the form. One
+// table, said short in the next step's text and in the assistant's hint, and at length by
+// `otea diagram`, which also has one example of each that reads and draws no advice.
+
+import type { Lang } from './board/template-words.ts';
+
+export const GUIDE_FORMS = ['flow', 'map', 'sequence', 'timeline', 'compare', 'story'] as const;
+export type GuideForm = (typeof GUIDE_FORMS)[number];
+
+export const isGuideForm = (value: string): value is GuideForm =>
+  (GUIDE_FORMS as readonly string[]).includes(value);
+
+// `map` is no `view`: a flow with no arrows. `story` goes on any of them.
+const CHOICES: readonly { form: GuideForm; en: string; es: string }[] = [
+  { form: 'sequence', en: 'who talks to whom, in order', es: 'quién habla con quién y en orden' },
+  { form: 'flow', en: 'steps and decisions', es: 'pasos y decisiones' },
+  { form: 'map', en: 'ideas and their parts', es: 'ideas y sus partes' },
+  { form: 'timeline', en: 'when', es: 'cuándo' },
+  {
+    form: 'compare',
+    en: 'options on the same questions',
+    es: 'opciones ante las mismas preguntas',
+  },
+  { form: 'story', en: 'something travels or changes', es: 'algo viaja o cambia' },
+];
+
+const SHORT: Readonly<Partial<Record<GuideForm, Record<Lang, string>>>> = {
+  map: { en: 'map, no arrows', es: 'map, sin flechas' },
+  story: { en: 'add a story', es: 'además story' },
+};
+
+export const chooserLine = (lang: Lang): string =>
+  CHOICES.map((each) => `${each[lang]}: ${SHORT[each.form]?.[lang] ?? each.form}`).join('; ');
+
+const HOW: Readonly<Partial<Record<GuideForm, string>>> = {
+  map: 'map (boxes in zones, no arrows)',
+  story: 'add a story to any of them',
+};
+
+export function chooserText(): string {
+  return [
+    'First ask: what does the person have to understand? Then choose by that; a flow is not the answer to everything.',
+    ...CHOICES.map((each) => `  ${each.en}: ${HOW[each.form] ?? each.form}`),
+    'Say in "why" what made you choose it. Dress a box on its own (shape, color, icon, image) only where that helps to understand.',
+    'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Read a file before handing it in: otea diagram check <file>.',
+  ].join('\n');
+}
+
+type Guide = { use: string; not: string; example: Record<string, unknown> };
+
+const box = (id: string, label: string, more: Record<string, string> = {}) => ({
+  id,
+  label,
+  ...more,
+});
+const line = (id: string, from: string, to: string, label?: string) => ({
+  id,
+  from,
+  to,
+  ...(label === undefined ? {} : { label }),
+});
+
+const GUIDES: Readonly<Record<GuideForm, Guide>> = {
+  flow: {
+    use: 'the person follows steps in order and sees where it forks.',
+    not: 'who says what to whom is the point (sequence), or nothing really follows anything (map).',
+    example: {
+      format: 1,
+      why: 'What happens to a sign-in, and where it can end',
+      nodes: [
+        box('form', 'Sign-in form'),
+        box('check', 'Password right?', { shape: 'diamond' }),
+        box('home', 'Home page'),
+        box('retry', 'Says what is wrong'),
+      ],
+      edges: [
+        line('e1', 'form', 'check'),
+        line('e2', 'check', 'home', 'yes'),
+        line('e3', 'check', 'retry', 'no'),
+      ],
+    },
+  },
+  map: {
+    use: 'the person has to see what belongs together: ideas, parts, areas. Boxes in zones, no arrows, no "view".',
+    not: 'one part really calls, sends or leads to another: then draw those lines, as a flow.',
+    example: {
+      format: 1,
+      why: 'What the shop is made of, not an order',
+      zones: [
+        { id: 'sell', label: 'Selling' },
+        { id: 'after', label: 'After the sale' },
+      ],
+      nodes: [
+        box('catalog', 'Catalog', { zone: 'sell' }),
+        box('cart', 'Cart', { zone: 'sell' }),
+        box('returns', 'Returns', { zone: 'after', description: '30 days\nRefund to the card' }),
+        box('support', 'Support', { zone: 'after' }),
+      ],
+    },
+  },
+  sequence: {
+    use: 'who talks to whom and in what order: a request and its answers. Messages are the edges, in the order of the file.',
+    not: 'the same one does every step (flow), or there is no order (map).',
+    example: {
+      format: 1,
+      view: 'sequence',
+      why: 'The order of the messages is what breaks',
+      nodes: [box('you', 'You', { icon: 'person' }), box('app', 'App'), box('bank', 'Bank')],
+      edges: [
+        line('m1', 'you', 'app', 'Pay'),
+        line('m2', 'app', 'bank', 'Charge the card'),
+        line('m3', 'bank', 'app', 'Accepted'),
+        line('m4', 'app', 'you', 'Receipt'),
+        line('m5', 'bank', 'app', 'Refused'),
+        line('m6', 'app', 'you', 'Try another card'),
+      ],
+      frames: [
+        {
+          id: 'f1',
+          kind: 'either',
+          label: 'card accepted',
+          from: 'm3',
+          to: 'm6',
+          branches: [{ from: 'm5', label: 'card refused' }],
+        },
+      ],
+    },
+  },
+  timeline: {
+    use: 'when things happen and in what order. Each box says its "when"; boxes stand in the order of the file; zones are periods.',
+    not: 'the dates do not matter and only the order of steps does (flow).',
+    example: {
+      format: 1,
+      view: 'timeline',
+      why: 'The dates are the decision',
+      zones: [
+        { id: 'before', label: 'Before launch' },
+        { id: 'after', label: 'After launch' },
+      ],
+      nodes: [
+        box('beta', 'Closed beta', { zone: 'before', when: '3 March' }),
+        box('freeze', 'Code freeze', { zone: 'before', when: '17 March' }),
+        box('launch', 'Launch', { zone: 'after', when: '1 April' }),
+        box('review', 'First review', { zone: 'after', when: '15 April' }),
+      ],
+    },
+  },
+  compare: {
+    use: 'two or more options answering the same questions. A zone is an option, "row" is the question, a box is that answer.',
+    not: 'there is one option, or each has points of its own that answer no shared question (map).',
+    example: {
+      format: 1,
+      view: 'compare',
+      why: 'Two ways to host, on what decides it',
+      zones: [
+        { id: 'own', label: 'Our own server' },
+        { id: 'cloud', label: 'Cloud service' },
+      ],
+      nodes: [
+        box('own-cost', 'Fixed, paid yearly', { zone: 'own', row: 'Cost' }),
+        box('cloud-cost', 'Grows with use', { zone: 'cloud', row: 'Cost' }),
+        box('own-care', 'We update it', { zone: 'own', row: 'Upkeep' }),
+        box('cloud-care', 'They update it', { zone: 'cloud', row: 'Upkeep' }),
+      ],
+    },
+  },
+  story: {
+    use: 'something travels through the drawing or changes on the way. Steps play one by one over any form: "say" a sentence, the boxes and connections it lights, "carries" what travels, "becomes" what it turns into.',
+    not: 'the steps would only repeat the labels already drawn.',
+    example: {
+      format: 1,
+      why: 'What the order becomes at each stop',
+      nodes: [box('shop', 'Shop'), box('pay', 'Payments'), box('store', 'Warehouse')],
+      edges: [line('e1', 'shop', 'pay'), line('e2', 'pay', 'store')],
+      story: [
+        {
+          id: 's1',
+          say: 'The cart leaves the shop as an order with no money yet',
+          edges: ['e1'],
+          carries: 'order',
+        },
+        {
+          id: 's2',
+          say: 'Once the bank answers, the order can be packed',
+          nodes: ['pay'],
+          becomes: 'paid order',
+        },
+        {
+          id: 's3',
+          say: 'The warehouse gets it and packs it',
+          edges: ['e2'],
+          carries: 'paid order',
+        },
+      ],
+    },
+  },
+};
+
+// The example as the text of a file.
+export const exampleFile = (form: GuideForm): string => JSON.stringify(GUIDES[form].example);
+
+export function guideText(form: GuideForm): string {
+  const { use, not } = GUIDES[form];
+  return [
+    `${form}: use it when ${use}`,
+    `Not when ${not}`,
+    'Example (name the file something.diagram.json):',
+    exampleFile(form),
+    'Then: otea diagram check <file>, and attach it. Keep every id from round to round.',
+  ].join('\n');
+}

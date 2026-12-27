@@ -428,6 +428,7 @@ import {
   stopServer,
   unresponsiveText,
 } from './daemon.ts';
+import { diagramCommand } from './diagram.ts';
 import { space, spaceFreeAfter, spaceRestore } from './disk.ts';
 import { installForge, removeForge } from './forge.ts';
 import {
@@ -8101,6 +8102,7 @@ const OWN_COMMANDS: readonly Command[] = [
   next,
   reply,
   crop,
+  diagramCommand,
   merged,
   landSync,
   landCommand,

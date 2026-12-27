@@ -32,6 +32,7 @@ const ARG_HELP: Readonly<Record<string, string>> = {
   kind: RELATION_KINDS.join('|'),
   evidence: 'number from show',
   state: 'state name or id',
+  what: 'flow|map|sequence|timeline|compare|story|check',
 };
 
 const OPTION_HELP: Readonly<Record<string, string>> = {

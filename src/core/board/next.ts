@@ -1,4 +1,5 @@
 import { asksForDiagram } from '../diagram-asked.ts';
+import { chooserLine } from '../diagram-guide.ts';
 import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
@@ -762,12 +763,10 @@ function lacking(lines: readonly string[]): string[] {
 
 // How a diagram is handed in, and read back.
 function diagramLine(lang: Lang, id: string): string {
-  const shape =
-    '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
   const read = `otea show ${id} --diagram all`;
   return lang === 'es'
-    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Los detalles de una caja van en su description, uno por línea, nunca una caja por detalle; una línea solo para una relación real; los grupos, como zonas en orden de lectura. Para leerlo: ${read}`
-    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. A box's details go in its description, one per line, never a box for each; a line only for a real relation; groups as zones, in reading order. To read it back: ${read}`;
+    ? `como archivo .diagram.json o .mmd (Mermaid). Piensa qué debe entender la persona y elige (${chooserLine(lang)}); formato y ejemplo: otea diagram <forma>. Di por qué en why; viste cajas solo si ayuda. Mismos id entre rondas; detalles en description, no en más cajas; línea solo si hay relación real; grupos como zonas. Léelo: ${read}`
+    : `as .diagram.json or .mmd (Mermaid). Think what the person has to understand, then choose (${chooserLine(lang)}); format and example: otea diagram <form>. Say why in why; dress boxes only if it helps. Same ids every round; details in description, not more boxes; a line only for a real relation; groups as zones. Read it: ${read}`;
 }
 
 // After a send-back: the diagram to start from, so one change asked is one change made. Said only
