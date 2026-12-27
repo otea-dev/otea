@@ -6,8 +6,9 @@ import type { LinkModel, Permission, PlanWindow, TurnUsage } from '../core/assis
 import { compactAt } from './compact-at.ts';
 import { isSignedOut, turnFailure } from './failures.ts';
 import { type Session, session } from './session.ts';
-import { given, oneLine, toldRun } from './told.ts';
+import { oneLine, toldIn, toldRun } from './told.ts';
 import { type Began, type Connect, HarnessError } from './types.ts';
+import { type Words, wordsIn } from './words.ts';
 
 // Claude Code, the person's own, kept open over its stream-json protocol. Otea never sees a
 // credential.
@@ -167,7 +168,8 @@ const ABOUT: Record<string, string> = {
 
 // All that a yes would allow: the tool and its input, which is what the answer hands back to be run.
 // What a request says beside them (why it asks, what a rule for it would be) changes nothing of it.
-function wanted(name: string, input: Line): string {
+function wanted(name: string, input: Line, words: Words): string {
+  const { given } = toldIn(words);
   const key = Object.hasOwn(ABOUT, name) ? (ABOUT[name] as string) : undefined;
   const about = key === undefined ? undefined : input?.[key];
   if (key === undefined || typeof about !== 'string')
@@ -175,7 +177,7 @@ function wanted(name: string, input: Line): string {
   if (key !== 'command') return [oneLine(`${name}: ${about}`), ...given(input, [key])].join('\n');
   const { dangerouslyDisableSandbox: out, ...rest } = input;
   return toldRun(about, [
-    ...(out ? ['(outside its sandbox)'] : []),
+    ...(out ? [words.outsideSandbox] : []),
     ...given(rest, ['command', 'description', 'timeout']),
   ]).what;
 }
@@ -205,6 +207,7 @@ function described(model: Line, listed: readonly Line[]): { name: string; about?
 export const claude: Connect = (input) => {
   const window = compactAt(input.start) + KEPT_FREE;
   const count = counter();
+  const words = wordsIn(input.lang);
   const begun = () => session(input, count.take);
   let live = begun();
   const place = JSON.stringify([
@@ -268,7 +271,7 @@ export const claude: Connect = (input) => {
       asked.set(line.request_id, request.input);
       s.ask(
         line.request_id,
-        wanted(String(request.tool_name), request.input),
+        wanted(String(request.tool_name), request.input, words),
         request.decision_reason,
       );
       return;

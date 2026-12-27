@@ -4,19 +4,9 @@ import { isPlainCall } from './allowed.ts';
 import { compactAt } from './compact-at.ts';
 import { startFailure, turnFailure } from './failures.ts';
 import { type Failed, session } from './session.ts';
-import {
-  asCame,
-  cut,
-  given,
-  marked,
-  oneLine,
-  placeOf,
-  samePlace,
-  type Told,
-  toldRun,
-  unknown,
-} from './told.ts';
+import { oneLine, placeOf, samePlace, type Told, toldIn, toldRun } from './told.ts';
 import { type Connect, HarnessError } from './types.ts';
+import { type Words, wordsIn } from './words.ts';
 
 // Codex through its own server (`codex app-server`): JSON-RPC lines with no `jsonrpc` field. Its
 // shapes: `codex app-server generate-json-schema --out <folder>`.
@@ -36,12 +26,13 @@ const MODES: Record<Permission, { approvalPolicy: string; approvalsReviewer: str
   full: { approvalPolicy: 'never', approvalsReviewer: 'user' },
 };
 
-const TOOLS: Record<string, (item: Line) => string> = {
-  commandExecution: (item) => bare(String(item.command ?? 'a command')),
-  fileChange: (item) => item.changes?.map((each: Line) => each.path).join(', ') || 'edit files',
+const TOOLS: Record<string, (item: Line, words: Words) => string> = {
+  commandExecution: (item, words) => bare(String(item.command ?? words.someCommand)),
+  fileChange: (item, words) =>
+    item.changes?.map((each: Line) => each.path).join(', ') || words.editFiles,
   mcpToolCall: (item) => `${item.server}.${item.tool}`,
-  webSearch: (item) => `search ${item.query}`,
-  collabAgentToolCall: (item) => `agent: ${item.tool}`,
+  webSearch: (item, words) => `${words.searchFor} ${item.query}`,
+  collabAgentToolCall: (item, words) => `${words.agent}: ${item.tool}`,
 };
 
 // The shells of the system Codex runs a command with, each by its whole path: any other program,
@@ -81,10 +72,14 @@ function ofTheProject(path: string, project: string): boolean {
 type Change = { path: string; to?: string; type: string; text: string; more: string[] };
 
 // A file it adds takes the place of one that is there: it is written, never only added.
-const DOES: Record<string, string> = { add: 'Write', delete: 'Delete', update: 'Edit' };
+const DOES: Record<string, 'write' | 'delete' | 'edit'> = {
+  add: 'write',
+  delete: 'delete',
+  update: 'edit',
+};
 
 // Codex ends the text of a file it moves with where to, also when nothing else changes.
-const changeOf = (each: Line): Change => {
+const changeOf = (each: Line, { unknown }: ReturnType<typeof toldIn>): Change => {
   const { type, move_path: to, ...rest } = each.kind ?? {};
   const text = String(each.diff ?? '');
   const end = to ? text.lastIndexOf('\n\nMoved to: ') : -1;
@@ -98,14 +93,21 @@ const changeOf = (each: Line): Change => {
 };
 
 // The files first, each with what is done to it, and then what goes in and out of them.
-function editing(changes: readonly Change[] | undefined): string[] {
-  if (!changes?.length) return ['Edit: files Codex does not name'];
+function editing(
+  changes: readonly Change[] | undefined,
+  words: Words,
+  { cut, marked }: ReturnType<typeof toldIn>,
+): string[] {
+  if (!changes?.length) return [`${words.edit}: ${words.unnamedFiles}`];
   const texts = changes.filter(({ type, text }) => type !== 'delete' && text.trim() !== '');
+  const done = (type: string, to: string | undefined, text: string): string => {
+    if (to && type === 'update') return text.trim() ? words.moveAndEdit : words.move;
+    const known = Object.hasOwn(DOES, type) ? DOES[type] : undefined;
+    return known ? words[known] : type;
+  };
   return [
     ...changes.flatMap(({ path, to, type, text, more }) => [
-      oneLine(
-        `${to && type === 'update' ? (text.trim() ? 'Move and edit' : 'Move') : (DOES[type] ?? type)}: ${path}${to ? ` → ${to}` : ''}`,
-      ),
+      oneLine(`${done(type, to, text)}: ${path}${to ? ` → ${to}` : ''}`),
       ...more,
     ]),
     ...texts.flatMap(({ path, type, text }) => [
@@ -187,6 +189,9 @@ function counter() {
 export const codex: Connect = (input) => {
   const count = counter();
   const s = session(input, count.take);
+  const words = wordsIn(input.lang);
+  const toldWith = toldIn(words);
+  const { asCame, given, unknown } = toldWith;
   let next = 1;
   let thread = '';
   // The id of the turn that ends the one running here. A turn of the program's own may run beside the
@@ -241,8 +246,8 @@ export const codex: Connect = (input) => {
     const { cwd, environmentId: where } = params;
     return [
       ...unknown(params, [...ANY, ...known]),
-      ...(cwd && !samePlace(cwd, input.cwd) ? [oneLine(`In: ${cwd}`)] : []),
-      ...(where && where !== 'local' ? [oneLine(`On: ${where}`)] : []),
+      ...(cwd && !samePlace(cwd, input.cwd) ? [oneLine(`${words.in}: ${cwd}`)] : []),
+      ...(where && where !== 'local' ? [oneLine(`${words.on}: ${where}`)] : []),
     ];
   };
 
@@ -254,14 +259,14 @@ export const codex: Connect = (input) => {
         ...notes(params, COMMAND),
         // Asked with the words of the command that already runs, and not with what is typed.
         ...(kind === 'writeStdin'
-          ? ['(types into it while it runs, and Codex does not say what)']
+          ? [words.typesInto]
           : kind === 'command'
             ? []
             : [`(${String(kind)})`]),
-        ...(reach ? [`Network: ${asCame(reach)}`] : []),
+        ...(reach ? [`${words.network}: ${asCame(reach)}`] : []),
       ];
       // Tried with the real one: a command that asked to leave the sandbox says nothing of it.
-      const shown = [...about, '(Codex may run it outside its sandbox)'];
+      const shown = [...about, words.mayLeaveSandbox];
       if (typeof command === 'string' && command) {
         const { what } = toldRun(bare(command), shown);
         // With a reason it wants more than the call: to leave its sandbox for it.
@@ -269,24 +274,21 @@ export const codex: Connect = (input) => {
       }
       // What it says the command does is shown, never accepted.
       const said = (params.commandActions ?? []).map((each: Line) => each.command).filter(Boolean);
-      const words = command
-        ? [asCame(command)]
-        : said.length
-          ? said
-          : ['A command it does not name'];
-      return { what: [...shown, ...words].join('\n') };
+      const runs = command ? [asCame(command)] : said.length ? said : [words.unnamedCommand];
+      return { what: [...shown, ...runs].join('\n') };
     }
     if (method === 'item/fileChange/requestApproval') {
       // More than this change: to write there for the rest of the session.
       const { grantRoot: root } = params;
       const about = [
         ...notes(params, ['grantRoot']),
-        ...(root ? [oneLine(`Write, from now on: ${root}`)] : []),
+        ...(root ? [oneLine(`${words.writeFromNow}: ${root}`)] : []),
       ];
-      return { what: [...about, ...editing(changed.get(params.itemId))].join('\n') };
+      const changes = editing(changed.get(params.itemId), words, toldWith);
+      return { what: [...about, ...changes].join('\n') };
     }
     if (method === 'item/permissions/requestApproval') {
-      const wider = `Permissions: ${JSON.stringify(params.permissions ?? {})}`;
+      const wider = `${words.permissions}: ${JSON.stringify(params.permissions ?? {})}`;
       return { what: [...notes(params, ['permissions']), wider].join('\n') };
     }
     // A tool of one of the person's own servers, or another question of theirs that a yes answers
@@ -377,9 +379,15 @@ export const codex: Connect = (input) => {
     }
     // Of any thread: the agents it launches ask about their changes too.
     if (line.method === 'item/started' && at.item?.type === 'fileChange')
-      changed.set(at.item.id, at.item.changes.map(changeOf));
+      changed.set(
+        at.item.id,
+        at.item.changes.map((each: Line) => changeOf(each, toldWith)),
+      );
     if (line.method === 'item/fileChange/patchUpdated')
-      changed.set(at.itemId, at.changes.map(changeOf));
+      changed.set(
+        at.itemId,
+        at.changes.map((each: Line) => changeOf(each, toldWith)),
+      );
     // The agents it launches are threads of their own: their words are not the assistant's.
     if (at.threadId !== undefined && at.threadId !== thread) return;
     if (line.method === 'thread/tokenUsage/updated') {
@@ -408,7 +416,7 @@ export const codex: Connect = (input) => {
       return;
     }
     const tool = item && TOOLS[item.type];
-    if (tool && line.method === 'item/started') s.tool(item.id, tool(item));
+    if (tool && line.method === 'item/started') s.tool(item.id, tool(item, words));
     if (tool && line.method === 'item/completed')
       s.toolDone(item.id, /failed|declined/.test(item.status ?? ''));
     if (line.method === 'turn/completed') {

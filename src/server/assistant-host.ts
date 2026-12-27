@@ -647,6 +647,7 @@ export class AssistantHost {
         instructions: this.deps.instructions(name).text,
         allowed: ALLOWED,
         writable: [oteaHome(env)],
+        lang: projectLanguage(project, env),
         ...(record.model === undefined ? {} : { model: record.model }),
         ...(record.effort === undefined ? {} : { effort: record.effort }),
         ...(record.permission === undefined ? {} : { permission: record.permission }),

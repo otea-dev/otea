@@ -5,6 +5,7 @@ import type {
   PlanWindow,
   TurnUsage,
 } from '../core/assistant-link.ts';
+import type { Lang } from '../core/board/template-words.ts';
 import { withoutSecrets } from './failures.ts';
 
 // One session of a harness, held open by Otea: the same for every one of them. What differs lives in
@@ -97,6 +98,8 @@ export type ConnectionInput = {
   allowed: string[];
   // Folders it may write to besides the project (Otea's home), for one with a sandbox.
   writable: string[];
+  // The language of Otea's own words in what the person reads of it (words.ts); English when none.
+  lang?: Lang;
   model?: string;
   effort?: string;
   permission?: Permission;
