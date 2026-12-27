@@ -9,13 +9,19 @@ import type { Rect } from './layout.ts';
 // About the width of a character and the height of a line, at the sizes of forms.css.
 const HEAD = { char: 10, line: 25, gap: 18 } as const;
 const WHY = { char: 7.3, line: 20, gap: 16 } as const;
+// What a story's label takes over a box, or under it on a timeline (story/StoryLayer.tsx).
+const LABEL = 56;
 const WIDE = 720;
 const LEAST_WIDE = 420;
 
 export type Captions = { title?: Rect | undefined; why?: Rect | undefined };
 
 export function captionsOf(
-  { title, why }: { title?: string | undefined; why?: string | undefined },
+  {
+    title,
+    why,
+    told,
+  }: { title?: string | undefined; why?: string | undefined; told?: boolean | undefined },
   drawing: Rect,
   narrow: boolean,
   // The widest they may be: what of the drawing is seen, in the world.
@@ -33,11 +39,11 @@ export function captionsOf(
   const out: Captions = {};
   if (title) {
     const h = tall(title, HEAD);
-    out.title = { x, y: drawing.y - h - HEAD.gap, w, h };
+    out.title = { x, y: drawing.y - h - (told ? LABEL : HEAD.gap), w, h };
   }
   if (why) {
     const h = tall(`${t('live.why')} ${why}`, WHY);
-    out.why = { x, y: drawing.y + drawing.h + WHY.gap, w, h };
+    out.why = { x, y: drawing.y + drawing.h + (told ? LABEL : WHY.gap), w, h };
   }
   return out;
 }

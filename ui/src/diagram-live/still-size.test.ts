@@ -122,6 +122,14 @@ describe('the words round a drawing', () => {
     expect(title?.h).toBeGreaterThan(50);
   });
 
+  // A story's label (52 high) rides over a box, or under it on a timeline: it never covers them.
+  it('leaves the story labels their room, where there is a story', () => {
+    const said = { title: 'A title', why: 'Because', told: true };
+    const { title, why } = captionsOf(said, drawing, false);
+    expect(title && drawing.y - (title.y + title.h)).toBeGreaterThanOrEqual(52);
+    expect(why && why.y - (drawing.y + drawing.h)).toBeGreaterThanOrEqual(52);
+  });
+
   it('has nothing where the file says neither', () => {
     expect(captionsOf({}, drawing, false)).toEqual({});
   });

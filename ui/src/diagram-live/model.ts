@@ -78,6 +78,8 @@ export type Drawn = {
   // What the drawing says, and why it has its form, in the agent's words.
   title?: string;
   why?: string;
+  // It has a story, whose labels need room round the drawing.
+  told?: true;
   // Read from Mermaid, whose dashed message is a reply.
   mermaid?: true;
 };
@@ -223,6 +225,7 @@ export function drawn(
   const said = {
     ...(after.title === undefined ? {} : { title: after.title }),
     ...(after.why === undefined ? {} : { why: after.why }),
+    ...(after.story?.length ? { told: true as const } : {}),
   };
   if (!after.view) return { ...hung(view), ...said };
   return {
