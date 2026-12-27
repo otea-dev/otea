@@ -44,8 +44,8 @@ export function chooserText(): string {
     ...CHOICES.map((each) => `  ${each.en}: ${HOW[each.form] ?? each.form}`),
     'Then ask: does something move through it, or turn into something else on the way (data, an order, a raw material)? If so, add a "story" over the form: the person plays it step by step and sees it change.',
     'Last: what must they not miss (where it gets stuck, the risk, the answer)? Give that box a "color" and leave the others plain; say what a box is with "kind" or "icon"; show a screen with "image". Colour on everything says nothing.',
-    'Draw only what you know: what you were not told is said as not known, never made up. Say in "why" what made you choose the form.',
-    'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Read a file before handing it in: otea diagram check <file>.',
+    'Draw only what you know: what you were not told is said as not known, never made up. Say in "why" (one sentence, 200 characters at most) what made you choose the form: the person reads it over the drawing. Labels of 40 characters at most, the rest in "description".',
+    'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Check a file before handing it in: otea diagram check <file>.',
     'The assistant, answering the person, writes the same JSON in a ```diagram block of its reply: it is drawn in the conversation.',
   ].join('\n');
 }
@@ -90,10 +90,11 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     },
   },
   map: {
-    use: 'the person has to see what belongs together: ideas, parts, areas. Boxes in zones, no arrows, no "view".',
+    use: 'the person has to see what belongs together: ideas, parts, areas. Boxes in zones and no arrows ("view": "map").',
     not: 'one part really calls, sends or leads to another: then draw those lines, as a flow.',
     example: {
       format: 1,
+      view: 'map',
       why: 'What the shop is made of, not an order',
       zones: [
         { id: 'sell', label: 'Selling' },
@@ -174,7 +175,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     },
   },
   story: {
-    use: 'something travels through the drawing or changes on the way. Steps play one by one over any form: "say" a sentence, the boxes and connections it lights, "carries" what travels, "becomes" what it turns into.',
+    use: 'something travels through the drawing or changes on the way. Steps play one by one over any form: "say" a sentence, the boxes and connections it lights, "carries" what travels, "becomes" what it turns into (the next step carries it by its new name).',
     not: 'the steps would only repeat the labels already drawn.',
     example: {
       format: 1,
@@ -237,7 +238,7 @@ export function guideText(form: GuideForm): string {
     'Example (name the file something.diagram.json):',
     exampleFile(form),
     ...(form === 'sequence' ? [FRAMES] : []),
-    `A box may say its kind: ${GUIDE_KINDS.join(', ')}. Looks, all optional: ${LOOK_NAMES.replace(/; view:.*$/, '')}.`,
+    `A box's "kind" (${GUIDE_KINDS.join(', ')}) gives it a shape, an icon and a colour of its own; "shape", "icon" and "color" change each. Looks, all optional: ${LOOK_NAMES.replace(/; view:.*$/, '')}.`,
     ...(form === 'story'
       ? []
       : ['If something travels or changes on the way, add a story: otea diagram story.']),

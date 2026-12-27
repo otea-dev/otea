@@ -34,7 +34,9 @@ function check(path: string, named: string): Output {
   if (!read.ok) return stops(read.why, isDiagramJson(named) ? `\nFormat: ${DIAGRAM_FORMAT}` : '');
   const { doc } = read;
   const advice = diagramAdvice(doc);
-  const view = doc.view ?? 'flow';
+  // The guide's own word for boxes with nothing between them.
+  const form = doc.view ?? 'flow';
+  const view = form === 'flow' && doc.edges.length === 0 ? 'map' : form;
   const what = `${named} draws: ${view}, ${doc.nodes.length} boxes, ${doc.edges.length} connections.`;
   return {
     data: { drawn: true, view, advice },
