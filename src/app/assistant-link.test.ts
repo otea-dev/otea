@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
+import { updateItemState } from '../store/queries.ts';
 import { assistantWake, declareAssistant, startAssistantWait } from './assistant.ts';
 import { setAssistantAgentsMax } from './assistant-agents.ts';
 import type { Context } from './context.ts';
@@ -107,5 +108,37 @@ describe('the most agents at once', () => {
     const text = pendingText(pendingOf(ctx, now));
     expect(text).toContain('waits for a free place');
     expect(text).not.toContain('Launch its worker');
+  });
+
+  // The board nobody works, once it has waited: its entry asks nobody to open a session either.
+  it('asks nobody to open a session or paste a text for a board left at the maximum', () => {
+    claim(make(first, 'uno'), quill);
+    make(second, 'dos');
+    setAssistantAgentsMax(ctx, 1);
+    tick = 240;
+    seeAgent(ctx.db, { agent: 'quill', channel: 'cli', call: true }, now);
+    // Nobody on Docs since quill was last seen (it listens for any board), for long enough.
+    tick = 480;
+
+    const pending = pendingOf(ctx, now);
+    expect(pending.entries.map(({ kind }) => kind)).toContain('worker');
+    const text = pendingText(pending);
+    expect(text).toContain('waits for a free place');
+    expect(text).not.toMatch(/paste|open a session|worker text/i);
+  });
+
+  // One judgement with the claim: only a step being done holds a place.
+  it('counts no holder of a review, for the desk, pending and the wake', () => {
+    declareAssistant(ctx.db, 'sol', now);
+    const reviewed = make(first, 'uno');
+    claim(reviewed, quill);
+    updateItemState(ctx.db, reviewed, 'doit__review', now());
+    const waiting = make(second, 'dos');
+    setAssistantAgentsMax(ctx, 1);
+
+    expect(agentsFull(ctx, now)).toBe(false);
+    expect(pendingText(pendingOf(ctx, now))).toContain('Launch its worker');
+    expect(told()).toContain(waiting);
+    expect(() => claim(waiting, pen)).not.toThrow();
   });
 });

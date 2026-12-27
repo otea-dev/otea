@@ -42,6 +42,7 @@ import {
   listeningWorkers,
   listensFor,
   workerLimitOf,
+  workersAtWork,
   workersByBoard,
 } from './board-workers.ts';
 import { carriedOf, carriedText } from './carried.ts';
@@ -483,7 +484,7 @@ function queuesOf(
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
-  const full = atMaximum(assistantAgentsMax(ctx), workers);
+  const full = atMaximum(assistantAgentsMax(ctx), workersAtWork(ctx.db, items, agents, at));
   return liveBoards(ctx).flatMap(({ collection, def }) => {
     // Only those that listen for this board: one waiting for another is its worker's, not this
     // one's (D-bbe4f3).
@@ -589,7 +590,8 @@ function workerEntries(
         board: queue.board,
         items: [...waiting],
         since,
-        text: `${waiting.length} ${waiting.length === 1 ? 'item waits' : 'items wait'} (${waiting.join(', ')}) and ${NO_WORKER.en} on this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
+        // At the maximum nobody is asked to start an agent: the line says it waits (AT_MAXIMUM).
+        text: `${waiting.length} ${waiting.length === 1 ? 'item waits' : 'items wait'} (${waiting.join(', ')}) and ${NO_WORKER.en} on this board${queue.full ? '' : `: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`}`,
       },
     ];
   });

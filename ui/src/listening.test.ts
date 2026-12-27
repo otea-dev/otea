@@ -54,15 +54,25 @@ describe('who starts the workers', () => {
     expect(whoStarts({ ...app('listening'), pcLost: true })).toBe('you');
   });
 
-  // B49: at the person's maximum it launches nothing now, whether it asks first or not. The server
-  // says so; the desk counts nothing.
-  it('says full where the assistant starts them and the server says the maximum is reached', () => {
-    const full = (mode: 'yes' | 'ask' | 'no') =>
-      whoStarts({ ...app('listening'), agentsLimit: { mode, max: 1, full: true } });
+  // B49: at the person's maximum nobody is to start one, whoever starts them: a claim would be
+  // refused. The server says so; the desk counts nothing.
+  it('says full to everyone once the server says the maximum is reached', () => {
+    const full = (mode: 'yes' | 'ask' | 'no', state: 'listening' | 'offline' = 'listening') =>
+      whoStarts({ ...app(state), agentsLimit: { mode, max: 1, full: true } });
     expect(full('yes')).toBe('full');
     expect(full('ask')).toBe('full');
-    expect(full('no')).toBe('off');
-    expect(whoStarts({ agentsLimit: { mode: 'yes', max: 1, full: true } })).toBe('you');
+    expect(full('no')).toBe('full');
+    expect(full('yes', 'offline')).toBe('full');
+    expect(whoStarts({ agentsLimit: { mode: 'yes', max: 1, full: true } })).toBe('full');
+    // Idle in its chat: the person is no more asked to open a session.
+    const manual = { assistantLink: { mode: 'manual' as const, chosen: true } };
+    expect(
+      whoStarts({
+        ...app('connected'),
+        ...manual,
+        agentsLimit: { mode: 'yes', max: 1, full: true },
+      }),
+    ).toBe('full');
   });
 
   // Connected by hand and out of its wait, idle in its chat, it hears nothing for half an hour and

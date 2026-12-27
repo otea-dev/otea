@@ -292,11 +292,11 @@ export const assistantHereNow = (
 // worker's text (the agents' menu and the «connect» dialog, Your turn, Talk's strip, an item's
 // notice, a board with none): the assistant, at once (`assistant`) or asking first (`asks`), while
 // it is here, hears what comes and the project lets it; else the person, with the assistant there but
-// set to start none (`off`) or not listening (`idle`), or without one (`you`). `full`: the assistant
-// would, but the person's maximum of agents is at work (the server's word, never counted here), so
-// the work waits for a free place. Where the assistant
-// starts them, nothing asks the person to paste; the manual way stays, as the second choice. No row
-// for the setting reads as yes (app/assistant-agents.ts).
+// set to start none (`off`) or not listening (`idle`), or without one (`you`). Before all of them,
+// `full`: the person's maximum of agents is at work (the server's word, never counted here), so the
+// work waits for a free place, whoever starts agents. Where the assistant starts them, or the
+// maximum is reached, nothing asks the person to paste; the manual way stays, as the second choice.
+// No row for the setting reads as yes (app/assistant-agents.ts).
 export type Starter = 'assistant' | 'asks' | 'full' | 'off' | 'idle' | 'you';
 
 export function starterOf(
@@ -306,10 +306,11 @@ export function starterOf(
   hears = true,
   full = false,
 ): Starter {
+  // At the maximum a claim is refused, whoever starts the agent: nobody is asked to.
+  if (full) return 'full';
   if (here === undefined) return 'you';
   if (mode === 'no') return 'off';
   if (!hears) return 'idle';
-  if (full) return 'full';
   return mode === 'ask' ? 'asks' : 'assistant';
 }
 
@@ -328,11 +329,12 @@ export const whoStarts = (app: Starting): Starter =>
     assistantHereNow(app),
     app.agentsLimit?.mode,
     hearsNews(app),
-    app.agentsLimit?.full === true,
+    // What was read of a computer nobody reaches is not news.
+    app.agentsLimit?.full === true && !assistantUnknown(app),
   );
 
-// Whether starting them is the assistant's, now or once a place frees up: nothing asks the person
-// to paste anything.
+// Whether the person is to paste nothing now: the assistant starts them, or nobody does until a
+// place frees up.
 export const assistantStarts = (starter: Starter): starter is 'assistant' | 'asks' | 'full' =>
   starter === 'assistant' || starter === 'asks' || starter === 'full';
 

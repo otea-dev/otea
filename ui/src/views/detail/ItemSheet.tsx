@@ -41,6 +41,7 @@ import {
   speakingOf,
   unheard,
   unheardLead,
+  whoStarts,
   workingAgents,
 } from '../../listening.ts';
 import { hushLine, noticeLine, withSession } from '../../notice.ts';
@@ -563,7 +564,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             heardFrom,
             item.id,
             assistantHereNow(app),
-            item.collection,
+            // At the maximum no board is named to open an agent on.
+            whoStarts(app) === 'full' ? undefined : item.collection,
           )}
     </>
   ) : (

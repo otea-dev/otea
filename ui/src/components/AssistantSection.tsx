@@ -495,7 +495,8 @@ function Launches({
           options={MODES.map((mode) => ({ value: mode, label: t(`assistantAgents.${mode}`) }))}
           onChange={choose}
         />
-        {shown !== 'no' && app.agentsLimit ? (
+        {/* The maximum holds back a claim whoever starts agents: one that applies stays in reach. */}
+        {app.agentsLimit && (shown !== 'no' || app.agentsLimit.max !== null) ? (
           <AgentsMax max={app.agentsLimit.max} canChange={canWrite} />
         ) : null}
       </div>

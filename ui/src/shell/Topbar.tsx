@@ -449,7 +449,11 @@ export function AgentsMenuBody({
     <>
       {rows.length === 0 ? (
         <p className="pnote" data-i="">
-          {assistant ? t(`link.agents.none.${who === 'idle' ? who : mode}`) : t('shell.noAgents')}
+          {who === 'full'
+            ? t('listen.starts.full')
+            : assistant
+              ? t(`link.agents.none.${who === 'idle' ? who : mode}`)
+              : t('shell.noAgents')}
         </p>
       ) : null}
       {rows.map((a) => {

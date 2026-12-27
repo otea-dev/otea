@@ -105,6 +105,21 @@ export function workersByBoard(
   );
 }
 
+// Who the person's maximum counts, one judgement for a claim, the desk, `otea pending` and the wake:
+// only whoever holds or just did the work of a step. The holder of a review takes no place.
+export const workersAtWork = (
+  db: DatabaseSync,
+  items: readonly Pick<Item, 'collection' | 'lease' | 'state'>[],
+  agents: readonly WorkerFacts[],
+  at: string,
+): TendedBy =>
+  workersByBoard(
+    db,
+    items.filter(({ state }) => isDoing(state)),
+    agents,
+    at,
+  );
+
 // The agents that listen for the boards' work in otea wait (the assistant and the refiner are none):
 // they hold nothing yet, and any of them takes the next item of a board, so a board with work and
 // one of them listening is not nobody's (D-41e74d).
@@ -208,9 +223,9 @@ export function crowdCheck(
   let keeps: boolean | undefined;
   let most: number | null | undefined;
   const workers = (): TendedBy =>
-    (read ??= workersByBoard(
+    (read ??= workersAtWork(
       db,
-      selectItems(db, {}).filter(({ state }) => isDoing(state)),
+      selectItems(db, {}),
       listAgents(db, () => at, processes),
       at,
     ));

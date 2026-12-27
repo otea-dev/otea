@@ -465,7 +465,7 @@ export const surfaces = {
   'connect.starts.asks':
     'Your assistant asks you before starting them, with one tap. There is nothing to paste.',
   'connect.starts.full':
-    'The most agents you allow are at work: your assistant starts another when a place frees up. There is nothing to paste.',
+    'The most agents you allow are at work: the work waits for a free place. There is nothing to paste.',
   'connect.byHand': 'Connect one by hand',
   // Behind «Technical details»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Technical details',
