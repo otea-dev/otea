@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { waitsForPerson } from '../../../../src/core/waiting.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
 import { useBoards } from '../../board-studio/home/boards-store.ts';
@@ -6,8 +7,9 @@ import { ConnectButton } from '../../components/ConnectButton.tsx';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
 import { Fold } from '../../components/Fold.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
-import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
-import { PhoneNote } from '../../components/PhoneNote.tsx';
+import { type Notice, Notices } from '../../components/Notices.tsx';
+import { usePaperworkNote } from '../../components/PaperworkFirstNote.tsx';
+import { usePhoneNote } from '../../components/PhoneNote.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import type { AssistantView } from '../../conversation.ts';
 import { t, tx } from '../../i18n/i18n.ts';
@@ -28,9 +30,10 @@ import {
 } from '../../listening.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { isWithdrawing } from '../../offline/capture-queue.ts';
-import { InstallBanner } from '../../offline/InstallBanner.tsx';
+import { useInstallBanner } from '../../offline/InstallBanner.tsx';
 import { QueuedCaptures } from '../../offline/QueuedCaptures.tsx';
 import { discardQueued, useQueue } from '../../offline/queue-store.ts';
+import { useUpdate } from '../../offline/use-updater.ts';
 import {
   entryRoute,
   offItemCount,
@@ -86,9 +89,12 @@ function NoAgents({
   assistant,
   starter,
   onConnect,
+  compact,
 }: {
   items: Item[];
   now: number;
+  // Work waits under it: as small as the other notices.
+  compact: boolean;
   // The assistant is there: it is no worker, and «no agent» is never said beside it (D-596db5).
   assistant?: AssistantHere | undefined;
   // Who starts the workers: where the assistant does, nothing here asks to connect one.
@@ -99,16 +105,18 @@ function NoAgents({
   // waits for that one, as its row says; D-4d87ad), nor what Otea holds or the person must settle.
   const waiting = waitingForAnAgent(items, now);
   return (
-    <div className="noagents" data-leaf="">
-      <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">
-        <circle
-          r="7"
-          fill="none"
-          stroke="var(--ink-3)"
-          strokeWidth="1.3"
-          strokeDasharray="2.4 2.2"
-        />
-      </svg>
+    <div className="noagents" data-compact={compact || undefined} data-leaf="">
+      {compact ? null : (
+        <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">
+          <circle
+            r="7"
+            fill="none"
+            stroke="var(--ink-3)"
+            strokeWidth="1.3"
+            strokeDasharray="2.4 2.2"
+          />
+        </svg>
+      )}
       <div>
         <h4>{t(assistant ? 'toca.noWorkers.title' : 'toca.noAgents.title')}</h4>
         <p>
@@ -191,6 +199,52 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   // What was captured while the PC did not answer, until it goes.
   const queue = useQueue();
 
+  // The notices over the list, one at a time (B52); compact while something waits for the person.
+  const waits = off.size > 0 || app.all.some((it) => waitsForPerson(it, app.now));
+  const paperwork = usePaperworkNote(!loading);
+  const phoneNote = usePhoneNote();
+  const update = useUpdate();
+  // The phone's first open in a browser: a quiet note in the header, never over the page.
+  const install = useInstallBanner(waits);
+  const listed = !loading && !empty;
+  const notices: Notice[] = [
+    { key: 'paperwork', due: !!paperwork, node: paperwork },
+    {
+      key: 'away',
+      due: listed && !!away,
+      node: listed && away && <AssistantAway assistant={away} />,
+    },
+    // The notice of the boards nobody works says it too, and then carries the button.
+    {
+      key: 'lonely',
+      due: listed && !atasco && lonely && !boardsListed,
+      node:
+        !listed || atasco || app.phone ? null : (
+          <Fold className="lonely-fold" show={lonely && !boardsListed}>
+            <NoAgents
+              items={app.all}
+              now={app.now}
+              assistant={assistantHereNow(app)}
+              starter={whoStarts(app)}
+              onConnect={app.openConnect}
+              compact={waits}
+            />
+          </Fold>
+        ),
+    },
+    // Quiet and short, gone by itself. Not before the first note is read: one stands, then the other.
+    ...(listed && !atasco && paperwork !== undefined
+      ? [{ key: 'phone', due: phoneNote !== null, node: phoneNote }]
+      : []),
+    {
+      key: 'update',
+      due: listed && update.view.state === 'ready',
+      node: listed && <UpdateReady />,
+    },
+    { key: 'install', due: app.phone && install !== null, node: app.phone && install },
+  ];
+  const stack = <Notices list={notices} compact={waits} />;
+
   // A link to Atasco lands here: its section is brought into view once the lanes have drawn, and
   // takes the focus for the keys (the page gives the way to the stuck work, not a screenful of the
   // rest).
@@ -254,8 +308,8 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
             </Swap>
           </div>
           {recap ? <Recap today={today} phone={app.phone} /> : null}
-          {/* The phone's first open in a browser: a quiet note in the header, never over the page. */}
-          {app.phone ? <InstallBanner /> : null}
+          {/* On the phone the notices stand in the header, never over the rows. */}
+          {app.phone ? stack : null}
         </header>
         {atasco ? null : (
           <QueuedCaptures
@@ -263,29 +317,13 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
             onDiscard={(capture) => void discardQueued(capture)}
           />
         )}
-        {/* What a project made now does, said once as a card of the page, also where it is still empty:
-            first, covering nothing, and the guide waits for it (ui/src/guide/calm.ts). */}
-        {loading ? null : <PaperworkFirstNote />}
+        {/* What a project made now does comes first, also where it is still empty: it covers nothing,
+            and the guide waits for it (ui/src/guide/calm.ts). */}
+        {app.phone ? null : stack}
         {loading ? null : empty ? (
           <EmptyProject />
         ) : (
           <>
-            {/* Quiet and short, over the queue where the person looks first, and gone by itself. */}
-            {atasco ? null : <PhoneNote />}
-            <UpdateReady />
-            {away ? <AssistantAway assistant={away} /> : null}
-            {/* The notice of the boards nobody works says it too, and then carries the button. */}
-            {atasco || app.phone ? null : (
-              <Fold className="lonely-fold" show={lonely && !boardsListed}>
-                <NoAgents
-                  items={app.all}
-                  now={app.now}
-                  assistant={assistantHereNow(app)}
-                  starter={whoStarts(app)}
-                  onConnect={app.openConnect}
-                />
-              </Fold>
-            )}
             <LaneHead />
             <LaneList
               list={atasco ? 'atasco' : 'toca'}

@@ -2352,6 +2352,18 @@
   .install-acts .btn {
     min-height: 40px;
   }
+  /* work waits under it: the title and its buttons on one line (`:where`, so a phone on its side
+     still hides it) */
+  .install-banner:where([data-compact]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    margin: 8px 0 0;
+  }
+  .install-banner:where([data-compact]) .install-acts {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
 }
 
 /* ───────── search the items (the magnifier in the top bar) ───────── */
