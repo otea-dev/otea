@@ -48,7 +48,9 @@ function Drawn({
   doc,
   code,
   picture,
+  near,
 }: {
+  near: boolean;
   doc: DiagramDoc;
   code: string;
   picture: (path: string) => string;
@@ -71,7 +73,7 @@ function Drawn({
   const [large, setLarge] = useState<'drawing' | 'story'>();
   const name = nameOf(doc);
   return (
-    <div className="hb-drawn" ref={ref}>
+    <div className="hb-drawn" data-narrow={narrow || undefined} ref={ref}>
       <div className="hb-drawn-card">
         <Still
           file={code}
@@ -80,8 +82,18 @@ function Drawn({
           from={pictures}
           narrow={narrow}
           // The card's padding and border are not the drawing's.
-          room={width === undefined ? undefined : width - 14}
+          room={width === undefined ? undefined : width - (narrow ? 2 : 14)}
           play={inline}
+          wait={!near}
+          more={
+            <button
+              type="button"
+              className="hb-drawn-more t-cap"
+              onClick={() => setLarge('drawing')}
+            >
+              {t('live.diagram.more')}
+            </button>
+          }
           cover={
             <button
               type="button"
@@ -116,7 +128,12 @@ export default function Said({
   picture,
   library,
   unread,
+  near,
+  waiting,
 }: {
+  // Near the screen: what is far from it takes its room and is not drawn.
+  near: boolean;
+  waiting: ReactNode;
   lang: SaidLang;
   code: string;
   picture: (path: string) => string;
@@ -129,6 +146,6 @@ export default function Said({
     return got.ok ? got.doc : undefined;
   }, [lang, code]);
   // A Mermaid source that would load anything is left to the library's way, which shows it as code.
-  if (lang === 'mermaid' && (!doc || mayLoad(code))) return library;
-  return doc ? <Drawn doc={doc} code={code} picture={picture} /> : unread;
+  if (lang === 'mermaid' && (!doc || mayLoad(code))) return near ? library : waiting;
+  return doc ? <Drawn doc={doc} code={code} picture={picture} near={near} /> : unread;
 }

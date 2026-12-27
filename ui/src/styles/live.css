@@ -112,7 +112,7 @@
 .hb-drawn-card {
   width: 100%;
   max-width: 100%;
-  overflow-x: auto;
+  overflow: hidden;
   padding: 6px;
   border: 1px solid var(--rule);
   border-radius: 10px;
@@ -131,8 +131,35 @@
 }
 /* The stage keeps the drawing's own width, so it stands in the middle of the card. */
 .hb-drawn-card .dl-still-held > .dl-still-stage {
+  flex: none;
   width: 100%;
   margin: 0 auto;
+}
+/* A narrow message is the drawing's whole width. */
+.hb-drawn[data-narrow] .hb-drawn-card {
+  padding: 0;
+}
+/* The smallest words of a box, raised so they read at 12 px at the scale the thread draws it. */
+.hb-drawn .dl-still .dl-kind,
+.hb-drawn .dl-still .dl-kind i,
+.hb-drawn .dl-still .dl-zone-count,
+.hb-drawn .dl-still .dl-was,
+.dg-said .dl-still .dl-kind,
+.dg-said .dl-still .dl-kind i,
+.dg-said .dl-still .dl-zone-count,
+.dg-said .dl-still .dl-was {
+  font-size: 12.5px;
+}
+.hb-drawn-more {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
 }
 .dl-still-held {
   position: relative;
@@ -141,6 +168,7 @@
   flex-direction: column;
   min-height: 0;
   width: 100%;
+  overflow: hidden;
 }
 .hb-drawn-open {
   position: absolute;
@@ -170,10 +198,32 @@
 .dl-search.dg-find input {
   height: 30px;
 }
-/* On a narrow screen the controls take three lines, which the drawing gives back. */
-@media (max-width: 640px) {
-  .dg-dialog:has(.dg-find) .dg-stage-big {
-    height: calc(100dvh - var(--dlg-top) - var(--dlg-foot) - 176px);
+/* On a phone a drawing of the conversation takes the whole screen, as the review's reader does: the
+   drawing has what its controls leave. */
+@media (max-width: 720px) {
+  .dialog.dg-dialog.dg-said {
+    --dlg-top: env(safe-area-inset-top, 0px);
+    --dlg-foot: env(safe-area-inset-bottom, 0px);
+    width: 100vw;
+    max-width: 100vw;
+    margin-left: -50vw;
+  }
+  .dg-said .pin {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--dlg-top) - var(--dlg-foot));
+    padding: 10px 10px 8px;
+  }
+  .dg-said .dg-stage-big {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+  .dg-said .dg-bar {
+    flex-wrap: wrap;
+  }
+  .dg-said .dg-file {
+    flex: 1 0 100%;
   }
   .dl-search.dg-find,
   .dl-search.dg-find input {

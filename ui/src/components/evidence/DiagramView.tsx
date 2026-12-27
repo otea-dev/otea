@@ -19,8 +19,11 @@ function Segment({
   onClick,
   className,
   label,
+  autofocus,
   children,
 }: {
+  // Where the focus starts when its dialog opens.
+  autofocus?: boolean | undefined;
   on?: boolean;
   onClick: () => void;
   className?: string;
@@ -33,6 +36,7 @@ function Segment({
       className={className ? `dg-seg ${className}` : 'dg-seg'}
       aria-pressed={on}
       aria-label={label}
+      data-autofocus={autofocus || undefined}
       onClick={onClick}
     >
       {children}
@@ -137,7 +141,13 @@ export function Enlarged({
   const [percent, setPercent] = useState(100);
   const [sought, setSought] = useState<string>();
   return (
-    <Dialog open={open} label={drawing.file} onClose={onClose} size="lg" className="dg-dialog">
+    <Dialog
+      open={open}
+      label={drawing.file}
+      onClose={onClose}
+      size="lg"
+      className={drawing.item === undefined ? 'dg-dialog dg-said' : 'dg-dialog'}
+    >
       <div className="dg-bar" data-i>
         <span className="dg-file">{drawing.file}</span>
         {find ? (
@@ -169,7 +179,9 @@ export function Enlarged({
           </Segment>
         </span>
         <span className="dg-switch">
-          <Segment onClick={onClose}>{t('diagram.close')}</Segment>
+          <Segment onClick={onClose} autofocus={find}>
+            {t('diagram.close')}
+          </Segment>
         </span>
       </div>
       <div className="dg-stage-big well" data-i>

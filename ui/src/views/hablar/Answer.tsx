@@ -66,8 +66,15 @@ const Unread = ({ code }: { code: string }) => (
 // How tall each drawing stood, so one drawn again later keeps its place.
 const heights = new Map<string, number>();
 
-// Held back until it is near the screen: a long thread draws only what is about to be read.
-function Near({ code, children }: { code: string; children: ReactNode }) {
+// Held back until it is near the screen: a long thread draws only what is about to be read. What it
+// draws is told so, to take its room before then where it can work it out from its source.
+function Near({
+  code,
+  children,
+}: {
+  code: string;
+  children: (near: boolean, wait: ReactNode) => ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
@@ -100,7 +107,7 @@ function Near({ code, children }: { code: string; children: ReactNode }) {
   );
   return (
     <div className="hb-near" ref={ref}>
-      {near ? <Suspense fallback={wait}>{children}</Suspense> : wait}
+      <Suspense fallback={wait}>{children(near, wait)}</Suspense>
     </div>
   );
 }
@@ -188,13 +195,17 @@ export function Answer({ text, writing = false }: { text: string; writing?: bool
           ) : (
             // biome-ignore lint/suspicious/noArrayIndexKey: words are only ever added at the end
             <Near key={index} code={block.text}>
-              <Said
-                lang={block.lang}
-                code={block.text}
-                picture={pictureUrl}
-                library={<Diagram code={block.text} onOpen={setLarge} />}
-                unread={<Unread code={block.text} />}
-              />
+              {(near, waiting) => (
+                <Said
+                  near={near}
+                  waiting={waiting}
+                  lang={block.lang}
+                  code={block.text}
+                  picture={pictureUrl}
+                  library={<Diagram code={block.text} onOpen={setLarge} />}
+                  unread={<Unread code={block.text} />}
+                />
+              )}
             </Near>
           ),
         )}

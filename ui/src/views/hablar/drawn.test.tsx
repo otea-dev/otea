@@ -141,17 +141,41 @@ describe('a drawing in a reply', { timeout: 40_000 }, () => {
     expect(boxes().join(' ')).toContain('Fuera');
   });
 
-  it('draws nothing until it is near the screen', async () => {
+  it('holds the room of a drawing far from the screen, and draws it there once it is near', async () => {
+    const seen: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
     vi.stubGlobal(
       'IntersectionObserver',
       class {
+        constructor(tell: (typeof seen)[number]) {
+          seen.push(tell);
+        }
         observe() {}
         disconnect() {}
       },
     );
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340);
+    const stage = () => page?.root.querySelector<HTMLElement>('.dl-still-stage');
     page = mount(<Answer text={fence('diagram', flow())} />);
-    await settle();
-    expect(page?.root.querySelector('.hb-drawn-wait')).not.toBeNull();
+    await until(() => !!stage()?.style.height);
+    const held = stage()?.style.height;
+    expect(Number.parseFloat(held ?? '')).toBeGreaterThan(100);
     expect(boxes()).toEqual([]);
+    act(() => {
+      for (const tell of seen) tell([{ isIntersecting: true }]);
+    });
+    await until(() => boxes().length === 2);
+    expect(stage()?.style.height).toBe(held);
+    vi.restoreAllMocks();
+  });
+
+  it('says how to see the whole of a drawing that does not fit a narrow message', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(180);
+    const root = await draw(fence('diagram', flow()), () => boxes().length === 2);
+    const more = root.querySelector<HTMLElement>('.hb-drawn-more');
+    expect(more?.textContent).toBe('Tócalo para verlo completo');
+    // Shown from its start at a size that reads, never shrunk into the message.
+    const width = root.querySelector<HTMLElement>('.dl-still-stage')?.style.width ?? '';
+    expect(Number.parseFloat(width)).toBeGreaterThan(180);
+    vi.restoreAllMocks();
   });
 });

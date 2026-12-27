@@ -205,6 +205,9 @@ export const isList = (
   zones.every((z) => !z.parent) &&
   edges.every((e) => nodes.some((n) => n.id === e.to && n.under === e.from));
 
+// Under this shape the boxes stand in one column.
+export const ONE_COLUMN = 0.4;
+
 // Which way the zones flow and which way their insides do, or the zones wrapped in rows. The ways
 // are tried and the one that can be read largest in a window of the shape given (`aspect`, wide over
 // tall) is kept.
@@ -215,7 +218,7 @@ export function autoLayout(
   aspect = 1.8,
 ): Positions {
   if (isList(nodes, edges, zones)) return shelf(nodes, zones, aspect);
-  if (aspect < 1) return columns(nodes, edges, zones);
+  if (aspect < 1) return columns(nodes, edges, zones, aspect < ONE_COLUMN);
   const ways: [Dir, Dir, boolean?][] = [['LR', 'LR']];
   // Past this, a way costs too much to try for little gain.
   if (nodes.length <= 60) ways.push(['LR', 'TB'], ['TB', 'LR'], ['TB', 'TB']);
@@ -245,6 +248,8 @@ function columns(
   nodes: readonly DrawnNode[],
   edges: readonly DrawnEdge[],
   zones: readonly DiagramZone[],
+  // One box under another, for a column too thin for two.
+  single = false,
 ): Positions {
   const down = flow(nodes, edges, zones, 'TB', 'TB').at;
   const kids = childrenOf(nodes);
@@ -282,7 +287,7 @@ function columns(
     const rows: DrawnNode[][] = [];
     for (const n of list) {
       const open = rows[rows.length - 1];
-      if (open?.length === 1 && !apart(open[0] as DrawnNode, n)) open.push(n);
+      if (!single && open?.length === 1 && !apart(open[0] as DrawnNode, n)) open.push(n);
       else rows.push([n]);
     }
     for (const row of rows) {

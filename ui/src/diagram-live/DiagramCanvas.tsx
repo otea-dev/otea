@@ -164,6 +164,11 @@ type Props = {
   scene?: Scene | undefined;
   // A phone's window: words a step larger.
   narrow?: boolean | undefined;
+  // A conversation's drawing in a narrow room: its caption stands over it as wide as it, and a
+  // story frames its step whole, however small that reads.
+  slim?: boolean | undefined;
+  // It never opens smaller than this: where it does not fit, it opens on its start.
+  floor?: number | undefined;
   // The person moved or zoomed the drawing themselves.
   onByHand?: (() => void) | undefined;
 };
@@ -215,18 +220,37 @@ const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 // About the width of a character of the drawing's caption, and the height of its line.
-const WHY = { char: 7.4, line: 21, gap: 16, least: 420 };
+const WHY = { char: 7.6, line: 21, gap: 16, least: 420 };
 
 // Why this form, written over the drawing and as wide as it, and never narrower than reads well.
-function captionOf(why: string | undefined, drawing: Rect, narrow: boolean): Rect | undefined {
+// Its height is that of its words wrapped in that width, with the label before them.
+export function captionOf(
+  why: string | undefined,
+  drawing: Rect,
+  narrow: boolean,
+  slim = false,
+): Rect | undefined {
   if (!why) return undefined;
   // On a phone a width that fits its screen at the size the drawing opens at.
-  const w = narrow
-    ? Math.min(400, Math.max(300, drawing.w))
-    : Math.max(WHY.least, Math.min(drawing.w, 720));
-  const lines = Math.ceil(((why.length + 14) * WHY.char) / w);
+  // In a conversation's narrow room, no wider than the part of a long drawing that shows.
+  const w = slim
+    ? 250
+    : narrow
+      ? Math.min(400, Math.max(300, drawing.w))
+      : Math.max(WHY.least, Math.min(drawing.w, 720));
+  let lines = 1;
+  let used = 0;
+  for (const word of `${t('live.why')} ${why}`.split(/\s+/)) {
+    const long = (word.length + 1) * WHY.char;
+    if (used && used + long > w) {
+      lines += 1;
+      used = 0;
+    }
+    used += long;
+  }
   const h = lines * WHY.line;
-  return { x: drawing.x, y: drawing.y - h - WHY.gap, w, h };
+  const x = slim ? drawing.x - Math.max(0, (w - drawing.w) / 2) : drawing.x;
+  return { x, y: drawing.y - h - WHY.gap, w, h };
 }
 
 export function DiagramCanvas({
@@ -264,6 +288,8 @@ export function DiagramCanvas({
   overlay,
   scene,
   narrow,
+  slim,
+  floor,
   onByHand,
 }: Props) {
   // What a hand moved is counted, so a view is never given back over the person's own.
@@ -427,8 +453,8 @@ export function DiagramCanvas({
     );
   }, [boxes, zoned, routes, handed, scene]);
   const caption = useMemo(
-    () => captionOf(drawn.why, drawing, !!narrow),
-    [drawn.why, drawing, narrow],
+    () => captionOf(drawn.why, drawing, !!narrow, slim),
+    [drawn.why, drawing, narrow, slim],
   );
   const all = useMemo(
     () => (caption ? (union([drawing, caption]) as Rect) : drawing),
@@ -584,6 +610,20 @@ export function DiagramCanvas({
   startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
   const opening = useCallback((): View => {
     const all = fitted_();
+    if (floor !== undefined && size.current.w) {
+      fitted.current = all.k >= floor;
+      if (fitted.current) return all;
+      const r = allNow.current;
+      const i = insetNow.current;
+      const free = size.current.w - i.left - i.right;
+      const tall = size.current.h - i.top - i.bottom;
+      const k = Math.max(floor, Math.min(1, free / r.w));
+      return {
+        k,
+        x: i.left + Math.max(0, (free - r.w * k) / 2) - r.x * k,
+        y: i.top + Math.max(0, (tall - r.h * k) / 2) - r.y * k,
+      };
+    }
     if (still) {
       fitted.current = true;
       return all;
@@ -642,7 +682,7 @@ export function DiagramCanvas({
     fitted.current = all.k >= OPENS || !at || !size.current.w;
     if (fitted.current) return all;
     return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
-  }, [fitted_, still]);
+  }, [fitted_, still, floor]);
   const go = useCallback(
     (to: View) => {
       stop();
@@ -701,7 +741,8 @@ export function DiagramCanvas({
       show: (r, how) => {
         if (gesture.current) return true;
         const v = view.current;
-        const least = sceneNow.current?.least ?? 0.8;
+        // Where it may not open small (`floor`), a step is not framed smaller either, while it fits.
+        const least = floor ?? sceneNow.current?.least ?? 0.8;
         const form = sceneNow.current;
         const side = 14;
         // A sequence's heads stay at the top: what is under them is brought below them.
@@ -729,7 +770,8 @@ export function DiagramCanvas({
         if (seen) return true;
         const max = free(least);
         const most = Math.min(max.w / r.w, max.h / r.h);
-        const k = clampK(Math.max(least, Math.min(v.k < least ? 1 : v.k, most)));
+        const read = Math.max(least, Math.min(slim || v.k < least ? 1 : v.k, most));
+        const k = clampK(slim && !how.try ? Math.min(read, most) : read);
         const f = free(k);
         const fits = r.w * k <= f.w + 1 && r.h * k <= f.h + 1;
         if (!fits && how.try) return false;
@@ -815,7 +857,7 @@ export function DiagramCanvas({
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,
     }),
-    [boxes, edges, flyTo, fitted_, opening, go, settled, scene],
+    [boxes, edges, flyTo, fitted_, opening, go, settled, scene, slim, floor],
   );
 
   useLayoutEffect(() => {

@@ -16,13 +16,14 @@ import type { Hue } from '../../../src/core/diagram-look.ts';
 import { type DiagramLayout, fetchDiagram, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
 import { usePhone } from '../hooks.ts';
 import { boxHeight, boxWidth } from './box-size.ts';
-import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
+import { type CanvasHandle, captionOf, DiagramCanvas } from './DiagramCanvas.tsx';
 import { formScene, slimmed } from './forms/form.ts';
 import { handsDrawn, madeFor } from './hand.ts';
 import {
   arrange,
   arrangementShape,
   keptPlaces,
+  ONE_COLUMN,
   type Positions,
   spotOf,
   union,
@@ -50,8 +51,11 @@ const NOWHERE: DiagramLayout = { positions: {}, paths: {} };
 const NONE: ReadonlySet<string> = new Set();
 const NO_PINS = new Map<string, never[]>();
 const EDGE = 14;
-// The least a drawing is scaled to before it is laid out narrow instead.
-const SMALLEST = 0.75;
+// A conversation's drawing: the least it is scaled to, so its smallest words (12.5 in a flow, see
+// styles/live.css) read at 12 px, as a form's do in the review.
+const WORDS = 12 / 12.5;
+// The most of a narrow room's height it takes before only its start shows.
+const TALL = 640;
 const INSET = { top: EDGE, right: EDGE, bottom: EDGE, left: EDGE };
 const none = () => {};
 
@@ -100,10 +104,18 @@ function usePictures(
 }
 
 // The picture with what lies over it, out of its reach: a cover inside an inert stage would be inert.
-function Held({ cover, children }: { cover: ReactNode; children: ReactNode }) {
+function Held({
+  cover,
+  style,
+  children,
+}: {
+  cover: ReactNode;
+  style: CSSProperties | undefined;
+  children: ReactNode;
+}) {
   if (!cover) return children;
   return (
-    <div className="dl-still-held">
+    <div className="dl-still-held" style={style}>
       {children}
       {cover}
     </div>
@@ -127,7 +139,13 @@ export default function Still({
   found,
   cover,
   room,
+  wait,
+  more,
 }: {
+  // Not drawn yet: its frame holds the room it will take.
+  wait?: boolean | undefined;
+  // What says, under a drawing that shows only its start, how to see it all.
+  more?: ReactNode;
   // What lies over the picture and takes its taps (a conversation's way to open it).
   cover?: ReactNode;
   // None for a drawing of the conversation, where `file` only tells it apart from the others.
@@ -203,9 +221,13 @@ export default function Still({
     if (!kept) return {};
     if (scene) return scene.positions;
     const places = keptPlaces(kept.layout.positions, view, changes);
-    const shape = arrangementShape(phone, Object.keys(kept.layout.positions).length > 0);
+    // In a conversation's narrow room the boxes stand one under another.
+    const shape =
+      item === undefined && phone
+        ? ONE_COLUMN / 2
+        : arrangementShape(phone, Object.keys(kept.layout.positions).length > 0);
     return arrange(view, places, shape, new Set(Object.keys(places)));
-  }, [kept, scene, view, changes, phone]);
+  }, [kept, scene, view, changes, phone, item]);
   const style = kept?.looks.style;
   const made = useMemo(() => madeFor(doc.edges), [doc]);
   const hands = useMemo(
@@ -252,17 +274,29 @@ export default function Still({
       ...zoneRects(view.nodes, view.zones, positions).values(),
     ]);
   if (!kept || !all) return <div className="dl-still" data-big={big || undefined} />;
-  // A drawing of the conversation is never drawn larger than it is, in the message's width.
+  // A drawing of the conversation is never drawn larger than it is, in the message's width, nor so
+  // small that its words cannot be read: what does not fit then shows its start.
   const said = item === undefined;
-  // Nor so small that its words cannot be read.
-  if (!phone && room !== undefined && all.w + EDGE * 2 > room / SMALLEST) setTight(room);
+  const least = scene?.least ?? WORDS;
+  const slim = said && phone;
+  const why = said ? captionOf(view.why, all, phone, slim) : undefined;
+  const bounds = why ? union([all, why]) : all;
+  const whole = { w: (bounds ?? all).w, h: (bounds ?? all).h };
+  if (!phone && room !== undefined && whole.w * least + EDGE * 2 > room) setTight(room);
+  let size: { width: number; height: number } | undefined;
+  if (said && !big && room !== undefined) {
+    const k = Math.min(1, Math.max(least, (room - EDGE * 2) / whole.w));
+    size = { width: whole.w * k + EDGE * 2, height: whole.h * k + EDGE * 2 };
+  }
+  const clipped =
+    !!size && room !== undefined && (size.width > room + 1 || (phone && size.height > TALL));
   const frame: CSSProperties = big
     ? {}
-    : {
-        aspectRatio: `${all.w + EDGE * 2} / ${all.h + EDGE * 2}`,
-        minWidth: readable && scene ? (all.w + EDGE * 2) * scene.least : undefined,
-        maxWidth: said ? all.w + EDGE * 2 : undefined,
-      };
+    : (size ?? {
+        aspectRatio: `${whole.w + EDGE * 2} / ${whole.h + EDGE * 2}`,
+        minWidth: readable && scene ? (whole.w + EDGE * 2) * scene.least : undefined,
+        maxWidth: said ? whole.w + EDGE * 2 : undefined,
+      });
   // With a player under it the picture is the stage alone, and only the stage is out of reach.
   const player = story.has || (said && !big);
   const shut = !big && !picking;
@@ -282,51 +316,56 @@ export default function Still({
       inert={shut && !player}
       onPointerDownCapture={player ? undefined : keep}
     >
-      <Held cover={cover}>
+      <Held cover={cover} style={clipped && phone ? { maxHeight: TALL } : undefined}>
         <div
           className="dl-still-stage"
           style={player ? frame : undefined}
           inert={shut && player}
           onPointerDownCapture={player ? keep : undefined}
         >
-          <DiagramCanvas
-            ref={both}
-            onByHand={story.on ? story.pause : undefined}
-            overlay={
-              story.on ? (
-                <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
-              ) : undefined
-            }
-            drawn={view}
-            dressed={dressed}
-            arrows={arrows}
-            zoneHues={zoneHues}
-            positions={positions}
-            scene={scene}
-            narrow={phone}
-            hands={hands}
-            stage={stage}
-            selection={selection}
-            pins={NO_PINS}
-            editable={false}
-            movable={false}
-            dimSame={false}
-            renaming={undefined}
-            inset={INSET}
-            map={false}
-            // Enlarged, a form is read from its start at a size that reads, as in the review.
-            still={!(big && scene)}
-            onSelect={none}
-            onMove={none}
-            onDropZone={none}
-            onConnect={none}
-            onRename={none}
-            onRenamed={none}
-            onAddBox={none}
-            onZoom={onZoom}
-          />
+          {wait ? null : (
+            <DiagramCanvas
+              ref={both}
+              onByHand={story.on ? story.pause : undefined}
+              overlay={
+                story.on ? (
+                  <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
+                ) : undefined
+              }
+              drawn={view}
+              dressed={dressed}
+              arrows={arrows}
+              zoneHues={zoneHues}
+              positions={positions}
+              scene={scene}
+              narrow={phone}
+              slim={slim}
+              floor={big && slim && small ? least : undefined}
+              hands={hands}
+              stage={stage}
+              selection={selection}
+              pins={NO_PINS}
+              editable={false}
+              movable={false}
+              dimSame={false}
+              renaming={undefined}
+              inset={INSET}
+              map={false}
+              // Enlarged, a form is read from its start at a size that reads, as in the review.
+              still={!(big && scene)}
+              onSelect={none}
+              onMove={none}
+              onDropZone={none}
+              onConnect={none}
+              onRename={none}
+              onRenamed={none}
+              onAddBox={none}
+              onZoom={onZoom}
+            />
+          )}
         </div>
       </Held>
+      {clipped ? more : null}
       {/* In a conversation the player takes its keys only while the focus is in it. */}
       <StoryBar story={story} local={!big} />
     </div>
