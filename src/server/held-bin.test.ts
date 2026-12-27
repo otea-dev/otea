@@ -55,6 +55,34 @@ describe('the otea the held program runs', () => {
     }
   });
 
+  // `otea run` takes Electron's variable from the command it runs only when a launcher set it.
+  it('says when the variable that runs it on Electron is its own', () => {
+    const says = join(odd, 'says.mjs');
+    writeFileSync(
+      says,
+      `console.log(JSON.stringify([process.env.ELECTRON_RUN_AS_NODE ?? null, process.env.OTEA_AS_NODE ?? null]));\n`,
+    );
+    const folder = writeHeldOtea(home, {
+      execPath: process.execPath,
+      execArgv: [],
+      main: says,
+      electron: '35',
+    });
+    const [shell, args] = windows
+      ? [process.env.ComSpec ?? 'cmd.exe', ['/d', '/c', 'otea']]
+      : ['/bin/sh', ['-c', 'otea']];
+    const read = (given: Record<string, string>) =>
+      JSON.parse(
+        execFileSync(shell, args, {
+          env: { ...env(folder), ...given },
+          encoding: 'utf8',
+          cwd: root,
+        }),
+      );
+    expect(read({})).toEqual(['1', '1']);
+    expect(read({ ELECTRON_RUN_AS_NODE: '1' })).toEqual(['1', null]);
+  });
+
   it('is kept out of the folders the program may write', () => {
     const folder = written();
     expect(relative(home, folder).startsWith('..')).toBe(true);

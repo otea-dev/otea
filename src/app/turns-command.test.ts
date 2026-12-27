@@ -72,6 +72,19 @@ describe('a shim of npm or pnpm', () => {
     expect(shimTarget(`@SET FOO=bar\r\n${NPM_SHIM}`)).toBeUndefined();
     expect(shimTarget('@echo off\r\ngradle %*')).toBeUndefined();
   });
+
+  it.each([
+    ['sets a variable on the line that runs', 'set X=1 & node "%~dp0\\..\\tool\\cli.js" %*'],
+    ['changes the code page there', 'chcp 65001 >nul & "%_prog%" "%dp0%\\..\\tool\\cli.js" %*'],
+    ['changes folder there', 'cd /d "%~dp0" && node "%~dp0\\x.js" %*'],
+    ['does more after endLocal', 'endlocal & goto x & set FOO=1'],
+    ['adds to a line it may have', '@SET PATHEXT=%PATHEXT% & set FOO=1'],
+    ['adds to the line that names node', 'SET "_prog=node" & set FOO=1'],
+    ['has a condition of its own', '@IF NOT DEFINED FOO ('],
+    ['runs a second script', 'node "%~dp0\\other.js" %*'],
+  ])('is not guessed at when it %s', (_what, line) => {
+    expect(shimTarget(`${NPM_SHIM}\r\n${line}`)).toBeUndefined();
+  });
 });
 
 describe.runIf(process.platform === 'win32')('on Windows', () => {

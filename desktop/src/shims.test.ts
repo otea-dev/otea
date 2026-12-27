@@ -23,6 +23,7 @@ const IS_WIN = process.platform === 'win32';
 const ECHO = [
   'const args = process.argv.slice(2);',
   "console.log('flags:' + process.execArgv.join(' '));",
+  "console.log('mine:' + (process.env.OTEA_AS_NODE ?? ''));",
   'console.log(JSON.stringify({ args, asNode: process.env.ELECTRON_RUN_AS_NODE }));',
   "process.exit(args.includes('fail') ? 3 : 0);",
 ].join('\n');
@@ -51,15 +52,36 @@ function fakeApp(executable: string, resources: string): string {
   return res;
 }
 
-function run(command: string, args: string[]) {
-  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true });
+function run(command: string, args: string[], env?: NodeJS.ProcessEnv) {
+  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true, env });
   const out = result.stdout.trim().split('\n').at(-1) ?? '';
   return {
     status: result.status,
     got: out ? JSON.parse(out) : undefined,
     flags: /^flags:(.*)$/m.exec(result.stdout)?.[1]?.trim(),
+    mine: /^mine:(.*)$/m.exec(result.stdout)?.[1]?.trim(),
   };
 }
+
+// `otea run` takes the variable from the command it runs only when the launcher set it.
+describe('the app commands say when Electron\u2019s variable is theirs', () => {
+  it.each([
+    ['nobody had set it', {}, '1'],
+    ['the person had', { ELECTRON_RUN_AS_NODE: '1' }, ''],
+  ])('%s', (_which, given, mine) => {
+    const res = fakeApp(IS_WIN ? 'Otea.exe' : 'otea-desktop', 'resources');
+    const { ELECTRON_RUN_AS_NODE: _node, OTEA_AS_NODE: _mine, ...clean } = process.env;
+    const env = { ...clean, ...given };
+    const shim = IS_WIN
+      ? run('cmd.exe', ['/d', '/c', join(res, 'bin', 'otea.cmd'), 'start'], env)
+      : run(join(res, 'bin', 'otea'), ['start'], env);
+    expect(shim.mine).toBe(mine);
+    if (IS_WIN) {
+      const sh = run('sh', [join(res, 'bin', 'otea').replaceAll('\\', '/'), 'start'], env);
+      expect(sh.mine).toBe(mine);
+    }
+  });
+});
 
 // Node warns on every run that type stripping and node:sqlite are experimental; bin/otea.mjs filters
 // it, and the app's own commands must too (field study 4: a person saw it on `otea start`).

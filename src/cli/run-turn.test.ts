@@ -1,7 +1,16 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,13 +44,35 @@ appendFileSync(out, 'in ' + process.pid + '\\n');
 setTimeout(() => appendFileSync(out, 'out ' + process.pid + '\\n'), 50);
 `;
 
-// Starts a child of its own, writes both ids and stays.
+// Starts a child of its own, writes both ids and stays. On Windows the child is detached, so that
+// the system does not end it with its parent: only ending the tree does.
 const STAYS = `
 const { spawn } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
-const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore', detached: process.platform === 'win32', windowsHide: true });
 writeFileSync(process.argv[2], JSON.stringify([process.pid, child.pid]));
 setInterval(() => {}, 1000);
+`;
+
+// Says which of the ids it was given run as it starts.
+const PROBE = `
+const { writeFileSync } = require('node:fs');
+const [out, ...ids] = process.argv.slice(2);
+const alive = (id) => { try { process.kill(Number(id), 0); return true; } catch { return false; } };
+writeFileSync(out, JSON.stringify(ids.map(alive)));
+`;
+
+// Hears Ctrl+C and ends a little later, with the code asked.
+const ANSWERS = `
+const { writeFileSync } = require('node:fs');
+process.on('SIGINT', () => {});
+writeFileSync(process.argv[2], 'ready');
+setTimeout(() => process.exit(Number(process.argv[3])), 1500);
+`;
+
+// Says what it was left of the variables about running as Node.
+const VARIABLES = `
+require('node:fs').writeFileSync(process.argv[2], JSON.stringify([process.env.ELECTRON_RUN_AS_NODE ?? null, process.env.OTEA_AS_NODE ?? null]));
 `;
 
 let home: string;
@@ -52,7 +83,15 @@ let noted: number[];
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'otea-run-home-'));
   dir = mkdtempSync(join(tmpdir(), 'otea run '));
-  for (const [name, source] of Object.entries({ echo: ECHO, card: CARD, stays: STAYS })) {
+  const scripts = {
+    echo: ECHO,
+    card: CARD,
+    stays: STAYS,
+    probe: PROBE,
+    answers: ANSWERS,
+    variables: VARIABLES,
+  };
+  for (const [name, source] of Object.entries(scripts)) {
     writeFileSync(join(dir, `${name}.cjs`), source);
   }
   started = [];
@@ -131,6 +170,31 @@ async function idsIn(file: string): Promise<number[]> {
   return ids;
 }
 
+// Puts programs that do nothing under the names of the system's own where a bare name would find
+// them first: the folder the command runs in (Windows) and the start of the PATH.
+function planted(): Record<string, string> {
+  if (process.platform === 'win32') {
+    const other = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
+    copyFileSync(other, join(dir, 'taskkill.exe'));
+    return {};
+  }
+  writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(dir, 'ps'), 0o755);
+  return { PATH: `${dir}${delimiter}${process.env.PATH ?? ''}` };
+}
+
+// Stops otea, once the command is ready, as Ctrl+C does.
+async function interrupted(script_: string, rest: string[], env: Record<string, string> = {}) {
+  const ready = join(dir, 'ready');
+  const trigger = join(dir, 'stop');
+  const run = otea(['run', '--', node, script(script_), ready, ...rest], {
+    env: { TURNS_TEST_STOP_WHEN: trigger, ...env },
+  });
+  await until(() => existsSync(ready), 40_000);
+  writeFileSync(trigger, '');
+  return run.ended;
+}
+
 const ARGS = [
   'two words',
   '"quoted"',
@@ -171,6 +235,29 @@ describe('with the switch off', () => {
     const run = await otea(['run', '--cpu', '500', '--', node, '-e', '']).ended;
     expect(run.code).toBe(0);
   });
+
+  it('leaves Ctrl+C to the command, and ends with its code', async () => {
+    expect((await interrupted('answers', ['5'])).code).toBe(5);
+  });
+});
+
+// The launchers that run Otea on Electron say when the variable that does it is theirs.
+describe.each(['off', 'on'])('Electron\u2019s variable, with turns %s', (turns) => {
+  beforeEach(() => {
+    if (turns === 'on') on();
+  });
+
+  it.each([
+    ['set by Otea\u2019s launcher does not reach the command', { OTEA_AS_NODE: '1' }, [null, null]],
+    ['the person set reaches it', {}, ['1', null]],
+  ])('%s', async (_what, launcher, seen) => {
+    const out = join(dir, 'seen.json');
+    const run = await otea(['run', '--', node, script('variables'), out], {
+      env: { ELECTRON_RUN_AS_NODE: '1', ...launcher },
+    }).ended;
+    expect(run.code).toBe(0);
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(seen);
+  });
 });
 
 describe('with the switch on', () => {
@@ -183,7 +270,7 @@ describe('with the switch on', () => {
     expect(seen).toMatchObject({ args: ARGS, input: 'typed in' });
     expect(seen.turn).toMatch(/^[0-9a-f]{24}$/);
     expect(seen.priority).toBeGreaterThan(0);
-    expect(rows()).toMatchObject([{ state: 'ended', program: 'node', cpu: 4, ram: 4, gpu: 0 }]);
+    expect(rows()).toMatchObject([{ state: 'ended', program: 'node', cpu: 2, ram: 4, gpu: 0 }]);
   });
 
   it('keeps the program and the label, and nothing of the arguments', async () => {
@@ -212,45 +299,31 @@ describe('with the switch on', () => {
     expect(rows().map(({ state }) => state)).toEqual(Array(20).fill('ended'));
   });
 
-  it('gives the card of a killed holder to the next one', async () => {
-    const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
+  it('ends all a killed holder started, and gives the card on only once it is gone', async () => {
+    const env = planted();
+    const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')], { env });
     const ids = await idsIn(join(dir, 'ids'));
-    const out = join(dir, 'next.log');
-    const next = otea(['run', '--gpu', '--', node, script('card'), out]);
+    const out = join(dir, 'next.json');
+    const next = otea(['run', '--gpu', '--', node, script('probe'), out, ...ids.map(String)]);
     await until(() => next.stderr().includes('waiting for a turn'), 40_000);
     expect(next.stderr()).toContain('another turn has the card');
     expect(existsSync(out)).toBe(false);
-    // The holder and its command, both killed with no chance to say anything.
+    // Only otea, with no chance to say anything: nothing here ends what it started.
     holder.child.kill('SIGKILL');
-    for (const pid of ids) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // Windows ended the command with the process that started it.
-      }
-    }
     expect((await next.ended).code).toBe(0);
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual([false, false]);
     expect(rows().map(({ state }) => state)).toEqual(['ended', 'ended']);
   });
 
-  // Elsewhere than Windows the command survives the process that started it: Windows ends it with it.
-  it.runIf(process.platform !== 'win32')(
-    'holds the room while the command of a killed holder still runs',
-    async () => {
-      const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
-      const ids = await idsIn(join(dir, 'ids'));
-      holder.child.kill('SIGKILL');
-      const next = otea(['run', '--gpu', '--', node, '-e', '']);
-      await until(() => next.stderr().includes('another turn has the card'), 40_000);
-      process.kill(ids[0] as number, 'SIGKILL');
-      expect((await next.ended).code).toBe(0);
-    },
-  );
+  it('gives a command that was stopped time to end, and keeps its code', async () => {
+    expect((await interrupted('answers', ['7'])).code).toBe(7);
+    expect(rows()).toMatchObject([{ state: 'ended' }]);
+  });
 
-  it('ends the command and all it started when it is stopped, and gives the turn back', async () => {
+  it('then ends it and all it started, by the system\u2019s own programs', async () => {
     const trigger = join(dir, 'stop');
     const running = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')], {
-      env: { TURNS_TEST_STOP_WHEN: trigger },
+      env: { ...planted(), TURNS_TEST_STOP_WHEN: trigger, TURNS_TEST_GRACE_MS: '300' },
     });
     const ids = await idsIn(join(dir, 'ids'));
     writeFileSync(trigger, '');
@@ -286,7 +359,11 @@ describe('with the switch on', () => {
         '-e',
         `require('node:child_process').spawn(process.execPath, ${JSON.stringify(args)}, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); setInterval(() => {}, 1000);`,
       ],
-      { cwd: dir, env: environment({ OTEA_OWNER_CHECK_MS: '200' }), stdio: 'ignore' },
+      {
+        cwd: dir,
+        env: environment({ OTEA_OWNER_CHECK_MS: '200', TURNS_TEST_GRACE_MS: '300' }),
+        stdio: 'ignore',
+      },
     );
     started.push(caller);
     const running = await idsIn(ids);
@@ -302,8 +379,9 @@ describe('with the switch on', () => {
       `const { status, stderr } = require('node:child_process').spawnSync(process.execPath, ${JSON.stringify([WORKER, 'run', ...extra, '--', node, '-e', ''])}, { encoding: 'utf8' }); process.stderr.write(stderr); process.exit(status);`;
     const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
     await idsIn(join(dir, 'ids'));
-    // Everything the holder left: 3 of 8 cores. An inner one asking for more than that starts at once.
-    const outer = await otea(['run', '--cpu', '3', '--', node, '-e', inner(['--cpu', '6'])]).ended;
+    // Everything the holder left: 5 of 8 cores. An inner one asking for more than the rest starts at
+    // once.
+    const outer = await otea(['run', '--cpu', '5', '--', node, '-e', inner(['--cpu', '6'])]).ended;
     expect(outer).toMatchObject({ code: 0, stderr: '' });
     holder.child.kill('SIGKILL');
     const refused = await otea(['run', '--', node, '-e', inner(['--gpu'])]).ended;
