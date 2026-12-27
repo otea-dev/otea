@@ -38,7 +38,8 @@ export type StoryStep = {
 // A note of a Mermaid sequence: the participants it is over, and the message it follows.
 export type SeqNote = { text: string; over: string[]; after?: string };
 
-export type FormPart = 'view' | 'order' | 'frames' | 'story' | 'notes';
+// `order` is the messages of a sequence, `boxes` those of a timeline or a comparison.
+export type FormPart = 'view' | 'order' | 'boxes' | 'frames' | 'story' | 'notes';
 
 export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undefined {
   const at = new Map(edges.map(({ id }, index) => [id, index]));
@@ -163,7 +164,7 @@ function outOfOrder(places: readonly number[]): Set<number> {
 // One change for each that stands elsewhere among those both versions have; `pairs`: the id each
 // one of `before` has in `after`.
 function moved(
-  what: 'order' | 'story',
+  what: 'order' | 'boxes' | 'story',
   before: readonly string[],
   after: readonly string[],
   pairs: ReadonlyMap<string, string>,
@@ -278,6 +279,15 @@ export function formChanges(
           before.edges.map(({ id }) => id),
           after.edges.map(({ id }) => id),
           ids,
+        )
+      : []),
+    // Where the order places the boxes, standing elsewhere in it says something else.
+    ...(was === is && (is === 'timeline' || is === 'compare')
+      ? moved(
+          'boxes',
+          before.nodes.map(({ id }) => id),
+          after.nodes.map(({ id }) => id),
+          new Map(before.nodes.map(({ id }) => [id, id])),
         )
       : []),
     ...parts(

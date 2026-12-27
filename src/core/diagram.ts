@@ -883,8 +883,14 @@ export function diagramChangeText(change: DiagramChange): string {
   if (change.change === 'form') {
     const { what, id, before, after } = change;
     if (what === 'view') return `changed form: ${changed(change)}`;
-    const part = { order: 'message', frames: 'frame', story: 'story step', notes: 'note' }[what];
-    // Two places of a step, or of a message, are numbers; what it says is never only one.
+    const part = {
+      order: 'message',
+      boxes: 'box',
+      frames: 'frame',
+      story: 'story step',
+      notes: 'note',
+    }[what];
+    // Two places of a step, a message or a box are numbers; what it says is never only one.
     if (before !== undefined && after !== undefined && /^\d+$/.test(before + after))
       return `moved ${part} ${id} in the order: ${before} -> ${after}`;
     const how = before === undefined ? 'added' : after === undefined ? 'removed' : 'changed';

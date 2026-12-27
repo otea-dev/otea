@@ -74,6 +74,7 @@ const PARTS = { boxes: 'box', arrows: 'connection', zones: 'zone' } as const;
 const FORM_SAID = {
   view: 'the form',
   order: 'the order of the messages',
+  boxes: 'the order of the boxes',
   frames: 'the frames',
   story: 'the story',
   notes: 'the notes',

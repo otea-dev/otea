@@ -225,6 +225,19 @@ describe('the forms of a diagram in Otea’s format', () => {
     const dated = (when: string) => read({ format: 1, nodes: [{ id: 'a', when, row: 'r' }] });
     expect(changes(dated('May'), dated('June'))).toEqual(['changed box a: when «May» -> «June»']);
   });
+
+  it('counts the order of the boxes where the order places them: a timeline and a comparison', () => {
+    const of = (view: string | undefined, ids: string[]) =>
+      read({ format: 1, ...(view ? { view } : {}), nodes: ids.map((id) => ({ id })) });
+    for (const view of ['timeline', 'compare']) {
+      expect(changes(of(view, ['a', 'b', 'c']), of(view, ['b', 'c', 'a']))).toEqual([
+        'moved box a in the order: 1 -> 3',
+      ]);
+      // One added before the others moves none of them.
+      expect(changes(of(view, ['a', 'b']), of(view, ['z', 'a', 'b']))).toEqual(['added box z «z»']);
+    }
+    expect(changes(of(undefined, ['a', 'b']), of(undefined, ['b', 'a']))).toEqual([]);
+  });
 });
 
 describe('a Mermaid sequence', () => {
