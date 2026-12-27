@@ -85,21 +85,24 @@ function sequenceAdvice(doc: DiagramDoc): string[] {
   ];
 }
 
-// Two answers from the same one to the same one read as one after the other, when only one happens.
+// Two answers from the same one to the same one, with nothing asked of it in between, read as one
+// after the other when only one happens.
 function rivals(doc: DiagramDoc): string[] {
   if (doc.frames?.length) return [];
-  const answers = new Map<string, string[]>();
+  const last = new Map<string, string>();
   for (const { id, from, to, style } of doc.edges) {
+    // Asked again: its next answer is another one.
+    for (const key of [...last.keys()]) if (JSON.parse(key)[0] === to) last.delete(key);
     if (style !== 'async' || from === to) continue;
     const key = JSON.stringify([from, to]);
-    answers.set(key, [...(answers.get(key) ?? []), id]);
+    const before = last.get(key);
+    if (before !== undefined)
+      return [
+        `Answers ${before} and ${id} go the same way with nothing asked in between: if only one of them happens, put them in a "frames" of kind "either" (see otea diagram sequence); if both do, leave them.`,
+      ];
+    last.set(key, id);
   }
-  const twice = [...answers.values()].find((ids) => ids.length > 1);
-  return twice
-    ? [
-        `Answers ${named(twice)} go the same way, so they read as one after the other: if only one of them happens, put them in a "frames" of kind "either" (see otea diagram sequence).`,
-      ]
-    : [];
+  return [];
 }
 
 // A line of boxes with nothing said on the way: where a thing that changes is best told as a story.

@@ -91,7 +91,7 @@ describe('advice on a diagram', () => {
           style: 'async',
         })),
       },
-      /Answers m0, m1 .*"either"/,
+      /Answers m0 and m1 .*"either"/,
     ],
     [
       'a straight line with no story',
@@ -121,6 +121,23 @@ describe('advice on a diagram', () => {
 
   it("takes the guide's own word for boxes with no arrows", () => {
     expect(advice({ view: 'map', nodes: boxes(2) })).toEqual([]);
+  });
+
+  it('leaves an answer to each question alone', () => {
+    const say = (id: string, from: string, to: string, style?: string) => ({
+      id,
+      from,
+      to,
+      label: id,
+      ...(style ? { style } : {}),
+    });
+    const edges = [
+      say('m1', 'n0', 'n1'),
+      say('m2', 'n1', 'n0', 'async'),
+      say('m3', 'n0', 'n1'),
+      say('m4', 'n1', 'n0', 'async'),
+    ];
+    expect(advice({ view: 'sequence', nodes: boxes(2), edges })).toEqual([]);
   });
 
   it('leaves colour that groups, and a story that says more', () => {
