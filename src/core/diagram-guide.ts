@@ -44,7 +44,9 @@ export function chooserText(): string {
     ...CHOICES.map((each) => `  ${each.en}: ${HOW[each.form] ?? each.form}`),
     'Then ask: does something move through it, or turn into something else on the way (data, an order, a raw material)? If so, add a "story" over the form: the person plays it step by step and sees it change.',
     'Last: what must they not miss (where it gets stuck, the risk, the answer)? Give that box a "color" and leave the others plain; say what a box is with "kind" or "icon"; show a screen with "image". Colour on everything says nothing.',
-    'Draw only what you know: what you were not told is said as not known, never made up. Say in "why" (one sentence, 200 characters at most) what made you choose the form: the person reads it over the drawing. Labels of 40 characters at most, the rest in "description".',
+    'The "title" is the answer in one sentence, in their words, as they would tell it to someone else: not the subject ("Refunds"), but what the drawing says ("Refund it if it is sealed or faulty, never after 60 days"). "why" (one sentence) is a small note on the form chosen. Labels of 40 characters at most, the rest in "description".',
+    'What anyone who knows the matter knows, say it. What only they know (their prices, their tasks), never make up as a fact and never leave as an empty box: put a likely example and say it is one ("for example: ..."), or a suspicion said as one.',
+    'Before you hand it in, read their words again, one by one: does each thing they named or asked ("sometimes", "each with its tasks", "covers everything") have its place in the drawing? Would someone who sees only the drawing, for ten seconds, have the answer? "kind" words (service, store) are for technical readers: leave them out for the rest.',
     'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Check a file before handing it in: otea diagram check <file>.',
     'The assistant, answering the person, writes the same JSON in a ```diagram block of its reply: it is drawn in the conversation.',
   ].join('\n');
@@ -75,6 +77,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     not: 'who says what to whom is the point (sequence), or nothing really follows anything (map).',
     example: {
       format: 1,
+      title: 'A wrong password never leaves the form',
       why: 'What happens to a sign-in, and where it can end',
       nodes: [
         box('form', 'Sign-in form'),
@@ -95,6 +98,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     example: {
       format: 1,
       view: 'map',
+      title: 'The shop is two jobs: selling, and what comes after',
       why: 'What the shop is made of, not an order',
       zones: [
         { id: 'sell', label: 'Selling' },
@@ -114,6 +118,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     example: {
       format: 1,
       view: 'sequence',
+      title: 'You get a receipt only once the bank accepts',
       why: 'The order of the messages is what breaks',
       nodes: [box('you', 'You', { icon: 'person' }), box('app', 'App'), box('bank', 'Bank')],
       edges: [
@@ -142,6 +147,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     example: {
       format: 1,
       view: 'timeline',
+      title: 'Launch on 1 April, two weeks after the freeze',
       why: 'The dates are the decision',
       zones: [
         { id: 'before', label: 'Before launch' },
@@ -161,6 +167,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     example: {
       format: 1,
       view: 'compare',
+      title: 'Our server costs the same always; the cloud saves us the upkeep',
       why: 'Two ways to host, on what decides it',
       zones: [
         { id: 'own', label: 'Our own server' },
@@ -179,6 +186,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     not: 'the steps would only repeat the labels already drawn.',
     example: {
       format: 1,
+      title: 'Nothing is packed until it is paid',
       why: 'What the order becomes at each stop',
       nodes: [box('shop', 'Shop'), box('pay', 'Payments'), box('store', 'Warehouse')],
       edges: [line('e1', 'shop', 'pay'), line('e2', 'pay', 'store')],

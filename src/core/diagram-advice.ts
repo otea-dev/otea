@@ -194,8 +194,46 @@ function story(doc: DiagramDoc): string[] {
     : [];
 }
 
+// Mermaid has no place Otea reads a title from.
+function untitled(doc: DiagramDoc): string[] {
+  return doc.title === undefined && doc.from !== 'mermaid'
+    ? ['No "title": the person looks for the answer first; say it there, in one sentence.']
+    : [];
+}
+
+const EMPTY =
+  /(?<!\p{L})(?:por completar|a completar|completar|por definir|pendiente de completar|to be completed|to be defined|to do|tbd|fill in)(?!\p{L})/iu;
+
+function empty(doc: DiagramDoc): string[] {
+  const ids = doc.nodes
+    .filter(({ label, description }) => EMPTY.test(label) || EMPTY.test(description ?? ''))
+    .map(({ id }) => id);
+  return ids.length > 1
+    ? [
+        `Boxes left to fill in (${named(ids)}): they tell the person nothing; put a likely example and say it is one, or leave them out.`,
+      ]
+    : [];
+}
+
+// A group round everything groups nothing.
+function oneGroup(doc: DiagramDoc): string[] {
+  const [zone, more] = doc.zones;
+  return (doc.view ?? 'flow') === 'flow' &&
+    zone !== undefined &&
+    more === undefined &&
+    doc.nodes.length > 2 &&
+    doc.nodes.every((node) => node.zone === zone.id)
+    ? [
+        `One group (${zone.id}) holds every box, so it groups nothing: make each part a group with its own boxes in it, or leave it out.`,
+      ]
+    : [];
+}
+
 export function diagramAdvice(doc: DiagramDoc): string[] {
   return [
+    ...untitled(doc),
+    ...empty(doc),
+    ...oneGroup(doc),
     ...tooMany(doc),
     ...longLabels(doc),
     ...sequenceAdvice(doc),

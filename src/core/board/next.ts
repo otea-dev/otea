@@ -765,8 +765,8 @@ function lacking(lines: readonly string[]): string[] {
 function diagramLine(lang: Lang, id: string): string {
   const read = `otea show ${id} --diagram all`;
   return lang === 'es'
-    ? `como archivo .diagram.json o .mmd (Mermaid). Piensa qué debe entender la persona y elige (${chooserLine(lang)}); formato y ejemplo: otea diagram <forma>. Di por qué en why; viste cajas solo si ayuda. Mismos id entre rondas; detalles en description, no en más cajas; línea solo si hay relación real; grupos como zonas. Léelo: ${read}`
-    : `as .diagram.json or .mmd (Mermaid). Think what the person has to understand, then choose (${chooserLine(lang)}); format and example: otea diagram <form>. Say why in why; dress boxes only if it helps. Same ids every round; details in description, not more boxes; a line only for a real relation; groups as zones. Read it: ${read}`;
+    ? `como archivo .diagram.json o .mmd (Mermaid). Piensa qué debe entender la persona y elige (${chooserLine(lang)}); formato y ejemplo: otea diagram <forma>. La respuesta en title, por qué esa forma en why; viste cajas solo si ayuda. Mismos id entre rondas; detalles en description, no en más cajas; línea solo si hay relación real; grupos como zonas. Léelo: ${read}`
+    : `as .diagram.json or .mmd (Mermaid). Think what the person has to understand, then choose (${chooserLine(lang)}); format and example: otea diagram <form>. The answer in title, why this form in why; dress boxes only if it helps. Same ids every round; details in description, not more boxes; a line only for a real relation; groups as zones. Read it: ${read}`;
 }
 
 // After a send-back: the diagram to start from, so one change asked is one change made. Said only

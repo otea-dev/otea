@@ -4,7 +4,7 @@ import { diagramAdvice } from './diagram-advice.ts';
 import { exampleFile, GUIDE_FORMS } from './diagram-guide.ts';
 
 const advice = (file: Record<string, unknown>) => {
-  const read = readDiagramJson(JSON.stringify({ format: 1, ...file }));
+  const read = readDiagramJson(JSON.stringify({ format: 1, title: 'What it says', ...file }));
   if (!read.ok) throw new Error(read.why);
   return diagramAdvice(read.doc);
 };
@@ -100,6 +100,17 @@ describe('advice on a diagram', () => {
         edges: [0, 1, 2].map((n) => ({ id: `e${n}`, from: `n${n}`, to: `n${n + 1}` })),
       },
       /straight line.*"story"/,
+    ],
+    ['no title', { title: undefined, nodes: boxes(2) }, /No "title"/],
+    [
+      'boxes left to fill in',
+      { nodes: boxes(3, () => ({ description: 'Tareas: por completar' })) },
+      /left to fill in \(n0, n1, n2\)/,
+    ],
+    [
+      'one group round everything',
+      { zones: [{ id: 'all', label: 'All' }], nodes: boxes(3, () => ({ zone: 'all' })) },
+      /One group \(all\)/,
     ],
     ['a view Otea does not have', { view: 'gantt', nodes: boxes(2) }, /view «gantt»/],
   ])('says %s', (_, file, said) => {
