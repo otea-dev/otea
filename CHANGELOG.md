@@ -15,6 +15,24 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.34.0](https://github.com/otea-dev/otea/compare/v0.33.3...v0.34.0) (2026-12-27)
+
+
+### Features
+
+* answers you can see, copies agents left behind, one notice for boards with no agent ([0219dc9](https://github.com/otea-dev/otea/commit/0219dc91c2d9a81db317a5ffd05c000ae94123c4))
+
+
+### Bug fixes
+
+* **cli:** a claim's copy, the handoff's commit and the tidy follow one rule for whose branch it is ([c9299f6](https://github.com/otea-dev/otea/commit/c9299f60723924390f6c6526a67b170731a5c030))
+* **cli:** a refused handoff never says to commit on the branch it refuses, and a branch on another remote has a way out ([9577154](https://github.com/otea-dev/otea/commit/95771542fc6d30528da731d9f1559b3c4a9397bc))
+
+
+### Performance
+
+* **cli:** shorter answers for agents in show, next, list and pending ([4102923](https://github.com/otea-dev/otea/commit/410292376d1b39571a8ab51647ed9e1c4fbeb315))
+
 ## [0.33.3](https://github.com/otea-dev/otea/compare/v0.33.2...v0.33.3) (2026-12-26)
 
 
