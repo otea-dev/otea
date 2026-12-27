@@ -1,0 +1,144 @@
+// A comparison: one column for each option (a zone), one line for each row, so a row is read
+// across. The boxes that say no row take lines of their own after those, in their column's order.
+// On a phone the columns stay side by side and each row is named over its line.
+
+import { boxHeight } from '../box-size.ts';
+import { BOX, type Positions, setSpot } from '../layout.ts';
+import type { DrawnNode } from '../model.ts';
+import { boundsOf, type Line, linesIn, type Ordered, type Scene } from './scene.ts';
+
+export const COMPARE = {
+  gap: 28,
+  narrowGap: 14,
+  // The column of the rows' names on the desk.
+  names: 150,
+  stack: 10,
+  between: 26,
+  head: 22,
+} as const;
+
+export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene {
+  const zoneIds = new Set(zones.map((z) => z.id));
+  const optionOf = (n: DrawnNode) => (n.zone && zoneIds.has(n.zone) ? n.zone : '');
+  const used = new Set(nodes.map(optionOf));
+  // The options in the file's order; what is in none comes last.
+  const options = [...zones.map((z) => z.id), ''].filter((id) => used.has(id));
+  const rows: { name?: string; cells: Map<string, DrawnNode[]> }[] = [];
+  const named = new Map<string, number>();
+  for (const n of nodes) {
+    if (n.row === undefined) continue;
+    let at = named.get(n.row);
+    if (at === undefined) {
+      at = rows.push({ name: n.row, cells: new Map() }) - 1;
+      named.set(n.row, at);
+    }
+    const cell = rows[at]?.cells.get(optionOf(n));
+    if (cell) cell.push(n);
+    else rows[at]?.cells.set(optionOf(n), [n]);
+  }
+  const loose = rows.length;
+  const taken = new Map<string, number>();
+  for (const n of nodes) {
+    if (n.row !== undefined) continue;
+    const option = optionOf(n);
+    const i = taken.get(option) ?? 0;
+    taken.set(option, i + 1);
+    const at = loose + i;
+    rows[at] ??= { cells: new Map() };
+    rows[at]?.cells.set(option, [n]);
+  }
+
+  const gap = narrow ? COMPARE.narrowGap : COMPARE.gap;
+  const left = !narrow && named.size ? COMPARE.names + 18 : 0;
+  const xOf = (i: number) => left + i * (BOX.w + gap);
+  const width = xOf(options.length - 1) + BOX.w;
+
+  const positions: Positions = {};
+  const texts: Scene['texts'] = [];
+  const lines: Line[] = [];
+  const heads = new Set<string>();
+
+  const titles = options.map((id) => zones.find((z) => z.id === id));
+  const headRows = Math.max(1, ...titles.map((z) => linesIn(z?.label ?? '', BOX.w - 16, 9).length));
+  const headTall = headRows * COMPARE.head + 12;
+  const headTop = -headTall - 8;
+  titles.forEach((zone, i) => {
+    if (!zone) return;
+    const key = `head:${zone.id}`;
+    heads.add(key);
+    texts.push({
+      key,
+      kind: 'head',
+      rect: { x: xOf(i), y: headTop, w: BOX.w, h: headTall },
+      text: zone.label,
+      align: 'centre',
+      hue: zone.color,
+    });
+  });
+
+  let y = 14;
+  rows.forEach((row, r) => {
+    if (row.name !== undefined) {
+      if (narrow) {
+        const tall = linesIn(row.name, Math.min(width, 340), 8).length * 19;
+        texts.push({
+          key: `row:${r}`,
+          kind: 'row',
+          rect: { x: 0, y, w: Math.min(width, 340), h: tall },
+          text: row.name,
+        });
+        y += tall + 8;
+      } else {
+        const tall = linesIn(row.name, COMPARE.names, 8).length * 19;
+        texts.push({
+          key: `row:${r}`,
+          kind: 'row',
+          rect: { x: 0, y: y + Math.max(0, (BOX.h - tall) / 2), w: COMPARE.names, h: tall },
+          text: row.name,
+        });
+      }
+    }
+    let tallest: number = BOX.h;
+    options.forEach((option, i) => {
+      let at = y;
+      for (const n of row.cells.get(option) ?? []) {
+        setSpot(positions, n.id, { x: xOf(i), y: at });
+        at += boxHeight(n) + COMPARE.stack;
+      }
+      tallest = Math.max(tallest, at - y - COMPARE.stack);
+    });
+    const named_ = texts.find((t) => t.key === `row:${r}`);
+    if (!narrow && named_) tallest = Math.max(tallest, named_.rect.h);
+    y += tallest + COMPARE.between;
+    if (r < rows.length - 1)
+      lines.push({
+        key: `row:${r}`,
+        from: { x: 0, y: y - COMPARE.between / 2 },
+        to: { x: width, y: y - COMPARE.between / 2 },
+        kind: 'row',
+      });
+  });
+
+  const bottom = y - COMPARE.between + 14;
+  const grounds: Scene['grounds'] = options.flatMap((id, i) =>
+    id
+      ? [
+          {
+            key: id,
+            zone: id,
+            rect: { x: xOf(i) - 7, y: headTop - 6, w: BOX.w + 14, h: bottom - headTop + 6 },
+          },
+        ]
+      : [],
+  );
+  const scene = {
+    positions,
+    grounds,
+    lines,
+    dots: [],
+    texts,
+    areas: [],
+    heads: { boxes: new Set<string>(), texts: heads, top: headTop - 6, foot: 4 },
+  };
+  return { ...scene, bounds: boundsOf(scene, nodes) };
+}

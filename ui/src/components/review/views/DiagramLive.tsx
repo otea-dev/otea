@@ -206,6 +206,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
           if (review.diagramMode) review.diagramMode.current = mode;
         }}
         lost={lost}
+        pictures={read?.pictures}
+        wasPictures={read?.wasPictures}
         mine={mine}
         notes={notes}
         saved={saved === 'unread' ? NOWHERE.positions : saved.positions}

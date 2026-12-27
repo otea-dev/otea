@@ -25,17 +25,17 @@ export type DetailLine = { text: string; bullet: boolean };
 
 const BULLET = /^\s*(?:[-*•·+–]|\d{1,2}[.)])\s+/;
 
-function wrap(text: string): string[] {
+export function wrapText(text: string, chars: number): string[] {
   const out: string[] = [];
   let line = '';
   for (let word of text.split(/\s+/).filter(Boolean)) {
-    if (line && line.length + 1 + word.length > DETAIL_CHARS) {
+    if (line && line.length + 1 + word.length > chars) {
       out.push(line);
       line = '';
     }
-    while (word.length > DETAIL_CHARS) {
-      out.push(word.slice(0, DETAIL_CHARS));
-      word = word.slice(DETAIL_CHARS);
+    while (word.length > chars) {
+      out.push(word.slice(0, chars));
+      word = word.slice(chars);
     }
     line = line ? `${line} ${word}` : word;
   }
@@ -52,7 +52,7 @@ export function detailLines(description: string | undefined): DetailLine[] {
     .filter(Boolean);
   const list = parts.length > 1;
   const lines = parts.flatMap((part) =>
-    wrap(part).map((text, i) => ({ text, bullet: list && i === 0 })),
+    wrapText(part, DETAIL_CHARS).map((text, i) => ({ text, bullet: list && i === 0 })),
   );
   if (lines.length <= DETAIL_MAX) return lines;
   const kept = lines.slice(0, DETAIL_MAX);
@@ -61,8 +61,15 @@ export function detailLines(description: string | undefined): DetailLine[] {
   return kept;
 }
 
-export function boxHeight(node: { description?: string | undefined }): number {
+// What a picture takes in its box, under the words; it is shown whole in that room.
+export const PICTURE = 112;
+
+export function boxHeight(node: {
+  description?: string | undefined;
+  picture?: number | undefined;
+}): number {
   const lines = detailLines(node.description).length;
+  if (node.picture !== undefined) return DETAIL_HEAD + lines * DETAIL_LINE + PICTURE + DETAIL_PAD;
   return lines ? DETAIL_HEAD + lines * DETAIL_LINE + DETAIL_PAD : BOX.h;
 }
 

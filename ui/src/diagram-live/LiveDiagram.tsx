@@ -17,6 +17,7 @@ import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
+import { formScene } from './forms/form.ts';
 import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
@@ -57,7 +58,9 @@ import {
   keyOf,
   newEdgeId,
   newNodeId,
+  type Pictures,
   type Point,
+  pictured,
   type Target,
   targetOf,
   targetOfProposal,
@@ -82,6 +85,9 @@ export type LiveDiagramProps = {
   changes?: readonly DiagramChange[] | undefined;
   // Why the round before could not be compared with.
   lost?: string | undefined;
+  // The pictures its boxes name, and those of the round before: the item's evidence by file name.
+  pictures?: Pictures | undefined;
+  wasPictures?: Pictures | undefined;
   mine: readonly Mine[];
   notes: readonly Said[];
   // Where the person put the boxes, and how they shaped arrows by hand, as the server keeps them.
@@ -152,6 +158,8 @@ export default function LiveDiagram({
   was,
   changes,
   lost,
+  pictures,
+  wasPictures,
   mine,
   notes,
   saved,
@@ -243,9 +251,10 @@ export default function LiveDiagram({
   const [chosen, setChosen] = useState<Looks>();
   const [styling, setStyling] = useState(false);
   const told = useRef(false);
-  // Boxes are carried on the desk; changes are asked for only where the round can take them.
-  const movable = !phone;
-  const editable = movable && !!onPropose;
+  // Boxes are carried on the desk, but not where the order places them (a sequence, a timeline, a
+  // comparison); changes are asked for only where the round can take them.
+  const movable = !phone && !doc.view;
+  const editable = !phone && !!onPropose;
 
   // Another file or version: nothing held from the last one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when the picture changes
@@ -277,11 +286,14 @@ export default function LiveDiagram({
     return list;
   }, [mine, fresh, drop]);
   const compared_view = useMemo(
-    () => drawn(doc, was, changes ?? [], proposals),
-    [doc, was, changes, proposals],
+    () => pictured(drawn(doc, was, changes ?? [], proposals), pictures, wasPictures),
+    [doc, was, changes, proposals, pictures, wasPictures],
   );
   // The file alone: no removed box or line, no mark and no name it had. The person's own stay.
-  const final_view = useMemo(() => drawn(doc, undefined, [], proposals), [doc, proposals]);
+  const final_view = useMemo(
+    () => pictured(drawn(doc, undefined, [], proposals), pictures),
+    [doc, proposals, pictures],
+  );
   const view = final ? final_view : compared_view;
 
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
@@ -319,8 +331,11 @@ export default function LiveDiagram({
     [ready, was, doc, stored, shape],
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
+  // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
+  const scene = useMemo(() => (ready ? formScene(view, phone) : undefined), [ready, view, phone]);
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
+    if (scene) return scene.positions;
     // The places of the round before are for comparing with it: the file alone is laid out by
     // itself, so no gap is left where a box was.
     const held: Positions = final ? {} : { ...base };
@@ -331,7 +346,7 @@ export default function LiveDiagram({
     const theirs = new Set([...Object.keys(kept), ...moved, ...(drop ? [drop.node] : [])]);
     // What is being put somewhere stands there: the others make way.
     return arrange(view, all, shape, theirs, new Set(drop ? [drop.node] : []));
-  }, [ready, final, base, kept, local, moved, view, changes, drop, shape]);
+  }, [ready, scene, final, base, kept, local, moved, view, changes, drop, shape]);
   // What a shape of each arrow of the file is made for, as the file has it.
   const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
@@ -791,7 +806,10 @@ export default function LiveDiagram({
 
   function addBox(where: Point) {
     if (fresh) return;
-    const zone = [...zoneRects(view.nodes, view.zones, positions)]
+    const grounds: [string, { x: number; y: number; w: number; h: number }][] = scene
+      ? scene.grounds.map((g) => [g.zone, g.rect])
+      : [...zoneRects(view.nodes, view.zones, positions)];
+    const zone = grounds
       .filter(
         ([, r]) => where.x > r.x && where.x < r.x + r.w && where.y > r.y && where.y < r.y + r.h,
       )
@@ -1088,6 +1106,8 @@ export default function LiveDiagram({
         arrows={arrowLooks}
         zoneHues={zoneHues}
         positions={positions}
+        scene={scene}
+        narrow={phone}
         stage={`${id}`}
         selection={selection}
         pins={pins}
@@ -1293,7 +1313,8 @@ export default function LiveDiagram({
         </div>
       ) : null}
 
-      {!phone && asWritten.some((e) => e.style && e.style !== 'sync') ? (
+      {/* In a Mermaid sequence a dashed message is a reply: «no espera» would not be true of it. */}
+      {!phone && !view.mermaid && asWritten.some((e) => e.style && e.style !== 'sync') ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
             .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))

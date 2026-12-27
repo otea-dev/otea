@@ -78,11 +78,26 @@ export function changeRows(
 ): ChangeRow[] {
   const zone = (id: string | undefined, zones: Drawn['zones']) =>
     id === undefined ? t('live.noZone') : (zones.find((z) => z.id === id)?.label ?? id);
-  return changes.map((c): ChangeRow => {
+  return changes.map((c, at): ChangeRow => {
     if (c.change === 'retitled')
       return { key: 'title', change: c.change, text: t('live.retitled') };
-    if (c.change === 'form')
-      return { key: `form:${c.what}:${c.id}`, change: 'retitled', text: t('live.reshaped') };
+    if (c.change === 'form') {
+      // Its place in the list: a note read from Mermaid and edited is one removed and one added
+      // under the same number.
+      const key = `form:${c.what}:${c.id}:${at}`;
+      if (c.what === 'order' || c.what === 'boxes') {
+        const target: Target = c.what === 'order' ? { edge: c.id ?? '' } : { node: c.id ?? '' };
+        return {
+          key,
+          change: 'changed',
+          text: targetName(drawn, target),
+          sub: t('live.field.order'),
+          target,
+        };
+      }
+      const what = c.what === 'view' ? 'live.reshaped' : (`live.reshaped.${c.what}` as const);
+      return { key, change: 'retitled', text: t(what) };
+    }
     const key = `${c.change}:${c.what}:${c.id}`;
     if (c.what === 'zone') {
       const label = drawn.zones.find((z) => z.id === c.id)?.label ?? c.id;
@@ -272,14 +287,21 @@ export function ListPanel({
     drawn.zones.find((z) => z.id === id)?.label ?? t('live.noZone');
   return (
     <Panel title={t('live.listTitle')} onClose={onClose}>
-      <h3>{t('live.listBoxes')}</h3>
+      <h3>{t(drawn.form === 'sequence' ? 'live.listParticipants' : 'live.listBoxes')}</h3>
       <ul className="dl-names">
         {drawn.nodes.map((n) => (
           <li key={n.id}>
             <button type="button" onClick={() => onGo({ node: n.id })}>
               <b>{n.label}</b>
               <i>
-                {[kindWord(n.kind), zoneName(n.zone), n.mark && markTag(n.mark), mineTag(n)]
+                {[
+                  n.when,
+                  n.row,
+                  kindWord(n.kind),
+                  zoneName(n.zone),
+                  n.mark && markTag(n.mark),
+                  mineTag(n),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </i>
@@ -287,17 +309,35 @@ export function ListPanel({
           </li>
         ))}
       </ul>
-      {drawn.edges.length ? <h3>{t('live.listEdges')}</h3> : null}
+      {drawn.edges.length ? (
+        <h3>{t(drawn.form === 'sequence' ? 'live.listMessages' : 'live.listEdges')}</h3>
+      ) : null}
       <ul className="dl-names">
-        {drawn.edges.map((e) => (
+        {drawn.edges.map((e, i) => (
           <li key={e.id}>
             <button type="button" onClick={() => onGo({ edge: e.id })}>
-              <b>{targetName(drawn, { edge: e.id })}</b>
+              <b>
+                {drawn.form === 'sequence' ? `${i + 1}. ` : ''}
+                {targetName(drawn, { edge: e.id })}
+              </b>
               <i>{[e.label, e.mark && markTag(e.mark), mineTag(e)].filter(Boolean).join(' · ')}</i>
             </button>
           </li>
         ))}
       </ul>
+      {drawn.notes?.length ? (
+        <ul className="dl-names">
+          {drawn.notes.map((n, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the notes of one file, never reordered
+            <li key={i}>
+              <p>
+                <b>{n.over.map((id) => boxName(drawn, id)).join(', ')}</b>
+                <i>{n.text}</i>
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </Panel>
   );
 }

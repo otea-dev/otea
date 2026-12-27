@@ -232,6 +232,26 @@ function Choose({
 
 const STYLES = ['sync', 'async', 'secret'] as const;
 
+// Which message of the sequence it is, the frames it is in and how it travels, as far as the file
+// says it.
+export function messageWords(drawn: Drawn, edge: DrawnEdge): string {
+  const at = drawn.edges.findIndex((e) => e.id === edge.id);
+  const place = (id: string) => drawn.edges.findIndex((e) => e.id === id);
+  const inside = (drawn.frames ?? []).filter((f) => place(f.from) <= at && at <= place(f.to));
+  return [
+    t('live.message', { n: at + 1, of: drawn.edges.length }),
+    edge.arrow === 'cross' ? t('live.message.lost') : '',
+    !drawn.mermaid && edge.style && edge.style !== 'sync' ? t(`live.style.${edge.style}`) : '',
+    ...inside.map((f) =>
+      t('live.message.in', {
+        what: [t(`live.frame.${f.kind}`), f.label].filter(Boolean).join(' · '),
+      }),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function Card({
   target,
   drawn,
@@ -264,6 +284,9 @@ export function Card({
 
   const name = (id: string) => drawn.nodes.find((n) => n.id === id)?.label ?? id;
   const zoneName = (id: string | undefined) => zones.find((z) => z.id === id)?.label;
+  // A sequence's message is said by its place; a dashed one read from Mermaid is a reply, never
+  // «does not wait».
+  const message = drawn.form === 'sequence' && edge ? messageWords(drawn, edge) : undefined;
   const gone = item.mark === 'removed';
   const removing = item.mine.includes('removed');
   const own = item.mine.includes('new');
@@ -281,7 +304,7 @@ export function Card({
           {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
             ? [kindWord(node.kind), zoneName(node.zone)].filter(Boolean).join(' · ')
-            : `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`}
+            : (message ?? `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`)}
         </p>
         <button
           type="button"

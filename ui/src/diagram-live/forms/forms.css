@@ -1,0 +1,218 @@
+/* What the sequence, the timeline and the comparison add to the canvas, in its own hand: hairlines,
+   the serif for the words, no colour that says nothing. The sizes here are the ones the geometry
+   measures with (sequence.ts, timeline.ts, compare.ts). */
+
+.dl-form-line {
+  stroke: var(--rule-2);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-form-line[data-kind="lifeline"] {
+  stroke: color-mix(in oklab, var(--lane) 55%, var(--rule-2));
+  stroke-dasharray: 3 5;
+}
+.dl-form-line[data-kind="axis"] {
+  stroke: var(--lane);
+  stroke-width: 2px;
+}
+.dl-form-line[data-kind="stem"] {
+  stroke: var(--lane);
+}
+.dl-form-line[data-kind="branch"] {
+  stroke: var(--lane);
+  stroke-dasharray: 6 5;
+}
+.dl-form-dot {
+  fill: var(--sheet);
+  stroke: var(--lane);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-form-area {
+  fill: color-mix(in oklab, var(--well) 55%, transparent);
+  stroke: var(--rule-2);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.dl-form-text,
+.dl-why {
+  position: absolute;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.dl-form-text p {
+  margin: 0;
+}
+.dl-form-text[data-align="centre"] {
+  text-align: center;
+}
+.dl-form-text[data-kind="when"] {
+  font: italic 400 13px / 17px var(--serif);
+}
+/* on the ground, so the stem passes behind the words */
+.dl-form-text[data-kind="when"] p span {
+  background: var(--ground);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0 3px;
+}
+.dl-form-text[data-kind="row"] {
+  font: italic 400 15px / 19px var(--serif);
+  color: var(--ink);
+}
+.dl-form-text[data-kind="head"] {
+  display: grid;
+  align-content: center;
+  font: 460 17px / 22px var(--serif);
+  color: var(--ink);
+}
+.dl-form-text[data-kind="head"][data-hue] p,
+.dl-form-text[data-kind="period"][data-hue] p {
+  color: var(--hue-ink);
+}
+.dl-form-text[data-kind="period"] {
+  font: italic 400 16px / 22px var(--serif);
+}
+.dl-form-text[data-kind="frame"],
+.dl-form-text[data-kind="branch"] {
+  box-sizing: border-box;
+  padding: 5px 12px 0;
+  font: italic 400 12.5px / 16px var(--serif);
+}
+.dl-form-text[data-kind="branch"] {
+  padding-top: 0;
+}
+.dl-form-text:is([data-kind="frame"], [data-kind="branch"]) p {
+  width: fit-content;
+  max-width: 100%;
+  padding-right: 6px;
+  background: color-mix(in oklab, var(--well) 55%, var(--ground));
+}
+.dl-form-text:is([data-kind="frame"], [data-kind="branch"]) b {
+  font-weight: 600;
+  margin-right: 8px;
+  color: var(--ink);
+}
+.dl-form-text[data-kind="note"] {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 4px 14px 4px 4px;
+  background: var(--sheet);
+  font: italic 400 12.5px / 16px var(--serif);
+  text-align: center;
+}
+.dl-view[data-narrow]
+  .dl-form-text:is([data-kind="frame"], [data-kind="branch"], [data-kind="note"]) {
+  font-size: 15px;
+  line-height: 19px;
+}
+.dl-view[data-narrow] .dl-label {
+  font-size: 15px;
+}
+
+/* the words of a message are the drawing: they stay while there is room to read them */
+.dl-view[data-form="sequence"][data-level="mid"] .dl-edge .dl-label {
+  display: inline;
+}
+.dl-view[data-form] .dl-edge .dl-start {
+  display: none;
+}
+/* a head of a message that is solid */
+.dl-view[data-form="sequence"] .dl-head {
+  stroke-linejoin: round;
+}
+.dl-view[data-form="sequence"] .dl-head[data-solid] {
+  fill: var(--lane);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-mark="added"] .dl-head[data-solid] {
+  fill: var(--plus);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-mark="removed"] .dl-head[data-solid] {
+  fill: var(--minus);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-sel] .dl-head[data-solid],
+.dl-view[data-form="sequence"] .dl-edge[data-mine] .dl-head[data-solid] {
+  fill: var(--you);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-hue] .dl-head[data-solid] {
+  fill: var(--hue-edge);
+}
+
+.dl-names p {
+  margin: 0;
+  padding: 5px 0;
+}
+
+.dl-map-line {
+  stroke: var(--lane);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* a zone as a period or a group of participants: its name inside, centred */
+.dl-zone-name[data-band] {
+  text-anchor: middle;
+  font-size: 14px;
+}
+
+/* what stays at the top while the rest is read */
+.dl-heads {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+}
+.dl-heads-ground {
+  position: absolute;
+  z-index: -1;
+  visibility: hidden;
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--ground);
+}
+.dl-heads[data-stuck] .dl-heads-ground {
+  visibility: visible;
+}
+
+/* why this form, said once over the drawing, in the agent's words */
+.dl-why {
+  font: italic 400 16px / 21px var(--serif);
+  color: var(--ink-2);
+}
+.dl-why span {
+  color: var(--ink-3);
+  margin-right: 8px;
+}
+
+/* a picture, whole, in its box */
+.dl-picture {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  height: 104px;
+  margin: 4px -12px 0 6px;
+  overflow: hidden;
+  font: italic 400 12.5px var(--serif);
+  color: var(--ink-3);
+  text-align: center;
+}
+.dl-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 104px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.dl-box[data-picture] {
+  grid-template-rows: 24px 24px;
+  grid-auto-rows: auto;
+  align-content: start;
+}
+.dl-view[data-level="far"] .dl-picture {
+  display: none;
+}

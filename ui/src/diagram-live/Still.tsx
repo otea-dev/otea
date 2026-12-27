@@ -4,10 +4,11 @@
 import { type CSSProperties, type Ref, useEffect, useMemo, useState } from 'react';
 import { compareDiagrams, type DiagramDoc } from '../../../src/core/diagram.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
-import { type DiagramLayout, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
+import { type DiagramLayout, fetchDiagram, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
 import { usePhone } from '../hooks.ts';
 import { boxHeight } from './box-size.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
+import { formScene } from './forms/form.ts';
 import { handsDrawn, madeFor } from './hand.ts';
 import {
   arrange,
@@ -20,7 +21,7 @@ import {
   zoneRects,
 } from './layout.ts';
 import { dressArrow, dressBox, fittingLooks, type Looks, lookOn, NO_LOOKS } from './looks.ts';
-import { drawn } from './model.ts';
+import { drawn, type Pictures, pictured } from './model.ts';
 import { useStyle } from './style-pref.ts';
 import './live.css';
 import './looks.css';
@@ -49,6 +50,23 @@ function useKept(item: string, file: string) {
   return kept;
 }
 
+// The pictures the boxes name, asked of the server only for a file that names one.
+function usePictures(item: string, file: string, doc: DiagramDoc): Pictures | undefined {
+  const named = doc.nodes.some((n) => n.image);
+  const [pictures, setPictures] = useState<Pictures>();
+  useEffect(() => {
+    setPictures(undefined);
+    if (!named) return;
+    const stop = new AbortController();
+    fetchDiagram(item, file, stop.signal).then(
+      (read) => !stop.signal.aborted && setPictures(read.pictures),
+      () => {},
+    );
+    return () => stop.abort();
+  }, [item, file, named]);
+  return pictures;
+}
+
 export default function Still({
   item,
   file,
@@ -75,22 +93,28 @@ export default function Still({
   const phone = usePhone();
   const usual = useStyle();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
+  const pictures = usePictures(item, file, doc);
   const view = useMemo(
     () =>
-      drawn(
-        doc,
-        undefined,
-        changes.filter((c) => c.change === 'added'),
-        [],
+      pictured(
+        drawn(
+          doc,
+          undefined,
+          changes.filter((c) => c.change === 'added'),
+          [],
+        ),
+        pictures,
       ),
-    [doc, changes],
+    [doc, changes, pictures],
   );
+  const scene = useMemo(() => formScene(view, phone), [view, phone]);
   const positions = useMemo<Positions>(() => {
     if (!kept) return {};
+    if (scene) return scene.positions;
     const places = keptPlaces(kept.layout.positions, view, changes);
     const shape = arrangementShape(phone, Object.keys(kept.layout.positions).length > 0);
     return arrange(view, places, shape, new Set(Object.keys(places)));
-  }, [kept, view, changes, phone]);
+  }, [kept, scene, view, changes, phone]);
   const style = kept?.looks.style ?? usual;
   const made = useMemo(() => madeFor(doc.edges), [doc]);
   const hands = useMemo(
@@ -113,13 +137,15 @@ export default function Still({
     [view, style],
   );
   // The frame takes the drawing's own proportions.
-  const all = union([
-    ...view.nodes.flatMap((n) => {
-      const p = spotOf(positions, n.id);
-      return p ? [{ x: p.x, y: p.y, w: BOX.w, h: boxHeight(n) }] : [];
-    }),
-    ...zoneRects(view.nodes, view.zones, positions).values(),
-  ]);
+  const all =
+    scene?.bounds ??
+    union([
+      ...view.nodes.flatMap((n) => {
+        const p = spotOf(positions, n.id);
+        return p ? [{ x: p.x, y: p.y, w: BOX.w, h: boxHeight(n) }] : [];
+      }),
+      ...zoneRects(view.nodes, view.zones, positions).values(),
+    ]);
   if (!kept || !all) return <div className="dl-still" data-big={big || undefined} />;
   const frame: CSSProperties = big
     ? {}
@@ -142,6 +168,8 @@ export default function Still({
         arrows={arrows}
         zoneHues={zoneHues}
         positions={positions}
+        scene={scene}
+        narrow={phone}
         hands={hands}
         stage={`${item}/${file}`}
         selection={NONE}
@@ -152,7 +180,8 @@ export default function Still({
         renaming={undefined}
         inset={INSET}
         map={false}
-        still
+        // Enlarged, a form is read from its start at a size that reads, as in the review.
+        still={!(big && scene)}
         onSelect={none}
         onMove={none}
         onDropZone={none}

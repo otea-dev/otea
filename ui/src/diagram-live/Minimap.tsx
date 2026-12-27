@@ -30,6 +30,8 @@ type Props = {
   dressed: ReadonlyMap<string, Dressed>;
   positions: Positions;
   zones: ReadonlyMap<string, Rect>;
+  // The lines of a sequence, a timeline or a comparison.
+  lines?: readonly { key: string; from: Point; to: Point }[] | undefined;
   frameRef: Ref<SVGRectElement>;
   onGo: (world: Point) => void;
 };
@@ -40,6 +42,7 @@ export const Minimap = memo(function Minimap({
   dressed,
   positions,
   zones,
+  lines,
   frameRef,
   onGo,
 }: Props) {
@@ -69,6 +72,16 @@ export const Minimap = memo(function Minimap({
     >
       {[...zones].map(([id, z]) => (
         <rect key={id} className="dl-map-zone" x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
+      ))}
+      {lines?.map((l) => (
+        <line
+          key={l.key}
+          className="dl-map-line"
+          x1={l.from.x}
+          y1={l.from.y}
+          x2={l.to.x}
+          y2={l.to.y}
+        />
       ))}
       {nodes.map((n) => {
         const p = spotOf(positions, n.id);

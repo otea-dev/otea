@@ -37,6 +37,10 @@ export type Route = {
   ports: readonly [Port, Port];
   // Its path is the person's.
   hand?: true;
+  // Words written on several lines, centred on the label's place or starting at it (a sequence).
+  lines?: string[];
+  lineHeight?: number;
+  anchor?: 'start';
 };
 
 const NO_HANDS: ReadonlyMap<string, Hand> = new Map();

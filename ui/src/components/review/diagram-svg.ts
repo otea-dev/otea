@@ -82,11 +82,12 @@ const zoneName = (doc: DiagramDoc, id: string | undefined) =>
 // The changes between two versions in lines for the card: one for each that the server, the canvas
 // and `otea show` count (compareDiagrams), so every place gives the same number.
 export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
-  return compareDiagrams(was, now).map((c): ChangeLine => {
+  return compareDiagrams(was, now).map((c, place): ChangeLine => {
     if (c.change === 'retitled')
       return { key: 'title', status: 'change', name: t('live.retitled') };
     if (c.change === 'form')
-      return { key: `form:${c.what}:${c.id}`, status: 'change', name: t('live.reshaped') };
+      // With its place: one note edited is one removed and one added under the same number.
+      return { key: `form:${c.what}:${c.id}:${place}`, status: 'change', name: t('live.reshaped') };
     const key = `${c.change}:${c.what}:${c.id}`;
     const status = STATUS[c.change];
     const doc = c.change === 'removed' ? was : now;

@@ -11,6 +11,7 @@ import type {
   DiagramZone,
   Proposal,
 } from './format.ts';
+import type { PlacedNote } from './forms/sequence.ts';
 import { hanging } from './layout.ts';
 
 export type Point = { x: number; y: number };
@@ -50,6 +51,8 @@ export type DrawnNode = DiagramNode & {
   under?: string;
   // Of a box an open proposal moves: the zone the file has it in.
   home?: { zone: string | undefined };
+  // The evidence number of the picture its `image` names, when the item has it.
+  picture?: number;
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -57,7 +60,34 @@ export type DrawnEdge = DiagramEdge & {
   was?: string;
   fields?: string[];
 };
-export type Drawn = { nodes: DrawnNode[]; edges: DrawnEdge[]; zones: DiagramZone[] };
+export type Drawn = {
+  nodes: DrawnNode[];
+  edges: DrawnEdge[];
+  zones: DiagramZone[];
+  // A sequence, a timeline or a comparison, where the order places the boxes (forms/).
+  form?: DiagramFile['view'];
+  frames?: NonNullable<DiagramFile['frames']>;
+  notes?: PlacedNote[];
+  // Why this form, in the agent's words.
+  why?: string;
+  // Read from Mermaid, whose dashed message is a reply.
+  mermaid?: true;
+};
+
+// The pictures of the item by file name, as the server gives them.
+export type Pictures = Readonly<Record<string, number>>;
+
+// Each box with the picture it names: one that was taken out, with the earlier round's.
+export function pictured(view: Drawn, now?: Pictures, was?: Pictures): Drawn {
+  return {
+    ...view,
+    nodes: view.nodes.map((n) => {
+      const from = n.mark === 'removed' ? was : now;
+      const id = n.image && from && Object.hasOwn(from, n.image) ? from[n.image] : undefined;
+      return id === undefined ? n : { ...n, picture: id };
+    }),
+  };
+}
 
 export function drawn(
   after: DiagramFile,
@@ -78,7 +108,21 @@ export function drawn(
   };
 
   for (const c of changes) {
-    if (c.change === 'retitled' || c.change === 'form' || c.what === 'zone') continue;
+    // A message or a box that stands elsewhere in the order changed: said on it.
+    if (c.change === 'form') {
+      const x =
+        c.what === 'order'
+          ? edges.get(c.id ?? '')
+          : c.what === 'boxes'
+            ? nodes.get(c.id ?? '')
+            : undefined;
+      if (x) {
+        x.mark ??= 'changed';
+        x.fields = [...(x.fields ?? []), 'order'];
+      }
+      continue;
+    }
+    if (c.change === 'retitled' || c.what === 'zone') continue;
     const list: Map<string, DrawnNode | DrawnEdge> = c.what === 'box' ? nodes : edges;
     if (c.change === 'removed') {
       // The arrows of a Mermaid file are numbered anew: a gone one may share a number with another.
@@ -166,7 +210,35 @@ export function drawn(
       }
     }
   }
-  return hung({ nodes: [...nodes.values()], edges: [...edges.values()], zones });
+  const view = { nodes: [...nodes.values()], edges: [...edges.values()], zones };
+  const why = after.why === undefined ? {} : { why: after.why };
+  if (!after.view) return { ...hung(view), ...why };
+  return {
+    ...why,
+    form: after.view,
+    // What was taken out stands where it stood, not at the end.
+    nodes: inPlace(view.nodes, was?.nodes ?? []),
+    edges: inPlace(view.edges, was?.edges ?? []),
+    zones,
+    ...(after.frames ? { frames: after.frames } : {}),
+    ...(after.notes ? { notes: after.notes } : {}),
+    ...(after.from === 'mermaid' ? { mermaid: true as const } : {}),
+  };
+}
+
+function inPlace<T extends { id: string; mark?: Mark }>(
+  list: readonly T[],
+  before: readonly { id: string }[],
+): T[] {
+  const out = list.filter((x) => x.mark !== 'removed');
+  for (const gone of list.filter((x) => x.mark === 'removed')) {
+    const was = before.findIndex((x) => x.id === gone.id.replace(/^was:/, ''));
+    // After the nearest one before it that is still drawn.
+    let at = -1;
+    for (let i = was - 1; i >= 0 && at < 0; i--) at = out.findIndex((x) => x.id === before[i]?.id);
+    out.splice(at + 1, 0, gone);
+  }
+  return out;
 }
 
 // The same drawing, each box that is only a detail of another saying which one it hangs from.

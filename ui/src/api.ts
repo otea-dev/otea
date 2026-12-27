@@ -479,6 +479,9 @@ export type DiagramView = {
   was?: DiagramDoc;
   changes?: DiagramChange[];
   uncompared?: { since: number; why: string };
+  // The evidence number of each picture its boxes name, now and in the round before.
+  pictures?: Record<string, number>;
+  wasPictures?: Record<string, number>;
 };
 export type DiagramPositions = Record<string, { x: number; y: number }>;
 

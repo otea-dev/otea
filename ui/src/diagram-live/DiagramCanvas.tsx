@@ -33,6 +33,8 @@ import {
   zoomAt,
 } from './camera.ts';
 import { selectOnce } from './focus.ts';
+import { FormShapes, FormText } from './forms/FormLayer.tsx';
+import { type Scene, signOf } from './forms/scene.ts';
 import { type Grip, Grips, gripOf, withoutTurn } from './Grips.tsx';
 import {
   addBreak,
@@ -146,6 +148,11 @@ type Props = {
   still?: boolean | undefined;
   // Drawn in the world, over the diagram: it pans and zooms with it.
   overlay?: React.ReactNode;
+  // Of a sequence, a timeline or a comparison (forms/): what it draws besides the boxes, and where
+  // its messages go. `positions` are the scene's.
+  scene?: Scene | undefined;
+  // A phone's window: words a step larger.
+  narrow?: boolean | undefined;
 };
 
 type Gesture = {
@@ -189,11 +196,17 @@ const UNWIRED: Map<string, Route> = new Map();
 const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
-const signOf = (e: DrawnEdge) => {
-  if (e.mine.includes('removed')) return '× ';
-  if (e.mine.length) return '';
-  return e.mark === 'added' ? '+ ' : e.mark === 'removed' ? '− ' : e.mark === 'changed' ? '~ ' : '';
-};
+// About the width of a character of the drawing's caption, and the height of its line.
+const WHY = { char: 7.4, line: 21, gap: 16, least: 420 };
+
+// Why this form, written over the drawing and as wide as it, and never narrower than reads well.
+function captionOf(why: string | undefined, drawing: Rect, narrow: boolean): Rect | undefined {
+  if (!why) return undefined;
+  const w = Math.max(narrow ? 300 : WHY.least, Math.min(drawing.w, 720));
+  const lines = Math.ceil(((why.length + 14) * WHY.char) / w);
+  const h = lines * WHY.line;
+  return { x: drawing.x, y: drawing.y - h - WHY.gap, w, h };
+}
 
 export function DiagramCanvas({
   ref,
@@ -228,6 +241,8 @@ export function DiagramCanvas({
   column,
   still,
   overlay,
+  scene,
+  narrow,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -258,15 +273,27 @@ export function DiagramCanvas({
     }
     return m;
   }, [nodes, positions, dressed]);
-  const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
+  // A form draws its own grounds, one zone perhaps in several.
+  const zoned = useMemo(
+    () =>
+      scene
+        ? new Map(scene.grounds.map((g) => [g.key, g.rect]))
+        : zoneRects(nodes, zones, positions),
+    [nodes, zones, positions, scene],
+  );
   const names = useMemo(
     () =>
-      zones.flatMap((z) => {
-        const r = zoned.get(z.id);
-        return r ? [nameGround(r, z.label)] : [];
-      }),
-    [zones, zoned],
+      scene
+        ? []
+        : zones.flatMap((z) => {
+            const r = zoned.get(z.id);
+            return r ? [nameGround(r, z.label)] : [];
+          }),
+    [zones, zoned, scene],
   );
+  const heads = useRef<HTMLDivElement>(null);
+  const sceneNow = useRef(scene);
+  sceneNow.current = scene;
   // In a large diagram the boxes are drawn first and what joins them on the frame after.
   const large = nodes.length > LARGE;
   const [wired, setWired] = useState(!large);
@@ -306,8 +333,10 @@ export function DiagramCanvas({
     if (shaping) setRested(view.current.k);
   }, [shaping]);
   const standingRoutes = useMemo(
-    () => (wired ? routeAll(boxes, edges, undefined, names, undefined, hands) : UNWIRED),
-    [wired, boxes, edges, names, hands],
+    () =>
+      scene?.routes ??
+      (wired ? routeAll(boxes, edges, undefined, names, undefined, hands) : UNWIRED),
+    [wired, boxes, edges, names, hands, scene],
   );
   // While an arrow is held only it is drawn again.
   const routes = useMemo(() => {
@@ -325,6 +354,8 @@ export function DiagramCanvas({
   }, [edges]);
   // Arrows' words keep off what is already written: boxes, zone names and the name a box had.
   const labels = useMemo(() => {
+    // A sequence places its own words.
+    if (scene?.routes) return new Map<string, Route['label']>();
     const written = [...boxes.values()].map(groundOf);
     written.push(...names);
     for (const n of nodes) {
@@ -342,8 +373,9 @@ export function DiagramCanvas({
       if (held) pinned.set(e.id, held);
     }
     return spreadLabels(routes, words, written, pinned);
-  }, [routes, words, boxes, nodes, edges, names, pins]);
-  const all = useMemo(() => {
+  }, [routes, words, boxes, nodes, edges, names, pins, scene]);
+  const drawing = useMemo(() => {
+    if (scene) return scene.bounds;
     // An arrow shaped by hand may run out past every box.
     const far = handed.size
       ? [...routes.values()].flatMap((r) =>
@@ -358,7 +390,15 @@ export function DiagramCanvas({
         h: 1,
       }
     );
-  }, [boxes, zoned, routes, handed]);
+  }, [boxes, zoned, routes, handed, scene]);
+  const caption = useMemo(
+    () => captionOf(drawn.why, drawing, !!narrow),
+    [drawn.why, drawing, narrow],
+  );
+  const all = useMemo(
+    () => (caption ? (union([drawing, caption]) as Rect) : drawing),
+    [drawing, caption],
+  );
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
@@ -367,6 +407,7 @@ export function DiagramCanvas({
   const shownNow = useRef<Rect[]>([]);
   shownNow.current = [
     ...names,
+    ...(scene || caption ? [all] : []),
     ...nodes.flatMap((n) => {
       const box = boxes.get(n.id);
       if (!box) return [];
@@ -396,6 +437,21 @@ export function DiagramCanvas({
     settlePins(el, k);
   }, [still]);
 
+  // A sequence's participants and a comparison's options stay at the top while the rest is read.
+  const stick = useCallback(() => {
+    const layer = heads.current;
+    const form = sceneNow.current;
+    if (!layer || !form) return;
+    const v = view.current;
+    const top = still ? 0 : Math.max(8, insetNow.current.top);
+    const { heads: held, bounds: whole } = form;
+    const by = still
+      ? 0
+      : Math.max(0, Math.min((top - v.y) / v.k - held.top, whole.y + whole.h - held.foot - 120));
+    layer.style.transform = by ? `translateY(${by}px)` : '';
+    layer.toggleAttribute('data-stuck', by > 0);
+  }, [still]);
+
   const apply = useCallback(() => {
     const v = view.current;
     const el = root.current;
@@ -406,6 +462,7 @@ export function DiagramCanvas({
     while (dot < 14) dot *= 2;
     el.style.backgroundSize = `${dot}px ${dot}px`;
     el.style.backgroundPosition = `${v.x}px ${v.y}px`;
+    stick();
     window.clearTimeout(rest.current);
     if (detailed.current) rest.current = window.setTimeout(detail, 90);
     else {
@@ -438,7 +495,7 @@ export function DiagramCanvas({
         a.y * v.k + v.y >= -1 &&
         (a.y + a.h) * v.k + v.y <= size.current.h + 1,
     );
-  }, [onZoom, detail]);
+  }, [onZoom, detail, stick]);
 
   const stop = useCallback(() => cancelAnimationFrame(flight.current), []);
   // The camera travels as a surface does; with less motion it is just there.
@@ -481,6 +538,13 @@ export function DiagramCanvas({
   const first = (list: readonly DrawnNode[]) =>
     list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
   changedNow.current = first(nodes.filter((n) => n.mark || n.mine.length));
+  // In a sequence the messages are what changes: where each one runs.
+  if (scene?.routes)
+    changedNow.current.push(
+      ...edges.flatMap((e) =>
+        e.mark || e.mine.length ? (boundsOfRoute(scene.routes?.get(e.id)) ?? []) : [],
+      ),
+    );
   const entered = new Set(edges.map((e) => e.to));
   startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
   const opening = useCallback((): View => {
@@ -491,6 +555,31 @@ export function DiagramCanvas({
     }
     const changed = union(changedNow.current);
     const i = insetNow.current;
+    // A form is read from its start, at a size that reads: as wide as the window takes it, and the
+    // rest by moving along it.
+    if (sceneNow.current) {
+      const r = allNow.current;
+      const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
+      const free = size.current.w - room.left - room.right;
+      const tall = size.current.h - room.top - room.bottom;
+      fitted.current = all.k >= OPENS || !size.current.w;
+      if (fitted.current) return all;
+      const k = Math.max(OPENS, Math.min(1, free / r.w));
+      const at = {
+        k,
+        x: r.w * k <= free ? room.left + (free - r.w * k) / 2 - r.x * k : room.left - r.x * k,
+        y: r.h * k <= tall ? room.top + (tall - r.h * k) / 2 - r.y * k : room.top - r.y * k,
+      };
+      const first_ = changedNow.current[0];
+      // What changed out of sight is brought in, a little below the heads.
+      if (first_) {
+        if ((first_.y + first_.h) * k + at.y > size.current.h - room.bottom)
+          at.y = room.top + 120 - first_.y * k;
+        if ((first_.x + first_.w) * k + at.x > size.current.w - room.right)
+          at.x = room.left + 24 - first_.x * k;
+      }
+      return at;
+    }
     if (columnNow.current) {
       const r = allNow.current;
       const free = size.current.w - i.left - i.right;
@@ -574,6 +663,7 @@ export function DiagramCanvas({
       focus: (t) => {
         let r: Rect | undefined;
         if ('node' in t) r = boxes.get(t.node);
+        else if (scene?.routes) r = boundsOfRoute(scene.routes.get(t.edge));
         else {
           const e = edges.find((x) => x.id === t.edge);
           const a = e && boxes.get(e.from);
@@ -623,7 +713,7 @@ export function DiagramCanvas({
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,
     }),
-    [boxes, edges, flyTo, fitted_, opening, go, settled],
+    [boxes, edges, flyTo, fitted_, opening, go, settled, scene],
   );
 
   useLayoutEffect(() => {
@@ -714,6 +804,7 @@ export function DiagramCanvas({
   // The map is drawn again: its frame is written again.
   useLayoutEffect(() => {
     apply();
+    stick();
   });
 
   // ---- the change of picture ----
@@ -1272,7 +1363,37 @@ export function DiagramCanvas({
       />
     );
   }
-  const zoneList = [...zoned].sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h);
+  // Each ground drawn: its key, its zone, where, and whether its name is written inside.
+  const zoneList = [...zoned]
+    .sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h)
+    .map(([key, r]) => {
+      const ground = scene?.grounds.find((g) => g.key === key);
+      return { key, id: ground?.zone ?? key, r, band: ground?.named, plain: !!ground };
+    });
+  const box = (n: DrawnNode) => {
+    const p = spotOf(positions, n.id);
+    if (!p) return null;
+    const k = keyOf({ node: n.id });
+    return (
+      <Box
+        key={n.id}
+        node={n}
+        at={p}
+        zoneName={zoneName(n.zone)}
+        shape={dressed.get(n.id)?.shape}
+        hue={dressed.get(n.id)?.hue}
+        icon={dressed.get(n.id)?.icon}
+        selected={selection.has(k)}
+        near={focus.near.has(n.id)}
+        ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
+        renaming={!!renaming && 'node' in renaming && renaming.node === n.id}
+        pins={pins.get(k)}
+        onRenamed={(label) => onRenamed({ node: n.id }, label)}
+      />
+    );
+  };
+  const held_ = scene?.heads;
+  const sticky = !!held_ && (held_.boxes.size > 0 || held_.texts.size > 0);
   const renamingEdge = renaming && 'edge' in renaming ? renaming.edge : undefined;
   const renameRoute = renamingEdge ? routes.get(renamingEdge) : undefined;
 
@@ -1288,6 +1409,8 @@ export function DiagramCanvas({
       data-handles={shaping ? '' : undefined}
       data-focus={focus.on || undefined}
       data-dim={dimSame || undefined}
+      data-form={drawn.form}
+      data-narrow={narrow || undefined}
       tabIndex={-1}
       onPointerDown={down}
       onPointerMove={move}
@@ -1340,11 +1463,18 @@ export function DiagramCanvas({
       <div ref={world} className="dl-world">
         <svg className="dl-under" width="1" height="1">
           <title>{t('live.listEdges')}</title>
-          {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={22} />
+          {zoneList.map(({ key, id, r, plain }) => (
+            <g key={key} className="dl-zone" data-zone={key} data-hue={zoneHues.get(id)}>
+              <rect
+                x={r.x}
+                y={r.y}
+                width={r.w}
+                height={r.h}
+                rx={plain ? Math.min(14, r.w / 2, r.h / 2) : 22}
+              />
             </g>
           ))}
+          {scene ? <FormShapes scene={scene} /> : null}
           <g className="dl-wires">
             {edges.map((e) => {
               const r = routes.get(e.id);
@@ -1362,7 +1492,11 @@ export function DiagramCanvas({
                 >
                   <path className="dl-halo" d={r.d} />
                   <path className="dl-line" d={r.d} />
-                  <path className="dl-head" d={r.head} />
+                  <path
+                    className="dl-head"
+                    d={r.head}
+                    data-solid={r.head.endsWith('Z') || undefined}
+                  />
                   <circle className="dl-start" cx={start.x} cy={start.y} r={2.6} />
                   <path className="dl-hit" d={r.d} />
                 </g>
@@ -1376,12 +1510,30 @@ export function DiagramCanvas({
               const edgePins = pins.get(keyOf({ edge: e.id }));
               if (!r || (!e.label && !edgePins)) return null;
               const at = labels.get(e.id) ?? r.label;
+              // What a message's several lines reach over its middle.
+              const over = r.lines ? (Math.max(1, r.lines.length) - 1) * (r.lineHeight ?? 0) : 0;
               return (
                 <g key={`words:${e.id}`} {...standing(e)}>
                   {e.label ? (
-                    <text className="dl-label" x={at.x} y={at.y + 4}>
-                      {signOf(e)}
-                      {e.label}
+                    <text
+                      className="dl-label"
+                      x={at.x}
+                      y={at.y + 4 - over / 2}
+                      style={r.anchor ? { textAnchor: r.anchor } : undefined}
+                    >
+                      {r.lines ? (
+                        r.lines.map((line, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: lines of one text
+                          <tspan key={i} x={at.x} dy={i ? r.lineHeight : 0}>
+                            {line}
+                          </tspan>
+                        ))
+                      ) : (
+                        <>
+                          {signOf(e)}
+                          {e.label}
+                        </>
+                      )}
                     </text>
                   ) : null}
                   {edgePins?.map((p, i) => (
@@ -1390,7 +1542,7 @@ export function DiagramCanvas({
                       className="dl-pin-svg"
                       data-kind={p.kind}
                       data-look={p.look}
-                      transform={`translate(${at.x + i * 22} ${at.y - 20})`}
+                      transform={`translate(${at.x + i * 22} ${at.y - 20 - over / 2})`}
                     >
                       <circle r="9.5" />
                       <text y="3.5">{p.text}</text>
@@ -1401,39 +1553,62 @@ export function DiagramCanvas({
             })}
           </g>
           {/* Zone names are written over the arrows, so no line strikes one through. */}
-          {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
-              <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
-                {zoneName(id)}
-                <tspan className="dl-zone-count" dx="10">
-                  {held.get(id) ?? 0}
-                </tspan>
-              </text>
-            </g>
-          ))}
+          {zoneList.map(({ key, id, r, band, plain }) =>
+            plain && !band ? null : (
+              <g key={key} className="dl-zone" data-zone={key} data-hue={zoneHues.get(id)}>
+                {band ? (
+                  <text
+                    className="dl-zone-name"
+                    data-band
+                    x={r.x + r.w / 2}
+                    // A group of participants names itself over its heads; a period, mid line.
+                    y={r.h > 60 ? r.y + 22 : r.y + r.h / 2 + 5}
+                  >
+                    <title>{zoneName(id)}</title>
+                    {shortened(zoneName(id), r.w)}
+                  </text>
+                ) : (
+                  <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
+                    {zoneName(id)}
+                    <tspan className="dl-zone-count" dx="10">
+                      {held.get(id) ?? 0}
+                    </tspan>
+                  </text>
+                )}
+              </g>
+            ),
+          )}
         </svg>
-        {nodes.map((n) => {
-          const p = spotOf(positions, n.id);
-          if (!p) return null;
-          const k = keyOf({ node: n.id });
-          return (
-            <Box
-              key={n.id}
-              node={n}
-              at={p}
-              zoneName={zoneName(n.zone)}
-              shape={dressed.get(n.id)?.shape}
-              hue={dressed.get(n.id)?.hue}
-              icon={dressed.get(n.id)?.icon}
-              selected={selection.has(k)}
-              near={focus.near.has(n.id)}
-              ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
-              renaming={!!renaming && 'node' in renaming && renaming.node === n.id}
-              pins={pins.get(k)}
-              onRenamed={(label) => onRenamed({ node: n.id }, label)}
+        {caption ? (
+          <p
+            className="dl-why"
+            style={{ left: caption.x, top: caption.y, width: caption.w, minHeight: caption.h }}
+          >
+            <span>{t('live.why')}</span>
+            {drawn.why}
+          </p>
+        ) : null}
+        {scene?.texts.map((text) =>
+          scene.heads.texts.has(text.key) ? null : <FormText key={text.key} text={text} />,
+        )}
+        {nodes.map((n) => (scene?.heads.boxes.has(n.id) ? null : box(n)))}
+        {sticky && scene ? (
+          <div ref={heads} className="dl-heads">
+            <div
+              className="dl-heads-ground"
+              style={{
+                left: scene.bounds.x - 4000,
+                width: scene.bounds.w + 8000,
+                top: scene.heads.top - 4000,
+                height: 4000 + scene.heads.foot - scene.heads.top,
+              }}
             />
-          );
-        })}
+            {scene.texts.map((text) =>
+              scene.heads.texts.has(text.key) ? <FormText key={text.key} text={text} /> : null,
+            )}
+            {nodes.map((n) => (scene.heads.boxes.has(n.id) ? box(n) : null))}
+          </div>
+        ) : null}
         <svg className="dl-over" width="1" height="1" aria-hidden="true">
           <path ref={over} className="dl-drawing" />
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
@@ -1463,6 +1638,11 @@ export function DiagramCanvas({
           dressed={dressed}
           positions={positions}
           zones={zoned}
+          lines={
+            scene
+              ? [...scene.lines, ...[...(scene.routes ?? [])].map(([key, r]) => routeLine(key, r))]
+              : undefined
+          }
           frameRef={frame}
           onGo={(w) => {
             const v = view.current;
@@ -1473,6 +1653,22 @@ export function DiagramCanvas({
     </div>
   );
 }
+
+const boundsOfRoute = (route: Route | undefined): Rect | undefined =>
+  route && union(route.points.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })));
+
+const routeLine = (key: string, r: Route) => ({
+  key,
+  from: r.points[0] as Point,
+  to: r.points[r.points.length > 2 ? 1 : r.points.length - 1] as Point,
+});
+
+// A name in a band, cut with an ellipsis where the band cannot hold it (the whole of it is its
+// title, and the card and the list say it).
+const shortened = (name: string, wide: number): string => {
+  const most = Math.max(4, Math.floor((wide - 14) / 6.8));
+  return name.length > most ? `${name.slice(0, most - 1)}…` : name;
+};
 
 // How far each box is carried from where it stood.
 const movedBy = (from: Positions, to: Positions) => (node: string) => {
