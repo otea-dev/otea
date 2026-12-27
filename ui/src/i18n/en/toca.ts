@@ -133,6 +133,7 @@ export const toca = {
   'toca.act.worker': 'Open a session',
   'toca.act.workerAssistant': 'Your assistant is on it',
   'toca.act.workerAsks': 'Your assistant asks you',
+  'toca.act.workerFull': 'Waits for a free place',
   'toca.sub.reports': '{agent} reports',
   // Said by an agent Otea does not know as one of the project's (no profile, no role, no work on an
   // item), so you did not start it: apart, marked, and in no number of what waits for you.
@@ -195,6 +196,8 @@ export const toca = {
   // Where it starts them.
   'toca.noWorkers.starts.assistant':
     'Your assistant is {assistant}: it takes no items, but starts whoever does when there is work.',
+  'toca.noWorkers.starts.full':
+    'Your assistant is {assistant}: it takes no items, and the most agents you allow are at work, so they wait for a free place.',
   'toca.noWorkers.starts.asks':
     'Your assistant is {assistant}: it takes no items, and asks you before starting whoever does.',
 

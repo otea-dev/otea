@@ -173,6 +173,11 @@ export function agentsAtWork(workers: TendedBy, except?: string): string[] {
   return [...new Set(names)].filter((name) => name !== except);
 }
 
+// Whether the person's maximum is reached: then no worker is asked for and no claim by another is
+// taken, and every surface that says the assistant launches one says the work waits for a free place.
+export const atMaximum = (most: number | undefined, workers: TendedBy, except?: string): boolean =>
+  most !== undefined && agentsAtWork(workers, except).length >= most;
+
 // One live worker per board (the canon of the assistant's project); a board that merges code (it
 // protects a branch) allows two, since one can be rebasing while the other works.
 export const WORKERS_PER_BOARD = 1;

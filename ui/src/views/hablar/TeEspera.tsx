@@ -266,9 +266,11 @@ function TeRows({
               <span className="hb-te-k">
                 {t(
                   entry.kind === 'worker' && assistantStarts(starter)
-                    ? starter === 'asks'
-                      ? 'hablar.te.k.workerAsks'
-                      : 'hablar.te.k.workerAssistant'
+                    ? starter === 'full'
+                      ? 'hablar.te.k.workerFull'
+                      : starter === 'asks'
+                        ? 'hablar.te.k.workerAsks'
+                        : 'hablar.te.k.workerAssistant'
                     : `hablar.te.k.${entry.kind}`,
                   { agent: entry.by === undefined ? '' : calledBy(entry.by, app) },
                 )}

@@ -250,6 +250,12 @@ export const hablar = {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant starts them when there is work: there is nothing to paste.`,
   },
+  'hablar.te.k.workerFull': 'waits for a free place',
+  'hablar.te.worker.full': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. The most agents you allow are at work: it waits for a free place.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. The most agents you allow are at work: they wait for a free place.`,
+  },
+  'hablar.te.boards.full': `{count} boards have work and ${NO_WORKER.en}. The most agents you allow are at work: they wait for a free place.`,
   'hablar.te.worker.asks': {
     one: `{board}: {count} item waits and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,
     other: `{board}: {count} items wait and ${NO_WORKER.en} on this board. Your assistant asks you before starting them: there is nothing to paste.`,

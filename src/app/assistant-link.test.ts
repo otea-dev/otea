@@ -5,8 +5,10 @@ import { setAssistantAgentsMax } from './assistant-agents.ts';
 import type { Context } from './context.ts';
 import { createItem } from './items.ts';
 import { claimItem } from './leases.ts';
+import { pendingOf, pendingText } from './pending.ts';
 import { seeAgent } from './presence.ts';
 import { memoryContext, publishAs } from './testing.ts';
+import { agentsFull } from './wake-hearing.ts';
 
 // The person's maximum of agents at once (docs/specs/2026-12-23-assistant-connection.md): refused
 // where an agent claims, over the whole project, and no worker is asked for past it.
@@ -86,5 +88,24 @@ describe('the most agents at once', () => {
     setAssistantAgentsMax(ctx, most);
 
     expect(told().includes(waiting)).toBe(asks);
+  });
+
+  // B49: where the desk and the CLI say the assistant launches a worker, at the maximum they say the
+  // work waits for a free place, by the judgement the wake uses.
+  it('says it is full at the maximum, to the desk and in otea pending', () => {
+    declareAssistant(ctx.db, 'sol', now);
+    claim(make(first, 'uno'), quill);
+    make(second, 'dos');
+    expect(agentsFull(ctx, now)).toBe(false);
+
+    setAssistantAgentsMax(ctx, 2);
+    expect(agentsFull(ctx, now)).toBe(false);
+    expect(pendingText(pendingOf(ctx, now))).toContain('Launch its worker');
+
+    setAssistantAgentsMax(ctx, 1);
+    expect(agentsFull(ctx, now)).toBe(true);
+    const text = pendingText(pendingOf(ctx, now));
+    expect(text).toContain('waits for a free place');
+    expect(text).not.toContain('Launch its worker');
   });
 });

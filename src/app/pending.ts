@@ -33,10 +33,17 @@ import { selectOpenQuestions } from '../store/conversation.ts';
 import { findItem, selectEvents, selectStateEntries } from '../store/queries.ts';
 import { landedAhead } from './approval-wait.ts';
 import { assistantName, assistantStatus } from './assistant.ts';
+import { assistantAgentsMax } from './assistant-agents.ts';
 import { waitingAsks } from './assistant-link.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { listBandeja } from './bandeja.ts';
-import { listeningWorkers, listensFor, workerLimitOf, workersByBoard } from './board-workers.ts';
+import {
+  atMaximum,
+  listeningWorkers,
+  listensFor,
+  workerLimitOf,
+  workersByBoard,
+} from './board-workers.ts';
 import { carriedOf, carriedText } from './carried.ts';
 import { openProposals } from './checks.ts';
 import { checksNotesOf, checksNotesText, sharedNoChecks } from './checks-notes.ts';
@@ -476,6 +483,7 @@ function queuesOf(
   if (waiting.length === 0) return [];
   const agents = listAgents(ctx.db, now);
   const workers = workersByBoard(ctx.db, items, agents, at);
+  const full = atMaximum(assistantAgentsMax(ctx), workers);
   return liveBoards(ctx).flatMap(({ collection, def }) => {
     // Only those that listen for this board: one waiting for another is its worker's, not this
     // one's (D-bbe4f3).
@@ -490,6 +498,7 @@ function queuesOf(
         ...new Set([...(workers.get(collection) ?? []).map(({ name }) => name), ...listening]),
       ],
       limit: workerLimitOf(def),
+      ...(full ? { full: true as const } : {}),
     };
     if (!facts) return [queue];
     // Approved is not landed, and a bounce says why (src/app/step-facts.ts).
@@ -737,7 +746,10 @@ export function pendingLine(pending: Pending, agent?: string): string {
 
 const ago = (since: string | null): string => (since === null ? '' : ` (since ${timeText(since)})`);
 
-export function lineOf(entry: PendingEntry): string {
+const AT_MAXIMUM =
+  "The person's maximum of agents is reached: it waits for a free place; start none now.";
+
+export function lineOf(entry: PendingEntry, full = false): string {
   // Titles, questions and escalations were written by agents: quoted as data, on one line.
   const quoted = (text: string) => quoteAgent(text, 160);
   const options =
@@ -764,8 +776,9 @@ export function lineOf(entry: PendingEntry): string {
         ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`
         : `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'} went quiet${ago(entry.since)}`;
     case 'worker': {
-      const rule =
-        'If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).';
+      const rule = full
+        ? AT_MAXIMUM
+        : 'If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).';
       if (entry.boards === undefined)
         return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. ${rule}`;
       // One wait for the person, yet a worker for each board: every one is named.
@@ -813,6 +826,7 @@ function queueLine({
   waits,
   merging,
   held,
+  full,
 }: BoardQueue): string {
   const who = workers.length === 0 ? NO_WORKER.en : `worked by ${workers.join(', ')}`;
   const waitFor = new Map((waits ?? []).map(({ id, first }) => [id, first]));
@@ -861,6 +875,9 @@ function queueLine({
       ? ` Your wait was not woken for ${(held ?? []).map(({ id, why }) => `${id} (${why})`).join(', ')}: something hears them.`
       : '';
   const head = `${board}: ${waiting.length} waiting for an agent (${waiting.join(', ')}), ${who}; the board takes ${limit === 1 ? 'one worker' : `${limit} workers`}.${notes}${heldNote}`;
+  // At their maximum a claim is refused: nothing to launch yet, whatever the board lacks.
+  if (full && (workers.length === 0 || (workers.length < limit && waiting.length >= 2)))
+    return `${head} ${AT_MAXIMUM}`;
   if (workers.length === 0)
     return `${head} Launch its worker: otea prompt --role worker --board ${board}.`;
   if (workers.length < limit && waiting.length >= 2)
@@ -1017,6 +1034,7 @@ export function pendingText(
   const { shared } = sharedNoChecks(entries.flatMap(({ checks }) => checks ?? []));
   const own = (entry: PendingEntry): PendingEntry =>
     entry.checks === undefined ? entry : { ...entry, checks: sharedNoChecks(entry.checks).rest };
+  const full = queues.some((queue) => queue.full);
   const sections = GROUPS.flatMap(({ kinds, head }) => {
     const mine = entries.filter(({ kind }) => kinds.includes(kind));
     return mine.length === 0
@@ -1025,7 +1043,7 @@ export function pendingText(
           `${head}:`,
           ...mine.map(
             (entry) =>
-              `  ${lineOf(own(entry))}${once.has(entry) ? '' : ` (the same decision as ${entry.about}, which waits for them: not counted twice)`}`,
+              `  ${lineOf(own(entry), full)}${once.has(entry) ? '' : ` (the same decision as ${entry.about}, which waits for them: not counted twice)`}`,
           ),
         ];
   });
