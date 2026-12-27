@@ -1851,16 +1851,20 @@
 
 .dl-key {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 4px 16px;
-  padding: 4px 8px;
-  /* read over whatever the canvas brings under it */
-  background: color-mix(in oklab, var(--ground) 90%, transparent);
-  border-radius: 12px;
+  height: 32px;
+  margin: 0;
+  padding: 0 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-top: 1px solid var(--rule-2);
+  background: var(--ground);
   list-style: none;
   font: italic 400 12.5px var(--serif);
   color: var(--ink-3);
@@ -1885,6 +1889,20 @@
 }
 .dl-root:not([data-phone])[data-panel] .dl-panel {
   bottom: 40px;
+}
+/* The drawing and what floats over its foot end where the strip of strokes begins. */
+.dl-root[data-keyed]:not([data-story]) .dl-view {
+  bottom: 32px;
+}
+.dl-root[data-keyed] .dl-zoom,
+.dl-root[data-keyed] .ds-open {
+  bottom: 46px;
+}
+.dl-root[data-keyed] .dl-map {
+  bottom: 92px;
+}
+.dl-root[data-keyed] .dl-held {
+  bottom: 88px;
 }
 
 /* ---- the phone: see, pinch, tap, note, ask ---- */

@@ -38,10 +38,11 @@ export function FormShapes({ scene }: { scene: Scene }) {
   );
 }
 
-export function FormText({ text }: { text: Text }) {
+export function FormText({ text, id }: { text: Text; id?: string | undefined }) {
   const { kind, rect } = text;
   return (
     <div
+      id={id}
       className="dl-form-text"
       data-kind={kind}
       data-align={text.align}

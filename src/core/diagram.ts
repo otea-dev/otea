@@ -956,7 +956,15 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
   if (place.kind === 'edge') {
     // One the person proposed is in the file only once the agent draws it.
     if (proposed.arrows?.includes(place.edge)) return { kind: 'edge', edge: place.edge };
-    return { kind: 'edge', edge: place.edge, name: ends(edge(place.edge)) };
+    const found = edge(place.edge);
+    return {
+      kind: 'edge',
+      edge: place.edge,
+      name: ends(found),
+      ...(doc.view === 'sequence'
+        ? { message: doc.edges.indexOf(found) + 1, ...optional('says', found.label) }
+        : {}),
+    };
   }
   if (place.kind === 'node') {
     // A node named by its label (the diagram as drawn) or gone since is kept as it is said.
@@ -980,6 +988,7 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
         ...optional('style', style),
         fromName: end(from),
         toName: end(to),
+        ...(doc.view === 'sequence' ? { sequence: true as const } : {}),
       };
     }
     case 'add-node': {

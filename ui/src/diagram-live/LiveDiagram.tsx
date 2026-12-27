@@ -1106,11 +1106,19 @@ export default function LiveDiagram({
       </div>
     );
 
+  // What each stroke in use is has its own strip under the drawing, so it covers none of it; a
+  // Mermaid flowchart's dashes say nothing Otea knows.
+  const keyed =
+    !phone &&
+    (view.form === 'sequence' || !view.mermaid) &&
+    asWritten.some((e) => e.style && e.style !== 'sync');
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the canvas's keys, wherever the focus stands in it
     <div
       className="dl-root"
       data-phone={phone || undefined}
+      data-keyed={keyed || undefined}
       data-card={cardOpen || undefined}
       data-panel={open_panel ? true : undefined}
       data-story={telling || undefined}
@@ -1343,10 +1351,7 @@ export default function LiveDiagram({
         </div>
       ) : null}
 
-      {/* What each stroke in use is; a Mermaid flowchart's dashes say nothing Otea knows. */}
-      {!phone &&
-      (view.form === 'sequence' || !view.mermaid) &&
-      asWritten.some((e) => e.style && e.style !== 'sync') ? (
+      {keyed ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
             .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))

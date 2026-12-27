@@ -118,6 +118,8 @@ type Props = {
   renaming: boolean;
   pins: readonly Pin[] | undefined;
   onRenamed: (label: string | undefined) => void;
+  // Named where a reading order points at it.
+  htmlId?: string | undefined;
 };
 
 export const PORTS = ['t', 'r', 'b', 'l'] as const;
@@ -135,6 +137,7 @@ export const Box = memo(function Box({
   renaming,
   pins,
   onRenamed,
+  htmlId,
 }: Props) {
   const mine = mineTag(node);
   const lines = linesOf(node);
@@ -166,6 +169,7 @@ export const Box = memo(function Box({
     // biome-ignore lint/a11y/useSemanticElements: a box holds its own rename field and pins
     <div
       className="dl-box"
+      id={htmlId}
       data-id={node.id}
       data-kind={node.kind}
       data-shape={shown}

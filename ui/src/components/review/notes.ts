@@ -33,7 +33,7 @@ export type Anchor =
   // A node of a diagram, by its id or (pinned on the still drawing) its label; an arrow; and a
   // change the person proposes, which says itself and may come with no words.
   | { t: 'node'; node: string; name?: string }
-  | { t: 'edge'; edge: string; name?: string }
+  | { t: 'edge'; edge: string; name?: string; message?: number; says?: string }
   | { t: 'proposal'; proposal: Proposal };
 
 export type ReviewNote = {
@@ -114,7 +114,13 @@ export function placeFrom(a: Anchor, rounds: Rounds): AnyPlace {
 export function anchorFrom(place: AnyPlace, rounds: Rounds): Anchor {
   switch (place.kind) {
     case 'edge':
-      return { t: 'edge', edge: place.edge, ...(place.name ? { name: place.name } : {}) };
+      return {
+        t: 'edge',
+        edge: place.edge,
+        ...(place.name ? { name: place.name } : {}),
+        ...(place.message ? { message: place.message } : {}),
+        ...(place.says ? { says: place.says } : {}),
+      };
     case 'proposal': {
       const { kind: _, ...proposal } = place;
       return { t: 'proposal', proposal };
@@ -283,8 +289,12 @@ export function anchorWord(a: Anchor): string {
     }
     case 'node':
       return `${spanish ? 'caja' : 'box'} «${a.name ?? a.node}»`;
-    case 'edge':
+    case 'edge': {
+      // A message of a sequence is named by what it says, or else by its place among them.
+      if (a.message !== undefined)
+        return `${spanish ? 'mensaje' : 'message'} ${a.says ? `«${a.says}»` : a.message}`;
       return `${spanish ? 'conexión' : 'connection'} ${a.name ?? a.edge}`;
+    }
     case 'proposal':
       return proposalSay(a.proposal);
   }

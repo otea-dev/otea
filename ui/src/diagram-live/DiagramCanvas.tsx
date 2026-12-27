@@ -6,6 +6,7 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -34,7 +35,7 @@ import {
 } from './camera.ts';
 import { selectOnce } from './focus.ts';
 import { FormShapes, FormText } from './forms/FormLayer.tsx';
-import { inReading, type Scene, signOf } from './forms/scene.ts';
+import { inReading, type Scene, signOf, type Text } from './forms/scene.ts';
 import { type Grip, Grips, gripOf, withoutTurn } from './Grips.tsx';
 import {
   addBreak,
@@ -273,6 +274,7 @@ export function DiagramCanvas({
     moved.current++;
     told.current?.();
   });
+  const uid = useId();
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const frame = useRef<SVGRectElement>(null);
@@ -1474,6 +1476,29 @@ export function DiagramCanvas({
       const ground = scene?.grounds.find((g) => g.key === key);
       return { key, id: ground?.zone ?? key, r, band: ground?.named, plain: !!ground };
     });
+  // A sequence is read as it is told: its participants, then each message with the notes and
+  // frames where they stand, whatever order the page draws them in.
+  const tale = drawn.form === 'sequence' ? scene : undefined;
+  const named = (kind: string, id: string) => (tale ? `${uid}${kind}-${id}` : undefined);
+  const reading = tale
+    ? [
+        ...nodes.map((n) => named('n', n.id)),
+        ...[
+          ...edges.flatMap((e) => {
+            const y = routes.get(e.id)?.points[0]?.y;
+            return y === undefined ? [] : [{ id: named('e', e.id), y }];
+          }),
+          ...tale.texts
+            .filter((text) => !tale.heads.texts.has(text.key))
+            .map((text) => ({ id: named('t', text.key.replace(/\s/g, '_')), y: text.rect.y })),
+        ]
+          .sort((a, b) => a.y - b.y)
+          .map((each) => each.id),
+      ].join(' ')
+    : undefined;
+  const formText = (text: Text) => (
+    <FormText key={text.key} text={text} id={named('t', text.key.replace(/\s/g, '_'))} />
+  );
   const box = (n: DrawnNode) => {
     const p = spotOf(positions, n.id);
     if (!p) return null;
@@ -1481,6 +1506,7 @@ export function DiagramCanvas({
     return (
       <Box
         key={n.id}
+        htmlId={named('n', n.id)}
         node={n}
         at={p}
         zoneName={zoneName(n.zone)}
@@ -1565,6 +1591,10 @@ export function DiagramCanvas({
       }}
     >
       <div ref={world} className="dl-world">
+        {reading ? (
+          // biome-ignore lint/a11y/useSemanticElements: it draws nothing, it only orders the reading
+          <div className="dl-reading" role="group" aria-owns={reading} />
+        ) : null}
         <svg className="dl-under" width="1" height="1">
           <title>{t('live.listEdges')}</title>
           {zoneList.map(({ key, id, r, plain }) => (
@@ -1588,6 +1618,7 @@ export function DiagramCanvas({
                 // biome-ignore lint/a11y/useSemanticElements: an arrow is drawn, and is chosen like a box
                 <g
                   key={e.id}
+                  id={named('e', e.id)}
                   {...standing(e)}
                   tabIndex={0}
                   role="button"
@@ -1725,15 +1756,13 @@ export function DiagramCanvas({
                   ) : null,
                 )
               : null}
-            {scene.texts.map((text) =>
-              scene.heads.texts.has(text.key) ? <FormText key={text.key} text={text} /> : null,
-            )}
+            {scene.texts.map((text) => (scene.heads.texts.has(text.key) ? formText(text) : null))}
             {nodes.map((n) => (scene.heads.boxes.has(n.id) ? box(n) : null))}
           </div>
         ) : null}
         {scene
           ? inReading(scene, nodes).map((item) =>
-              'text' in item ? <FormText key={item.text.key} text={item.text} /> : box(item.node),
+              'text' in item ? formText(item.text) : box(item.node),
             )
           : nodes.map(box)}
         <svg className="dl-over" width="1" height="1" aria-hidden="true">

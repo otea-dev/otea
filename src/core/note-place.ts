@@ -54,6 +54,8 @@ export type Proposal =
       style?: EdgeStyle;
       fromName?: string;
       toName?: string;
+      // Read from the file: a message of a sequence, whose strokes are said otherwise.
+      sequence?: true;
     }
   | {
       op: 'add-node';
@@ -84,9 +86,11 @@ export type Proposal =
       fromZoneName?: string;
     };
 
-// The places only a diagram has: an arrow, and a change the person proposes.
+// The places only a diagram has: an arrow, and a change the person proposes. An arrow of a sequence
+// is a message: its place among them, and what it says.
 export type DiagramPlace =
-  { kind: 'edge'; edge: string; name?: string } | ({ kind: 'proposal' } & Proposal);
+  | { kind: 'edge'; edge: string; name?: string; message?: number; says?: string }
+  | ({ kind: 'proposal' } & Proposal);
 
 // Everything a note can be kept on. `Place` is what a viewer points at (`placeOf`).
 export type AnyPlace = Place | DiagramPlace;
@@ -228,6 +232,7 @@ function proposalOf(raw: Record<string, unknown>): { place: DiagramPlace } | { e
       ...kept(raw, ids, ID_MAX),
       ...kept(raw, words, NAME_MAX),
       ...(op === 'add-edge' && style !== undefined ? { style } : {}),
+      ...(op === 'add-edge' && raw.sequence === true ? { sequence: true } : {}),
     } as DiagramPlace,
   };
 }
@@ -339,9 +344,19 @@ export function parsePlace(raw: unknown): { place: AnyPlace } | { error: string 
     case 'edge': {
       const edge = clip(raw.edge, ID_MAX);
       const name = clip(raw.name, NAME_MAX);
+      const says = clip(raw.says, NAME_MAX);
+      const { message } = raw;
       return edge === undefined
         ? bad('needs the edge')
-        : { place: { kind: 'edge', edge, ...(name === undefined ? {} : { name }) } };
+        : {
+            place: {
+              kind: 'edge',
+              edge,
+              ...(name === undefined ? {} : { name }),
+              ...(whole(message) && (message as number) > 0 ? { message: message as number } : {}),
+              ...(says === undefined ? {} : { says }),
+            },
+          };
     }
     case 'proposal':
       return proposalOf(raw);
