@@ -112,6 +112,8 @@ async function open(
   }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
+  // As a card among others, the phone's.
+  compact = false,
 ) {
   const item = itemOf();
   const placed: Record<string, unknown>[] = [];
@@ -173,11 +175,12 @@ async function open(
   } as unknown as App;
   page = mount(
     <AppTestProvider value={app}>
-      <Around review={review} item={item} again={again} />
+      <Around review={review} item={item} again={again} compact={compact} />
     </AppTestProvider>,
   );
   const root = page.root;
-  for (let i = 0; i < 80 && !root.querySelector('.dl-box'); i++) await settle();
+  const drawnAs = compact ? '.dl-box, .rv-card-pic' : '.dl-box';
+  for (let i = 0; i < 80 && !root.querySelector(drawnAs); i++) await settle();
   await settle();
   const drawAgain = async () => {
     await act(async () => again.draw());
@@ -191,17 +194,19 @@ function Around({
   review,
   item,
   again,
+  compact,
 }: {
   review: ReviewApi;
   item: ReviewItem;
   again: { draw: () => void };
+  compact: boolean;
 }) {
   const [drawn, setDrawn] = useState(0);
   again.draw = () => setDrawn((n) => n + 1);
   const value = { ...review, notesOf: (i: ReviewItem) => [...review.notesOf(i)] };
   return (
     <ReviewContext.Provider value={value}>
-      <DiagramView item={item} />
+      <DiagramView item={item} compact={compact} />
       <i hidden>{drawn}</i>
     </ReviewContext.Provider>
   );
@@ -249,6 +254,37 @@ const taken = {
     edges: [...doc.edges, { id: 'q', from: 'api', to: 'mq' }],
   },
 };
+
+describe('a form whose order places its boxes', () => {
+  // Places kept from a round before, when the file was drawn as a flow.
+  const saved = { api: { x: 900, y: 900 } };
+
+  it.each(['sequence', 'timeline', 'compare'] as const)(
+    'offers no way to move the boxes of a %s, and keeps none of its places',
+    async (view) => {
+      const { root, placed } = await open({ changes: [], saved }, {}, { ...doc, view });
+      const before = box(root, 'api').style.transform;
+      expect(before).not.toContain('900px');
+      expect(buttonIn(root, 'Rearrange')).toBeUndefined();
+      await select(root, 'api');
+      await keydown(box(root, 'api'), 'ArrowRight');
+      expect(box(root, 'api').style.transform).toBe(before);
+      expect(placed).toEqual([]);
+    },
+  );
+
+  it('draws it in its form on a card too, never as the flow a card draws itself', async () => {
+    const { root } = await open({ changes: [] }, {}, { ...doc, view: 'sequence' }, true);
+    for (let i = 0; i < 80 && !root.querySelector('.rv-card-form .dl-box'); i++) await settle();
+    expect(root.querySelector('.rv-card-form [data-form="sequence"]')).not.toBeNull();
+  });
+
+  it('offers it for the same file as a flow', async () => {
+    const { root } = await open({ changes: [], saved }, {});
+    expect(box(root, 'api').style.transform).toContain('900px');
+    expect(buttonIn(root, 'Rearrange')).toBeDefined();
+  });
+});
 
 describe('the file alone or with what changed', () => {
   const press = async (root: HTMLElement, words: string) => {

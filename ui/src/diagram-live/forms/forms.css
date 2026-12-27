@@ -159,6 +159,11 @@
 .dl-zone-name[data-band] {
   text-anchor: middle;
   font-size: 14px;
+  /* a halo of the ground, so the line of time does not strike the name through */
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 7px;
+  stroke-linejoin: round;
 }
 
 /* what stays at the top while the rest is read */

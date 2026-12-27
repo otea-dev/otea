@@ -202,7 +202,8 @@ const WHY = { char: 7.4, line: 21, gap: 16, least: 420 };
 // Why this form, written over the drawing and as wide as it, and never narrower than reads well.
 function captionOf(why: string | undefined, drawing: Rect, narrow: boolean): Rect | undefined {
   if (!why) return undefined;
-  const w = Math.max(narrow ? 300 : WHY.least, Math.min(drawing.w, 720));
+  // On a phone a width that fits its screen at the size the drawing opens at.
+  const w = narrow ? 300 : Math.max(WHY.least, Math.min(drawing.w, 720));
   const lines = Math.ceil(((why.length + 14) * WHY.char) / w);
   const h = lines * WHY.line;
   return { x: drawing.x, y: drawing.y - h - WHY.gap, w, h };

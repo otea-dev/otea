@@ -30,6 +30,7 @@ import { earlierKey, fileRound, type ReviewItem } from '../model.ts';
 import type { Anchor } from '../notes.ts';
 import { useTexts } from '../use-text.ts';
 import { rv } from '../words.ts';
+import { mv } from '../words-media.ts';
 import { CantShow, TooLarge, Unreadable } from './CantShow.tsx';
 import { FileNotes, NoteRow } from './Notes.tsx';
 import { PictureView, type Src } from './PictureView.tsx';
@@ -41,6 +42,7 @@ import { PictureView, type Src } from './PictureView.tsx';
 
 // The canvas, its layout library and its styles: fetched only when there is one to draw.
 const DiagramLive = lazy(() => import('./DiagramLive.tsx'));
+const Still = lazy(() => import('../../../diagram-live/Still.tsx'));
 
 class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -81,6 +83,19 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     const read = readDiagramDoc(texts.after, item.after.filename);
     return read.ok ? read.doc : undefined;
   }, [isSvg, compact, noCanvas, texts, item.after.filename]);
+
+  // A card draws a flow itself; a sequence, a timeline and a comparison are no flow, so theirs is
+  // the canvas's own still picture.
+  const form = useMemo(() => {
+    if (isSvg || !compact || texts.status !== 'ready') return undefined;
+    const now = readDiagramDoc(texts.after, item.after.filename);
+    if (!now.ok || !now.doc.view) return undefined;
+    const named = item.before?.filename ?? item.after.filename;
+    const was = texts.before === undefined ? undefined : readDiagramDoc(texts.before, named);
+    return { doc: now.doc, before: was?.ok ? was.doc : undefined };
+  }, [isSvg, compact, texts, item.after.filename, item.before?.filename]);
+
+  const [needs, setNeeds] = useState<number>();
 
   const drawn = useMemo(() => {
     if (isSvg || live || texts.status !== 'ready') return null;
@@ -374,7 +389,38 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
         </p>
       ) : null}
       <div ref={setBox} className="rv-diagram-pic">
-        {urls ? (
+        {form ? (
+          <div className="rv-card-pic">
+            {needs && wide !== undefined && needs > wide ? (
+              <p className="rv-card-said">{rv('diagram.part', { count: form.doc.nodes.length })}</p>
+            ) : null}
+            {/* A tap on the picture opens it too; «Abrir» is the control. */}
+            {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below does the same */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: as above */}
+            <div className="rv-card-form" onClick={() => review.openFull?.(item)}>
+              <Suspense fallback={<span className="rv-wait">{rv('opening')}</span>}>
+                <Still
+                  item={item.after.itemId}
+                  file={item.after.filename}
+                  doc={form.doc}
+                  before={form.before}
+                  // Read as a part, as a flow's card is, rather than whole and unreadable.
+                  least={0.6}
+                  onNeeds={setNeeds}
+                />
+              </Suspense>
+            </div>
+            <div className="rv-card-float">
+              <button
+                type="button"
+                className="rv-card-open"
+                onClick={() => review.openFull?.(item)}
+              >
+                {mv('phone.open')}
+              </button>
+            </div>
+          </div>
+        ) : urls ? (
           <PictureView
             item={item}
             variants={[
