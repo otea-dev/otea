@@ -2,7 +2,6 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { SAME, type Selection } from '../../../../src/core/board/model.ts';
 import type { BoardRef } from '../../../../src/core/board/problems.ts';
 import { fetchProjectSettings } from '../../api.ts';
-import { useApp } from '../../app/context.tsx';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Swap } from '../../kit/Swap.tsx';
 import { C } from '../../motion/curves.ts';
@@ -13,7 +12,6 @@ import { type BoardSummary, fetchBoards } from '../api.ts';
 import { madeWithOf, type PairIds, type PairRole, unpublishedMates } from '../pair.ts';
 import { DiscardDialog, PracticeDialog, PublishDialog } from '../preview/dialogs.tsx';
 import { PreviewPane } from '../preview/PreviewPane.tsx';
-import { setBoardPrefixes } from '../preview/samples.ts';
 import { type DraftOptions, type ReadyDraft, useBoardDraft } from '../use-board-draft.ts';
 import { Bar, liveState } from './Bar.tsx';
 import { Card } from './Card.tsx';
@@ -74,7 +72,6 @@ function pairOther(
 }
 
 function useProject(board: string) {
-  const app = useApp();
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again for each board opened
   useEffect(() => {
@@ -93,18 +90,6 @@ function useProject(board: string) {
     );
     return () => abort.abort();
   }, []);
-  // The previews show each board's items by the prefix they already go by (ERRORES-12, not
-  // BUG-12): a published board's collection keeps the prefix it was made with.
-  const { collectionOf } = app;
-  useMemo(() => {
-    const prefixes = new Map<string, string>();
-    for (const b of boards ?? []) {
-      const prefix = b.collection ? collectionOf(b.collection)?.prefix : undefined;
-      if (!prefix) continue;
-      for (const name of [b.name, b.definition.name]) prefixes.set(name, prefix);
-    }
-    setBoardPrefixes(prefixes);
-  }, [boards, collectionOf]);
   return { boards, guard };
 }
 

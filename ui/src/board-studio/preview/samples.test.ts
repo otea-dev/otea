@@ -6,20 +6,16 @@ import { instantiate, requireTemplate } from '../../../../src/core/board/templat
 import { creatures } from '../../../../src/core/board/testing.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import {
-  boardPrefix,
-  itemPrefix,
   sampleFacts,
   sampleItems,
   sampleRaw,
   sampleSkipped,
   sampleTitle,
   sampleValue,
-  setBoardPrefixes,
 } from './samples.ts';
 
 afterEach(() => {
   setLanguage('en');
-  setBoardPrefixes(new Map());
 });
 
 const part = (id: string) => {
@@ -27,25 +23,6 @@ const part = (id: string) => {
   if (!found) throw new Error(id);
   return found;
 };
-
-describe('itemPrefix', () => {
-  it('takes the first three letters of the item, without accents', () => {
-    expect(itemPrefix('Criatura')).toBe('CRI');
-    expect(itemPrefix('Úlcera')).toBe('ULC');
-    expect(itemPrefix('Bug')).toBe('BUG');
-    expect(itemPrefix('')).toBe('ITM');
-  });
-});
-
-describe('boardPrefix', () => {
-  it('uses the prefix a board’s items already go by, else three letters of the item', () => {
-    const def = creatures();
-    expect(boardPrefix(def)).toBe('CRI');
-    setBoardPrefixes(new Map([['Criaturas', 'CRIATURAS']]));
-    expect(boardPrefix(def)).toBe('CRIATURAS');
-    expect(boardPrefix({ ...def, name: 'Otra' })).toBe('CRI');
-  });
-});
 
 describe('sampleTitle', () => {
   it('uses the board samples, then «{item} de ejemplo»', () => {

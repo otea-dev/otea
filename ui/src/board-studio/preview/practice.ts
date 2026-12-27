@@ -40,7 +40,7 @@ import {
   type Target,
   TITLE,
 } from '../../../../src/core/board/model.ts';
-import { boardPrefix, sampleRaw, sampleTitle } from './samples.ts';
+import { sampleId, sampleRaw, sampleTitle } from './samples.ts';
 
 // Probar: practice items through a copy of the draft, over the same step engine agents meet.
 // Nothing here reaches the server; the dialog draws the state and words its log. A board that
@@ -158,14 +158,13 @@ const clock = (tick: number) => new Date(BASE + tick * 60_000).toISOString();
 // (one at its last step, one at its first), as the previews show them.
 export function sampleParts(def: BoardDefinition, child?: BoardDefinition): Linked[] {
   const on = child ?? def;
-  const prefix = boardPrefix(on);
   const last = on.steps.at(-1)?.name ?? '—';
   const first = on.steps[0]?.name ?? '—';
   const board = child ? child.name : on.name;
   return [
-    { id: `${prefix}-4`, board, step: last, closed: false },
-    { id: `${prefix}-7`, board, step: first, closed: false },
-    { id: `${prefix}-2`, board, closed: true },
+    { id: sampleId(4), board, step: last, closed: false },
+    { id: sampleId(7), board, step: first, closed: false },
+    { id: sampleId(2), board, closed: true },
   ];
 }
 
@@ -180,7 +179,7 @@ export function partsLabel(def: BoardDefinition, child?: BoardDefinition): strin
 export function sampleBlocker(def: BoardDefinition, other?: BoardDefinition): Linked {
   const on = other ?? def;
   return {
-    id: `${boardPrefix(on)}-9`,
+    id: sampleId(9),
     board: on.name,
     step: on.steps.at(-1)?.name ?? '—',
     closed: false,
@@ -193,7 +192,7 @@ function created(
 ): PracticeState | null {
   const first = def.steps[0];
   if (!first) return null;
-  const id = `${boardPrefix(def)}-${options.n ?? 1}`;
+  const id = sampleId(options.n ?? 1);
   const title = options.title ?? sampleTitle(def);
   const fields: Record<string, unknown> = { [TITLE]: title };
   for (const { ref } of def.form) {
@@ -880,11 +879,12 @@ export function act(
 export function addPart(run: PracticeRun): PracticeRun {
   const parent = run.items[0];
   if (!run.child || !parent) return run;
-  const n = run.items.length;
+  const parts = run.items.length - 1;
   const part = created(run.child, {
-    n,
+    // Numbered after the parent, so no two items read the same.
+    n: parts + 2,
     parent: parent.id,
-    title: sampleTitle(run.child, n - 1),
+    title: sampleTitle(run.child, parts),
   });
   if (!part) return run;
   return { ...run, items: [...run.items, part], log: [...run.log, ...logged(part)] };
