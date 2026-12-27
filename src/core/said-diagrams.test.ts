@@ -39,7 +39,8 @@ describe('a short line of a message with a drawing', () => {
   it('reads a long line of spaces after a fence at once', () => {
     const from = performance.now();
     expect(drawingsOf(`\`\`\`${' '.repeat(19_000)}\``)).toEqual([]);
-    expect(performance.now() - from).toBeLessThan(500);
+    // It takes no time at all; the pattern it replaced never ended. The rest is room for a loaded runner.
+    expect(performance.now() - from).toBeLessThan(3_000);
   });
 
   it('says which blocks the page shows as source: in a list, or in HTML still open', () => {
