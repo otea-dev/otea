@@ -133,6 +133,7 @@ export const toca = {
   'toca.act.worker': 'Abre una sesión',
   'toca.act.workerAssistant': 'Tu asistente lo atiende',
   'toca.act.workerAsks': 'Tu asistente te pregunta',
+  'toca.act.workerFull': 'Espera un lugar libre',
   'toca.sub.reports': '{agent} avisa',
   // Lo dice un agente que Otea no conoce como del proyecto (sin perfil, sin rol, sin trabajo en un
   // ítem), así que no lo lanzaste tú: aparte, marcado y fuera de todo número de lo que te espera.
@@ -197,6 +198,8 @@ export const toca = {
   // Cuando él los lanza.
   'toca.noWorkers.starts.assistant':
     'Tu asistente está {assistant}: no toma ítems, pero lanza a quien los toma cuando hay tareas.',
+  'toca.noWorkers.starts.full':
+    'Tu asistente está {assistant}: no toma ítems, y ya trabaja el máximo de agentes que permites, así que esperan un lugar libre.',
   'toca.noWorkers.starts.asks':
     'Tu asistente está {assistant}: no toma ítems, y te pregunta antes de lanzar a quien los tome.',
 

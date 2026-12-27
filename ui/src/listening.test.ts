@@ -54,6 +54,17 @@ describe('who starts the workers', () => {
     expect(whoStarts({ ...app('listening'), pcLost: true })).toBe('you');
   });
 
+  // B49: at the person's maximum it launches nothing now, whether it asks first or not. The server
+  // says so; the desk counts nothing.
+  it('says full where the assistant starts them and the server says the maximum is reached', () => {
+    const full = (mode: 'yes' | 'ask' | 'no') =>
+      whoStarts({ ...app('listening'), agentsLimit: { mode, max: 1, full: true } });
+    expect(full('yes')).toBe('full');
+    expect(full('ask')).toBe('full');
+    expect(full('no')).toBe('off');
+    expect(whoStarts({ agentsLimit: { mode: 'yes', max: 1, full: true } })).toBe('you');
+  });
+
   // Connected by hand and out of its wait, idle in its chat, it hears nothing for half an hour and
   // more: it starts nobody until it listens or acts again.
   it('takes one connected by hand only while it listens or acts', () => {

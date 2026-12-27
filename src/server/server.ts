@@ -158,6 +158,7 @@ import { undoMove } from '../app/undo.ts';
 import type { ComputerVoice } from '../app/voice-computer.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
+import { agentsFull } from '../app/wake-hearing.ts';
 import { localBehindOf } from '../cli/local-behind.ts';
 import { mergedOutside } from '../cli/merged-outside.ts';
 import { OTEA_VERSION } from '../cli/version.ts';
@@ -1120,6 +1121,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           agents: {
             mode: assistantAgents(project),
             max: assistantAgentsMax(project) ?? null,
+            // The wake's own judgement: the desk says «waits for a free place» and counts nothing.
+            ...(agentsFull(project, () => new Date().toISOString()) ? { full: true as const } : {}),
           },
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),

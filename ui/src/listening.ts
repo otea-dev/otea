@@ -292,20 +292,24 @@ export const assistantHereNow = (
 // worker's text (the agents' menu and the «connect» dialog, Your turn, Talk's strip, an item's
 // notice, a board with none): the assistant, at once (`assistant`) or asking first (`asks`), while
 // it is here, hears what comes and the project lets it; else the person, with the assistant there but
-// set to start none (`off`) or not listening (`idle`), or without one (`you`). Where the assistant
+// set to start none (`off`) or not listening (`idle`), or without one (`you`). `full`: the assistant
+// would, but the person's maximum of agents is at work (the server's word, never counted here), so
+// the work waits for a free place. Where the assistant
 // starts them, nothing asks the person to paste; the manual way stays, as the second choice. No row
 // for the setting reads as yes (app/assistant-agents.ts).
-export type Starter = 'assistant' | 'asks' | 'off' | 'idle' | 'you';
+export type Starter = 'assistant' | 'asks' | 'full' | 'off' | 'idle' | 'you';
 
 export function starterOf(
   here: AssistantHere | undefined,
   mode: AgentsLimit['mode'] | undefined,
   // Whether what comes reaches it.
   hears = true,
+  full = false,
 ): Starter {
   if (here === undefined) return 'you';
   if (mode === 'no') return 'off';
   if (!hears) return 'idle';
+  if (full) return 'full';
   return mode === 'ask' ? 'asks' : 'assistant';
 }
 
@@ -320,10 +324,17 @@ const hearsNews = ({ assistant, assistantLink }: Starting): boolean =>
   assistant?.acting === true;
 
 export const whoStarts = (app: Starting): Starter =>
-  starterOf(assistantHereNow(app), app.agentsLimit?.mode, hearsNews(app));
+  starterOf(
+    assistantHereNow(app),
+    app.agentsLimit?.mode,
+    hearsNews(app),
+    app.agentsLimit?.full === true,
+  );
 
-export const assistantStarts = (starter: Starter): starter is 'assistant' | 'asks' =>
-  starter === 'assistant' || starter === 'asks';
+// Whether starting them is the assistant's, now or once a place frees up: nothing asks the person
+// to paste anything.
+export const assistantStarts = (starter: Starter): starter is 'assistant' | 'asks' | 'full' =>
+  starter === 'assistant' || starter === 'asks' || starter === 'full';
 
 // Whether no agent is here at all (none connected, none silent on a lease): an empty room, which
 // the desk says calmly, never as a silence to fix. Before presence loads it is not.

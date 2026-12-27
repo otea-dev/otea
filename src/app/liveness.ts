@@ -5,6 +5,7 @@ import { type Clock, systemClock } from './items.ts';
 import { pendingStamp } from './pending.ts';
 import { type AgentPresence, listAgents, presenceSignatureOf, processAlive } from './presence.ts';
 import { sortingOf } from './sorting.ts';
+import { agentsFull } from './wake-hearing.ts';
 
 // What flips with no write: a process that ended (an assistant killed with its session leaves
 // nothing behind) and a window that ran out (the assistant's held 30 minutes, an agent quiet past
@@ -37,7 +38,8 @@ export function livenessSignature(
 export function clockSignature(ctx: Context, now: Clock = systemClock): string {
   // The older conversation's sorting line moves with time alone too (a taken batch not answered is
   // held only so long): it is the topics' list that reads it, and no count of the person's.
-  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}|${sortingOf(ctx, now, processAlive, false) ?? ''}`;
+  // The maximum of agents frees up with time too (an agent between two items is no longer counted).
+  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}|${sortingOf(ctx, now, processAlive, false) ?? ''}|${agentsFull(ctx, now) ? 'full' : ''}`;
 }
 
 // What a desk's stream compares between two changes: who is there and what each is doing (the

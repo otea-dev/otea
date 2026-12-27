@@ -386,9 +386,11 @@ export function OffRow({
         <div className="a" data-leaf="">
           {t(
             assistantStarts(starter)
-              ? starter === 'asks'
-                ? 'toca.act.workerAsks'
-                : 'toca.act.workerAssistant'
+              ? starter === 'full'
+                ? 'toca.act.workerFull'
+                : starter === 'asks'
+                  ? 'toca.act.workerAsks'
+                  : 'toca.act.workerAssistant'
               : 'toca.act.worker',
           )}
           {/* Nothing is asked of the person where the assistant starts them. */}

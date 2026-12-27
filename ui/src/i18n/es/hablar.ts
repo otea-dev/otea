@@ -248,6 +248,12 @@ export const hablar = {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente los lanza cuando hay tareas: no tienes que pegar nada.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente los lanza cuando hay tareas: no tienes que pegar nada.`,
   },
+  'hablar.te.k.workerFull': 'espera un lugar libre',
+  'hablar.te.worker.full': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Ya trabaja el máximo de agentes que permites: espera un lugar libre.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Ya trabaja el máximo de agentes que permites: esperan un lugar libre.`,
+  },
+  'hablar.te.boards.full': `{count} tableros con trabajo y ${NO_WORKER.es}. Ya trabaja el máximo de agentes que permites: esperan un lugar libre.`,
   'hablar.te.worker.asks': {
     one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
     other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,

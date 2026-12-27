@@ -122,8 +122,9 @@ export type AssistantLink = {
 };
 
 // GET /api/assistant carries it as `agents`: whether the assistant may start agents (`ask`: it asks the
-// person first) and the most at work at once (1 to 9; null: as many as it judges).
-export type AgentsLimit = { mode: 'yes' | 'ask' | 'no'; max: number | null };
+// person first) and the most at work at once (1 to 9; null: as many as it judges). `full`: that many
+// are at work now, by the judgement that holds the assistant's wake (app/wake-hearing.ts).
+export type AgentsLimit = { mode: 'yes' | 'ask' | 'no'; max: number | null; full?: true };
 
 // GET /api/assistant/harnesses (the signed-in desk): what is on this computer.
 export type HarnessFound = {

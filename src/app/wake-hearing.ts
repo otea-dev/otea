@@ -6,12 +6,12 @@ import { selectEvents } from '../store/queries.ts';
 import { freedUnread } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { assistantAgentsMax } from './assistant-agents.ts';
-import { agentsAtWork, workersByBoard } from './board-workers.ts';
+import { atMaximum, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, type Item, listItems, requireItem } from './items.ts';
 import { landWaitOf, liveBoardOf, offerableTo } from './next.ts';
 import { scanned } from './overlap.ts';
-import type { AgentPresence } from './presence.ts';
+import { type AgentPresence, listAgents } from './presence.ts';
 import { setAsideOf } from './set-aside.ts';
 import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
 
@@ -92,6 +92,18 @@ export type WakeScan = {
   waiting: Set<string>;
 };
 
+// The judgement above, for whoever says it: whether another worker could be launched now.
+export function agentsFull(
+  ctx: Context,
+  now: Clock,
+  agents: readonly AgentPresence[] = listAgents(ctx.db, now),
+): boolean {
+  const most = assistantAgentsMax(ctx);
+  if (most === undefined) return false;
+  const at = now();
+  return atMaximum(most, workersByBoard(ctx.db, listItems(ctx, {}, now), agents, at));
+}
+
 export function wakeScan(
   ctx: Context,
   agents: readonly AgentPresence[],
@@ -127,7 +139,7 @@ export function wakeScan(
     const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
     if (there.length > 0) continue;
     // At the person's maximum there is no worker to launch.
-    if (most !== undefined && agentsAtWork(workers, unread?.asker).length >= most) continue;
+    if (atMaximum(most, workers, unread?.asker)) continue;
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
     // claim grace from then, until it claims it (the item is then held), claims something else, or
     // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant

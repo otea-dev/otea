@@ -131,6 +131,9 @@ export const common = {
   // Quién abre los agentes de trabajo, con tu asistente presente.
   'listen.starts.assistant': 'Tu asistente los lanza cuando hay tareas.',
   'listen.starts.asks': 'Tu asistente te pregunta antes de lanzarlos.',
+  // Se llegó al máximo de agentes a la vez: nadie lanza otro todavía.
+  'listen.starts.full': 'Ya trabaja el máximo de agentes que permites: espera un lugar libre.',
+  'listen.unheardNext.full': 'Ya trabaja el máximo de agentes que permites: espera un lugar libre.',
   'listen.starts.off': 'Tu asistente no lanza ninguno: abre uno tú.',
   'listen.starts.idle':
     'Tu asistente no está escuchando ahora, así que no lanza ninguno: abre uno tú.',

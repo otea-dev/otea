@@ -125,6 +125,9 @@ export const common = {
   // Who opens the workers, with the assistant there.
   'listen.starts.assistant': 'Your assistant starts them when there is work.',
   'listen.starts.asks': 'Your assistant asks you before starting them.',
+  // The most agents at once is reached: nobody starts another yet.
+  'listen.starts.full': 'The most agents you allow are at work: this waits for a free place.',
+  'listen.unheardNext.full': 'The most agents you allow are at work: this waits for a free place.',
   'listen.starts.off': 'Your assistant starts none: open one yourself.',
   'listen.starts.idle':
     'Your assistant is not listening now, so it starts none: open one yourself.',
