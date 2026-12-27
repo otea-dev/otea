@@ -154,7 +154,9 @@ function read() {
       if (covered(el, x, y)) continue;
       lines.push({ el, text: text.slice(0, 40), box });
       // past the top or the bottom of the screen is only where the reader is: the sides never scroll
-      const sides = whole.l < box.l - 1 || whole.r > box.r + 1;
+      // (a drawing on its canvas goes on past the sides, and a finger moves it: its own words only)
+      const moved = !!el.closest('.dl-world');
+      const sides = !moved && (whole.l < box.l - 1 || whole.r > box.r + 1);
       const boxed =
         (whole.t < box.t - 2 && box.t > view.t + 1) || (whole.b > box.b + 2 && box.b < view.b - 1);
       // (a line that ends in an ellipsis says that it goes on)

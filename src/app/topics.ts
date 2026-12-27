@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
+import { drawingWord, withoutDrawings } from '../core/said-diagrams.ts';
 import { searchWords, wordsHeld } from '../core/search-words.ts';
 import { timeText } from '../core/time.ts';
 import {
@@ -57,6 +58,7 @@ import {
 import type { Context } from './context.ts';
 import { type Clock, type Item, listItems, systemClock } from './items.ts';
 import { listAgents } from './presence.ts';
+import { storedProjectLang } from './project-language.ts';
 
 // Conversation topics (core/topics.ts), the facts. One function assigns a turn to a topic (the
 // rule below, `placeTurn` and its callers), one function reads every topic (`readTopics`): its
@@ -159,6 +161,7 @@ function standingOf(
   facts: readonly ItemFact[],
   lastAt: string,
   last: { by: 'person' | 'assistant'; text: string },
+  word: string,
 ): Standing {
   for (const key of PRIORITY) {
     const same = facts.filter(({ standing }) => standing.key === key);
@@ -172,9 +175,12 @@ function standingOf(
     key: 'said',
     at: lastAt,
     by: last.by,
-    said: cutText(last.text.replace(/\s+/g, ' ').trim(), 160),
+    said: cutText(withoutDrawings(last.text, word).replace(/\s+/g, ' ').trim(), 160),
   };
 }
+
+// What a drawing is called in a line the person reads of a topic.
+const drawingWordOf = (db: DatabaseSync) => drawingWord(storedProjectLang(db) ?? 'en');
 
 function itemFacts(project: Context, ids: ReadonlySet<string>, now: Clock): Map<string, ItemFact> {
   const facts = new Map<string, ItemFact>();
@@ -241,6 +247,7 @@ export function readTopics(
       held,
       stat.lastAt,
       lastBy.get(row.id) ?? { by: 'assistant', text: '' },
+      drawingWordOf(db),
     );
     return [
       {
@@ -301,7 +308,7 @@ export function searchTopics(
         message: message.id,
         by: message.by,
         at: message.at,
-        said: cutText(message.text, 200),
+        said: cutText(withoutDrawings(message.text, drawingWordOf(project.db)), 200),
       });
     }
     for (const id of ids) {
@@ -313,7 +320,7 @@ export function searchTopics(
           message: message.id,
           by: message.by,
           at: message.at,
-          said: cutText(message.text, 200),
+          said: cutText(withoutDrawings(message.text, drawingWordOf(project.db)), 200),
         },
       ]);
     }

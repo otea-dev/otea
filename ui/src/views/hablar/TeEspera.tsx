@@ -4,6 +4,7 @@ import { useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
 import { closedNote } from '../../components/Asked.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
+import { WorkerBoards } from '../../components/WorkerBoards.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { splitQuestion } from '../../conversation.ts';
 import { waitedText } from '../../derive/when.ts';
@@ -57,8 +58,11 @@ export const opensByDefault = (entries: readonly PendingEntry[]): boolean =>
 // «1 pregunta · 2 revisiones»: what waits, by kind.
 export function summaryOf(entries: readonly PendingEntry[]): string {
   return GROUPS.flatMap(({ kinds, key }) => {
-    const count = entries.filter((entry) => kinds.includes(entry.kind)).length;
-    return count === 0 ? [] : [t(`hablar.te.sum.${key}`, { count })];
+    const mine = entries.filter((entry) => kinds.includes(entry.kind));
+    if (mine.length === 0) return [];
+    // Several boards are one of the things counted: no number here that would not add up.
+    if (key === 'w' && mine.some((entry) => entry.boards)) return [t('hablar.te.sum.boards')];
+    return [t(`hablar.te.sum.${key}`, { count: mine.length })];
   }).join(' · ');
 }
 
@@ -152,6 +156,10 @@ export function rowText(
   starter: Starter = 'you',
 ): string {
   if (entry.kind === 'worker') {
+    if (entry.boards)
+      return t(starter === 'you' ? 'hablar.te.boards' : `hablar.te.boards.${starter}`, {
+        count: entry.boards.length,
+      });
     return t(starter === 'you' ? 'hablar.te.worker' : `hablar.te.worker.${starter}`, {
       count: entry.items?.length ?? 1,
       board: entry.title,
@@ -229,7 +237,8 @@ function TeRows({
             // A row with a button at its end (set a notice aside, copy the worker text) keeps it on
             // the row's own line.
             data-dismissable={
-              entry.signal === undefined && !(entry.kind === 'worker' && offersCopy)
+              entry.signal === undefined &&
+              !(entry.kind === 'worker' && offersCopy && !entry.boards)
                 ? undefined
                 : ''
             }
@@ -238,6 +247,7 @@ function TeRows({
               type="button"
               className="hb-te-row"
               data-kind={entry.kind}
+              data-boards={entry.boards ? '' : undefined}
               onClick={() => onJump(card ?? entry)}
             >
               <span className="hb-te-ref">{refOf(entry)}</span>
@@ -266,7 +276,11 @@ function TeRows({
                 {closedNote(entry) ? ` · ${closedNote(entry)}` : ''}
               </span>
             </button>
-            {entry.kind === 'worker' && offersCopy ? <WorkerCopy board={entry.ref} /> : null}
+            {entry.boards ? (
+              <WorkerBoards boards={entry.boards} copy={offersCopy} />
+            ) : entry.kind === 'worker' && offersCopy ? (
+              <WorkerCopy board={entry.ref} />
+            ) : null}
             {entry.kind === 'escalation' && entry.signal !== undefined ? (
               <button
                 type="button"

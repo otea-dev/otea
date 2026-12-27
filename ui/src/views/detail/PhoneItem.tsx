@@ -1,5 +1,6 @@
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   type Ref,
   useContext,
@@ -15,6 +16,7 @@ import { waitsForPerson } from '../../../../src/core/waiting.ts';
 import { evidenceFileUrl, ofAnOlderRead, refusalOf } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
+import { DiagramStory } from '../../components/evidence/DiagramView.tsx';
 import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceReader } from '../../components/evidence/EvidenceViewer.tsx';
 import { freedWords, isFreed } from '../../components/evidence/Freed.tsx';
@@ -357,19 +359,16 @@ function Files({
       origin ? t(origin === 'branch' ? 'evidence.branchDiff' : 'evidence.agentFile') : '',
     ].filter(Boolean);
     return (
-      <button
-        key={e.id}
-        type="button"
-        className="p-file"
-        data-ev-ids={e.id}
-        onClick={() => onRead(e.id)}
-      >
-        <span className="fn">{e.filename}</span>
-        {adds.length ? <span className="kd">{adds.join(' · ')}</span> : null}
-        {isFreed(e) ? <span className="ev-freed-said">{freedWords(e)}</span> : null}
-        {mark(e)}
-        <Pin count={noted?.get(e.id)} />
-      </button>
+      <Fragment key={e.id}>
+        <button type="button" className="p-file" data-ev-ids={e.id} onClick={() => onRead(e.id)}>
+          <span className="fn">{e.filename}</span>
+          {adds.length ? <span className="kd">{adds.join(' · ')}</span> : null}
+          {isFreed(e) ? <span className="ev-freed-said">{freedWords(e)}</span> : null}
+          {mark(e)}
+          <Pin count={noted?.get(e.id)} />
+        </button>
+        {e.kind === 'diagram' && !isFreed(e) ? <DiagramStory evidence={e} /> : null}
+      </Fragment>
     );
   };
   const cardMark = (list: readonly Evidence[]): Mark | null => {

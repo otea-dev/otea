@@ -13,6 +13,7 @@ import type { Evidence } from '../types.ts';
 import { arrange, BOX } from './layout.ts';
 import type { Looks } from './looks.ts';
 import { routeAll } from './route.ts';
+import Still from './Still.tsx';
 import { heardStyle } from './style-pref.ts';
 
 vi.mock('./route.ts', async (original) => {
@@ -112,6 +113,8 @@ async function open(
   }: Server,
   api: Partial<ReviewApi> = {},
   file: DiagramDoc = doc,
+  // As a card among others, the phone's.
+  compact = false,
 ) {
   const item = itemOf();
   const placed: Record<string, unknown>[] = [];
@@ -173,11 +176,12 @@ async function open(
   } as unknown as App;
   page = mount(
     <AppTestProvider value={app}>
-      <Around review={review} item={item} again={again} />
+      <Around review={review} item={item} again={again} compact={compact} />
     </AppTestProvider>,
   );
   const root = page.root;
-  for (let i = 0; i < 80 && !root.querySelector('.dl-box'); i++) await settle();
+  const drawnAs = compact ? '.dl-box, .rv-card-pic' : '.dl-box';
+  for (let i = 0; i < 80 && !root.querySelector(drawnAs); i++) await settle();
   await settle();
   const drawAgain = async () => {
     await act(async () => again.draw());
@@ -191,17 +195,19 @@ function Around({
   review,
   item,
   again,
+  compact,
 }: {
   review: ReviewApi;
   item: ReviewItem;
   again: { draw: () => void };
+  compact: boolean;
 }) {
   const [drawn, setDrawn] = useState(0);
   again.draw = () => setDrawn((n) => n + 1);
   const value = { ...review, notesOf: (i: ReviewItem) => [...review.notesOf(i)] };
   return (
     <ReviewContext.Provider value={value}>
-      <DiagramView item={item} />
+      <DiagramView item={item} compact={compact} />
       <i hidden>{drawn}</i>
     </ReviewContext.Provider>
   );
@@ -249,6 +255,78 @@ const taken = {
     edges: [...doc.edges, { id: 'q', from: 'api', to: 'mq' }],
   },
 };
+
+describe('a form whose order places its boxes', () => {
+  // Places kept from a round before, when the file was drawn as a flow.
+  const saved = { api: { x: 900, y: 900 } };
+
+  it.each(['sequence', 'timeline', 'compare'] as const)(
+    'offers no way to move the boxes of a %s, and keeps none of its places',
+    async (view) => {
+      const { root, placed } = await open({ changes: [], saved }, {}, { ...doc, view });
+      const before = box(root, 'api').style.transform;
+      expect(before).not.toContain('900px');
+      expect(buttonIn(root, 'Rearrange')).toBeUndefined();
+      await select(root, 'api');
+      await keydown(box(root, 'api'), 'ArrowRight');
+      expect(box(root, 'api').style.transform).toBe(before);
+      expect(placed).toEqual([]);
+    },
+  );
+
+  it('draws it in its form on a card too, never as the flow a card draws itself', async () => {
+    const { root } = await open({ changes: [] }, {}, { ...doc, view: 'sequence' }, true);
+    for (let i = 0; i < 80 && !root.querySelector('.rv-card-form .dl-box'); i++) await settle();
+    expect(root.querySelector('.rv-card-form [data-form="sequence"]')).not.toBeNull();
+  });
+
+  it('says what each stroke of a sequence is, and never that a reply does not wait', async () => {
+    const talk: DiagramDoc = {
+      ...doc,
+      view: 'sequence',
+      edges: [
+        { id: 'e1', from: 'api', to: 'db', label: 'asks' },
+        { id: 'e2', from: 'db', to: 'api', label: 'answers', style: 'async' },
+      ],
+    };
+    const { root } = await open({ changes: [] }, {}, talk);
+    const key = root.querySelector('.dl-key')?.textContent;
+    expect(key).toContain('reply or notice');
+    expect(key).not.toContain('wait');
+  });
+
+  it('says a dash waits for no answer only in a drawing of a program', async () => {
+    const drawn = (kind?: string): DiagramDoc => ({
+      ...doc,
+      nodes: doc.nodes.map(({ kind: _, ...node }) => ({ ...node, ...(kind ? { kind } : {}) })),
+      edges: [{ id: 'e1', from: 'api', to: 'db', label: 'look again', style: 'async' }],
+    });
+    expect((await open({ changes: [] }, {}, drawn())).root.querySelector('.dl-key')).toBeNull();
+    page?.unmount();
+    const { root } = await open({ changes: [] }, {}, drawn('service'));
+    expect(root.querySelector('.dl-key')?.textContent).toContain('wait');
+  });
+
+  it('names the row of a box of a comparison on its card', async () => {
+    const { root } = await open(
+      { changes: [] },
+      {},
+      {
+        ...doc,
+        view: 'compare',
+        nodes: doc.nodes.map((n) => ({ ...n, row: 'Cost a month' })),
+      },
+    );
+    await select(root, 'api');
+    expect(card(root).textContent).toContain('Cost a month');
+  });
+
+  it('offers it for the same file as a flow', async () => {
+    const { root } = await open({ changes: [], saved }, {});
+    expect(box(root, 'api').style.transform).toContain('900px');
+    expect(buttonIn(root, 'Rearrange')).toBeDefined();
+  });
+});
 
 describe('the file alone or with what changed', () => {
   const press = async (root: HTMLElement, words: string) => {
@@ -479,5 +557,89 @@ describe('a box dropped into another zone', () => {
     expect(spot('web')).toEqual(let_go);
     expect(spot('api')).toEqual(api);
     expect(spot('db')).toEqual(made_way);
+  });
+});
+
+describe('how the drawing looks, in the person’s hands', () => {
+  afterEach(() => heardStyle(undefined));
+
+  const stylePanel = (root: HTMLElement) => root.querySelector('.dl-style') as HTMLElement;
+  const radio = (root: HTMLElement, words: string) =>
+    buttonIn(root.querySelector('.dl-whole') as HTMLElement, words);
+
+  it('dresses a box, styles the drawing, takes back only what it counts, and undoes that', async () => {
+    // A look kept for a box this version does not have: not counted, so not taken.
+    const looks: Looks = { boxes: { gone: { color: 'plum' } }, arrows: {} };
+    const { root, dressed } = await open({ changes: [], looks });
+    const hue = (id: string) => box(root, id).getAttribute('data-hue');
+    const own = hue('db');
+
+    await select(root, 'api');
+    await press(root.querySelector('.dl-swatches [data-hue="rose"]')?.closest('button'));
+    expect(hue('api')).toBe('rose');
+
+    await press(root.querySelector('.dl-style-open'));
+    await press(radio(root, 'Plain'));
+    expect(hue('api')).toBe('rose');
+    expect(hue('db')).toBeNull();
+    expect(stylePanel(root).textContent).toContain('1 box changed by you');
+
+    await press(buttonIn(stylePanel(root), 'Undo just those'));
+    expect(hue('api')).toBeNull();
+
+    await keydown(box(root, 'api'), 'z', { ctrlKey: true });
+    expect(hue('api')).toBe('rose');
+
+    expect(dressed.map(({ file, ...sent }) => sent)).toEqual([
+      { boxes: { api: { color: 'rose' } } },
+      { style: { colour: false, kinds: true, icons: true } },
+      { boxes: { api: null } },
+      { boxes: { api: { color: 'rose' } } },
+    ]);
+    expect(own).not.toBeNull();
+  });
+
+  it('offers «In color» only where it draws something else, and names a mix', async () => {
+    const mixed = { colour: true, kinds: false, icons: true };
+    const { root } = await open({ changes: [], looks: { boxes: {}, arrows: {}, style: mixed } });
+    await press(root.querySelector('.dl-style-open'));
+
+    expect(radio(root, 'In color')).toBeUndefined();
+    expect(stylePanel(root).querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+    expect(stylePanel(root).textContent).toContain('Your own mix');
+
+    await act(async () => heardStyle('sober'));
+    expect(radio(root, 'In color')).toBeDefined();
+  });
+
+  it('draws the person’s picture in the box, on the canvas and in the still picture', async () => {
+    const looks: Looks = { boxes: { api: { picture: 7 } }, arrows: {} };
+    const pictureOf = (root: HTMLElement) => box(root, 'api')?.querySelector('img')?.src;
+    const { root } = await open({ changes: [], looks });
+    expect(pictureOf(root)).toContain('/evidence/7/');
+    page?.unmount();
+
+    page = mount(<Still item="APP-1" file="orders.diagram.json" doc={doc} before={undefined} />);
+    for (let i = 0; i < 80 && !page.root.querySelector('.dl-box'); i++) await settle();
+    expect(pictureOf(page.root)).toContain('/evidence/7/');
+  });
+
+  it('wears no zone colour in a timeline given «sober», as in a flow', async () => {
+    const timeline: DiagramDoc = {
+      ...doc,
+      view: 'timeline',
+      zones: [{ id: 'back', label: 'Backend', color: 'rose' }],
+    };
+    const sober = { colour: false, kinds: true, icons: true };
+    const { root } = await open({ changes: [] }, {}, timeline);
+    expect(root.querySelector('[data-hue="rose"]')).not.toBeNull();
+    page?.unmount();
+
+    const styled = await open(
+      { changes: [], looks: { boxes: {}, arrows: {}, style: sober } },
+      {},
+      timeline,
+    );
+    expect(styled.root.querySelector('[data-hue="rose"]')).toBeNull();
   });
 });

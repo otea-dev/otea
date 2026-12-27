@@ -79,19 +79,47 @@ function oneToOne(
 // again with them; an arrow of Otea's format keeps the id its file gives it.
 function withBoxIds(doc: DiagramDoc, ids: ReadonlyMap<string, string>): DiagramDoc {
   const next = (id: string) => ids.get(id) ?? id;
+  const renamed = new Map<string, string>();
+  const edges = doc.edges.map((edge) => {
+    const named = `${edge.from}->${edge.to}`;
+    const rest =
+      doc.from === 'mermaid' && edge.id.startsWith(named) ? edge.id.slice(named.length) : undefined;
+    const from = next(edge.from);
+    const to = next(edge.to);
+    const id = rest !== undefined && /^(#\d+)?$/.test(rest) ? `${from}->${to}${rest}` : edge.id;
+    renamed.set(edge.id, id);
+    return { ...edge, id, from, to };
+  });
+  // Frames, notes and the story name boxes and arrows by their ids.
+  const arrow = (id: string) => renamed.get(id) ?? id;
+  const { frames, notes, story } = doc;
   return {
     ...doc,
     nodes: doc.nodes.map((node) => ({ ...node, id: next(node.id) })),
-    edges: doc.edges.map((edge) => {
-      const named = `${edge.from}->${edge.to}`;
-      const rest =
-        doc.from === 'mermaid' && edge.id.startsWith(named)
-          ? edge.id.slice(named.length)
-          : undefined;
-      const from = next(edge.from);
-      const to = next(edge.to);
-      const id = rest !== undefined && /^(#\d+)?$/.test(rest) ? `${from}->${to}${rest}` : edge.id;
-      return { ...edge, id, from, to };
+    edges,
+    ...(frames && {
+      frames: frames.map((frame) => ({
+        ...frame,
+        from: arrow(frame.from),
+        to: arrow(frame.to),
+        ...(frame.branches && {
+          branches: frame.branches.map((each) => ({ ...each, from: arrow(each.from) })),
+        }),
+      })),
+    }),
+    ...(notes && {
+      notes: notes.map((note) => ({
+        ...note,
+        over: note.over.map(next),
+        ...(note.after === undefined ? {} : { after: arrow(note.after) }),
+      })),
+    }),
+    ...(story && {
+      story: story.map((step) => ({
+        ...step,
+        ...(step.nodes && { nodes: step.nodes.map(next) }),
+        ...(step.edges && { edges: step.edges.map(arrow) }),
+      })),
     }),
   };
 }

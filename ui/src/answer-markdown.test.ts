@@ -35,10 +35,13 @@ describe('an answer of the assistant as blocks', () => {
   it('gives fenced code and a diagram apart, and says whether the diagram is whole', () => {
     expect(blocks('```sh\nnpm run x\n```')).toEqual([{ kind: 'code', text: 'npm run x' }]);
     expect(blocks('```mermaid\ngraph TD\n  a-->b\n```')).toEqual([
-      { kind: 'diagram', text: 'graph TD\n  a-->b', whole: true },
+      { kind: 'diagram', lang: 'mermaid', text: 'graph TD\n  a-->b', whole: true },
     ]);
     expect(blocks('```mermaid\ngraph TD')).toEqual([
-      { kind: 'diagram', text: 'graph TD', whole: false },
+      { kind: 'diagram', lang: 'mermaid', text: 'graph TD', whole: false },
+    ]);
+    expect(blocks('```diagram\n{}\n```')).toEqual([
+      { kind: 'diagram', lang: 'diagram', text: '{}', whole: true },
     ]);
   });
 

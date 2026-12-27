@@ -15,7 +15,7 @@ import { coversItem } from './waiting.ts';
 //   stuck      an agent's lease ran out and nobody took the item again
 //   worker     a board has work for an agent and nobody works it: opening a worker session (otea
 //              prompt --role worker --board <board>) is theirs to do when the assistant cannot
-//              launch one
+//              launch one. One entry however many boards, which names them (`boards`)
 //   escalation an agent told the assistant something the person must know (otea escalate) and the
 //              assistant is away: the person reads it themselves
 //   proposal   Otea offers to do the project's paperwork (app/paperwork.ts): one tap says yes, one
@@ -34,6 +34,9 @@ export const PENDING_KINDS = [
 ] as const;
 
 export type PendingKind = (typeof PENDING_KINDS)[number];
+
+// One of the boards of a `worker` entry: what waits on it, since when, and what `otea pending` says.
+export type WorkerBoard = { board: string; items: string[]; since: string; text: string };
 
 export type PendingEntry = {
   kind: PendingKind;
@@ -58,8 +61,11 @@ export type PendingEntry = {
   aboutClosed?: 'done' | 'discarded' | 'unmerged';
   // An escalation: the number the person dismisses it by.
   signal?: number;
-  // A board nobody works: the items that wait on it.
+  // A board nobody works: the items that wait on it (all of theirs, with several boards).
   items?: string[];
+  // Several boards nobody works are one wait, however many: each, oldest first (absent with one,
+  // whose `ref` and `title` say it). `ref` is then the first; `title` names them all.
+  boards?: WorkerBoard[];
   // A stuck item whose holder's session ended (not only a lease that ran out): nobody is on it.
   gone?: true;
   // A card of the assistant that acts on `about` when tapped (it sends the item back, drops it): when

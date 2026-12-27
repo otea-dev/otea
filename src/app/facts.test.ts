@@ -148,7 +148,7 @@ describe('the facts of a file attached', () => {
     attach('config.json', '{"a":{"b":[1,2]},"c":1}');
     attach('changes.diff', bigDiff(100, ['package-lock.json']));
     attach('flow.mmd', 'flowchart LR\n  a[Start] --> b[End]\n');
-    attach('broken.mmd', 'sequenceDiagram\n  a->>b: hi\n');
+    attach('broken.mmd', 'classDiagram\n  a <|-- b\n');
     await settle();
     expect(factsIn('prices.csv')).toMatchObject({
       state: 'ready',

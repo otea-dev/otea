@@ -1,7 +1,8 @@
-// How the chosen boxes and arrows look: colour, shape and icon of a box; colour, line and width of
-// an arrow. One press changes all that is chosen, at once. The person's, never a proposal.
+// How the chosen boxes and arrows look: colour, shape, icon and picture of a box; colour, line and
+// width of an arrow. One press changes all that is chosen, at once. The person's, never a proposal.
 
 import { useEffect, useRef, useState } from 'react';
+import type { ItemPicture } from '../../../src/app/diagram-looks.ts';
 import {
   type BoxShape,
   HUES,
@@ -11,6 +12,7 @@ import {
   PLAIN_BOX,
   SHAPES,
 } from '../../../src/core/diagram-look.ts';
+import { evidenceFileUrl } from '../api.ts';
 import { t } from '../i18n/i18n.ts';
 import { Glyph } from './Box.tsx';
 import { findIcons, iconName } from './icons.ts';
@@ -18,12 +20,23 @@ import type { ArrowLook, BoxLook, Dressed, DressedArrow } from './looks.ts';
 import { SHAPE_OUTLINES } from './shapes.ts';
 import './looks.css';
 
-export type ChosenBox = { id: string; kind?: string | undefined; dressed: Dressed; own: boolean };
+export type ChosenBox = {
+  id: string;
+  kind?: string | undefined;
+  dressed: Dressed;
+  own: boolean;
+  // The evidence number of the picture it wears now, the file's or the person's.
+  picture?: number | string | undefined;
+};
 export type ChosenArrow = { id: string; dressed: DressedArrow; own: boolean };
+
+type LoadPictures = (signal: AbortSignal) => Promise<ItemPicture[]>;
 
 type Props = {
   boxes: readonly ChosenBox[];
   arrows: readonly ChosenArrow[];
+  // Without it, no picture can be chosen.
+  pictures?: LoadPictures | undefined;
   onBoxes: (change: { [K in keyof BoxLook]?: BoxLook[K] | undefined }) => void;
   onArrows: (change: { [K in keyof ArrowLook]?: ArrowLook[K] | undefined }) => void;
   // Colour goes on boxes and arrows in one move.
@@ -59,7 +72,7 @@ export function ShapeMark({ shape }: { shape: BoxShape }) {
 type Option<V> = { value: V; name: string; mark: React.ReactNode };
 
 // Radios drawn as what they give: the arrows move among them, Tab leaves.
-function Choices<V extends string>({
+export function Choices<V extends string>({
   label,
   value,
   options,
@@ -210,9 +223,112 @@ function IconPicker({
   );
 }
 
-export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOriginal }: Props) {
-  const [picking, setPicking] = useState(false);
+// The item's own pictures to put in a box, or none.
+function PicturePicker({
+  load,
+  value,
+  onPick,
+  onClose,
+}: {
+  load: LoadPictures;
+  value: number | 'none' | undefined;
+  onPick: (picture: number | 'none') => void;
+  onClose: () => void;
+}) {
+  const [found, setFound] = useState<ItemPicture[] | 'failed'>();
+  const list = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when opened
+  useEffect(() => {
+    const stop = new AbortController();
+    load(stop.signal).then(
+      (read) => !stop.signal.aborted && setFound(read),
+      () => !stop.signal.aborted && setFound('failed'),
+    );
+    return () => stop.abort();
+  }, []);
+  useEffect(() => {
+    if (found) list.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, [found]);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a grid of choices
+    <div
+      ref={list}
+      className="dl-pictures"
+      role="group"
+      aria-label={t('look.pictures')}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+          return;
+        }
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const buttons = [...e.currentTarget.querySelectorAll('button')];
+        const from = buttons.indexOf(e.target as HTMLButtonElement);
+        buttons[(from + step + buttons.length) % buttons.length]?.focus();
+      }}
+    >
+      {found === undefined ? (
+        <p className="dl-hint" role="status">
+          {t('look.picturesLoading')}
+        </p>
+      ) : found === 'failed' ? (
+        <p className="dl-hint" role="alert">
+          {t('look.picturesFailed')}
+        </p>
+      ) : (
+        <>
+          <ul>
+            <li>
+              <button
+                type="button"
+                className="dl-no-picture"
+                aria-pressed={value === 'none'}
+                onClick={() => onPick('none')}
+              >
+                {t('look.noPicture')}
+              </button>
+            </li>
+            {found.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  aria-label={p.name}
+                  title={p.name}
+                  aria-pressed={p.id === value || p.same.includes(value as number)}
+                  onClick={() => onPick(p.id)}
+                >
+                  <img src={evidenceFileUrl(p.id)} alt="" loading="lazy" draggable={false} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found.length ? null : <p className="dl-hint">{t('look.noPictures')}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function LookPanel({
+  boxes,
+  arrows,
+  pictures,
+  onBoxes,
+  onArrows,
+  onColour,
+  onOriginal,
+}: Props) {
+  const [picking, setPicking] = useState<'icon' | 'picture'>();
   const opener = useRef<HTMLButtonElement>(null);
+  const pictureOpener = useRef<HTMLButtonElement>(null);
+  // A look is chosen over an item's own files, which are named by number.
+  const picture = common<number | 'none'>(
+    boxes.map((b) => (typeof b.picture === 'number' ? b.picture : 'none')),
+  );
   const colour = common<Hue | 'none'>([
     ...boxes.map((b) => b.dressed.hue ?? 'none'),
     ...arrows.map((a) => a.dressed.hue ?? 'none'),
@@ -223,8 +339,9 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
   const width = common(arrows.map((a) => (a.dressed.thick ? 'thick' : 'thin')));
   const own = boxes.some((b) => b.own) || arrows.some((a) => a.own);
   const closePicker = () => {
-    setPicking(false);
-    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
+    const back = picking === 'picture' ? pictureOpener : opener;
+    setPicking(undefined);
+    requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
   };
   const plain =
     boxes.length > 0 &&
@@ -275,8 +392,8 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
             ref={opener}
             type="button"
             className="dl-icon-now"
-            aria-expanded={picking}
-            onClick={() => setPicking(!picking)}
+            aria-expanded={picking === 'icon'}
+            onClick={() => setPicking(picking === 'icon' ? undefined : 'icon')}
           >
             {icon && icon !== 'none' ? <Glyph icon={icon} /> : <span className="dl-none-mark" />}
             <span>
@@ -287,7 +404,7 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
                   : iconName(icon)}
             </span>
           </button>
-          {picking ? (
+          {picking === 'icon' ? (
             <IconPicker
               value={icon}
               onClose={closePicker}
@@ -296,6 +413,42 @@ export function LookPanel({ boxes, arrows, onBoxes, onArrows, onColour, onOrigin
                 closePicker();
               }}
             />
+          ) : null}
+          {pictures ? (
+            <>
+              <span className="dl-lab">{t('look.picture')}</span>
+              <button
+                ref={pictureOpener}
+                type="button"
+                className="dl-icon-now"
+                aria-expanded={picking === 'picture'}
+                onClick={() => setPicking(picking === 'picture' ? undefined : 'picture')}
+              >
+                {typeof picture === 'number' ? (
+                  <img className="dl-picture-now" src={evidenceFileUrl(picture)} alt="" />
+                ) : (
+                  <span className="dl-none-mark" />
+                )}
+                <span>
+                  {picture === undefined
+                    ? t('look.mixed')
+                    : picture === 'none'
+                      ? t('look.noPicture')
+                      : t('look.changePicture')}
+                </span>
+              </button>
+              {picking === 'picture' ? (
+                <PicturePicker
+                  load={pictures}
+                  value={picture}
+                  onClose={closePicker}
+                  onPick={(v) => {
+                    onBoxes({ picture: v });
+                    closePicker();
+                  }}
+                />
+              ) : null}
+            </>
           ) : null}
         </>
       ) : null}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { docOfMermaid, parseDiagram } from '../../../src/core/diagram.ts';
 import {
   arrange,
   arrangementShape,
@@ -30,6 +31,19 @@ const edges = Array.from({ length: 180 }, (_, i) => ({
   to: `n${(i * 13 + 3) % 121}`,
   mine: [],
 }));
+
+// A sequence has no drawing of its own yet: the canvas lays it out as a flow.
+it('lays out a sequence, a message to oneself and its answers included', () => {
+  const parsed = parseDiagram('sequenceDiagram\n  a->>b: ask\n  b->>b: think\n  b--xa: answer');
+  if (!parsed.ok) throw new Error(parsed.message);
+  const view = drawn(docOfMermaid(parsed.diagram), undefined, [], []);
+  const at = arrange(view, {}, 1.5);
+  const boxes = new Map(
+    view.nodes.map((n) => [n.id, { ...(at[n.id] as { x: number; y: number }), ...BOX }]),
+  );
+
+  expect(routeAll(boxes, view.edges).size).toBe(3);
+});
 
 // On a phone a zone is two boxes wide, with too little ground between them for an arrow's words.
 describe('on a tall, narrow window', () => {

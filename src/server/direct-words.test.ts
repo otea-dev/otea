@@ -28,6 +28,21 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
     rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   });
 
+  it('says a diagram is drawn only when the message asks for one', () => {
+    const heard = (text: string) => {
+      const { message } = postPersonMessage(project, { text, by: 'person' });
+      return directMessage(project, {
+        name: 'ada',
+        wake: { kind: 'person_message', ref: String(message.id), text: '' },
+        pending: pendingOf(project, undefined, { blocks: false }),
+        session: newSession(),
+      })?.text;
+    };
+    // The plain one first: a message still unanswered is heard again with the next.
+    expect(heard('the button is hidden')).not.toContain('```diagram block');
+    expect(heard('hazme un diagrama de cómo entro')).toContain('```diagram block');
+  });
+
   it('comes with the notes and their places under its path', () => {
     const marks = {
       w: 320,

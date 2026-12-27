@@ -35,6 +35,7 @@ import { MODULES } from './modules/registry.ts';
 import { BrowserNotices } from './notify/BrowserNotices.tsx';
 import { useQuestionNotice } from './notify/question-notice.ts';
 import { OfflineBar } from './offline/OfflineBar.tsx';
+import { waitingRead } from './pending.ts';
 import { CaptureSheet } from './phone/CaptureSheet.tsx';
 import { DeskOnly, deskOnlyOf } from './phone/DeskOnly.tsx';
 import { NavSheet } from './phone/NavSheet.tsx';
@@ -140,7 +141,8 @@ function View({ route }: { route: Route }): ReactNode {
 export function Shell() {
   const app = useApp();
   const ws = useWorkspace();
-  const { yours, working } = useAttention(app.all, app.pending);
+  const { yours: waiting, working } = useAttention(app.all, app.pending);
+  const yours = waitingRead(app) ? waiting : 0;
   const projectName = app.project?.name;
   const phone = app.phone;
   useEffect(

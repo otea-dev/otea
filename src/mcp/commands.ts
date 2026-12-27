@@ -11,6 +11,8 @@ export const AGENT_COMMANDS = [
   'update',
   'attach',
   'detach',
+  // How to pick a diagram's form, an example of each, and a look at a file before attaching it.
+  'diagram',
   'link',
   'unlink',
   'next',
@@ -124,6 +126,7 @@ export const CLI_ONLY_COMMANDS = [
 // next is not among them: it keeps what it offers each agent, and claims it with claim.
 export const READ_ONLY = new Set([
   'board',
+  'diagram',
   'list',
   'show',
   'search',

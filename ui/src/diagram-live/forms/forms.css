@@ -1,0 +1,339 @@
+/* What the sequence, the timeline and the comparison add to the canvas, in its own hand: hairlines,
+   the serif for the words, no colour that says nothing. The sizes here are the ones the geometry
+   measures with (sequence.ts, timeline.ts, compare.ts). */
+
+.dl-form-line {
+  stroke: var(--rule-2);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-form-line[data-kind="lifeline"] {
+  stroke: color-mix(in oklab, var(--lane) 55%, var(--rule-2));
+  stroke-dasharray: 3 5;
+}
+.dl-form-line[data-kind="axis"] {
+  stroke: var(--lane);
+  stroke-width: 2px;
+}
+.dl-form-line[data-kind="stem"] {
+  stroke: var(--lane);
+}
+.dl-form-line[data-kind="branch"] {
+  stroke: var(--lane);
+  stroke-dasharray: 6 5;
+}
+.dl-form-dot {
+  fill: var(--sheet);
+  stroke: var(--lane);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.dl-form-area {
+  fill: color-mix(in oklab, var(--well) 55%, transparent);
+  stroke: var(--rule-2);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.dl-form-text,
+.dl-why {
+  position: absolute;
+  margin: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.dl-form-text p {
+  margin: 0;
+}
+.dl-form-text[data-align="centre"] {
+  text-align: center;
+}
+.dl-form-text[data-kind="when"] {
+  font: italic 400 15px / 19px var(--serif);
+}
+/* on the ground, so the stem passes behind the words */
+.dl-form-text[data-kind="when"] p span {
+  background: var(--ground);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0 3px;
+}
+.dl-form-text[data-kind="row"] {
+  font: italic 400 15px / 19px var(--serif);
+  color: var(--ink);
+}
+.dl-form-text[data-kind="head"] {
+  display: grid;
+  align-content: center;
+  font: 460 17px / 22px var(--serif);
+  color: var(--ink);
+}
+.dl-form-text[data-kind="head"][data-hue] p,
+.dl-form-text[data-kind="period"][data-hue] p {
+  color: var(--hue-ink);
+}
+.dl-form-text[data-kind="period"] {
+  font: italic 400 16px / 22px var(--serif);
+}
+.dl-form-text[data-kind="frame"],
+.dl-form-text[data-kind="branch"] {
+  box-sizing: border-box;
+  padding: 5px 12px 0;
+  font: italic 400 15px / 19px var(--serif);
+}
+.dl-form-text[data-kind="branch"] {
+  padding-top: 0;
+}
+.dl-form-text:is([data-kind="frame"], [data-kind="branch"]) p {
+  width: fit-content;
+  max-width: 100%;
+  padding-right: 6px;
+  background: color-mix(in oklab, var(--well) 55%, var(--ground));
+}
+.dl-form-text:is([data-kind="frame"], [data-kind="branch"]) b {
+  font-weight: 600;
+  margin-right: 8px;
+  color: var(--ink);
+}
+.dl-form-text[data-kind="note"] {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 4px 14px 4px 4px;
+  background: var(--sheet);
+  font: italic 400 15px / 19px var(--serif);
+  text-align: center;
+}
+/* a form's words, the size the geometry measures with (scene.ts) */
+.dl-view[data-form] .dl-label {
+  font-size: 15px;
+}
+
+/* the words of a message are the drawing: they stay while there is room to read them */
+.dl-view[data-form="sequence"][data-level="mid"] .dl-edge .dl-label {
+  display: inline;
+}
+.dl-view[data-form] .dl-edge .dl-start {
+  display: none;
+}
+/* a head of a message that is solid */
+.dl-view[data-form="sequence"] .dl-head {
+  stroke-linejoin: round;
+}
+.dl-view[data-form="sequence"] .dl-head[data-solid] {
+  fill: var(--lane);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-mark="added"] .dl-head[data-solid] {
+  fill: var(--plus);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-mark="removed"] .dl-head[data-solid] {
+  fill: var(--minus);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-sel] .dl-head[data-solid],
+.dl-view[data-form="sequence"] .dl-edge[data-mine] .dl-head[data-solid] {
+  fill: var(--you);
+}
+.dl-view[data-form="sequence"] .dl-edge[data-hue] .dl-head[data-solid] {
+  fill: var(--hue-edge);
+}
+
+.dl-names p {
+  margin: 0;
+  padding: 5px 0;
+}
+
+.dl-map-line {
+  stroke: var(--lane);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* a zone as a period or a group of participants: its name inside, centred */
+.dl-zone-name[data-band] {
+  text-anchor: middle;
+  font-size: 15px;
+  /* a halo of the ground, so the line of time does not strike the name through */
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+
+/* what stays at the top while the rest is read */
+.dl-heads {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+}
+.dl-heads-ground {
+  position: absolute;
+  z-index: -1;
+  visibility: hidden;
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--ground);
+}
+.dl-heads[data-stuck] .dl-heads-ground {
+  visibility: visible;
+}
+/* the group's name, kept with its heads once they stay at the top */
+.dl-head-zone {
+  position: absolute;
+  overflow: hidden;
+  font: italic 400 15px / 19px var(--serif);
+  color: var(--ink-2);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.dl-head-zone[data-hue] {
+  color: var(--hue-ink);
+}
+.dl-heads[data-stuck] .dl-head-zone {
+  visibility: visible;
+}
+
+/* a participant's narrow head on a phone: its name alone, on two lines if it takes them */
+.dl-view .dl-world .dl-box[data-slim] {
+  grid-template-columns: minmax(0, 1fr);
+  width: 128px;
+  padding: 0 8px;
+  text-align: center;
+}
+.dl-view .dl-world .dl-box[data-slim] > :is(.dl-glyph, .dl-kind) {
+  display: none;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet {
+  width: 128px;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet path {
+  vector-effect: non-scaling-stroke;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet .dl-face {
+  display: none;
+}
+.dl-view .dl-world .dl-box[data-slim] > :is(.dl-title, .dl-rename) {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dl-view .dl-world .dl-box[data-slim][data-details] > :is(.dl-title, .dl-rename) {
+  grid-row: 1;
+}
+/* its name is centred, and its details with it */
+.dl-view .dl-world .dl-box[data-slim] > .dl-details {
+  grid-column: 1;
+  margin-right: 0;
+  padding: 0;
+  text-align: center;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-details > span:not([data-bullet]) {
+  padding-left: 0;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-picture {
+  margin: 4px 0 0;
+}
+
+/* what the drawing says, over it, as a heading (captions.ts measures with these sizes) */
+.dl-heading {
+  position: absolute;
+  margin: 0;
+  font: 500 20px / 25px var(--serif);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+/* why this form, said once under the drawing, small, as the agent's words */
+.dl-why {
+  font: italic 400 15px / 20px var(--serif);
+  color: var(--ink-3);
+}
+.dl-why span {
+  margin-right: 8px;
+  font-style: normal;
+}
+
+/* over the reader's and the dialogs' own paragraphs */
+.dl-world > .dl-heading {
+  font: 500 20px / 25px var(--serif);
+  color: var(--ink);
+}
+.dl-world > .dl-why {
+  font: italic 400 15px / 20px var(--serif);
+  color: var(--ink-3);
+}
+.dl-world .dl-form-text p {
+  font: inherit;
+}
+
+/* a form's boxes write their names and details whole, all at one size: the box grows
+   (box-size.ts), and its words start at the top, alike across a row */
+.dl-view[data-form] .dl-world .dl-box[data-details] {
+  grid-template-rows: auto auto auto;
+  padding-top: 8px;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details][data-nokind] {
+  padding-top: 13px;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details][data-nokind] > .dl-title {
+  align-self: start;
+}
+.dl-view[data-form] .dl-world .dl-box:not([data-details], [data-slim]) {
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details] > .dl-details {
+  margin-top: 6px;
+}
+.dl-view[data-form] .dl-world .dl-details > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dl-view[data-form] .dl-world .dl-box > .dl-title {
+  overflow: visible;
+  font-size: 16.5px;
+  line-height: 20px;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.dl-view[data-form] .dl-world .dl-box[data-slim] > .dl-title {
+  display: block;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+/* a picture, whole, in its box */
+.dl-picture {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  height: 104px;
+  margin: 4px -12px 0 6px;
+  overflow: hidden;
+  font: italic 400 12.5px var(--serif);
+  color: var(--ink-3);
+  text-align: center;
+}
+.dl-picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 104px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.dl-box[data-picture] {
+  grid-template-rows: 24px 24px;
+  grid-auto-rows: auto;
+  align-content: start;
+}
+.dl-view[data-level="far"] .dl-picture {
+  display: none;
+}

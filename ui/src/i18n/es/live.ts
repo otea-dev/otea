@@ -79,5 +79,7 @@ export const live = {
   'live.picture.open': 'Abrir en grande la imagen: {name}',
   'live.diagram': 'Diagrama',
   'live.diagram.drawing': 'Dibujando el diagrama…',
+  'live.diagram.more': 'Aquí se ve una parte: tócalo para verlo completo',
   'live.diagram.open': 'Abrir en grande el diagrama',
+  'live.diagram.unread': 'No se pudo dibujar este diagrama; arriba está su texto.',
 } as const;

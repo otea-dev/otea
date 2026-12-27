@@ -2,9 +2,9 @@
 
 import { memo, type Ref } from 'react';
 import { t } from '../i18n/i18n.ts';
-import { boxHeight } from './box-size.ts';
+import { boxHeight, boxWidth } from './box-size.ts';
 import type { Size, View } from './camera.ts';
-import { BOX, type Positions, type Rect, spotOf } from './layout.ts';
+import { type Positions, type Rect, spotOf } from './layout.ts';
 import type { Dressed } from './looks.ts';
 import type { DrawnNode, Point } from './model.ts';
 
@@ -30,6 +30,8 @@ type Props = {
   dressed: ReadonlyMap<string, Dressed>;
   positions: Positions;
   zones: ReadonlyMap<string, Rect>;
+  // The lines of a sequence, a timeline or a comparison.
+  lines?: readonly { key: string; from: Point; to: Point }[] | undefined;
   frameRef: Ref<SVGRectElement>;
   onGo: (world: Point) => void;
 };
@@ -40,6 +42,7 @@ export const Minimap = memo(function Minimap({
   dressed,
   positions,
   zones,
+  lines,
   frameRef,
   onGo,
 }: Props) {
@@ -70,6 +73,16 @@ export const Minimap = memo(function Minimap({
       {[...zones].map(([id, z]) => (
         <rect key={id} className="dl-map-zone" x={z.x} y={z.y} width={z.w} height={z.h} rx={20} />
       ))}
+      {lines?.map((l) => (
+        <line
+          key={l.key}
+          className="dl-map-line"
+          x1={l.from.x}
+          y1={l.from.y}
+          x2={l.to.x}
+          y2={l.to.y}
+        />
+      ))}
       {nodes.map((n) => {
         const p = spotOf(positions, n.id);
         return p ? (
@@ -81,7 +94,7 @@ export const Minimap = memo(function Minimap({
             data-mine={n.mine.length ? true : undefined}
             x={p.x}
             y={p.y}
-            width={BOX.w}
+            width={boxWidth(n)}
             height={boxHeight(n)}
             rx={12}
           />

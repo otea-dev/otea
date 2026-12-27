@@ -1,4 +1,6 @@
 import { micromark, parse, postprocess, preprocess } from 'micromark';
+import { decodeName, projectPath } from '../../src/core/project-path.ts';
+import type { SaidLang } from '../../src/core/said-diagrams.ts';
 import { gluePunctuation, piecesOf } from './conversation.ts';
 
 const eventsOf = (source: string) =>
@@ -198,7 +200,7 @@ const softBreaks = (html: string) =>
 export type AnswerBlock =
   | { kind: 'html'; html: string }
   | { kind: 'code'; text: string }
-  | { kind: 'diagram'; text: string; whole: boolean };
+  | { kind: 'diagram'; lang: SaidLang; text: string; whole: boolean };
 
 export type AnswerPage = {
   // The ids of this project's items: each one in the words opens the item.
@@ -294,8 +296,9 @@ function fenced(text: string): AnswerBlock | undefined {
   const whole = last.startsWith(fence) && [...last].every((char) => char === fence[0]);
   if (whole) lines.pop();
   const inside = lines.join('\n').replace(/\n+$/, '');
-  return info.trim() === 'mermaid'
-    ? { kind: 'diagram', text: inside, whole }
+  const lang = info.trim();
+  return lang === 'mermaid' || lang === 'diagram'
+    ? { kind: 'diagram', lang, text: inside, whole }
     : { kind: 'code', text: inside };
 }
 
@@ -305,13 +308,6 @@ const unescapeText = (text: string) =>
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&');
-
-// A path inside the project: no scheme (nor a drive letter), not from a root, never up.
-export function projectPath(address: string): string | undefined {
-  const path = decodeName(address);
-  if (path === '' || /^[a-z][a-z0-9+.-]*:/i.test(path) || /^[/\\#?]/.test(path)) return undefined;
-  return path.split(/[/\\]/).includes('..') ? undefined : path;
-}
 
 // The words of the HTML outside links, code and buttons: ids of items and bare web addresses are
 // made to open, as in the plain words of the thread.
@@ -440,12 +436,4 @@ function escapeText(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function decodeName(text: string): string {
-  try {
-    return decodeURIComponent(text.replace(/&amp;/g, '&'));
-  } catch {
-    return text;
-  }
 }

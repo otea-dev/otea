@@ -37,7 +37,9 @@ export function proposalSay(p: Proposal): string {
       const said = p.label
         ? t('live.say.addEdgeLabel', { ...ends, label: p.label })
         : t('live.say.addEdge', ends);
-      return !p.style || p.style === 'sync' ? said : `${said} (${t(`live.style.${p.style}`)})`;
+      if (!p.style || p.style === 'sync') return said;
+      // A dashed message of a sequence is an answer: nothing there waits or not.
+      return `${said} (${t(p.sequence && p.style === 'async' ? 'live.stroke.reply' : `live.style.${p.style}`)})`;
     }
     case 'add-node':
       return p.zone === undefined

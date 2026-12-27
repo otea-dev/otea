@@ -24,6 +24,8 @@ import {
 } from '../cli/wake-carry.ts';
 import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
+import { asksForDiagram } from '../core/diagram-asked.ts';
+import { DRAWN_ANSWER_LINE } from '../core/diagram-guide.ts';
 import type { Pending } from '../core/pending.ts';
 import { clockText } from '../core/time.ts';
 import { selectMessage, selectMessages } from '../store/conversation.ts';
@@ -280,6 +282,7 @@ export function directMessage(
       '',
       '--- Otea ---',
       ...head,
+      ...(asksForDiagram(mine.map(({ text }) => text)) ? [DRAWN_ANSWER_LINE] : []),
       ...states.lines,
       ...already,
       ...around,

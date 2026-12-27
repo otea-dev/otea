@@ -96,6 +96,11 @@ const known = (kind: string | undefined): kind is KindName => !!kind && Object.h
 
 export const kindOf = (kind: string | undefined): Kind => (known(kind) ? KINDS[kind] : OTHER);
 
+// Whether a drawing is of a program's parts, where a dashed arrow is a call that does not wait. In any
+// other (a recipe, a procedure) a dash is only a dash.
+export const ofSystem = (nodes: readonly { kind?: string | undefined }[]): boolean =>
+  nodes.some(({ kind }) => known(kind) && kind !== 'person');
+
 // A box may say no kind, and one not listed says its own word. The generic kind (`other`, or none)
 // says nothing: a word on every box that tells nothing.
 export const kindWord = (kind?: string): string => {

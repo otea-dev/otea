@@ -13,10 +13,11 @@ import {
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { joinTransaction } from '../store/database.ts';
+import { selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { idsInPlay, requireDiagram } from './diagram-layout.ts';
 import type { Files } from './diagrams.ts';
-import { systemClock } from './items.ts';
+import { requireItem, systemClock } from './items.ts';
 
 // What the person chose for the boxes and arrows of a diagram, and for the diagram as a whole: by
 // item, file name and id, beside the places of the boxes, so it holds across rounds and devices. It
@@ -52,7 +53,31 @@ function rowsOf(ctx: Context, itemId: string, file: string): Row[] {
     .all(itemId, file) as unknown as Row[];
 }
 
+// The pictures of the item a box may wear: its images, whoever attached them, the newest of the
+// same bytes first, each with the other entries that are the same picture.
+export type ItemPicture = { id: number; name: string; same: number[] };
+
+// A detached file is off the list, and one freed to save space cannot be shown.
+const shownImages = (ctx: Context, itemId: string) =>
+  selectEvidence(ctx.db, itemId).filter(({ kind, freedAt }) => kind === 'image' && !freedAt);
+
+export function picturesOfItem(ctx: Context, id: string): ItemPicture[] {
+  const item = requireItem(ctx.db, id);
+  const bySha = new Map<string, ItemPicture>();
+  for (const each of shownImages(ctx, item.id).reverse()) {
+    const known = bySha.get(each.sha256);
+    if (known) known.same.push(each.id);
+    else bySha.set(each.sha256, { id: each.id, name: each.filename, same: [] });
+  }
+  return [...bySha.values()];
+}
+
+const imagesOf = (ctx: Context, itemId: string): ReadonlySet<number> =>
+  new Set(shownImages(ctx, itemId).map(({ id }) => id));
+
 function looksIn(ctx: Context, itemId: string, file: string): Looks {
+  // Read once, and only where a box wears one.
+  let images: ReadonlySet<number> | undefined;
   const boxes: [string, BoxLook][] = [];
   const arrows: [string, ArrowLook][] = [];
   let style: Style | undefined;
@@ -64,7 +89,13 @@ function looksIn(ctx: Context, itemId: string, file: string): Looks {
         style = { colour, kinds, icons } as Style;
       continue;
     }
-    const read = known(stored, part === 'box' ? BOX : ARROW);
+    const read: Record<string, string | number> = known(stored, part === 'box' ? BOX : ARROW);
+    const { picture } = stored;
+    // A picture that left the item leaves the box in its words, not with the file's.
+    if (part === 'box' && (typeof picture === 'number' || picture === 'none')) {
+      images ??= imagesOf(ctx, itemId);
+      read.picture = typeof picture === 'number' && images.has(picture) ? picture : 'none';
+    }
     if (Object.keys(read).length === 0) continue;
     if (part === 'box') boxes.push([target, read as BoxLook]);
     else {
@@ -122,8 +153,29 @@ export function keepLooks(ctx: Files, input: KeepLooksInput, now = systemClock):
     };
     for (const { part, target } of rowsOf(ctx, itemId, input.file))
       if (lacks(held, part, target)) drop.run(itemId, input.file, part, target);
-    for (const [target, look] of Object.entries(input.changes.boxes ?? {}))
-      set('box', target, look);
+    // Every picture the item ever had: one that has left it since is stale, not another item's,
+    // and refuses nothing (an undo, a batch).
+    const had = new Set(
+      ctx.db
+        .prepare("SELECT id FROM evidence WHERE item_id = ? AND kind = 'image'")
+        .all(itemId)
+        .map(({ id }) => id as number),
+    );
+    const images = imagesOf(ctx, itemId);
+    const wore = new Map(
+      rowsOf(ctx, itemId, input.file)
+        .filter(({ part }) => part === 'box')
+        .map(({ target, look }) => [target, (JSON.parse(look) as BoxLook).picture]),
+    );
+    for (const [target, look] of Object.entries(input.changes.boxes ?? {})) {
+      if (typeof look?.picture === 'number' && !had.has(look.picture))
+        throw new OteaError('invalid_fields', `${itemId} has no picture #${look.picture}`);
+      // The page reads a picture that left as none and says so back with any other change: the
+      // one kept stays, and comes back if the file does.
+      const kept = wore.get(target);
+      const left = typeof kept === 'number' && !images.has(kept);
+      set('box', target, left && look?.picture === 'none' ? { ...look, picture: kept } : look);
+    }
     for (const [target, look] of Object.entries(input.changes.arrows ?? {}))
       set('arrow', target, look);
     if (input.changes.style !== undefined) set('style', '', input.changes.style);

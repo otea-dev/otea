@@ -2,11 +2,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import { messageSnippet } from '../core/conversation.ts';
 import { type AssistantFacts, REPLY_WINDOW_MS } from '../core/notify/signals.ts';
+import { drawingWord } from '../core/said-diagrams.ts';
 import { selectOpenEscalations } from '../store/assistant.ts';
 import { countPending, selectOpenQuestions, selectRepliesSince } from '../store/conversation.ts';
 import { assistantStatus } from './assistant.ts';
 import { waitingAsks } from './assistant-link.ts';
 import { type Clock, systemClock } from './items.ts';
+import { storedProjectLang } from './project-language.ts';
 
 // What the notifier needs to know of the assistant (notifications, 0.8): its state, what it said
 // to the person lately and what has waited for it unattended.
@@ -74,6 +76,7 @@ export function assistantFacts(
   const status = assistantStatus(db, now, processes);
   if (!status) return undefined;
   const from = new Date(Date.parse(now()) - REPLY_WINDOW_MS).toISOString();
+  const word = drawingWord(storedProjectLang(db) ?? 'en');
   return {
     name: status.name,
     state: status.state,
@@ -82,7 +85,7 @@ export function assistantFacts(
       id,
       turn: root,
       by,
-      text: messageSnippet(text, 140),
+      text: messageSnippet(text, 140, word),
     })),
     // A question with options is told as a question (an `ask`), never also as a reply
     // (selectRepliesSince leaves it out).
@@ -90,7 +93,7 @@ export function assistantFacts(
       id,
       turn: root,
       by,
-      text: messageSnippet(text, 140),
+      text: messageSnippet(text, 140, word),
       options,
     })),
     // Only which and since when: the command stays out of what goes to a push service.

@@ -126,7 +126,12 @@ import {
   sinceLines,
 } from '../app/diagram-since.ts';
 import { askingStyle } from '../app/diagram-style.ts';
-import { itemDiagrams } from '../app/diagrams.ts';
+import {
+  itemDiagrams,
+  type MissingPicture,
+  missingPictureLines,
+  missingPictures,
+} from '../app/diagrams.ts';
 import { handInText, openDraftsOf } from '../app/draft-request.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { agentKnown } from '../app/escalator.ts';
@@ -423,6 +428,7 @@ import {
   stopServer,
   unresponsiveText,
 } from './daemon.ts';
+import { diagramCommand } from './diagram.ts';
 import { space, spaceFreeAfter, spaceRestore } from './disk.ts';
 import { installForge, removeForge } from './forge.ts';
 import {
@@ -500,6 +506,7 @@ import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeServer } from './probe.ts';
 import { listedText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
+import { checkDrawings } from './said-drawings.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
   assistantElsewhere,
@@ -3585,6 +3592,14 @@ const handoffCommand: Command = {
     } catch {
       redrawn = [];
     }
+    // And the boxes whose picture the item has not: all of them attached by now, so none is said
+    // early. Never a reason to refuse or fail.
+    let unpictured: MissingPicture[] = [];
+    try {
+      unpictured = withAgent(input, (project) => missingPictures(project, input.args[0] ?? ''));
+    } catch {
+      unpictured = [];
+    }
     // In the one command every refusal says the same: nothing was handed in, run it again.
     const refusedAgain = <T>(run: () => T): T => {
       try {
@@ -3661,7 +3676,11 @@ const handoffCommand: Command = {
     const behind = localBehindAfter(input.cwd, input.args[0] ?? '');
     const landedLine = behind ? localBehindText(input.args[0] ?? '', behind) : undefined;
     const advice = shotLines(unlike, { id: input.args[0] ?? '', handed: true });
-    const drawnSince = [...sinceLines(redrawn), ...(pictured === undefined ? [] : [pictured])];
+    const drawnSince = [
+      ...sinceLines(redrawn),
+      ...missingPictureLines(input.args[0] ?? '', unpictured, true),
+      ...(pictured === undefined ? [] : [pictured]),
+    ];
     // --wait: the same command goes on to wait for the person, when the item now waits for their
     // review; the lines after it are what happened, never the «wait again» of a handoff.
     if (input.flag('wait') && (await inReview(input, input.args[0] ?? ''))) {
@@ -3671,6 +3690,7 @@ const handoffCommand: Command = {
           ...(warning ? { warning } : {}),
           ...(advice.length > 0 ? { advice } : {}),
           ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
+          ...(unpictured.length > 0 ? { missingPictures: unpictured } : {}),
         },
         lines: [
           ...paperwork,
@@ -3694,6 +3714,7 @@ const handoffCommand: Command = {
         ...(behind ? { localBehind: behind } : {}),
         ...(advice.length > 0 ? { advice } : {}),
         ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
+        ...(unpictured.length > 0 ? { missingPictures: unpictured } : {}),
       },
       text: [
         ...paperwork,
@@ -5690,7 +5711,7 @@ function diagramNote(path: string, { filename }: { filename: string }): string {
   }
   const parsed = parseDiagram(source);
   if (parsed.ok) return '';
-  return `\nOtea cannot draw ${filename} (line ${parsed.line}: ${parsed.message}): the person sees its source. It draws a Mermaid flowchart: flowchart or graph LR|TD|RL|BT first, then nodes id[label], id(label) or id{label} joined by -->, ---, -.-> or ==> (with |label|); attach a version that keeps to it.`;
+  return `\nOtea cannot draw ${filename} (line ${parsed.line}: ${parsed.message}): the person sees its source. It draws a Mermaid flowchart: flowchart or graph LR|TD|RL|BT first, then nodes id[label], id(label) or id{label} joined by -->, ---, -.-> or ==> (with |label|); or a sequenceDiagram: participant or actor (with as), messages ->>, -->>, ->, -->, -x, -), Note, loop, alt/else, opt, par/and, end; attach a version that keeps to it.`;
 }
 
 const attach: Command = {
@@ -5755,7 +5776,12 @@ const attach: Command = {
       // A picture that says it is a diagram: how Otea draws one, said at once.
       const pictured = diagramPictureLine(project, evidence.itemId, [evidence.id], actor);
       const told = pictured === undefined ? '' : `\n${pictured}`;
-      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${drawn}${told}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
+      const unpictured =
+        evidence.kind === 'diagram' ? missingPictures(project, evidence.itemId, [evidence.id]) : [];
+      const without = missingPictureLines(evidence.itemId, unpictured)
+        .map((line) => `\n${line}`)
+        .join('');
+      const text = `${formatEvidence(shown)}${same}${copied}${unclear}${diff}${looks}${without}${drawn}${told}${unlike}${since}${ticked ? `\n${ticked.text}` : ''}`;
       return withNotes(project, evidence.itemId, {
         // --json and MCP read the diagram's refusal to be drawn too.
         data: {
@@ -5765,6 +5791,7 @@ const attach: Command = {
           ...(pictured === undefined ? {} : { pictureOfDiagram: pictured }),
           ...(advice.length > 0 ? { advice } : {}),
           ...(redrawn.length > 0 ? { diagramChanges: redrawn } : {}),
+          ...(unpictured.length > 0 ? { missingPictures: unpictured } : {}),
         },
         text,
       });
@@ -7542,7 +7569,7 @@ const say: Command = {
     recommend: { placeholder: 'n', about: 'number (from 1) of the one you pick' },
     'diagram-style': {
       flag: true,
-      about: 'your text asks how they like diagrams, once: Otea adds four drawn answers',
+      about: 'your text asks how they like diagrams, once: Otea adds two drawn answers',
     },
     'send-back': {
       placeholder: 'id',
@@ -7678,6 +7705,8 @@ const say: Command = {
                 },
               }),
         });
+      // A drawing Otea cannot read refuses the reply before anything of it is kept.
+      const drawings = checkDrawings(text, project.root);
       const sayIt = () => withFilesAt(project.dataDir, paths, sayWith);
       const said = asksStyle ? askingStyle(process.env, sayIt) : sayIt();
       // It told the person: what it had read about those items and was not returned is settled
@@ -7720,9 +7749,13 @@ const say: Command = {
             ? ' No topic.'
             : ' No topic: add --topic <id> or --new-topic "<name>" to a say that answers this turn.'
           : ` In topic ${said.topics.map(({ id, name }) => `${id} «${name}»`).join(', ')}.`;
+      const hard =
+        drawings.length === 0
+          ? ''
+          : `\nSaid. Its drawings may be hard to read, or not be drawn (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
       return {
-        data: said,
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}`,
+        data: { ...said, ...(drawings.length === 0 ? {} : { drawingAdvice: drawings }) },
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${hard}`,
       };
     });
   },
@@ -8076,6 +8109,7 @@ const OWN_COMMANDS: readonly Command[] = [
   next,
   reply,
   crop,
+  diagramCommand,
   merged,
   landSync,
   landCommand,

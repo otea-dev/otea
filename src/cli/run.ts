@@ -192,9 +192,8 @@ function validate(command: Command, values: Values, args: string[]): void {
     }
   }
   const rest = command.args.at(-1)?.endsWith('...') ?? false;
-  // A last name ending in `?` (`name?`) is an argument that may be left out.
-  const optional = command.args.at(-1)?.endsWith('?') ?? false;
-  const fewest = optional ? command.args.length - 1 : command.args.length;
+  // A name ending in `?` (`name?`), only the last ones, is an argument that may be left out.
+  const fewest = command.args.length - command.args.filter((arg) => arg.endsWith('?')).length;
   const fits = rest
     ? args.length >= command.args.length
     : args.length >= fewest && args.length <= command.args.length;
@@ -205,7 +204,7 @@ function validate(command: Command, values: Values, args: string[]): void {
 
 // What a command reads as a path, which Git Bash's conversion leaves a real path of.
 const PATH_OPTIONS = new Set(['file', 'log', 'join', 'field-file']);
-const PATH_ARGS = new Set(['path', 'path?', 'file', 'old', 'new']);
+const PATH_ARGS = new Set(['path', 'path?', 'file', 'file?', 'old', 'new']);
 
 // Git Bash (MSYSTEM set) hands a Windows program an argument that starts with / as a path under
 // its own folder: "/deploy fails" arrives as "C:/Program Files/Git/deploy fails", and so does the

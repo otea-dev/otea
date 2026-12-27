@@ -9,8 +9,10 @@ import {
   type Message as Recorded,
   type MessageFile as RecordedFile,
 } from '../../src/core/conversation.ts';
+import { drawingLine } from '../../src/core/said-diagrams.ts';
 import { activeLease } from './active-lease.ts';
 import type { FeedEvent } from './activity.ts';
+import { t } from './i18n/i18n.ts';
 import type { Look } from './lanes/looks.ts';
 import { lookOf } from './lanes/looks.ts';
 import type { Item } from './types.ts';
@@ -42,7 +44,9 @@ export type Message = Omit<Recorded, 'attachments'> & {
 // A snippet of a message to quote in one line («sobre «…»», a title): the code marks of its backticks
 // go, as a cut in the middle of a span would leave a backtick with no mate.
 export function quotedSnippet(text: string, max: number): string {
-  return messageSnippet(text.replaceAll('`', ''), max);
+  // A drawing is said in words first: its fences are code marks too.
+  const said = drawingLine(text, t('live.diagram').toLowerCase()) ?? text;
+  return messageSnippet(said.replaceAll('`', ''), max);
 }
 
 export type NoteOrders = { ref: string; orders: string; at: string };

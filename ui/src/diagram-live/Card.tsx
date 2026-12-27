@@ -12,7 +12,7 @@ import { Pop } from '../kit/pop/Pop.tsx';
 import { useDictation } from '../voice/Dictation.tsx';
 import { Glyph, markTag } from './Box.tsx';
 import type { DiagramZone, EdgeStyle, Proposal } from './format.ts';
-import { kindWord } from './kinds.ts';
+import { kindWord, ofSystem } from './kinds.ts';
 import type { Dressed } from './looks.ts';
 import type { Drawn, DrawnEdge, DrawnNode, Target } from './model.ts';
 
@@ -232,6 +232,39 @@ function Choose({
 
 const STYLES = ['sync', 'async', 'secret'] as const;
 
+// Which message of the sequence it is, the frames it is in and how it travels, as far as the file
+// says it.
+// How a stroke is said: in a sequence it is a message or what answers or tells, not a call that
+// waits or does not.
+export const styleWord = (
+  style: 'sync' | 'async' | 'secret',
+  of: Pick<Drawn, 'form' | 'nodes'>,
+): string => {
+  if (style === 'secret') return t('live.style.secret');
+  if (of.form === 'sequence')
+    return t(style === 'sync' ? 'live.stroke.message' : 'live.stroke.reply');
+  if (ofSystem(of.nodes)) return t(`live.style.${style}`);
+  return t(style === 'sync' ? 'look.line.solid' : 'look.line.dashed');
+};
+
+export function messageWords(drawn: Drawn, edge: DrawnEdge): string {
+  const at = drawn.edges.findIndex((e) => e.id === edge.id);
+  const place = (id: string) => drawn.edges.findIndex((e) => e.id === id);
+  const inside = (drawn.frames ?? []).filter((f) => place(f.from) <= at && at <= place(f.to));
+  return [
+    t('live.message', { n: at + 1, of: drawn.edges.length }),
+    edge.arrow === 'cross' ? t('live.message.lost') : '',
+    edge.style && edge.style !== 'sync' ? styleWord(edge.style, drawn) : '',
+    ...inside.map((f) =>
+      t('live.message.in', {
+        what: [t(`live.frame.${f.kind}`), f.label].filter(Boolean).join(' · '),
+      }),
+    ),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function Card({
   target,
   drawn,
@@ -264,6 +297,9 @@ export function Card({
 
   const name = (id: string) => drawn.nodes.find((n) => n.id === id)?.label ?? id;
   const zoneName = (id: string | undefined) => zones.find((z) => z.id === id)?.label;
+  // A sequence's message is said by its place; a dashed one read from Mermaid is a reply, never
+  // «does not wait».
+  const message = drawn.form === 'sequence' && edge ? messageWords(drawn, edge) : undefined;
   const gone = item.mark === 'removed';
   const removing = item.mine.includes('removed');
   const own = item.mine.includes('new');
@@ -280,8 +316,9 @@ export function Card({
         <p className="dl-card-kind" data-hue={node ? dressed?.hue : undefined}>
           {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
-            ? [kindWord(node.kind), zoneName(node.zone)].filter(Boolean).join(' · ')
-            : `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`}
+            ? // In a comparison a box is its option's answer to a row: both are named.
+              [kindWord(node.kind), zoneName(node.zone), node.row].filter(Boolean).join(' · ')
+            : (message ?? `${t('live.card.edge')} · ${styleWord(edge?.style ?? 'sync', drawn)}`)}
         </p>
         <button
           type="button"
@@ -351,10 +388,10 @@ export function Card({
               <span>{t('live.card.how')}</span>
               <Choose
                 label={t('live.field.style')}
-                value={t(`live.style.${edge.style ?? 'sync'}`)}
+                value={styleWord(edge.style ?? 'sync', drawn)}
                 options={STYLES.map((s) => ({
                   value: s,
-                  word: t(`live.style.${s}`),
+                  word: styleWord(s, drawn),
                   on: s === (edge.style ?? 'sync'),
                 }))}
                 onPick={(v) => actions.restyle(edge.id, v as EdgeStyle)}

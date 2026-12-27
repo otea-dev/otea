@@ -4,7 +4,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { diagramForView } from '../app/diagrams.ts';
-import { evidenceFile } from '../app/evidence.ts';
+import { attachEvidence, evidenceFile } from '../app/evidence.ts';
 import { newestRound } from '../app/hand-in-rounds.ts';
 import { requireItem } from '../app/items.ts';
 import { approveItem, liveBoardOf, sendBackItem } from '../app/next.ts';
@@ -107,11 +107,13 @@ describe('a diagram as evidence', () => {
       definition.name = 'Mapas';
       definition.parts.emap = { id: 'emap', name: 'Map', kind: 'diagram', hint: '', options: [] };
       definition.parts.efile = { id: 'efile', name: 'Other', kind: 'file', hint: '', options: [] };
+      definition.parts.eshot = { id: 'eshot', name: 'Shot', kind: 'images', hint: '', options: [] };
       const [first] = definition.steps;
       if (!first) throw new Error('no step');
       first.hand = [
         { ref: 'emap', req: 'always', fresh: true },
         { ref: 'efile', req: 'no', fresh: false },
+        { ref: 'eshot', req: 'no', fresh: false },
       ];
       first.instructions = { take: 'Draw it.', before: '', review: '' };
       definition.steps = [first];
@@ -167,7 +169,7 @@ describe('a diagram as evidence', () => {
   });
 
   it('keeps a Mermaid file it cannot draw, saying so, as before', async () => {
-    write('flow.mmd', 'sequenceDiagram\n  a->>b: hi\n');
+    write('flow.mmd', 'classDiagram\n  a <|-- b\n');
 
     const out = await ok(otea, 'attach', id, 'flow.mmd');
 
@@ -241,6 +243,103 @@ describe('a diagram as evidence', () => {
     } finally {
       reading.db.close();
     }
+  });
+
+  it('says which box has a picture the item has not, and gives the page the ones it has', async () => {
+    const pictured = {
+      ...v1,
+      nodes: [
+        { ...v1.nodes[0], image: 'login.png' },
+        { ...v1.nodes[1], image: 'src.log' },
+        v1.nodes[2],
+      ],
+    };
+    write('orders.diagram.json', pictured);
+    write('src.log', 'no picture');
+    await ok(otea, 'attach', id, 'src.log');
+
+    const early = JSON.parse(await ok(otea, 'attach', id, 'orders.diagram.json', '--json'));
+    expect(early.missingPictures).toEqual([
+      { file: 'orders.diagram.json', box: 'api', image: 'login.png' },
+      { file: 'orders.diagram.json', box: 'db', image: 'src.log', notPicture: true },
+    ]);
+    const said = await ok(otea, 'attach', id, 'orders.diagram.json');
+    expect(said).toContain('box api names the picture «login.png», which is not attached to it');
+    expect(said).toContain('«src.log», which is a file of it but no picture');
+
+    repo.write('login.png', 'png');
+    await ok(otea, 'attach', id, 'login.png', '--module', 'eshot');
+    const handed = await ok(otea, 'handoff', id, '--note', 'drawn');
+
+    expect(handed).not.toContain('login.png»');
+    expect(handed).toContain('the person sees it with its words alone');
+    const picture = evidence().find(({ filename }) => filename === 'login.png');
+    const project = openProject(repo.dir);
+    try {
+      expect(diagramForView(project, id, 'orders.diagram.json').pictures).toEqual({
+        'login.png': picture?.id,
+      });
+    } finally {
+      project.db.close();
+    }
+  });
+
+  it('gives each version the pictures of its own round, never one a person attached', async () => {
+    const person = (name: string, content: string) => {
+      repo.write(name, content);
+      const project = openProject(repo.dir);
+      try {
+        attachEvidence(project, {
+          id,
+          path: join(repo.dir, name),
+          actor: { kind: 'human', name: 'human' },
+          channel: 'ui',
+        });
+      } finally {
+        project.db.close();
+      }
+    };
+    const picture = async (content: string) => {
+      repo.write('login.png', content);
+      await ok(otea, 'attach', id, 'login.png', '--module', 'eshot');
+      return evidence().findLast(({ filename }) => filename === 'login.png')?.id;
+    };
+    const view = () => {
+      const project = openProject(repo.dir);
+      try {
+        return diagramForView(project, id, 'orders.diagram.json');
+      } finally {
+        project.db.close();
+      }
+    };
+    const pictured = {
+      ...v1,
+      nodes: [
+        { ...v1.nodes[0], image: 'login.png' },
+        { ...v1.nodes[1], image: 'mine.png' },
+        v1.nodes[2],
+      ],
+    };
+    const first = await picture('one');
+    person('mine.png', 'theirs');
+    write('orders.diagram.json', pictured);
+    const said = await ok(otea, 'attach', id, 'orders.diagram.json');
+    expect(said).toContain('«mine.png», which only the person attached');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
+    sendBack([]);
+    await ok(otea, 'claim', id);
+    write('orders.diagram.json', { ...pictured, why: 'another' });
+    await ok(otea, 'attach', id, 'orders.diagram.json');
+    // The newest version has no picture of this round yet: the latest earlier one.
+    expect(view().pictures).toEqual({ 'login.png': first });
+    const second = await picture('two');
+    person('login.png', 'theirs too');
+
+    expect(view().pictures).toEqual({ 'login.png': second });
+    expect(view().wasPictures).toEqual({ 'login.png': first });
+    expect(await ok(otea, 'show', id, '--diagram', 'all')).toContain(
+      'No change that counts since the round before',
+    );
   });
 
   it('refuses to read a diagram the item does not have', async () => {
@@ -439,7 +538,7 @@ describe('a diagram as evidence', () => {
   });
 
   it('says why there is no comparison with a round it cannot read', async () => {
-    write('flow.mmd', 'sequenceDiagram\n  a->>b: hi\n');
+    write('flow.mmd', 'classDiagram\n  a <|-- b\n');
     await ok(otea, 'attach', id, 'flow.mmd');
     await ok(otea, 'handoff', id, '--note', 'drawn');
     sendBack([]);

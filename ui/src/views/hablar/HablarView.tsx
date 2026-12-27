@@ -49,7 +49,7 @@ import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
-import { type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
+import { entryRoute, type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
 import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
@@ -471,7 +471,7 @@ export function HablarView({
   const jump = (entry: PendingEntry) => {
     if (entry.kind === 'assistant' && entry.turn !== undefined) return goTo(entry.turn);
     // A board nobody works is named by the board, which is no item: its page lists what waits.
-    if (entry.kind === 'worker') return app.go({ view: 'board', board: entry.ref });
+    if (entry.kind === 'worker') return app.go(entryRoute(entry));
     // Otea's offer to do the paperwork is a setting of the project, answered there.
     if (entry.kind === 'proposal') return app.go({ view: 'settings' });
     // Its card stands at the foot of the conversation, with a topic open too.

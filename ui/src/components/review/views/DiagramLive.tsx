@@ -11,6 +11,7 @@ import {
   fetchDiagram,
   fetchDiagramLayout,
   fetchDiagramLooks,
+  fetchDiagramPictures,
   postDiagramLayout,
   postDiagramLooks,
 } from '../../../api.ts';
@@ -63,7 +64,15 @@ function useServer(item: string, file: string, evidence: number) {
 
 // With the box's name, where the file has it: what a note says it is on.
 const anchorOfTarget = (target: Target, doc?: DiagramDoc): Anchor => {
-  if (!('node' in target)) return { t: 'edge', edge: target.edge };
+  if (!('node' in target)) {
+    const at = doc?.view === 'sequence' ? doc.edges.findIndex((e) => e.id === target.edge) : -1;
+    const says = doc?.edges[at]?.label;
+    return {
+      t: 'edge',
+      edge: target.edge,
+      ...(at < 0 ? {} : { message: at + 1, ...(says ? { says } : {}) }),
+    };
+  }
   const name = doc?.nodes.find((n) => n.id === target.node)?.label;
   return { t: 'node', node: target.node, ...(name ? { name } : {}) };
 };
@@ -206,6 +215,8 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
           if (review.diagramMode) review.diagramMode.current = mode;
         }}
         lost={lost}
+        pictures={read?.pictures}
+        wasPictures={read?.wasPictures}
         mine={mine}
         notes={notes}
         saved={saved === 'unread' ? NOWHERE.positions : saved.positions}
@@ -217,6 +228,7 @@ export default function DiagramLive({ item, doc }: { item: ReviewItem; doc: Diag
         mayShape={app?.session.canConfigure === true}
         savedLooks={looks === 'unread' ? undefined : looks}
         onLooks={looks === 'unread' ? undefined : onLooks}
+        itemPictures={(signal) => fetchDiagramPictures(id, signal)}
         atWork={review.atWork}
         onPropose={propose ? (p) => propose(item, item.after, p) : undefined}
         onChange={review.change}
