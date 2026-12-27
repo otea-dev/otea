@@ -79,19 +79,21 @@ export function tooBig(computer: Computer, need: Amount): string | undefined {
   return undefined;
 }
 
-// What is asked for: the numbers given, else the size's (medium with no size). A size is fitted to
-// what the person's mode leaves, so a request with no estimate is never refused or left waiting for
-// the mode on a small computer.
+// What is asked for: the numbers given, else the size's. A size that was asked for is fitted to what
+// the person's mode leaves; with none it is medium, and never more than a quarter of the computer. A
+// request with no estimate is so never refused or left waiting for the mode on a small computer.
 export function needOf(
   computer: Computer,
   asked: { cpu?: number; ram?: number; gpu?: boolean; size?: Size },
 ): Need {
-  const size = asked.size ?? 'medium';
   const named =
-    size === 'large'
+    asked.size === 'large'
       ? { cpu: Math.floor(computer.cores / 2), ram: round(computer.ramGb / 2) }
-      : SIZES[size];
-  const limit = minus(whole(computer), keptFor(computer, 'present'));
+      : SIZES[asked.size ?? 'medium'];
+  const limit =
+    asked.size === undefined
+      ? { cpu: Math.floor(computer.cores / 4), ram: Math.round(computer.ramGb / 4) }
+      : minus(whole(computer), keptFor(computer, 'present'));
   const fitted = (value: number, most: number) => Math.max(1, Math.min(value, round(most)));
   return {
     cpu: asked.cpu ?? fitted(named.cpu, limit.cpu),
@@ -119,15 +121,13 @@ function roomFor(
     }),
     { cpu: 0, ram: 0 },
   );
-  // What they reserved and do not use yet: it is free now and will not be.
+  // What they reserved and are not known to use yet: it is free now and will not be. Where nothing
+  // measures a turn, all it reserved: it may have only just started.
   const coming = running.reduce(
-    (sum, turn) =>
-      turn.used === undefined
-        ? sum
-        : {
-            cpu: sum.cpu + Math.max(0, turn.cpu - turn.used.cpu),
-            ram: sum.ram + Math.max(0, turn.ram - turn.used.ram),
-          },
+    (sum, turn) => ({
+      cpu: sum.cpu + Math.max(0, turn.cpu - (turn.used?.cpu ?? 0)),
+      ram: sum.ram + Math.max(0, turn.ram - (turn.used?.ram ?? 0)),
+    }),
     { cpu: 0, ram: 0 },
   );
   return {
@@ -213,11 +213,13 @@ export function judge(state: {
       blocks(need, plus(reserved), plus(real), cardTaken && !kept.gpu) === undefined;
     verdicts.set(candidate.id, { admitted: false, reason: onlyKept ? { why: 'kept' } : reason });
     // Room is kept only while turns run: with none, what holds it back is not Otea's to free, and
-    // keeping room would stop everybody.
-    if (starved(candidate) && turns > 0) {
+    // keeping room would stop everybody. One that waits for the card keeps its place for the card,
+    // which its turn in the order gives it, and nothing else: cores kept for it would stay idle
+    // until another turn lets the card go.
+    if (starved(candidate) && turns > 0 && reason.why !== 'card') {
       kept.cpu += need.cpu;
       kept.ram += need.ram;
-      kept.gpu ||= need.gpu && !cardTaken;
+      kept.gpu ||= need.gpu;
       take(need);
     }
   }
