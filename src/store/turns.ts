@@ -39,6 +39,30 @@ export const TURNS_MIGRATIONS = [
   );
   CREATE INDEX requests_state ON requests (state);
   `,
+  // What the sampler measures (app/meter.ts): the last 10 minutes (percentages; NULL where it could
+  // not be read), what each running turn takes, and what was seen under it, which holds its room
+  // when those who held it are gone.
+  `
+  CREATE TABLE samples (
+    at INTEGER PRIMARY KEY,
+    cpu INTEGER,
+    cpu_agents INTEGER,
+    ram INTEGER,
+    ram_agents INTEGER,
+    gpu INTEGER,
+    gpu_agents INTEGER
+  );
+  ALTER TABLE requests ADD COLUMN used_cpu REAL;
+  ALTER TABLE requests ADD COLUMN used_ram REAL;
+  ALTER TABLE requests ADD COLUMN used_at INTEGER;
+  CREATE TABLE members (
+    request INTEGER NOT NULL,
+    pid INTEGER NOT NULL,
+    start INTEGER,
+    seen INTEGER NOT NULL,
+    PRIMARY KEY (request, pid)
+  );
+  `,
 ];
 
 export type TurnsSettings = { enabled: boolean; mode: Mode };
@@ -63,6 +87,23 @@ export type RequestRow = {
   child_pid: number | null;
   child_start: number | null;
   beat: number;
+  // What its processes took when last measured (cores, GB).
+  used_cpu: number | null;
+  used_ram: number | null;
+  used_at: number | null;
+};
+
+// A process seen under a running turn, and when last.
+export type MemberRow = { pid: number; start: number | null; seen: number };
+
+export type SampleRow = {
+  at: number;
+  cpu: number | null;
+  cpu_agents: number | null;
+  ram: number | null;
+  ram_agents: number | null;
+  gpu: number | null;
+  gpu_agents: number | null;
 };
 
 // What a connection waits for a lock: short, since who waits for a turn tries again, and a wait here
@@ -202,4 +243,62 @@ export function deleteRequest(db: DatabaseSync, id: number): void {
 // Turns that ended longer ago than `keptMs`, on a clock that may have gone back.
 export function deleteOldEnded(db: DatabaseSync, now: number, keptMs: number): void {
   db.prepare("DELETE FROM requests WHERE state = 'ended' AND abs(? - ended) > ?").run(now, keptMs);
+}
+
+export function selectMembers(db: DatabaseSync, request: number): MemberRow[] {
+  return db
+    .prepare('SELECT pid, start, seen FROM members WHERE request = ?')
+    .all(request) as MemberRow[];
+}
+
+// What was measured of one running turn: what it takes (when it could be read) and what is under it.
+export function updateMeasured(
+  db: DatabaseSync,
+  id: number,
+  at: number,
+  used: { cpu: number; ram: number } | undefined,
+  members: ReadonlyArray<{ pid: number; start: number | null }>,
+): void {
+  if (used) {
+    db.prepare(
+      "UPDATE requests SET used_cpu = ?, used_ram = ?, used_at = ? WHERE id = ? AND state = 'running'",
+    ).run(used.cpu, used.ram, at, id);
+  }
+  db.prepare('DELETE FROM members WHERE request = ?').run(id);
+  const add = db.prepare(
+    'INSERT OR REPLACE INTO members (request, pid, start, seen) VALUES (?, ?, ?, ?)',
+  );
+  for (const { pid, start } of members) add.run(id, pid, start, at);
+}
+
+export function deleteStaleMembers(db: DatabaseSync): void {
+  db.exec(
+    "DELETE FROM members WHERE request NOT IN (SELECT id FROM requests WHERE state = 'running')",
+  );
+}
+
+// Adds a sample and lets go of those older than `keptMs`, on a clock that may have gone back.
+export function insertSample(db: DatabaseSync, row: SampleRow, keptMs: number): void {
+  db.prepare('DELETE FROM samples WHERE abs(? - at) > ?').run(row.at, keptMs);
+  db.prepare(
+    `INSERT OR REPLACE INTO samples (at, cpu, cpu_agents, ram, ram_agents, gpu, gpu_agents)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(row.at, row.cpu, row.cpu_agents, row.ram, row.ram_agents, row.gpu, row.gpu_agents);
+}
+
+// The samples kept in `path` from `from` to `to`, without creating or changing anything; none where
+// there is no file or it holds none yet.
+export function readSamples(path: string, from: number, to: number): SampleRow[] {
+  if (!existsSync(path)) return [];
+  const db = new DatabaseSync(path, { readOnly: true, timeout: BUSY_MS });
+  try {
+    return db
+      .prepare('SELECT * FROM samples WHERE at >= ? AND at <= ? ORDER BY at')
+      .all(from, to) as SampleRow[];
+  } catch (error) {
+    if (/no such table/.test((error as Error).message)) return [];
+    throw error;
+  } finally {
+    db.close();
+  }
 }

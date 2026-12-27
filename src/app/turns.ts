@@ -6,12 +6,14 @@ import { transaction } from '../store/database.ts';
 import {
   deleteOldEnded,
   deleteRequest,
+  deleteStaleMembers,
   insertRequest,
   openTurns,
   type RequestRow,
   readSettings,
   selectByToken,
   selectLive,
+  selectMembers,
   selectSettings,
   type TurnsSettings,
   updateBeat,
@@ -45,6 +47,8 @@ const SILENT_MS = 20_000;
 const GAP_MS = 30_000;
 // Where the system will not say when a process started, one that stopped beating is kept this long.
 const UNKNOWN_MS = 6 * 60 * 60_000;
+// How long what was measured of a turn stands: a little over two of the sampler's looks.
+const USED_FRESH_MS = 12_000;
 // How long a turn that ended is kept.
 const ENDED_KEPT_MS = 60 * 60_000;
 // How long a reading of the memory that can be committed stands, while the same turns run.
@@ -139,20 +143,35 @@ async function there(
   return who !== 'another';
 }
 
-// Whether a request is still held by someone: its own process, or the command it started, which holds
-// the room while it runs even if the process that started it was killed.
-async function stands(row: RequestRow, system: TurnsSystem): Promise<boolean> {
+// Whether a request is still held by someone: its own process, the command it started, or anything
+// the sampler saw under them (a terminal's grandchildren, a child in its own group), which holds the
+// room while it runs even if those above it were killed.
+async function stands(db: DatabaseSync, row: RequestRow, system: TurnsSystem): Promise<boolean> {
   // A beat says the process is that one without asking the system when it started, which costs a
   // program on Windows.
-  if (system.alive(row.pid) && Math.abs(system.now() - row.beat) <= FRESH_MS) return true;
+  const lately = (pid: number, seen: number) =>
+    system.alive(pid) && Math.abs(system.now() - seen) <= FRESH_MS;
+  if (lately(row.pid, row.beat)) return true;
   if (await there(row.pid, row.pid_start, row.beat, system)) return true;
-  if (row.state !== 'running' || row.child_pid === null) return false;
-  return there(row.child_pid, row.child_start, row.beat, system);
+  if (row.state !== 'running') return false;
+  if (row.child_pid !== null) {
+    if (await there(row.child_pid, row.child_start, row.beat, system)) return true;
+  }
+  const members = selectMembers(db, row.id);
+  if (members.some(({ pid, seen }) => lately(pid, seen))) return true;
+  for (const { pid, start, seen } of members) {
+    if (await there(pid, start, seen, system)) return true;
+  }
+  return false;
 }
 
-async function deadAmong(rows: readonly RequestRow[], system: TurnsSystem): Promise<RequestRow[]> {
+async function deadAmong(
+  db: DatabaseSync,
+  rows: readonly RequestRow[],
+  system: TurnsSystem,
+): Promise<RequestRow[]> {
   const dead: RequestRow[] = [];
-  for (const row of rows) if (!(await stands(row, system))) dead.push(row);
+  for (const row of rows) if (!(await stands(db, row, system))) dead.push(row);
   return dead;
 }
 
@@ -167,6 +186,15 @@ function bury(db: DatabaseSync, dead: readonly RequestRow[], now: number): void 
     else updateEnded(db, row.id, now);
   }
 }
+
+// What a running turn's processes take, while the measure is recent; nothing else is said of it.
+const measured = (row: RequestRow, now: number) =>
+  row.used_cpu === null ||
+  row.used_ram === null ||
+  row.used_at === null ||
+  Math.abs(now - row.used_at) > USED_FRESH_MS
+    ? {}
+    : { used: { cpu: row.used_cpu, ram: row.used_ram } };
 
 const running = (rows: readonly RequestRow[]) => rows.filter((row) => row.state === 'running');
 const runningKey = (rows: readonly RequestRow[]) =>
@@ -186,7 +214,12 @@ function decide(
     computer,
     mode,
     load,
-    running: running(rows).map((row) => ({ cpu: row.cpu, ram: row.ram, gpu: row.gpu === 1 })),
+    running: running(rows).map((row) => ({
+      cpu: row.cpu,
+      ram: row.ram,
+      gpu: row.gpu === 1,
+      ...measured(row, now),
+    })),
     waiting: rows
       .filter((row) => row.state === 'waiting')
       .map((row) => ({
@@ -224,6 +257,9 @@ const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   child_pid: null,
   child_start: null,
   beat: now,
+  used_cpu: null,
+  used_ram: null,
+  used_at: null,
 });
 
 // One look of a request that waits: it enters if it may now. Throws what the database says (busy, or
@@ -237,6 +273,7 @@ export async function lookTurn(
   if (!settings.enabled) return { kind: 'off' };
   const rows = selectLive(db);
   const dead = await deadAmong(
+    db,
     rows.filter((row) => row.token !== ticket.token),
     system,
   );
@@ -373,6 +410,7 @@ export function endTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
     const row = own(db, ticket);
     if (row?.state === 'waiting') deleteRequest(db, row.id);
     else if (row?.state === 'running') updateEnded(db, row.id, now);
+    deleteStaleMembers(db);
     deleteOldEnded(db, now, ENDED_KEPT_MS);
   });
 }
@@ -423,7 +461,7 @@ export async function readTurns(env: Env, system: TurnsSystem): Promise<TurnsSta
   const db = openTurns(turnsPath(env));
   try {
     const rows = selectLive(db);
-    const dead = await deadAmong(rows, system);
+    const dead = await deadAmong(db, rows, system);
     if (dead.length > 0) transaction(db, () => bury(db, dead, system.now()));
     const live = rows.filter((row) => !dead.includes(row));
     return {
