@@ -1,6 +1,6 @@
 // «Diagramas» runs Otea's own canvas (ui/src/diagram-live, imported, never copied). Where the canvas asks
-// its app for something the site does not have (the app's words, its motion setting, its kit, a note's
-// place), the playground answers with a small stand-in of the same shape (diagrams/playground/seams).
+// its app for something the site does not have (its server, the app's words, its motion setting, its kit, a
+// note's place), the playground answers with a small stand-in of the same shape (diagrams/playground/seams).
 import { fileURLToPath } from 'node:url';
 
 const forward = (file) => file.replaceAll('\\', '/');
@@ -9,6 +9,7 @@ const seams = forward(fileURLToPath(new URL('../src/diagrams/playground/seams/',
 
 // the app's module (from the repo's root) and the stand-in that answers for it
 export const SEAMS = {
+  'ui/src/api.ts': 'api.ts',
   'ui/src/i18n/i18n.ts': 'words.ts',
   'ui/src/motion/reduced.ts': 'reduced.ts',
   'ui/src/kit/Button.tsx': 'controls.tsx',
