@@ -96,6 +96,16 @@ export type CanvasHandle = {
   center: () => Point;
   // Boxes already standing where they are about to be written: nothing to show for them.
   settled: (moves: Positions) => void;
+  // Where a box stands, in the world.
+  boxRect: (id: string) => Rect | undefined;
+  // Brings a part of the drawing into view, over `bottom` px of the window, only as far as it needs
+  // to: nothing moves while it is in sight at a size that reads, or while the person holds the
+  // drawing. False when it cannot all be read at once (`try`: then nothing moves either).
+  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean }) => boolean;
+  // All that is drawn.
+  whole: () => Rect;
+  // Remembers the view; the answer goes back to it, unless the person moved the drawing since.
+  keep: () => () => void;
 };
 
 type Props = {
@@ -153,6 +163,8 @@ type Props = {
   scene?: Scene | undefined;
   // A phone's window: words a step larger.
   narrow?: boolean | undefined;
+  // The person moved or zoomed the drawing themselves.
+  onByHand?: (() => void) | undefined;
 };
 
 type Gesture = {
@@ -251,7 +263,16 @@ export function DiagramCanvas({
   overlay,
   scene,
   narrow,
+  onByHand,
 }: Props) {
+  // What a hand moved is counted, so a view is never given back over the person's own.
+  const moved = useRef(0);
+  const told = useRef(onByHand);
+  told.current = onByHand;
+  const byHand = useRef(() => {
+    moved.current++;
+    told.current?.();
+  });
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const frame = useRef<SVGRectElement>(null);
@@ -658,11 +679,72 @@ export function DiagramCanvas({
     ref,
     () => ({
       fit: () => {
+        byHand.current?.();
         fitted.current = true;
         opened.current = false;
         flyTo(fitted_());
       },
+      boxRect: (id) => boxes.get(id),
+      whole: () => allNow.current,
+      keep: () => {
+        const was = { ...view.current };
+        const [fit, open, at] = [fitted.current, opened.current, moved.current];
+        return () => {
+          if (moved.current !== at) return;
+          fitted.current = fit;
+          opened.current = open;
+          flyTo(was);
+        };
+      },
+      show: (r, how) => {
+        if (gesture.current) return true;
+        const v = view.current;
+        const least = sceneNow.current?.least ?? 0.8;
+        const form = sceneNow.current;
+        const side = 14;
+        // A sequence's heads stay at the top: what is under them is brought below them.
+        const held =
+          form?.heads.boxes.size && r.y > form.heads.foot ? form.heads.foot - form.heads.top : 0;
+        const room = (k: number) => ({
+          top: 14 + held * k,
+          right: side,
+          bottom: how.bottom,
+          left: side,
+        });
+        const free = (k: number) => {
+          const i = room(k);
+          return { i, w: size.current.w - i.left - i.right, h: size.current.h - i.top - i.bottom };
+        };
+        const now = free(v.k);
+        const x = r.x * v.k + v.x;
+        const y = r.y * v.k + v.y;
+        const seen =
+          v.k >= least - 0.001 &&
+          x >= now.i.left - 1 &&
+          y >= now.i.top - 1 &&
+          x + r.w * v.k <= now.i.left + now.w + 1 &&
+          y + r.h * v.k <= now.i.top + now.h + 1;
+        if (seen) return true;
+        const max = free(least);
+        const most = Math.min(max.w / r.w, max.h / r.h);
+        const k = clampK(Math.max(least, Math.min(v.k < least ? 1 : v.k, most)));
+        const f = free(k);
+        const fits = r.w * k <= f.w + 1 && r.h * k <= f.h + 1;
+        if (!fits && how.try) return false;
+        fitted.current = false;
+        opened.current = false;
+        flyTo(
+          {
+            k,
+            x: fits ? f.i.left + (f.w - r.w * k) / 2 - r.x * k : f.i.left - r.x * k,
+            y: fits ? f.i.top + (f.h - r.h * k) / 2 - r.y * k : f.i.top - r.y * k,
+          },
+          how.ms ?? 760,
+        );
+        return fits;
+      },
       zoom: (factor) => {
+        byHand.current?.();
         fitted.current = false;
         opened.current = false;
         const i = insetNow.current;
@@ -672,7 +754,10 @@ export function DiagramCanvas({
         };
         flyTo(zoomAt(view.current, mid, factor), 360);
       },
-      pan: (dx, dy) => go({ ...view.current, x: view.current.x + dx, y: view.current.y + dy }),
+      pan: (dx, dy) => {
+        byHand.current?.();
+        go({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
+      },
       focus: (t) => {
         let r: Rect | undefined;
         if ('node' in t) r = boxes.get(t.node);
@@ -891,6 +976,7 @@ export function DiagramCanvas({
       // A still picture leaves the wheel and the keys to the page it is on.
       if ((e.target as Element).closest('.dl-float') || el.closest('[data-flat]')) return;
       e.preventDefault();
+      byHand.current?.();
       const r = el.getBoundingClientRect();
       const unit = e.deltaMode === 1 ? 24 : 1;
       if (e.shiftKey && !e.ctrlKey) {
@@ -1114,6 +1200,7 @@ export function DiagramCanvas({
       const mid1 = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
       const factor = Math.hypot(c.x - d.x, c.y - d.y) / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
       const zoomed = zoomAt(view.current, mid0, factor);
+      byHand.current?.();
       go({ ...zoomed, x: zoomed.x + mid1.x - mid0.x, y: zoomed.y + mid1.y - mid0.y });
       return;
     }
@@ -1132,8 +1219,10 @@ export function DiagramCanvas({
     }
     const dx = at.x - g.start.x;
     const dy = at.y - g.start.y;
-    if (g.t === 'pan') go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
-    else if (g.t === 'shape') {
+    if (g.t === 'pan') {
+      byHand.current?.();
+      go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
+    } else if (g.t === 'shape') {
       const k = view.current.k;
       g.next = shaped(g, toWorld(view.current, at), { x: dx / k, y: dy / k }, e.altKey);
       // An end over another box asks to reach it instead.
@@ -1683,6 +1772,7 @@ export function DiagramCanvas({
           }
           frameRef={frame}
           onGo={(w) => {
+            byHand.current?.();
             const v = view.current;
             go({ k: v.k, x: size.current.w / 2 - w.x * v.k, y: size.current.h / 2 - w.y * v.k });
           }}

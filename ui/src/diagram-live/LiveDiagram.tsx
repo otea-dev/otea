@@ -3,7 +3,7 @@
 // round, which goes with the review's one send-back. The agent's file is never edited here, and what
 // changed between rounds is the server's comparison, never one worked out on the page.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeptHand } from '../../../src/core/diagram-hand.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { proposalSay } from '../components/review/diagram-say.ts';
@@ -67,6 +67,9 @@ import {
 } from './model.ts';
 import { ChangesPanel, changeRows, ListPanel } from './Panels.tsx';
 import { StyleDots, StylePanel } from './StylePanel.tsx';
+import { StoryBar } from './story/StoryBar.tsx';
+import { StoryLayer } from './story/StoryLayer.tsx';
+import { useStory } from './story/useStory.ts';
 import { keepStyle, usePreferredStyle } from './style-pref.ts';
 import { useUnproposed } from './unproposed.ts';
 import './live.css';
@@ -145,6 +148,8 @@ const placesOf = (at: Positions, ids: readonly string[]): Positions =>
   );
 
 const NO_PATHS: Readonly<Record<string, KeptHand>> = {};
+// Nothing is chosen while a story is told.
+const nothing = () => {};
 
 // What one step changed of the arrows: each one's shape as it is kept, or null for none.
 type Shapes = ReadonlyMap<string, KeptHand | null>;
@@ -227,7 +232,7 @@ export default function LiveDiagram({
     !phone && toSay ? 'changes' : undefined,
   );
   // «What changed» belongs to the changes: it does not stand over the file alone.
-  const open_panel = panel === 'changes' && final ? undefined : panel;
+  const stands = panel === 'changes' && final ? undefined : panel;
   const [dim, setDim] = useState(false);
   const [found, setFound] = useState('');
   const [percent, setPercent] = useState(100);
@@ -296,6 +301,19 @@ export default function LiveDiagram({
   );
   const drawnView = final ? final_view : compared_view;
   const view = useMemo(() => slimmed(drawnView, phone), [drawnView, phone]);
+
+  // The story, played on the drawing as it stands. While it is open nothing is chosen, edited or
+  // listed: it is all there again on leaving.
+  const story = useStory(doc.story, view.edges, id);
+  const telling = story.on;
+  const open_panel = telling ? undefined : stands;
+  useEffect(() => {
+    if (!telling) return;
+    setSelection(new Set());
+    setRenaming(undefined);
+    setStyling(false);
+    setFound('');
+  }, [telling]);
 
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
   const large = doc.nodes.length > LARGE;
@@ -961,6 +979,8 @@ export default function LiveDiagram({
     const command = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     const picked = [...selection].map(targetOf);
+    // While the story is told the drawing is only looked at (its own keys are StoryBar's).
+    if (telling && (command || !['+', '=', '-', '0'].includes(e.key))) return;
     // What is taken here is marked as taken, so the review around does not act on it too.
     if (command && key === 'z') {
       e.preventDefault();
@@ -1093,6 +1113,7 @@ export default function LiveDiagram({
       data-phone={phone || undefined}
       data-card={cardOpen || undefined}
       data-panel={open_panel ? true : undefined}
+      data-story={telling || undefined}
       onKeyDown={keys}
       onFocus={(e) => {
         focused.current = e.target;
@@ -1112,14 +1133,20 @@ export default function LiveDiagram({
         stage={`${id}`}
         selection={selection}
         pins={pins}
-        editable={editable}
-        movable={movable}
+        editable={editable && !telling}
+        movable={movable && !telling}
         dimSame={dim && !final}
         renaming={renaming}
         inset={inset}
         column={phone && isList(view.nodes, view.edges, view.zones)}
-        map={!phone}
-        onSelect={select}
+        map={!phone && !telling}
+        onSelect={telling ? nothing : select}
+        onByHand={telling ? story.pause : undefined}
+        overlay={
+          telling ? (
+            <StoryLayer story={story} canvas={canvas} form={view.form} drawing={positions} />
+          ) : undefined
+        }
         onMove={move}
         hands={shapes}
         shapeable={arrowsOfFile}
@@ -1154,7 +1181,7 @@ export default function LiveDiagram({
           onWithdraw={(note) => void withdraw([note])}
           onClose={() => setPanel(undefined)}
         />
-      ) : panel === 'list' ? (
+      ) : open_panel === 'list' ? (
         <ListPanel
           drawn={view}
           onGo={(target) => {
@@ -1270,6 +1297,8 @@ export default function LiveDiagram({
         </Button>
       </div>
 
+      <StoryBar story={story} />
+
       {styling ? (
         <StylePanel
           style={style}
@@ -1362,7 +1391,7 @@ export default function LiveDiagram({
         ) : null}
       </div>
 
-      {single && singleThere ? (
+      {telling ? null : single && singleThere ? (
         <Card
           key={keyOf(single)}
           target={single}

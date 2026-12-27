@@ -85,6 +85,32 @@
   cursor: zoom-in;
 }
 
+/* Said quietly under a drawing that has a story; a tap opens it at its first step. */
+.dg-story {
+  align-self: flex-start;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dg-story:hover {
+  color: var(--ink);
+}
+/* On a review's card it lines up with the card's words, and takes a finger. */
+.rv-diagram > .dg-story {
+  padding: 0 14px;
+  text-align: left;
+}
+.rv-diagram[data-phone] > .dg-story {
+  min-height: 44px;
+}
+
 /* Enlarged, the diagram takes the screen's width (pops.css places it on the dialogs' line). */
 .dialog.dg-dialog {
   --dlg-w: 1400px;

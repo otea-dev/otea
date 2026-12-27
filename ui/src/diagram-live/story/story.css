@@ -1,0 +1,279 @@
+/* The story player: the datum's label, what is quiet while a step is told, and the controls. */
+
+/* ---- what takes part stands out; the rest is quieter and still read ---- */
+.dl-view[data-story] .dl-box:not([data-told]) {
+  opacity: 0.4;
+}
+.dl-view[data-story] .dl-edge:not([data-told]) {
+  opacity: 0.28;
+}
+.dl-view[data-story] :is(.dl-form-text, .dl-pins, .dl-pin-svg) {
+  opacity: 0.5;
+}
+.dl-view[data-story] .dl-form-text {
+  transition: opacity var(--t-fade) var(--o-drift);
+}
+.dl-view[data-story] .dl-pins {
+  visibility: hidden;
+}
+.dl-view[data-story] .dl-world .dl-box[data-told] .dl-outline {
+  stroke: var(--ink-2);
+  stroke-width: 1.6px;
+}
+.dl-view[data-story] .dl-edge[data-told] :is(.dl-line, .dl-head, .dl-start) {
+  stroke: var(--ink-2);
+  stroke-width: 1.8px;
+}
+.dl-view[data-story] .dl-edge[data-told] .dl-label {
+  fill: var(--ink);
+}
+
+/* ---- the datum ---- */
+.ds-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.ds-at {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.ds-chip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 13px;
+  translate: -50% -50%;
+  /* Seen from afar it keeps a size that reads. */
+  scale: clamp(1, calc(var(--ik, 1) * 0.9), 2);
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: 0 10px 20px -10px var(--shadow);
+  font: 600 13.5px / 1.2 var(--sans);
+  color: var(--sheet);
+}
+.ds-chip[data-kind="pair"] {
+  height: 52px;
+  gap: 2px;
+  padding: 0 16px;
+  border-radius: 16px;
+}
+.ds-was {
+  font-weight: 400;
+  font-size: 12.5px;
+  opacity: 0.72;
+}
+.ds-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ds-now svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+}
+
+/* ---- the controls ---- */
+.ds-glyph {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ds-glyph[data-glyph="play"] {
+  fill: currentColor;
+}
+.ds-open {
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  font: 600 13.5px var(--sans);
+  white-space: nowrap;
+}
+.ds-open:hover {
+  background: var(--hov);
+}
+.ds-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ds-bar {
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
+  z-index: 5;
+  width: min(580px, calc(100% - 28px));
+  padding: 12px 16px 14px;
+  border-radius: 20px;
+  animation: ds-in var(--t-surface) var(--o-settle);
+}
+@keyframes ds-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.ds-bar header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ds-count {
+  font: 400 11.5px var(--mono);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ds-track {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.ds-track i {
+  flex: 1;
+  max-width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--rule-2);
+}
+.ds-track i[data-done] {
+  background: var(--ink-3);
+}
+.ds-track i[data-now] {
+  background: var(--ink);
+}
+.ds-close {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -4px -6px -4px 0;
+  border-radius: 50%;
+  color: var(--ink-3);
+}
+.ds-close:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.ds-bar .ds-say {
+  display: grid;
+  align-content: center;
+  /* Two lines' room, so a short and a long sentence leave the controls where they are. */
+  min-height: 2.8em;
+  margin: 8px 0 10px;
+  /* Its own type wherever the player stands: a dialog's paragraphs are set otherwise. */
+  font: 400 18px / 1.4 var(--serif);
+  text-align: center;
+  letter-spacing: 0;
+  text-wrap: balance;
+  color: var(--ink);
+  animation: ds-say var(--t-surface) var(--o-drift);
+}
+@keyframes ds-say {
+  from {
+    opacity: 0;
+  }
+}
+.ds-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.ds-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  color: var(--ink);
+}
+.ds-turn {
+  width: 46px;
+}
+.ds-main {
+  min-width: 148px;
+  padding: 0 18px;
+  font: 600 13.5px var(--sans);
+}
+.ds-controls .ds-main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+.ds-controls .ds-turn:hover {
+  background: var(--hov);
+}
+.ds-controls [aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* While it plays, only the drawing and the player stand. */
+.dl-root[data-story] :is(.dl-top, .dl-zoom, .dl-map, .dl-key, .dl-held, .dl-panel-pill) {
+  display: none;
+}
+.dl-root[data-story] .dl-view {
+  bottom: 0;
+}
+
+/* A phone: the controls across the foot, fingers' size. */
+.dl-root[data-phone] .ds-bar,
+.dl-still[data-phone] .ds-bar {
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  translate: none;
+  width: auto;
+}
+.dl-root[data-phone] .ds-say {
+  font-size: 17px;
+}
+.dl-root[data-phone] .ds-controls button {
+  height: 46px;
+}
+.dl-root[data-phone] .ds-turn {
+  width: 60px;
+}
+.dl-root[data-phone] .ds-main {
+  flex: 1;
+}
+.dl-root[data-phone] .ds-close {
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px -8px 0;
+}
+.dl-root[data-phone] .ds-open {
+  height: 44px;
+  bottom: 64px;
+}

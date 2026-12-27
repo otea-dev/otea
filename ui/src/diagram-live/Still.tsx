@@ -1,7 +1,15 @@
 // The diagram as a picture on an item's page: the reader's own canvas, layout, boxes and places,
 // whole in its frame and with nothing to touch on it. A tap opens it, to move round and zoom.
 
-import { type CSSProperties, type Ref, useEffect, useMemo, useState } from 'react';
+import {
+  type CSSProperties,
+  type Ref,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { compareDiagrams, type DiagramDoc } from '../../../src/core/diagram.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { type DiagramLayout, fetchDiagram, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
@@ -21,6 +29,9 @@ import {
 } from './layout.ts';
 import { dressArrow, dressBox, fittingLooks, type Looks, lookOn, NO_LOOKS } from './looks.ts';
 import { drawn, type Pictures, pictured } from './model.ts';
+import { StoryBar } from './story/StoryBar.tsx';
+import { StoryLayer } from './story/StoryLayer.tsx';
+import { useStory } from './story/useStory.ts';
 import { useStyle } from './style-pref.ts';
 import './live.css';
 import './looks.css';
@@ -76,6 +87,7 @@ export default function Still({
   canvas,
   onZoom = none,
   readable,
+  telling: asked,
 }: {
   item: string;
   file: string;
@@ -91,7 +103,18 @@ export default function Still({
   // A form's words never smaller than it opens with: where its frame is narrower, only its start
   // shows.
   readable?: boolean;
+  // Opened from «this has a story»: the player stands at the first step, waiting.
+  telling?: boolean | undefined;
 }) {
+  const own = useRef<CanvasHandle | null>(null);
+  const both = useCallback(
+    (handle: CanvasHandle | null) => {
+      own.current = handle;
+      if (typeof canvas === 'function') canvas(handle);
+      else if (canvas) canvas.current = handle;
+    },
+    [canvas],
+  );
   const kept = useKept(item, file);
   const phone = usePhone();
   const usual = useStyle();
@@ -142,6 +165,16 @@ export default function Still({
       ),
     [view, style],
   );
+  // The story is played on the opened picture only.
+  const story = useStory(big ? doc.story : undefined, view.edges, `${item}/${file}`);
+  const ready = !!kept;
+  const { open } = story;
+  const wanted = useRef(asked);
+  useEffect(() => {
+    if (!ready || !wanted.current) return;
+    wanted.current = false;
+    open(false);
+  }, [ready, open]);
   // The frame takes the drawing's own proportions.
   const all =
     scene?.bounds ??
@@ -165,13 +198,21 @@ export default function Still({
       className="dl-still dl-root"
       data-big={big || undefined}
       data-flat={big ? undefined : true}
+      data-phone={(big && phone) || undefined}
+      data-story={story.on || undefined}
       style={frame}
       inert={!big && !picking}
       // A still picture is not dragged: the press stays with the page, so a click reaches its box.
       onPointerDownCapture={big ? undefined : (e) => e.stopPropagation()}
     >
       <DiagramCanvas
-        ref={canvas ?? null}
+        ref={both}
+        onByHand={story.on ? story.pause : undefined}
+        overlay={
+          story.on ? (
+            <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
+          ) : undefined
+        }
         drawn={view}
         dressed={dressed}
         arrows={arrows}
@@ -200,6 +241,7 @@ export default function Still({
         onAddBox={none}
         onZoom={onZoom}
       />
+      <StoryBar story={story} />
     </div>
   );
 }

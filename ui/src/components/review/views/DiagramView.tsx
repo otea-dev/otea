@@ -95,6 +95,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return { doc: now.doc, before: was?.ok ? was.doc : undefined };
   }, [isSvg, compact, texts, item.after.filename, item.before?.filename]);
 
+  // A card's picture plays nothing: it says there is a story, and opens it.
+  const steps = useMemo(() => {
+    if (isSvg || !compact || texts.status !== 'ready') return 0;
+    const now = readDiagramDoc(texts.after, item.after.filename);
+    return now.ok ? (now.doc.story?.length ?? 0) : 0;
+  }, [isSvg, compact, texts, item.after.filename]);
+
   // Whether the card's room cuts it, across or down: said, as for a flow drawn in part.
   const [room, setRoom] = useState<HTMLElement | null>(null);
   const [cut, setCut] = useState(false);
@@ -453,6 +460,11 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
           />
         ) : null}
       </div>
+      {steps ? (
+        <button type="button" className="dg-story t-cap" onClick={() => review.openFull?.(item)}>
+          {t('live.story.has', { count: steps })}
+        </button>
+      ) : null}
       {list}
     </div>
   );

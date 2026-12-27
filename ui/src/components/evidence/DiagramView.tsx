@@ -71,10 +71,13 @@ function Enlarged({
   open,
   onClose,
   drawing,
+  telling,
 }: {
   open: boolean;
   onClose: () => void;
   drawing: Drawing;
+  // Opened from «this has a story».
+  telling: boolean;
 }) {
   const canvas = useRef<CanvasHandle>(null);
   const [percent, setPercent] = useState(100);
@@ -107,7 +110,7 @@ function Enlarged({
       </div>
       <div className="dg-stage-big well" data-i>
         <Suspense fallback={null}>
-          <Still {...drawing} big canvas={canvas} onZoom={setPercent} />
+          <Still {...drawing} big canvas={canvas} onZoom={setPercent} telling={telling} />
         </Suspense>
       </div>
     </Dialog>
@@ -138,6 +141,7 @@ function Version({
   const prior = useEvidenceText(before ?? shown);
   // Read once per text: a note typed beside the drawing renders this again, and a new document
   // would lay the whole diagram out again.
+  const [telling, setTelling] = useState(false);
   const source = text.status === 'ready' ? text.text : undefined;
   const previousText = before && prior.status === 'ready' ? prior.text : undefined;
   const read = useMemo(
@@ -211,7 +215,29 @@ function Version({
             : t('diagram.newEdges', { version: number, count: connections })}
         </p>
       ) : null}
-      {enlarged ? <Enlarged open onClose={onClose} drawing={drawing} /> : null}
+      {view === 'diagram' && read.doc.story && !picking ? (
+        <button
+          type="button"
+          className="dg-story t-cap"
+          onClick={() => {
+            setTelling(true);
+            onOpen();
+          }}
+        >
+          {t('live.story.has', { count: read.doc.story.length })}
+        </button>
+      ) : null}
+      {enlarged ? (
+        <Enlarged
+          open
+          onClose={() => {
+            setTelling(false);
+            onClose();
+          }}
+          drawing={drawing}
+          telling={telling}
+        />
+      ) : null}
     </div>
   );
 }
