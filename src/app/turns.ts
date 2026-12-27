@@ -61,12 +61,12 @@ export type TurnsSystem = {
   load(): Promise<Load>;
   // Memory that can still be committed (GB), where the system counts it apart from what is free.
   committable(): Promise<number | undefined>;
+  // How long a command that was stopped has to end by itself, where a test says so.
+  graceMs?: number;
 };
 
 export type TurnRequest = {
   project: string | null;
-  agent: string | null;
-  item: string | null;
   label: string | null;
   program: string;
   cpu: number;
@@ -86,7 +86,9 @@ export type Ticket = TurnRequest & {
 export type Look =
   | { kind: 'running' }
   | { kind: 'off' }
-  | { kind: 'waiting'; why: Why; needs?: number; has?: number };
+  | { kind: 'waiting'; why: Why; needs?: number; has?: number }
+  // Nothing was decided: what runs changed during the look. The next one says.
+  | { kind: 'later' };
 
 export const turnsPath = (env: Env = process.env): string => join(oteaHome(env), 'turns.db');
 
@@ -159,6 +161,8 @@ function bury(db: DatabaseSync, dead: readonly RequestRow[], now: number): void 
   for (const judged of dead) {
     const row = selectByToken(db, judged.token);
     if (row === undefined || row.state !== judged.state || row.beat !== judged.beat) continue;
+    // Its command noted meanwhile holds the room while it runs.
+    if (row.child_pid !== judged.child_pid) continue;
     if (row.state === 'waiting') deleteRequest(db, row.id);
     else updateEnded(db, row.id, now);
   }
@@ -204,8 +208,6 @@ const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   id: Number.MAX_SAFE_INTEGER,
   token: ticket.token,
   project: ticket.project,
-  agent: ticket.agent,
-  item: ticket.item,
   label: ticket.label,
   program: ticket.program,
   cpu: ticket.cpu,
@@ -277,7 +279,8 @@ export async function lookTurn(
     return { kind: 'waiting', ...own.reason };
   }
 
-  const decided = transaction(db, (): Look | 'again' => {
+  // The decision. `unread`: it would enter, but the memory was not read for the turns that run now.
+  const settle = (): Look | { kind: 'unread'; key: string } => {
     const current = selectSettings(db);
     if (!current.enabled) return { kind: 'off' };
     const now = system.now();
@@ -314,15 +317,25 @@ export async function lookTurn(
       withCommit(load, ticket.commit?.value),
     ).get(row.id) as Verdict;
     if (verdict.admitted) {
-      // The turns that run changed while the measures were taken: look again, with them.
-      if (!readFor(runningKey(live))) return 'again';
+      const turns = runningKey(live);
+      if (!readFor(turns)) {
+        updateWaiting(db, row.id, waited, row.reason, now);
+        return { kind: 'unread', key: turns };
+      }
       updateStarted(db, row.id, waited, now);
       return { kind: 'running' };
     }
     updateWaiting(db, row.id, waited, verdict.reason.why, now);
     return { kind: 'waiting', ...verdict.reason };
-  });
-  return decided === 'again' ? lookTurn(db, ticket, system) : decided;
+  };
+  let decided = transaction(db, settle);
+  if (decided.kind === 'unread') {
+    // The turns that run changed while the measures were taken: read the memory for them, outside
+    // the lock, and decide once more. Never more: the next look does.
+    ticket.commit = { key: decided.key, at: system.now(), value: await system.committable() };
+    decided = transaction(db, settle);
+  }
+  return decided.kind === 'unread' ? { kind: 'later' } : decided;
 }
 
 // The turn that holds under `token` now, for a command started inside it.
@@ -367,8 +380,6 @@ export function endTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
 export type Turn = {
   id: number;
   project: string | null;
-  agent: string | null;
-  item: string | null;
   label: string | null;
   program: string;
   cpu: number;
@@ -391,8 +402,6 @@ export type TurnsState = TurnsSettings & {
 const turnOf = (row: RequestRow): Turn => ({
   id: row.id,
   project: row.project,
-  agent: row.agent,
-  item: row.item,
   label: row.label,
   program: row.program,
   cpu: row.cpu,

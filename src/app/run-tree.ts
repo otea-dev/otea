@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
-import { identityOf } from './process-start.ts';
+import { identityOf, systemProgram } from './process-start.ts';
 
 // Runs one command of the project's, or of git, and answers with what it printed and how it ended,
 // whatever it does: it never waits for input (standard input is closed), never keeps more than a
@@ -138,11 +138,12 @@ export class Sanitizer {
 type Kill = (pid: number, signal: NodeJS.Signals) => void;
 const systemKill: Kill = (pid, signal) => process.kill(pid, signal);
 
-// Ends `child` and everything it started.
+// Ends `child` and everything it started. `taskkill`: the program Windows does it with.
 export function endTree(
   child: Pick<ChildProcess, 'pid' | 'kill'>,
   kill: Kill = systemKill,
   platform: NodeJS.Platform = process.platform,
+  taskkill = 'taskkill',
 ): void {
   const { pid } = child;
   if (pid === undefined) return;
@@ -150,7 +151,7 @@ export function endTree(
     // A watchdog ended alone would leave its command with nobody to end it.
     if (!watchdogs.has(child)) child.kill();
   };
-  endTreeOf(pid, byHandle, kill, platform);
+  endTreeOf(pid, byHandle, kill, platform, taskkill);
 }
 
 const watchdogs = new WeakSet<object>();
@@ -191,11 +192,17 @@ function endStragglers(pid: number, kill: Kill): void {
 // What taskkill exits with when no process has the id: there is nothing to end.
 const NO_SUCH_PROCESS = 128;
 
-function endTreeOf(pid: number, fallback: () => void, kill: Kill, platform: NodeJS.Platform): void {
+function endTreeOf(
+  pid: number,
+  fallback: () => void,
+  kill: Kill,
+  platform: NodeJS.Platform,
+  taskkill: string,
+): void {
   if (platform === 'win32') {
     // Synchronous: it is also what ends the tree of a process that is about to exit. It does not
     // throw when taskkill fails, cannot be run or takes too long: its answer says so.
-    const { status } = spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+    const { status } = spawnSync(taskkill, ['/PID', String(pid), '/T', '/F'], {
       stdio: 'ignore',
       windowsHide: true,
       timeout: 10_000,
@@ -222,6 +229,26 @@ function endTreeOf(pid: number, fallback: () => void, kill: Kill, platform: Node
   if (platform === 'darwin') endStragglers(pid, kill);
 }
 
+// The part of a watchdog that ends the command's tree (`child`), and does so once `parent` is gone.
+// `taskkill`: the expression for the program Windows does it with.
+const watching = (taskkill: string): string => `
+const endAll = () => {
+  try {
+    // The command's tree, not this one: taskkill is this process' child and would end itself half way.
+    if (win) spawnSync(${taskkill}, ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else {
+      // This signal ends the watchdog too, so on macOS, which can miss a process being started,
+      // a shell outside the group signals it again until none is left (see endStragglers).
+      if (process.platform === 'darwin') spawn('/bin/sh', ['-c', 'i=0; while [ "$i" -lt 50 ]; do sleep 0.01; kill -9 -- -' + process.pid + ' 2>/dev/null || exit 0; i=$((i+1)); done'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      process.kill(-process.pid, 'SIGKILL');
+    }
+  } catch {}
+  process.exit(1);
+};
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === 'EPERM'; } };
+const watch = setInterval(() => { if (!alive(parent)) endAll(); }, 400);
+`;
+
 // What stands between a project's command and the process that started it: it runs the command, and
 // ends its whole tree when it ends, when it is told to, and when its parent is gone (a parent that
 // was killed with no chance to end anything). It is the leader of the group the parent ends.
@@ -234,25 +261,99 @@ const env = { ...process.env };
 // Under the desktop app the watchdog runs as plain node by a variable the command must not inherit.
 if (env.OTEA_WATCHDOG_ELECTRON) { delete env.ELECTRON_RUN_AS_NODE; delete env.OTEA_WATCHDOG_ELECTRON; }
 const child = spawn(line, { shell: true, env, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
-const endAll = () => {
-  try {
-    // The command's tree, not this one: taskkill is this process' child and would end itself half way.
-    if (win) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    else {
-      // This signal ends the watchdog too, so on macOS, which can miss a process being started,
-      // a shell outside the group signals it again until none is left (see endStragglers).
-      if (process.platform === 'darwin') spawn('/bin/sh', ['-c', 'i=0; while [ "$i" -lt 50 ]; do sleep 0.01; kill -9 -- -' + process.pid + ' 2>/dev/null || exit 0; i=$((i+1)); done'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      process.kill(-process.pid, 'SIGKILL');
-    }
-  } catch {}
-  process.exit(1);
-};
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === 'EPERM'; } };
-const watch = setInterval(() => { if (!alive(parent)) endAll(); }, 400);
+${watching("'taskkill'")}
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, endAll);
 child.on('error', (e) => { console.error(String(e && e.message || e)); process.exit(127); });
 child.on('exit', (code, signal) => { clearInterval(watch); process.exit(code === null ? (signal ? 128 : 1) : code); });
 `;
+
+// The same for a command of `otea run`: no shell, the arguments as they are, this process's own input
+// and output, and its own exit. Signals are the command's to answer: they are passed to its group,
+// and this process waits for it to end. A program that dies of a signal is followed by this one.
+const RUN_WATCHDOG = `
+const { spawn, spawnSync } = require('node:child_process');
+const { constants } = require('node:os');
+const [starter, taskkill, electron, verbatim, name, file, ...args] = process.argv.slice(1);
+const parent = Number(starter);
+const win = process.platform === 'win32';
+// '' outside the desktop app; else '-' where the command had no ELECTRON_RUN_AS_NODE, or '=' and it.
+let env;
+if (electron !== '') {
+  env = { ...process.env };
+  if (electron === '-') delete env.ELECTRON_RUN_AS_NODE;
+  else env.ELECTRON_RUN_AS_NODE = electron.slice(1);
+}
+const failed = (e) => {
+  console.error('"' + name + '" could not be started (' + (e && e.code) + ')');
+  process.exit(e && e.code === 'ENOENT' ? 127 : 126);
+};
+let child;
+try {
+  child = spawn(file, args, { env, stdio: 'inherit', windowsHide: true, windowsVerbatimArguments: verbatim === '1' });
+} catch (error) {
+  failed(error);
+}
+${watching('taskkill')}
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => {});
+child.on('error', failed);
+child.on('exit', (code, signal) => {
+  clearInterval(watch);
+  if (code !== null) process.exit(code);
+  process.removeAllListeners(signal);
+  process.kill(process.pid, signal);
+  setTimeout(() => process.exit(128 + (constants.signals[signal] || 0)), 1000);
+});
+`;
+
+// Starts a command that has this process's input and output under a watchdog of its own, which ends
+// its tree once this process is gone, however it goes. The watchdog is apart from this process's
+// group and console: a signal reaches the command only when it is passed to the watchdog's group, so
+// this is for a command whose input and output are no terminal.
+export function spawnWatched(
+  file: string,
+  args: readonly string[],
+  {
+    cwd,
+    env,
+    name,
+    verbatim = false,
+    electron = process.versions.electron !== undefined,
+  }: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    // The program as an error names it.
+    name: string;
+    verbatim?: boolean;
+    electron?: boolean;
+  },
+): ChildProcess {
+  const own = env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(
+    process.execPath,
+    [
+      '-e',
+      RUN_WATCHDOG,
+      '--',
+      String(process.pid),
+      process.platform === 'win32' ? systemProgram('taskkill.exe') : '',
+      electron ? (own === undefined ? '-' : `=${own}`) : '',
+      verbatim ? '1' : '',
+      name,
+      file,
+      ...args,
+    ],
+    {
+      cwd,
+      env: electron ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env,
+      // As the other: on Windows the system would end it with this process, before it ends the tree.
+      detached: true,
+      windowsHide: true,
+      stdio: 'inherit',
+    },
+  );
+  watchdogs.add(child);
+  return child;
+}
 
 // The commands that run now, so that a signal ends them before the process goes.
 const live = new Set<ChildProcess>();
