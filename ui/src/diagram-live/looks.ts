@@ -137,7 +137,7 @@ export const lookOn = <T>(of: Readonly<Record<string, T>>, id: string): T | unde
   Object.hasOwn(of, id) ? of[id] : undefined;
 
 // The drawing with the picture the person chose on each box in place of the file's, or with none.
-export function wearingPictures<V extends { nodes: { id: string; picture?: number }[] }>(
+export function wearingPictures<V extends { nodes: { id: string; picture?: number | string }[] }>(
   view: V,
   boxes: Readonly<Record<string, BoxLook>>,
 ): V {

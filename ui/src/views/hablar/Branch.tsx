@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
+import { withoutDrawings } from '../../../../src/core/said-diagrams.ts';
 import { type AnswerWords, type AssistantAnswer, postUnanswer, reopenDropped } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
@@ -243,6 +244,10 @@ export function AskCard({ item, gone = false }: { item: Item; gone?: boolean }) 
   );
 }
 
+// The question a card is named by: its first sentence, a drawing said as words.
+const askedName = (text: string) =>
+  splitQuestion(withoutDrawings(text, t('live.diagram').toLowerCase())).lead;
+
 // A question to you with its options to tap, your own words, or the decision left to whoever asked:
 // what an item's question and a Bandeja entry's question both look like. `send` records the answer
 // (the item's or the entry's own write); the card says what you answered until its question goes.
@@ -429,7 +434,7 @@ export function AskBody({
     // about when it is about something: three «¿Cómo seguimos?» are three names.
     <fieldset
       className="hb-ask"
-      aria-label={about ? `${splitQuestion(text).lead} · ${about}` : splitQuestion(text).lead}
+      aria-label={about ? `${askedName(text)} · ${about}` : askedName(text)}
       data-answered={said !== null ? '' : undefined}
       data-bare={bare ? '' : undefined}
     >

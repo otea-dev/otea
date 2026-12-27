@@ -80,7 +80,7 @@ export const linesOf = (node: {
 
 export function boxHeight(node: {
   description?: string | undefined;
-  picture?: number | undefined;
+  picture?: number | string | undefined;
   slim?: boolean | undefined;
 }): number {
   const lines = linesOf(node).length;

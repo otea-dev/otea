@@ -39,7 +39,14 @@ const Glyph = ({ name }: { name: keyof typeof GLYPHS }) => (
   </svg>
 );
 
-export function StoryBar({ story }: { story: Story }) {
+export function StoryBar({
+  story,
+  local = false,
+}: {
+  story: Story;
+  // One picture among others on a page: its keys are its own only while the focus is in it.
+  local?: boolean;
+}) {
   const { frame, on, mode, count } = story;
   const main = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -49,7 +56,12 @@ export function StoryBar({ story }: { story: Story }) {
     if (was.current === on) return;
     was.current = on;
     (on ? main : opener).current?.focus({ preventScroll: true });
-  }, [on]);
+    // Among other things on a page, the drawing and its player are brought into view together.
+    if (on && local)
+      requestAnimationFrame(() =>
+        main.current?.closest('.dl-still')?.scrollIntoView?.({ block: 'nearest' }),
+      );
+  }, [on, local]);
 
   const step = frame?.step ?? 0;
   const now = useRef(story);
@@ -66,6 +78,7 @@ export function StoryBar({ story }: { story: Story }) {
       // A menu or dialog over the player keeps its keys; the one that holds the player does not.
       const pop = from?.closest?.('.pop');
       if (pop && !pop.contains(main.current)) return;
+      if (local && !main.current?.closest('.dl-still')?.contains(from)) return;
       const { go, toggle, close } = now.current;
       const press: Record<string, () => void> = {
         ArrowLeft: () => go(stepNow.current - 1),
@@ -84,7 +97,7 @@ export function StoryBar({ story }: { story: Story }) {
     };
     window.addEventListener('keydown', keys, true);
     return () => window.removeEventListener('keydown', keys, true);
-  }, [on]);
+  }, [on, local]);
 
   if (!story.has) return null;
   const playing = mode === 'playing';

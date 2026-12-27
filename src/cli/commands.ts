@@ -506,6 +506,7 @@ import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeServer } from './probe.ts';
 import { listedText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
+import { checkDrawings } from './said-drawings.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
   assistantElsewhere,
@@ -7704,6 +7705,8 @@ const say: Command = {
                 },
               }),
         });
+      // A drawing Otea cannot read refuses the reply before anything of it is kept.
+      const drawings = checkDrawings(text, project.root);
       const sayIt = () => withFilesAt(project.dataDir, paths, sayWith);
       const said = asksStyle ? askingStyle(process.env, sayIt) : sayIt();
       // It told the person: what it had read about those items and was not returned is settled
@@ -7746,9 +7749,13 @@ const say: Command = {
             ? ' No topic.'
             : ' No topic: add --topic <id> or --new-topic "<name>" to a say that answers this turn.'
           : ` In topic ${said.topics.map(({ id, name }) => `${id} «${name}»`).join(', ')}.`;
+      const hard =
+        drawings.length === 0
+          ? ''
+          : `\nSaid and drawn, but harder to read than it needs (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
       return {
-        data: said,
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}`,
+        data: { ...said, ...(drawings.length === 0 ? {} : { drawingAdvice: drawings }) },
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${hard}`,
       };
     });
   },

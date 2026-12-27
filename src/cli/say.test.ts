@@ -50,6 +50,83 @@ describe('the conversation from the assistant', () => {
 
   const conversation = () => inProject((project) => listConversation(project).messages);
 
+  describe('a drawing in the answer', () => {
+    const drawing = (body: object) => `Así es:\n\n\`\`\`diagram\n${JSON.stringify(body)}\n\`\`\``;
+    const nodes = [
+      { id: 'a', label: 'Escribes la clave' },
+      { id: 'b', label: 'Entras' },
+    ];
+    const good = { format: 1, nodes, edges: [{ id: 'ab', from: 'a', to: 'b', label: 'si vale' }] };
+
+    it('tells the assistant in its wait that a diagram block is drawn, only when one is asked', async () => {
+      person('the button is hidden');
+      expect((await otea('wait', '--assistant', '--as', 'sol')).out).not.toContain('```diagram');
+      await otea('say', 'seen', '--reply-to', '1', '--as', 'sol');
+      person('dibújame un diagrama de cómo entro');
+      expect((await otea('wait', '--assistant', '--as', 'sol')).out).toContain('```diagram block');
+    });
+
+    it('refuses a reply whose block Otea cannot read, saying which and why', async () => {
+      const sent = person('dibújalo');
+      const said = await otea(
+        'say',
+        drawing({ nodes }),
+        '--reply-to',
+        String(sent.id),
+        '--as',
+        'sol',
+      );
+      expect(said.code).not.toBe(0);
+      expect(said.err).toContain('Nothing was said');
+      expect(said.err).toContain('block 1 (line 3 of your reply)');
+      expect(said.err).toContain('"format": 1');
+      expect(conversation()).toHaveLength(1);
+    });
+
+    it('says a readable one, with advice for what is hard to understand', async () => {
+      const sent = person('dibújalo');
+      const said = await otea(
+        'say',
+        drawing({
+          ...good,
+          nodes: [{ ...nodes[0], image: 'https://example.com/a.png' }, nodes[1]],
+        }),
+        '--reply-to',
+        String(sent.id),
+        '--as',
+        'sol',
+      );
+      expect(said.code).toBe(0);
+      expect(said.out).toContain('advice');
+      expect(said.out).toContain('no picture of this project');
+      expect(conversation()).toHaveLength(2);
+    });
+
+    it('never refuses a Mermaid block', async () => {
+      const said = await otea('say', '```mermaid\npie\n  "a": 1\n```', '--as', 'sol');
+      expect(said.code).toBe(0);
+    });
+
+    it('refuses over MCP too', async () => {
+      const server = createMcpServer(COMMANDS, { cwd: repo.dir, agent: 'sol', warn: () => {} });
+      const client = new Client({ name: 'test', version: '0' });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await server.connect(serverSide);
+      await client.connect(clientSide);
+      try {
+        const said = (await client.callTool({
+          name: 'say',
+          arguments: { text: drawing({ nodes }), request: false },
+        })) as { isError?: boolean; content: { text: string }[] };
+        expect(said.isError).toBe(true);
+        expect(said.content[0]?.text).toContain('Nothing was said');
+        expect(conversation()).toHaveLength(0);
+      } finally {
+        await client.close();
+      }
+    });
+  });
+
   describe('from the person’s message to the answer', () => {
     it('wakes the wait, is read once with the talk before it, and is answered', async () => {
       const sent = person('the Aprobar button is hidden on the phone');

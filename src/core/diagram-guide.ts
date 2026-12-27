@@ -46,8 +46,14 @@ export function chooserText(): string {
     'Last: what must they not miss (where it gets stuck, the risk, the answer)? Give that box a "color" and leave the others plain; say what a box is with "kind" or "icon"; show a screen with "image". Colour on everything says nothing.',
     'Draw only what you know: what you were not told is said as not known, never made up. Say in "why" what made you choose the form.',
     'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Read a file before handing it in: otea diagram check <file>.',
+    'The assistant, answering the person, writes the same JSON in a ```diagram block of its reply: it is drawn in the conversation.',
   ].join('\n');
 }
+
+// What the wait adds to a message of the person's that asks for something best seen: said there,
+// where it is due, never in the assistant's fixed text.
+export const DRAWN_ANSWER_LINE =
+  'They ask for a diagram: `otea diagram` helps pick the form, and a ```diagram block (the JSON of a .diagram.json) in your reply is drawn in the conversation.';
 
 type Guide = { use: string; not: string; example: Record<string, unknown> };
 

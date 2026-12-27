@@ -1,6 +1,7 @@
 import type { AnswerMode } from './board/questions.ts';
 import type { EvidenceKind } from './evidence.ts';
 import type { PictureMarks } from './marks.ts';
+import { drawingLine } from './said-diagrams.ts';
 
 // The conversation (0.8): the project's one chat between the person and its assistant, kept by
 // Otea. The person posts only through the desk's authenticated routes; the assistant reads and
@@ -191,9 +192,10 @@ export type Message = {
 // What the assistant reads after a message of a turn the person stopped, wherever it is printed.
 export const STOPPED_MARK = '(stopped by the person)';
 
-// The first line of a message, shortened: what lists, wake-ups and backlinks quote.
-export function messageSnippet(text: string, max = 100): string {
-  const line = (text.trim().split(/\r?\n/)[0] ?? '').trim();
+// The first line of a message, shortened: what lists, wake-ups and backlinks quote. A message with
+// a drawing says so in `word` (the reader's language), never its source.
+export function messageSnippet(text: string, max = 100, word = 'diagram'): string {
+  const line = drawingLine(text, word) ?? (text.trim().split(/\r?\n/)[0] ?? '').trim();
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
 }
 

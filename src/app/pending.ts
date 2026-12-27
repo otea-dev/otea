@@ -24,6 +24,7 @@ import {
   type WaitingOnOthers,
 } from '../core/pending.ts';
 import { oneLine, quoteAgent } from '../core/quote.ts';
+import { drawingWord, withoutDrawings } from '../core/said-diagrams.ts';
 import { timeText } from '../core/time.ts';
 import { isStuck, landingWaitsForPerson } from '../core/waiting.ts';
 import { selectOpenEscalations, selectWakeHolds } from '../store/assistant.ts';
@@ -45,6 +46,7 @@ import { landWaitOf, liveBoards, rowFactsOf } from './next.ts';
 import { scanned } from './overlap.ts';
 import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './paperwork.ts';
 import { listAgents, processAlive } from './presence.ts';
+import { storedProjectLang } from './project-language.ts';
 import { responsiveOf, responsiveText } from './responsive.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
@@ -92,7 +94,10 @@ function aboutOf(ctx: Context, message: Message): string | undefined {
   if (message.replyTo === null && message.links[0] !== undefined) return message.links[0];
   // Only its headline: the first line is the question itself; an item named further down is
   // context, not what is asked (D-0b7af5).
-  const headline = message.text.split('\n', 1)[0] ?? '';
+  const headline =
+    withoutDrawings(message.text, 'diagram')
+      .split('\n')
+      .find((line) => !line.startsWith('(diagram')) ?? '';
   return headline.match(ITEM_NAMED)?.find((id) => findItem(ctx.db, id) !== undefined);
 }
 
@@ -148,6 +153,7 @@ export function offItemOf(
   const items = questions.some(({ about }) => about !== undefined)
     ? new Map(listItems(ctx, {}, now).map((item) => [item.id, item]))
     : new Map<string, Item>();
+  const word = drawingWord(storedProjectLang(ctx.db) ?? 'en');
   for (const { message, about } of questions) {
     const item = about === undefined ? undefined : items.get(about);
     const aboutClosed =
@@ -164,10 +170,10 @@ export function offItemOf(
       ...(about === undefined ? {} : { about }),
       ...(aboutClosed === undefined ? {} : { aboutClosed }),
       ...(message.action ? { card: message.action.kind } : {}),
-      title: messageSnippet(message.text),
+      title: messageSnippet(message.text, undefined, word),
       since: message.at,
       by: message.by,
-      text: message.text,
+      text: withoutDrawings(message.text, word),
       options: message.options,
       ...(message.recommended === null ? {} : { recommended: message.recommended }),
       turn: message.root,

@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { compareDiagrams, type DiagramDoc, readDiagramDoc } from '../../../../src/core/diagram.ts';
 import { addedLines, parseDiagram } from '../../diagram.ts';
 import type { CanvasHandle } from '../../diagram-live/DiagramCanvas.tsx';
+import type { Pictures } from '../../diagram-live/model.ts';
 import { momentLabel } from '../../format.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Dialog } from '../../kit/pop/Dialog.tsx';
@@ -58,33 +59,96 @@ function Source({ text, added, failed }: { text: string; added: Set<number>; fai
 }
 
 type Drawing = {
-  item: string;
+  // None for a drawing of the conversation, which is no item's file.
+  item?: string;
   file: string;
   doc: DiagramDoc;
   before: DiagramDoc | undefined;
+  // Each box's picture by name, where the drawing keeps no files of its own.
+  from?: Pictures;
 };
 
 const ZOOM_STEP = 1.25;
 
+// Finds a box by its name and brings it to the middle of the picture.
+function Find({ doc, onPick }: { doc: DiagramDoc; onPick: (node: string) => void }) {
+  const [said, setSaid] = useState('');
+  const needle = said.trim().toLowerCase();
+  const matches = needle
+    ? doc.nodes.filter((n) => n.label.toLowerCase().includes(needle)).slice(0, 6)
+    : [];
+  const pick = (node: string) => {
+    onPick(node);
+    setSaid('');
+  };
+  return (
+    <div className="dl-search dg-find">
+      <input
+        type="search"
+        aria-label={t('live.search')}
+        placeholder={t('live.search')}
+        value={said}
+        onChange={(e) => setSaid(e.target.value)}
+        onKeyDown={(e) => {
+          const first = matches[0];
+          if (e.key === 'Enter' && first) pick(first.id);
+          if (e.key === 'Escape' && said) {
+            e.preventDefault();
+            setSaid('');
+          }
+          // What is typed here is no key of the story's player.
+          if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
+        }}
+      />
+      {needle ? (
+        <ul>
+          {matches.map((n) => (
+            <li key={n.id}>
+              <button type="button" onClick={() => pick(n.id)}>
+                {n.label}
+                <i>{doc.zones.find((z) => z.id === n.zone)?.label}</i>
+              </button>
+            </li>
+          ))}
+          {matches.length ? null : <li className="dl-none">{t('live.searchNone')}</li>}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 // The diagram on the whole screen: it opens whole; zoom in and out, and drag to move round it.
-function Enlarged({
+export function Enlarged({
   open,
   onClose,
   drawing,
   telling,
+  find,
 }: {
   open: boolean;
   onClose: () => void;
   drawing: Drawing;
   // Opened from «this has a story».
   telling: boolean;
+  // A box can be looked for by its name.
+  find?: boolean;
 }) {
   const canvas = useRef<CanvasHandle>(null);
   const [percent, setPercent] = useState(100);
+  const [sought, setSought] = useState<string>();
   return (
     <Dialog open={open} label={drawing.file} onClose={onClose} size="lg" className="dg-dialog">
       <div className="dg-bar" data-i>
         <span className="dg-file">{drawing.file}</span>
+        {find ? (
+          <Find
+            doc={drawing.doc}
+            onPick={(node) => {
+              setSought(node);
+              canvas.current?.focus({ node });
+            }}
+          />
+        ) : null}
         <span className="dg-switch">
           <Segment
             label={t('diagram.zoomOut')}
@@ -110,7 +174,14 @@ function Enlarged({
       </div>
       <div className="dg-stage-big well" data-i>
         <Suspense fallback={null}>
-          <Still {...drawing} big canvas={canvas} onZoom={setPercent} telling={telling} />
+          <Still
+            {...drawing}
+            big
+            canvas={canvas}
+            onZoom={setPercent}
+            telling={telling}
+            found={sought}
+          />
         </Suspense>
       </div>
     </Dialog>

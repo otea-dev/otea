@@ -13,6 +13,7 @@ import {
 } from 'react';
 import type { LinkAsk } from '../../../../src/core/assistant-link.ts';
 import { canPutAway } from '../../../../src/core/conversation.ts';
+import { drawingsOf } from '../../../../src/core/said-diagrams.ts';
 import { type AssistantAnswer, reopenDropped, undoMove } from '../../api.ts';
 import { useApp, useAppPick } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
@@ -486,9 +487,10 @@ function Reply({
           {t('hablar.re', { snippet: quotedSnippet(answers.text, 60) })}
         </button>
       )}
-      {direct ? (
+      {direct || drawingsOf(message.text).length > 0 ? (
         <div>
-          {/* A stopped one is drawn as it was while written; what is kept does not change. */}
+          {/* A stopped one is drawn as it was while written; what is kept does not change. A
+              message with a drawing is drawn whole in the manual way too: nothing of it folds. */}
           <Answer text={message.stopped ? closedOf(message.text) : message.text} />
         </div>
       ) : (

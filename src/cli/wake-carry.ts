@@ -14,6 +14,8 @@ import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, topicsAbout } from '../app/topics.ts';
 import type { Performer } from '../core/authority.ts';
 import type { Message } from '../core/conversation.ts';
+import { asksForDiagram } from '../core/diagram-asked.ts';
+import { DRAWN_ANSWER_LINE } from '../core/diagram-guide.ts';
 import type { Pending } from '../core/pending.ts';
 import { findItem } from '../store/queries.ts';
 import { formatItemState } from './item-state.ts';
@@ -286,6 +288,9 @@ export function carryWake(
         else wholeList = true;
       }
     }
+    // Something best seen: that a drawing can be answered, and how.
+    if (asksForDiagram(given?.messages.map(({ text }) => text) ?? []))
+      around.push(DRAWN_ANSWER_LINE);
     const namedItems = itemsOf(project, wake, said);
     const states = stateLines(
       project,

@@ -3,6 +3,7 @@
 
 import {
   type CSSProperties,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -49,13 +50,21 @@ const NOWHERE: DiagramLayout = { positions: {}, paths: {} };
 const NONE: ReadonlySet<string> = new Set();
 const NO_PINS = new Map<string, never[]>();
 const EDGE = 14;
+// The least a drawing is scaled to before it is laid out narrow instead.
+const SMALLEST = 0.75;
 const INSET = { top: EDGE, right: EDGE, bottom: EDGE, left: EDGE };
 const none = () => {};
 
-// What the person arranged and chose for this file: the file alone when it cannot be read.
-function useKept(item: string, file: string) {
-  const [kept, setKept] = useState<{ layout: DiagramLayout; looks: Looks }>();
+type Kept = { layout: DiagramLayout; looks: Looks };
+
+const AS_SAID: Kept = { layout: NOWHERE, looks: NO_LOOKS };
+
+// What the person arranged and chose for this file: the file alone when it cannot be read. A
+// drawing of the conversation has no item and nothing kept: it is as said from its first frame.
+function useKept(item: string | undefined, file: string) {
+  const [kept, setKept] = useState<Kept>();
   useEffect(() => {
+    if (item === undefined) return;
     const stop = new AbortController();
     setKept(undefined);
     Promise.all([
@@ -66,16 +75,20 @@ function useKept(item: string, file: string) {
     );
     return () => stop.abort();
   }, [item, file]);
-  return kept;
+  return item === undefined ? AS_SAID : kept;
 }
 
 // The pictures the boxes name, asked of the server only for a file that names one.
-function usePictures(item: string, file: string, doc: DiagramDoc): Pictures | undefined {
+function usePictures(
+  item: string | undefined,
+  file: string,
+  doc: DiagramDoc,
+): Pictures | undefined {
   const named = doc.nodes.some((n) => n.image);
   const [pictures, setPictures] = useState<Pictures>();
   useEffect(() => {
     setPictures(undefined);
-    if (!named) return;
+    if (!named || item === undefined) return;
     const stop = new AbortController();
     fetchDiagram(item, file, stop.signal).then(
       (read) => !stop.signal.aborted && setPictures(read.pictures),
@@ -84,6 +97,17 @@ function usePictures(item: string, file: string, doc: DiagramDoc): Pictures | un
     return () => stop.abort();
   }, [item, file, named]);
   return pictures;
+}
+
+// The picture with what lies over it, out of its reach: a cover inside an inert stage would be inert.
+function Held({ cover, children }: { cover: ReactNode; children: ReactNode }) {
+  if (!cover) return children;
+  return (
+    <div className="dl-still-held">
+      {children}
+      {cover}
+    </div>
+  );
 }
 
 export default function Still({
@@ -97,9 +121,28 @@ export default function Still({
   onZoom = none,
   readable,
   telling: asked,
+  from,
+  play,
+  narrow,
+  found,
+  cover,
+  room,
 }: {
-  item: string;
+  // What lies over the picture and takes its taps (a conversation's way to open it).
+  cover?: ReactNode;
+  // None for a drawing of the conversation, where `file` only tells it apart from the others.
+  item?: string | undefined;
   file: string;
+  // Where the pictures its boxes name load from, by name, when there is no item to ask.
+  from?: Pictures | undefined;
+  // Its story plays here too, on the picture that is not opened.
+  play?: boolean | undefined;
+  // Its room is a narrow one, on whatever screen: laid out as on a phone.
+  narrow?: boolean | undefined;
+  // The width it has to stand in, where it must stay readable there.
+  room?: number | undefined;
+  // The box searched for, shown as chosen.
+  found?: string | undefined;
   doc: DiagramDoc;
   // The version before, for what this one adds.
   before: DiagramDoc | undefined;
@@ -125,10 +168,14 @@ export default function Still({
     [canvas],
   );
   const kept = useKept(item, file);
-  const phone = usePhone();
+  const small = usePhone();
+  // The room found too tight for the drawing laid out wide, so it is laid out as on a phone.
+  const [tight, setTight] = useState<number>();
+  const phone = small || !!narrow || (room !== undefined && tight === room);
   const liking = useLiking();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
-  const pictures = usePictures(item, file, doc);
+  const asSent = usePictures(item, file, doc);
+  const pictures = from ?? asSent;
   const view = useMemo(
     () =>
       wearingPictures(
@@ -182,8 +229,10 @@ export default function Still({
       ),
     [view, style],
   );
-  // The story is played on the opened picture only.
-  const story = useStory(big ? doc.story : undefined, view.edges, `${item}/${file}`);
+  const stage = `${item ?? 'said'}/${file}`;
+  const selection = useMemo(() => (found ? new Set([`n:${found}`]) : NONE), [found]);
+  // The story is played on the opened picture, and on one that says it plays where it stands.
+  const story = useStory(big || play ? doc.story : undefined, view.edges, stage);
   const ready = !!kept;
   const { open } = story;
   const wanted = useRef(asked);
@@ -203,65 +252,83 @@ export default function Still({
       ...zoneRects(view.nodes, view.zones, positions).values(),
     ]);
   if (!kept || !all) return <div className="dl-still" data-big={big || undefined} />;
+  // A drawing of the conversation is never drawn larger than it is, in the message's width.
+  const said = item === undefined;
+  // Nor so small that its words cannot be read.
+  if (!phone && room !== undefined && all.w + EDGE * 2 > room / SMALLEST) setTight(room);
   const frame: CSSProperties = big
     ? {}
     : {
         aspectRatio: `${all.w + EDGE * 2} / ${all.h + EDGE * 2}`,
         minWidth: readable && scene ? (all.w + EDGE * 2) * scene.least : undefined,
+        maxWidth: said ? all.w + EDGE * 2 : undefined,
       };
+  // With a player under it the picture is the stage alone, and only the stage is out of reach.
+  const player = story.has || (said && !big);
+  const shut = !big && !picking;
+  const keep = big
+    ? undefined
+    : // A still picture is not dragged: the press stays with the page, so a click reaches its box.
+      (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps a press from the canvas
     <div
       className="dl-still dl-root"
       data-big={big || undefined}
       data-flat={big ? undefined : true}
       data-phone={(big && phone) || undefined}
       data-story={story.on || undefined}
-      data-player={story.has || undefined}
-      style={frame}
-      inert={!big && !picking}
-      // A still picture is not dragged: the press stays with the page, so a click reaches its box.
-      onPointerDownCapture={big ? undefined : (e) => e.stopPropagation()}
+      data-player={player || undefined}
+      style={player ? undefined : frame}
+      inert={shut && !player}
+      onPointerDownCapture={player ? undefined : keep}
     >
-      <div className="dl-still-stage">
-        <DiagramCanvas
-          ref={both}
-          onByHand={story.on ? story.pause : undefined}
-          overlay={
-            story.on ? (
-              <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
-            ) : undefined
-          }
-          drawn={view}
-          dressed={dressed}
-          arrows={arrows}
-          zoneHues={zoneHues}
-          positions={positions}
-          scene={scene}
-          narrow={phone}
-          hands={hands}
-          stage={`${item}/${file}`}
-          selection={NONE}
-          pins={NO_PINS}
-          editable={false}
-          movable={false}
-          dimSame={false}
-          renaming={undefined}
-          inset={INSET}
-          map={false}
-          // Enlarged, a form is read from its start at a size that reads, as in the review.
-          still={!(big && scene)}
-          onSelect={none}
-          onMove={none}
-          onDropZone={none}
-          onConnect={none}
-          onRename={none}
-          onRenamed={none}
-          onAddBox={none}
-          onZoom={onZoom}
-        />
-      </div>
-      <StoryBar story={story} />
+      <Held cover={cover}>
+        <div
+          className="dl-still-stage"
+          style={player ? frame : undefined}
+          inert={shut && player}
+          onPointerDownCapture={player ? keep : undefined}
+        >
+          <DiagramCanvas
+            ref={both}
+            onByHand={story.on ? story.pause : undefined}
+            overlay={
+              story.on ? (
+                <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
+              ) : undefined
+            }
+            drawn={view}
+            dressed={dressed}
+            arrows={arrows}
+            zoneHues={zoneHues}
+            positions={positions}
+            scene={scene}
+            narrow={phone}
+            hands={hands}
+            stage={stage}
+            selection={selection}
+            pins={NO_PINS}
+            editable={false}
+            movable={false}
+            dimSame={false}
+            renaming={undefined}
+            inset={INSET}
+            map={false}
+            // Enlarged, a form is read from its start at a size that reads, as in the review.
+            still={!(big && scene)}
+            onSelect={none}
+            onMove={none}
+            onDropZone={none}
+            onConnect={none}
+            onRename={none}
+            onRenamed={none}
+            onAddBox={none}
+            onZoom={onZoom}
+          />
+        </div>
+      </Held>
+      {/* In a conversation the player takes its keys only while the focus is in it. */}
+      <StoryBar story={story} local={!big} />
     </div>
   );
 }

@@ -94,6 +94,96 @@
   font: 400 13px / 1.5 var(--sans);
   color: var(--ink-3);
 }
+.hb-near,
+.hb-drawn,
+.hb-unread {
+  min-width: 0;
+}
+.hb-unread {
+  display: grid;
+  gap: 4px;
+}
+/* A drawing of Otea's own: still, the width of the message, never larger than it is. */
+.hb-drawn {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.hb-drawn-card {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--ground);
+}
+.hb-drawn-card .dl-still {
+  position: relative;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+/* It is not panned: a swipe over it scrolls the thread. */
+.hb-drawn-card .dl-still[data-flat] .dl-view {
+  touch-action: auto;
+  cursor: auto;
+}
+/* The stage keeps the drawing's own width, so it stands in the middle of the card. */
+.hb-drawn-card .dl-still-held > .dl-still-stage {
+  width: 100%;
+  margin: 0 auto;
+}
+.dl-still-held {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.hb-drawn-open {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.hb-drawn-wait {
+  display: grid;
+  height: 220px;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+/* While its story plays, the drawing leaves the player room in the thread. */
+.hb-drawn-card .dl-still[data-story] .dl-still-stage {
+  max-height: max(240px, calc(100dvh - 570px));
+}
+/* The box looked for, among the enlarged view's controls; its list opens over the drawing. */
+.dg-dialog .dg-bar {
+  position: relative;
+  z-index: 2;
+}
+.dl-search.dg-find input {
+  height: 30px;
+}
+/* On a narrow screen the controls take three lines, which the drawing gives back. */
+@media (max-width: 640px) {
+  .dg-dialog:has(.dg-find) .dg-stage-big {
+    height: calc(100dvh - var(--dlg-top) - var(--dlg-foot) - 176px);
+  }
+  .dl-search.dg-find,
+  .dl-search.dg-find input {
+    width: 100%;
+  }
+  .dl-search.dg-find input {
+    height: 40px;
+    font-size: 16px;
+  }
+}
 .dialog.hb-big .hb-big-diagram {
   max-height: calc(100dvh - 200px);
   overflow: auto;

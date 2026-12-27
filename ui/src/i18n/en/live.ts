@@ -81,4 +81,5 @@ export const live = {
   'live.diagram': 'Diagram',
   'live.diagram.drawing': 'Drawing the diagram…',
   'live.diagram.open': 'Open the diagram large',
+  'live.diagram.unread': 'This diagram could not be drawn; its text is above.',
 } as const;

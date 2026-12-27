@@ -66,7 +66,7 @@ const portAt = (drawing: Outline, side: Side): React.CSSProperties => {
 };
 
 // The picture whole, never stretched; one that does not load is said in words.
-function Picture({ id, name }: { id: number; name: string }) {
+function Picture({ id, name }: { id: number | string; name: string }) {
   const [failed, setFailed] = useState(false);
   const alt = t('live.picture', { name });
   return (
@@ -75,7 +75,7 @@ function Picture({ id, name }: { id: number; name: string }) {
         t('live.pictureFailed')
       ) : (
         <img
-          src={evidenceFileUrl(id)}
+          src={typeof id === 'number' ? evidenceFileUrl(id) : id}
           alt={alt}
           draggable={false}
           onError={() => setFailed(true)}

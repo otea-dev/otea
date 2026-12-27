@@ -1,7 +1,10 @@
 import {
   createContext,
+  lazy,
   type MouseEvent,
   memo,
+  type ReactNode,
+  Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -18,6 +21,9 @@ import { answerBlocks, keptBlocks } from '../../markdown.ts';
 import { closedOf } from '../../written.ts';
 import { CodeBlock } from './CodeBlock.tsx';
 import { drawDiagram, drawnAlready, look, watchLook } from './diagram.ts';
+
+// Otea's own canvas, loaded only when a message holds a drawing that is near the screen.
+const Said = lazy(() => import('../../diagram-live/Said.tsx'));
 
 // What the assistant wrote, drawn: Markdown, code, pictures of the project and diagrams. The words
 // being written and the recorded message are drawn by this one piece, so the first takes the place
@@ -47,22 +53,65 @@ function Svg({ svg }: { svg: string }) {
   return <span ref={host} className="hb-svg" />;
 }
 
-function Diagram({
-  code,
-  whole,
-  onOpen,
-}: {
-  code: string;
-  whole: boolean;
-  onOpen: (large: Large) => void;
-}) {
+const Drawing = () => <p className="hb-drawing">{t('live.diagram.drawing')}</p>;
+
+// A block nothing can draw: its source, and a line that says so.
+const Unread = ({ code }: { code: string }) => (
+  <div className="hb-unread">
+    <CodeBlock text={code} />
+    <p className="hb-drawing">{t('live.diagram.unread')}</p>
+  </div>
+);
+
+// How tall each drawing stood, so one drawn again later keeps its place.
+const heights = new Map<string, number>();
+
+// Held back until it is near the screen: a long thread draws only what is about to be read.
+function Near({ code, children }: { code: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const element = ref.current;
+    if (near || !element) return;
+    const watch = new IntersectionObserver(
+      (seen) => {
+        if (seen.some((entry) => entry.isIntersecting)) setNear(true);
+      },
+      // The thread scrolls in a box of its own: only scrollMargin reaches past its edges.
+      { rootMargin: '600px', scrollMargin: '600px' } as IntersectionObserverInit,
+    );
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [near]);
+  useEffect(() => {
+    const element = ref.current;
+    if (!near || !element || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (element.offsetHeight) heights.set(code, element.offsetHeight);
+    });
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [near, code]);
+  const held = heights.get(code);
+  const wait = (
+    <div className="hb-drawn-wait" style={held ? { height: held } : undefined}>
+      <Drawing />
+    </div>
+  );
+  return (
+    <div className="hb-near" ref={ref}>
+      {near ? <Suspense fallback={wait}>{children}</Suspense> : wait}
+    </div>
+  );
+}
+
+function Diagram({ code, onOpen }: { code: string; onOpen: (large: Large) => void }) {
   const theme = useSyncExternalStore(watchLook, look, () => '');
   const [result, setResult] = useState<{ key: string; svg?: string } | undefined>();
   const key = `${theme}\n${code}`;
   const svg = drawnAlready(code, theme);
   const failed = result?.key === key && result.svg === undefined;
   useEffect(() => {
-    if (!whole) return;
     let gone = false;
     const key = `${theme}\n${code}`;
     drawDiagram(code, theme).then(
@@ -76,9 +125,9 @@ function Diagram({
     return () => {
       gone = true;
     };
-  }, [code, whole, theme]);
-  if (failed) return <CodeBlock text={code} />;
-  if (!whole || svg === undefined) return <p className="hb-drawing">{t('live.diagram.drawing')}</p>;
+  }, [code, theme]);
+  if (failed) return <Unread code={code} />;
+  if (svg === undefined) return <Drawing />;
   return (
     <button
       type="button"
@@ -132,15 +181,21 @@ export function Answer({ text, writing = false }: { text: string; writing?: bool
           ) : block.kind === 'code' ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: words are only ever added at the end
             <CodeBlock key={index} text={block.text} />
+          ) : // A recorded message that never closed its fence is as whole as it will be.
+          !block.whole && writing ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: words are only ever added at the end
+            <Drawing key={index} />
           ) : (
-            <Diagram
-              // biome-ignore lint/suspicious/noArrayIndexKey: words are only ever added at the end
-              key={index}
-              code={block.text}
-              // A recorded message that never closed its fence is as whole as it will be.
-              whole={block.whole || !writing}
-              onOpen={setLarge}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: words are only ever added at the end
+            <Near key={index} code={block.text}>
+              <Said
+                lang={block.lang}
+                code={block.text}
+                picture={pictureUrl}
+                library={<Diagram code={block.text} onOpen={setLarge} />}
+                unread={<Unread code={block.text} />}
+              />
+            </Near>
           ),
         )}
       </div>

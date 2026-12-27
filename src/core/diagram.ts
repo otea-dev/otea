@@ -348,10 +348,12 @@ function linesOf(entry: Entry, key: string, at: string, max: number): string | u
   return value.split(/\r?\n/).map(oneLine).filter(Boolean).join('\n') || undefined;
 }
 
-// A picture by its name among the item's files, never a way to another file or place.
-function imageOf(entry: Entry, at: string): string | undefined {
-  const name = textOf(entry, 'image', at, DIAGRAM_LIMITS.name);
-  if (name !== undefined && (/[\\/:]/.test(name) || name.includes('..')))
+// A picture by its name among the item's files, never a way to another file or place. A drawing in
+// the conversation has no item: whatever it names is kept as said, and the page draws it only when
+// it is a path inside the project.
+function imageOf(entry: Entry, at: string, said: boolean): string | undefined {
+  const name = textOf(entry, 'image', at, said ? DIAGRAM_LIMITS.description : DIAGRAM_LIMITS.name);
+  if (!said && name !== undefined && (/[\\/:]/.test(name) || name.includes('..')))
     fail(`${at}: "image" is the file name of a picture attached to this item, not a path or a URL`);
   return name;
 }
@@ -423,7 +425,7 @@ function versionSaid(format: unknown): string {
   return isEntry(format) ? 'an object' : String(format);
 }
 
-function docOf(raw: Entry): DiagramDoc {
+function docOf(raw: Entry, said: boolean): DiagramDoc {
   if (raw.format === undefined) fail('it has no "format": 1');
   if (raw.format !== 1)
     fail(`format ${versionSaid(raw.format)} is not one Otea reads: it reads format 1`);
@@ -456,7 +458,7 @@ function docOf(raw: Entry): DiagramDoc {
       ...optional('shape', lookOf(entry, 'shape', SHAPES, where, dropped)),
       ...optional('color', lookOf(entry, 'color', HUES, where, dropped)),
       ...optional('icon', lookOf(entry, 'icon', ICONS, where, dropped)),
-      ...optional('image', imageOf(entry, where)),
+      ...optional('image', imageOf(entry, where, said)),
       ...optional('when', textOf(entry, 'when', where, DIAGRAM_LIMITS.word)),
       ...optional('row', textOf(entry, 'row', where, DIAGRAM_LIMITS.label)),
     };
@@ -500,7 +502,7 @@ function docOf(raw: Entry): DiagramDoc {
 
 // The model of a `.diagram.json`, or why it is none, with where. Fields it does not know are left
 // alone and never a reason to refuse.
-export function readDiagramJson(text: string): DocRead {
+export function readDiagramJson(text: string, { said = false } = {}): DocRead {
   try {
     if (isTooLarge(text))
       fail(`it is over ${DIAGRAM_LIMITS.bytes / 1024} KB, more than Otea reads of a diagram`);
@@ -511,7 +513,7 @@ export function readDiagramJson(text: string): DocRead {
       fail(`it is not valid JSON (${oneLine((error as Error).message)})`);
     }
     if (!isEntry(raw)) fail('it must be a JSON object');
-    return { ok: true, doc: docOf(raw) };
+    return { ok: true, doc: docOf(raw, said) };
   } catch (error) {
     if (error instanceof Unreadable) return { ok: false, why: error.message };
     throw error;

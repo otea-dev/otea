@@ -54,7 +54,8 @@ export type DrawnNode = DiagramNode & {
   // The evidence number of the picture its `image` names, when the item has it.
   // Drawn as a narrow head (box-size.ts): a sequence's participant on a phone.
   slim?: boolean;
-  picture?: number;
+  // A number of the item's evidence, or an address where there is no item (the conversation).
+  picture?: number | string;
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -76,8 +77,9 @@ export type Drawn = {
   mermaid?: true;
 };
 
-// The pictures of the item by file name, as the server gives them.
-export type Pictures = Readonly<Record<string, number>>;
+// The pictures of the item by file name, as the server gives them; in the conversation, the address
+// of each name that is a picture of the project.
+export type Pictures = Readonly<Record<string, number | string>>;
 
 // Each box with the picture it names: one that was taken out, with the earlier round's.
 export function pictured(view: Drawn, now?: Pictures, was?: Pictures): Drawn {

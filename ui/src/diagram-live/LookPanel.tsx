@@ -26,7 +26,7 @@ export type ChosenBox = {
   dressed: Dressed;
   own: boolean;
   // The evidence number of the picture it wears now, the file's or the person's.
-  picture?: number | undefined;
+  picture?: number | string | undefined;
 };
 export type ChosenArrow = { id: string; dressed: DressedArrow; own: boolean };
 
@@ -325,7 +325,10 @@ export function LookPanel({
   const [picking, setPicking] = useState<'icon' | 'picture'>();
   const opener = useRef<HTMLButtonElement>(null);
   const pictureOpener = useRef<HTMLButtonElement>(null);
-  const picture = common<number | 'none'>(boxes.map((b) => b.picture ?? 'none'));
+  // A look is chosen over an item's own files, which are named by number.
+  const picture = common<number | 'none'>(
+    boxes.map((b) => (typeof b.picture === 'number' ? b.picture : 'none')),
+  );
   const colour = common<Hue | 'none'>([
     ...boxes.map((b) => b.dressed.hue ?? 'none'),
     ...arrows.map((a) => a.dressed.hue ?? 'none'),
