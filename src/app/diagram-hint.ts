@@ -22,7 +22,7 @@ export function styleHint(ctx: Context, env: Env, ids: readonly string[]): strin
     if (!drawn) return undefined;
     const form = `A diagram will be handed in here. Its form follows what the person has to understand (${chooserLine('en')}); more: otea diagram.`;
     if (!withMachine(env, styleUnasked)) return form;
-    return `${form}\nThe person has not said how they like diagrams. Ask once, now: otea say "<the question, one sentence in their language>" --diagram-style (Otea adds four drawn answers). Do not wait for it: with no answer the diagram is made in colour.`;
+    return `${form}\nThe person has not said how they like diagrams. Ask once, now: otea say "<the question, one sentence in their language>" --diagram-style (Otea adds two drawn answers). Do not wait for it: with no answer you choose the look.`;
   } catch {
     return undefined;
   }

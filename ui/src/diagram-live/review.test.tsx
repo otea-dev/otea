@@ -13,6 +13,7 @@ import type { Evidence } from '../types.ts';
 import { arrange, BOX } from './layout.ts';
 import type { Looks } from './looks.ts';
 import { routeAll } from './route.ts';
+import Still from './Still.tsx';
 import { heardStyle } from './style-pref.ts';
 
 vi.mock('./route.ts', async (original) => {
@@ -544,5 +545,89 @@ describe('a box dropped into another zone', () => {
     expect(spot('web')).toEqual(let_go);
     expect(spot('api')).toEqual(api);
     expect(spot('db')).toEqual(made_way);
+  });
+});
+
+describe('how the drawing looks, in the person’s hands', () => {
+  afterEach(() => heardStyle(undefined));
+
+  const stylePanel = (root: HTMLElement) => root.querySelector('.dl-style') as HTMLElement;
+  const radio = (root: HTMLElement, words: string) =>
+    buttonIn(root.querySelector('.dl-whole') as HTMLElement, words);
+
+  it('dresses a box, styles the drawing, takes back only what it counts, and undoes that', async () => {
+    // A look kept for a box this version does not have: not counted, so not taken.
+    const looks: Looks = { boxes: { gone: { color: 'plum' } }, arrows: {} };
+    const { root, dressed } = await open({ changes: [], looks });
+    const hue = (id: string) => box(root, id).getAttribute('data-hue');
+    const own = hue('db');
+
+    await select(root, 'api');
+    await press(root.querySelector('.dl-swatches [data-hue="rose"]')?.closest('button'));
+    expect(hue('api')).toBe('rose');
+
+    await press(root.querySelector('.dl-style-open'));
+    await press(radio(root, 'Plain'));
+    expect(hue('api')).toBe('rose');
+    expect(hue('db')).toBeNull();
+    expect(stylePanel(root).textContent).toContain('1 box changed by you');
+
+    await press(buttonIn(stylePanel(root), 'Undo just those'));
+    expect(hue('api')).toBeNull();
+
+    await keydown(box(root, 'api'), 'z', { ctrlKey: true });
+    expect(hue('api')).toBe('rose');
+
+    expect(dressed.map(({ file, ...sent }) => sent)).toEqual([
+      { boxes: { api: { color: 'rose' } } },
+      { style: { colour: false, kinds: true, icons: true } },
+      { boxes: { api: null } },
+      { boxes: { api: { color: 'rose' } } },
+    ]);
+    expect(own).not.toBeNull();
+  });
+
+  it('offers «In color» only where it draws something else, and names a mix', async () => {
+    const mixed = { colour: true, kinds: false, icons: true };
+    const { root } = await open({ changes: [], looks: { boxes: {}, arrows: {}, style: mixed } });
+    await press(root.querySelector('.dl-style-open'));
+
+    expect(radio(root, 'In color')).toBeUndefined();
+    expect(stylePanel(root).querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+    expect(stylePanel(root).textContent).toContain('Your own mix');
+
+    await act(async () => heardStyle('sober'));
+    expect(radio(root, 'In color')).toBeDefined();
+  });
+
+  it('draws the person’s picture in the box, on the canvas and in the still picture', async () => {
+    const looks: Looks = { boxes: { api: { picture: 7 } }, arrows: {} };
+    const pictureOf = (root: HTMLElement) => box(root, 'api')?.querySelector('img')?.src;
+    const { root } = await open({ changes: [], looks });
+    expect(pictureOf(root)).toContain('/evidence/7/');
+    page?.unmount();
+
+    page = mount(<Still item="APP-1" file="orders.diagram.json" doc={doc} before={undefined} />);
+    for (let i = 0; i < 80 && !page.root.querySelector('.dl-box'); i++) await settle();
+    expect(pictureOf(page.root)).toContain('/evidence/7/');
+  });
+
+  it('wears no zone colour in a timeline given «sober», as in a flow', async () => {
+    const timeline: DiagramDoc = {
+      ...doc,
+      view: 'timeline',
+      zones: [{ id: 'back', label: 'Backend', color: 'rose' }],
+    };
+    const sober = { colour: false, kinds: true, icons: true };
+    const { root } = await open({ changes: [] }, {}, timeline);
+    expect(root.querySelector('[data-hue="rose"]')).not.toBeNull();
+    page?.unmount();
+
+    const styled = await open(
+      { changes: [], looks: { boxes: {}, arrows: {}, style: sober } },
+      {},
+      timeline,
+    );
+    expect(styled.root.querySelector('[data-hue="rose"]')).toBeNull();
   });
 });

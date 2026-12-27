@@ -27,12 +27,21 @@ import {
   union,
   zoneRects,
 } from './layout.ts';
-import { dressArrow, dressBox, fittingLooks, type Looks, lookOn, NO_LOOKS } from './looks.ts';
+import {
+  dressArrow,
+  dressBox,
+  fittingLooks,
+  type Looks,
+  lookOn,
+  NO_LOOKS,
+  quietZones,
+  wearingPictures,
+} from './looks.ts';
 import { drawn, type Pictures, pictured } from './model.ts';
 import { StoryBar } from './story/StoryBar.tsx';
 import { StoryLayer } from './story/StoryLayer.tsx';
 import { useStory } from './story/useStory.ts';
-import { useStyle } from './style-pref.ts';
+import { useLiking } from './style-pref.ts';
 import './live.css';
 import './looks.css';
 
@@ -117,26 +126,32 @@ export default function Still({
   );
   const kept = useKept(item, file);
   const phone = usePhone();
-  const usual = useStyle();
+  const liking = useLiking();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
   const pictures = usePictures(item, file, doc);
   const view = useMemo(
     () =>
-      slimmed(
-        pictured(
-          drawn(
-            doc,
-            undefined,
-            changes.filter((c) => c.change === 'added'),
-            [],
+      wearingPictures(
+        slimmed(
+          pictured(
+            drawn(
+              doc,
+              undefined,
+              changes.filter((c) => c.change === 'added'),
+              [],
+            ),
+            pictures,
           ),
-          pictures,
+          phone,
         ),
-        phone,
+        kept?.looks.boxes ?? {},
       ),
-    [doc, changes, pictures, phone],
+    [doc, changes, pictures, phone, kept],
   );
-  const scene = useMemo(() => formScene(view, phone), [view, phone]);
+  const scene = useMemo(
+    () => formScene(quietZones(view, kept?.looks.style), phone),
+    [view, kept, phone],
+  );
   const positions = useMemo<Positions>(() => {
     if (!kept) return {};
     if (scene) return scene.positions;
@@ -144,7 +159,7 @@ export default function Still({
     const shape = arrangementShape(phone, Object.keys(kept.layout.positions).length > 0);
     return arrange(view, places, shape, new Set(Object.keys(places)));
   }, [kept, scene, view, changes, phone]);
-  const style = kept?.looks.style ?? usual;
+  const style = kept?.looks.style;
   const made = useMemo(() => madeFor(doc.edges), [doc]);
   const hands = useMemo(
     () => handsDrawn(made, new Map(Object.entries(kept?.layout.paths ?? {})), positions).shapes,
@@ -152,8 +167,10 @@ export default function Still({
   );
   const dressed = useMemo(() => {
     const looks = kept?.looks ?? NO_LOOKS;
-    return new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)]));
-  }, [view, kept, style]);
+    return new Map(
+      view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)]),
+    );
+  }, [view, kept, style, liking]);
   const arrows = useMemo(() => {
     const worn = fittingLooks((kept?.looks ?? NO_LOOKS).arrows, made);
     return new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)]));
@@ -161,7 +178,7 @@ export default function Still({
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style.colour ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
       ),
     [view, style],
   );

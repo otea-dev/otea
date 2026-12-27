@@ -4,6 +4,7 @@
 // changed between rounds is the server's comparison, never one worked out on the page.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ItemPicture } from '../../../src/app/diagram-looks.ts';
 import type { KeptHand } from '../../../src/core/diagram-hand.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { proposalSay } from '../components/review/diagram-say.ts';
@@ -37,19 +38,16 @@ import {
 import {
   type ArrowLook,
   type BoxLook,
-  DEFAULT_STYLE,
   dressArrow,
   dressBox,
   fittingLooks,
-  hasLooks,
   type LookChanges,
   type Looks,
   lookChanges,
   lookOn,
   NO_LOOKS,
-  PLAIN_STYLE,
-  type Style,
-  sameStyle,
+  quietZones,
+  wearingPictures,
   withLook,
   withWords,
 } from './looks.ts';
@@ -70,7 +68,7 @@ import { StyleDots, StylePanel } from './StylePanel.tsx';
 import { StoryBar } from './story/StoryBar.tsx';
 import { StoryLayer } from './story/StoryLayer.tsx';
 import { useStory } from './story/useStory.ts';
-import { keepStyle, usePreferredStyle } from './style-pref.ts';
+import { useLiking } from './style-pref.ts';
 import { useUnproposed } from './unproposed.ts';
 import './live.css';
 import './looks.css';
@@ -109,6 +107,8 @@ export type LiveDiagramProps = {
   // How the person chose it to look, kept with the arrangement: told only what changes.
   savedLooks?: Looks | undefined;
   onLooks?: ((changes: LookChanges) => Promise<boolean>) | undefined;
+  // The item's pictures a box may wear, read when the person asks to see them.
+  itemPictures?: ((signal: AbortSignal) => Promise<ItemPicture[]>) | undefined;
   // An agent is at work on the item: what would reach it at once is not offered.
   atWork?: boolean | undefined;
   // True once it is kept; refused, why, in the words to show.
@@ -174,6 +174,7 @@ export default function LiveDiagram({
   mayShape,
   savedLooks,
   onLooks,
+  itemPictures,
   atWork,
   onPropose,
   onChange,
@@ -300,7 +301,11 @@ export default function LiveDiagram({
     [doc, proposals, pictures],
   );
   const drawnView = final ? final_view : compared_view;
-  const view = useMemo(() => slimmed(drawnView, phone), [drawnView, phone]);
+  const looks = chosen ?? savedLooks ?? NO_LOOKS;
+  const view = useMemo(
+    () => wearingPictures(slimmed(drawnView, phone), looks.boxes),
+    [drawnView, phone, looks.boxes],
+  );
 
   // The story, played on the drawing as it stands. While it is open nothing is chosen, edited or
   // listed: it is all there again on leaving.
@@ -351,7 +356,10 @@ export default function LiveDiagram({
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
-  const scene = useMemo(() => (ready ? formScene(view, phone) : undefined), [ready, view, phone]);
+  const scene = useMemo(
+    () => (ready ? formScene(quietZones(view, looks.style), phone) : undefined),
+    [ready, view, looks.style, phone],
+  );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
     if (scene) return scene.positions;
@@ -529,10 +537,9 @@ export default function LiveDiagram({
     [positions, madeNow, arrange_],
   );
   // ---- how it looks: the person's, kept with the arrangement, never a proposal ----
-  const looks = chosen ?? savedLooks ?? NO_LOOKS;
-  const preferred = usePreferredStyle();
-  const usual = preferred ?? DEFAULT_STYLE;
-  const style = looks.style ?? usual;
+  const liking = useLiking();
+  // This diagram's own style, where the person gave it one.
+  const style = looks.style;
   const keepLooks = useCallback(
     (next: Looks) => {
       setChosen(next);
@@ -546,17 +553,10 @@ export default function LiveDiagram({
     past.current.push({ looks });
     keepLooks(next);
   };
-  // The diagram's own style only where it differs from the usual one, so that it follows it.
-  const restyle = (next: Style) =>
-    changeLooks({ ...looks, style: sameStyle(next, usual) ? undefined : next });
-  // Read when the write of the usual style ends, so over the looks as they are by then.
-  const follow = useRef<(kept: Style) => void>(() => {});
-  follow.current = (kept) => {
-    if (looks.style && sameStyle(looks.style, kept)) changeLooks({ ...looks, style: undefined });
-  };
   const dressed = useMemo(
-    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)])),
-    [view.nodes, looks.boxes, style],
+    () =>
+      new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)])),
+    [view.nodes, looks.boxes, style, liking],
   );
   // The looks chosen for the arrows the file has at those ids.
   const worn = useMemo(() => fittingLooks(looks.arrows, madeNow), [looks.arrows, madeNow]);
@@ -567,9 +567,9 @@ export default function LiveDiagram({
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style.colour ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
       ),
-    [view.zones, style.colour],
+    [view.zones, style],
   );
   const picked = [...selection].map(targetOf);
   const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
@@ -582,6 +582,7 @@ export default function LiveDiagram({
             kind: n.kind,
             dressed: dressed.get(n.id) ?? {},
             own: !!lookOn(looks.boxes, n.id),
+            picture: n.picture,
           },
         ]
       : [];
@@ -605,6 +606,7 @@ export default function LiveDiagram({
       <LookPanel
         boxes={chosenBoxes}
         arrows={chosenArrows}
+        pictures={itemPictures}
         onBoxes={(change) =>
           changeLooks({ ...looks, boxes: withLook<BoxLook>(looks.boxes, boxIds, change) })
         }
@@ -664,6 +666,17 @@ export default function LiveDiagram({
     // Only places and nulls are sent: there is no shape to refuse.
     void onPlace?.(none, paths).then((went) => !went && say(t('live.moveFailed')));
     canvas.current?.fit();
+  };
+
+  // The boxes and arrows of this file the person dressed by hand, and taking just those back.
+  const dressedBoxes = Object.keys(looks.boxes).filter((id) => ofFile.has(id));
+  const dressedArrows = Object.keys(worn).filter((id) => madeNow.has(id));
+  const undress = () => {
+    const boxes = { ...looks.boxes };
+    const arrows = { ...looks.arrows };
+    for (const id of dressedBoxes) delete boxes[id];
+    for (const id of dressedArrows) delete arrows[id];
+    changeLooks({ ...looks, boxes, arrows });
   };
 
   // ---- proposals: notes of the round with no words ----
@@ -1300,7 +1313,7 @@ export default function LiveDiagram({
             setStyling(!styling);
           }}
         >
-          <StyleDots colour={style.colour} />
+          <StyleDots colour={style ? style.colour : liking !== 'sober'} />
           {phone ? null : t('style.button')}
         </Button>
       </div>
@@ -1310,29 +1323,11 @@ export default function LiveDiagram({
       {styling ? (
         <StylePanel
           style={style}
-          usual={!!preferred && sameStyle(style, preferred)}
-          apart={looks.style !== undefined}
-          touched={hasLooks(looks)}
-          onStyle={restyle}
-          onPlain={() =>
-            restyle(
-              !sameStyle(style, PLAIN_STYLE)
-                ? PLAIN_STYLE
-                : sameStyle(usual, PLAIN_STYLE)
-                  ? DEFAULT_STYLE
-                  : usual,
-            )
-          }
-          onMine={() => changeLooks({ ...looks, style: undefined })}
-          onUsual={() => {
-            // Its own style is let go only once the usual one is kept, or it would be lost.
-            void keepStyle(style).then((went) => {
-              if (!went) return say(t('look.notKept'));
-              follow.current(style);
-              say(t('style.kept'));
-            });
-          }}
-          onOriginal={() => changeLooks(NO_LOOKS)}
+          boxes={dressedBoxes.length}
+          arrows={dressedArrows.length}
+          phone={phone}
+          onStyle={(next) => changeLooks({ ...looks, style: next })}
+          onUndress={undress}
           onClose={closeStyle}
         />
       ) : null}

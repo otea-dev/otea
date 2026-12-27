@@ -86,8 +86,14 @@ export const RESERVED_COLOURS = ['green', 'red', 'blue'] as const;
 export const ARROW_WIDTHS = ['thin', 'thick'] as const;
 export type ArrowWidth = (typeof ARROW_WIDTHS)[number];
 
-// What the person chose on one box or arrow of a diagram.
-export type BoxLook = { shape?: BoxShape; color?: Hue | 'none'; icon?: IconName | 'none' };
+// What the person chose on one box or arrow of a diagram. `picture` is the evidence number of a
+// picture of the item, or none where they want the box without one.
+export type BoxLook = {
+  shape?: BoxShape;
+  color?: Hue | 'none';
+  icon?: IconName | 'none';
+  picture?: number | 'none';
+};
 export type ArrowLook = {
   color?: Hue | 'none';
   line?: Line;
@@ -99,7 +105,8 @@ export type ArrowLook = {
   among?: number;
 };
 
-// The whole diagram's: coloured or sober, boxes by what they are or all alike, icons or none.
+// The style the person gave one diagram as a whole: coloured or sober, boxes by what they are or
+// all alike, icons or none. It wins over the agent's file; a box chosen by hand wins over it.
 export type Style = { colour: boolean; kinds: boolean; icons: boolean };
 export const DEFAULT_STYLE: Style = { colour: true, kinds: true, icons: true };
 // «Plain boxes», in one tap: no colour, all alike, no icons. On chosen boxes, the same said of each.
@@ -121,18 +128,35 @@ export type LookChanges = {
   style?: Style | null;
 };
 
-// The four answers to «how do you like your diagrams?», in the order they are drawn.
-export const STYLE_ANSWERS: readonly Style[] = [
-  { colour: true, kinds: true, icons: true },
-  { colour: false, kinds: true, icons: true },
-  { colour: true, kinds: false, icons: true },
-  { colour: false, kinds: false, icons: true },
-];
+// The person's usual liking: where a drawing starts, only for what the agent's file leaves unsaid.
+// The agent chooses (what nothing said: colour by what each box is), or sober.
+export const LIKINGS = ['agent', 'sober'] as const;
+export type Liking = (typeof LIKINGS)[number];
 
-// ...and their words, as the question keeps them (the project's language).
+// The answers to «how do you like your diagrams?», in the order of LIKINGS, as the question keeps
+// their words (the project's language).
 export const STYLE_OPTIONS = [
-  { en: 'In color', es: 'Con color' },
+  { en: 'The agent chooses', es: 'Que elija el agente' },
   { en: 'Plain', es: 'Sobrio' },
-  { en: 'In color, boxes alike', es: 'Con color, cajas iguales' },
-  { en: 'Plain, boxes alike', es: 'Sobrio, cajas iguales' },
 ] as const;
+
+// «In colour» was an answer once; it draws what the agent's choice draws, and is read as it.
+const COLOUR_WORDS = ['In color', 'Con color'];
+
+// The liking an answer's words say, those of a question asked with other answers («in colour»,
+// boxes alike or not) included, each as the nearest of today's.
+export function likingOfWords(words: string): Liking | undefined {
+  const said = words.replace(/, (boxes alike|cajas iguales)$/, '');
+  if (COLOUR_WORDS.includes(said)) return 'agent';
+  const at = STYLE_OPTIONS.findIndex(({ en, es }) => said === en || said === es);
+  return at < 0 ? undefined : LIKINGS[at];
+}
+
+// A stored liking, or the three switches kept before there were likings, as the nearest one.
+export function likingOfStored(value: unknown): Liking | undefined {
+  if (value === 'colour') return 'agent';
+  if (typeof value === 'string') return LIKINGS.find((each) => each === value);
+  const { colour, kinds, icons } = (value ?? {}) as Partial<Style>;
+  if (![colour, kinds, icons].every((each) => typeof each === 'boolean')) return undefined;
+  return colour ? 'agent' : 'sober';
+}

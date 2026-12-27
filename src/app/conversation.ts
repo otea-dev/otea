@@ -664,7 +664,7 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
     asks !== undefined &&
     (checked.options.length > 0 || action !== undefined || input.optionText?.length)
   )
-    invalid('Not said: --diagram-style brings its own four answers, give only the question');
+    invalid('Not said: --diagram-style brings its own two answers, give only the question');
   // A card's first button is named by what it does, in the project's language.
   const options =
     asks === undefined

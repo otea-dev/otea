@@ -1,24 +1,32 @@
-// A diagram of three boxes drawn as a style would draw the real one: the same outlines, colours and
-// icons, so that a choice is made by looking.
+// A diagram of three boxes drawn as a liking would draw it: the same outlines, colours and icons,
+// so that a choice is made by looking.
 
 import { ICON_SET } from './icons.ts';
-import { dressBox, outlineOf, type Style } from './looks.ts';
+import { type BoxLook, dressBox, type Liking, outlineOf } from './looks.ts';
 import './looks.css';
 
 const BOXES = [
   { id: 'a', kind: 'client', x: 0, y: 44, w: 104 },
-  { id: 'b', kind: 'service', x: 152, y: 4, w: 120 },
+  { id: 'b', kind: 'worker', x: 152, y: 4, w: 120 },
   { id: 'c', kind: 'store', x: 152, y: 84, w: 120 },
 ] as const;
 
-export function MiniDiagram({ style }: { style: Style }) {
+// What each drawing shows is what the canvas draws of a file that says nothing: left to the agent,
+// each box in the colour of what it is; sober, none.
+const PLAIN: BoxLook = { color: 'none' };
+const WORN: Record<Liking, Partial<Record<(typeof BOXES)[number]['id'], BoxLook>>> = {
+  agent: {},
+  sober: { a: PLAIN, b: PLAIN, c: PLAIN },
+};
+
+export function MiniDiagram({ liking }: { liking: Liking }) {
   return (
     <svg className="dl-mini-diagram" viewBox="-6 -8 340 144" aria-hidden="true">
       <path className="dl-mini-wire" d="M112 66H126Q134 66 134 58V36Q134 28 142 28H146" />
       <path className="dl-mini-wire" d="M112 66H126Q134 66 134 74V100Q134 108 142 108H146" />
       <path className="dl-mini-wire" d="M141 23.5 147 28 141 32.5 M141 103.5 147 108 141 112.5" />
       {BOXES.map(({ id, kind, x, y }) => {
-        const dressed = dressBox({ kind }, undefined, style);
+        const dressed = dressBox({ kind }, WORN[liking][id], undefined);
         const drawing = outlineOf(kind, dressed.shape);
         return (
           <g
@@ -33,7 +41,7 @@ export function MiniDiagram({ style }: { style: Style }) {
         );
       })}
       {BOXES.map(({ id, kind, x, y, w }) => {
-        const dressed = dressBox({ kind }, undefined, style);
+        const dressed = dressBox({ kind }, WORN[liking][id], undefined);
         const from = x + (dressed.icon ? 14 : 16);
         return (
           <g key={id} className="dl-mini-words" data-hue={dressed.hue}>
