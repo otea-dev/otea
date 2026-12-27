@@ -10,6 +10,7 @@ import {
 } from '../../../../src/core/board/next.ts';
 import { cambios, creatures, errores, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { agentView } from './agent.ts';
+import { sampleId, sampleItems, setBoardPrefixes } from './samples.ts';
 
 describe('agentView', () => {
   it('is exactly what next answers at the step, with the refusal of an empty handoff', () => {
@@ -18,7 +19,7 @@ describe('agentView', () => {
     if (view.kind !== 'text') throw new Error(view.kind);
     expect(view.text).toBe(
       nextText(def, {
-        id: 'CRI-12',
+        id: 'Example',
         title: 'Tortuga musgosa',
         position: { step: 'sanimate', phase: 'doing' },
         round: 1,
@@ -30,11 +31,11 @@ describe('agentView', () => {
     expect(view.text).toContain('✗ Animación: required, new this round (missing)');
     expect(view.after).toEqual({
       kind: 'refusal',
-      text: refusalText('CRI-12', view.missing),
+      text: refusalText('Example', view.missing),
     });
     expect(view.after.text).toBe(
-      'Not handed off CRI-12: missing Animación (new this round) and Comprobaciones.\n' +
-        'Attach or fill them with otea attach CRI-12 / otea update CRI-12, then call handoff again.',
+      'Not handed off Example: missing Animación (new this round) and Comprobaciones.\n' +
+        'Attach or fill them with otea attach Example / otea update Example, then call handoff again.',
     );
   });
 
@@ -47,7 +48,7 @@ describe('agentView', () => {
     if (view.kind !== 'text') throw new Error(view.kind);
     expect(view.after).toEqual({
       kind: 'handed',
-      text: handedText(def, 'CRI-12', { step: 'sconcept', phase: 'review' }),
+      text: handedText(def, 'Example', { step: 'sconcept', phase: 'review' }),
     });
   });
 
@@ -71,6 +72,29 @@ describe('agentView', () => {
   });
 });
 
+// B54: the preview showed PEN-12, a code a real item has, over an invented title.
+describe('the codes of the preview', () => {
+  it('are no code that a real item could have, in any tab’s text', () => {
+    setBoardPrefixes(new Map([['Errores', 'BUG']]));
+    const shown = [
+      ...sampleItems(errores()).map(({ id }) => id),
+      sampleId(),
+      ...['sfill', 'sfix'].flatMap((step) => {
+        const view = agentView(errores(), step, 'doing');
+        if (view.kind !== 'text') throw new Error(view.kind);
+        return [
+          view.text,
+          view.after.text,
+          ...view.answers.flatMap(({ runs }) => runs.flatMap((r) => [r.command, r.text])),
+        ];
+      }),
+    ];
+    setBoardPrefixes(new Map());
+    expect(shown.join('\n')).not.toMatch(/\b[A-Z]{2,}[0-9]*-[0-9]+\b/);
+    expect(sampleId()).toBe('Example');
+  });
+});
+
 describe('agentView: the new capabilities', () => {
   it('passes the parts, what blocks it and the board they are on to next, and words every refusal', () => {
     const def = errores();
@@ -79,7 +103,7 @@ describe('agentView: the new capabilities', () => {
     expect(view.text).toContain('✗ Note: required (la prueba)');
     expect(view.text).toContain('Parts');
     expect(view.text).toContain('Branch');
-    expect(view.text).toContain('otea drop BUG-12 --reason "why"');
+    expect(view.text).toContain('otea drop Example --reason "why"');
     expect(view.answers.map(({ label }) => label)).toEqual([
       'ifEmpty',
       'ifPartsOpen',
@@ -91,16 +115,16 @@ describe('agentView: the new capabilities', () => {
     ]);
     const empty = view.answers[0]?.runs[0];
     expect(empty?.text).toBe(
-      'Not handed off BUG-12: missing Cambios de código and a note.\n' +
-        'Attach or fill them with otea attach BUG-12 / otea update BUG-12, then call handoff again with --note "<la prueba>".',
+      'Not handed off Example: missing Cambios de código and a note.\n' +
+        'Attach or fill them with otea attach Example / otea update Example, then call handoff again with --note "<la prueba>".',
     );
-    expect(view.answers[1]?.runs[0]?.command).toBe('otea handoff BUG-12 --note "la prueba"');
-    expect(view.answers[1]?.runs[0]?.text).toMatch(/^Not handed off BUG-12: /);
+    expect(view.answers[1]?.runs[0]?.command).toBe('otea handoff Example --note "la prueba"');
+    expect(view.answers[1]?.runs[0]?.text).toMatch(/^Not handed off Example: /);
     expect(view.answers[4]?.runs.map(({ text }) => text)).toEqual([
       NOT_TAKEN_BACK,
-      takenBackText(def, 'BUG-12', 'striage', 2),
+      takenBackText(def, 'Example', 'striage', 2),
     ]);
-    expect(view.answers[5]?.runs[0]?.text).toBe(dropRefusalText(def, 'BUG-12', 'motive_required'));
+    expect(view.answers[5]?.runs[0]?.text).toBe(dropRefusalText(def, 'Example', 'motive_required'));
     expect(view.answers[6]?.runs.map(({ command }) => command)).toEqual([
       'git push, while Arreglar is being done',
       'git push, while it is reviewed',
@@ -128,8 +152,8 @@ describe('agentView: the new capabilities', () => {
     if (view.kind !== 'text') throw new Error(view.kind);
     const create = view.answers.find(({ label }) => label === 'onCreate');
     expect(create?.runs.map(({ text }) => text)).toEqual([
-      'Created BUG-13 in Triar: it already had everything Completar asks for.',
-      'Created BUG-14 in Completar: missing Pasos. Fill it, then otea handoff BUG-14.',
+      'Created Example 2 in Triar: it already had everything Completar asks for.',
+      'Created Example 3 in Completar: missing Pasos. Fill it, then otea handoff Example 3.',
     ]);
   });
 
@@ -139,7 +163,7 @@ describe('agentView: the new capabilities', () => {
     const view = agentView(parent, 'sexec', 'doing', { child });
     if (view.kind !== 'text') throw new Error(view.kind);
     expect(view.text).toContain('Tareas de repo: 1 of 3 finished');
-    expect(view.text).toContain('otea create --collection "Tareas de repo" --parent CAM-12');
+    expect(view.text).toContain('otea create --collection "Tareas de repo" --parent Example');
     expect(view.answers.map(({ label }) => label)).toEqual([
       'ifPartsOpen',
       'ifReopened',

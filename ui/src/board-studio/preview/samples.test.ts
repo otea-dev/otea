@@ -9,7 +9,6 @@ import {
   boardPrefix,
   itemPrefix,
   sampleFacts,
-  sampleId,
   sampleItems,
   sampleRaw,
   sampleSkipped,
@@ -42,11 +41,8 @@ describe('boardPrefix', () => {
   it('uses the prefix a board’s items already go by, else three letters of the item', () => {
     const def = creatures();
     expect(boardPrefix(def)).toBe('CRI');
-    expect(sampleId(def)).toBe('CRI-12');
     setBoardPrefixes(new Map([['Criaturas', 'CRIATURAS']]));
     expect(boardPrefix(def)).toBe('CRIATURAS');
-    expect(sampleId(def)).toBe('CRIATURAS-12');
-    expect(sampleItems(def)[0]?.id).toBe('CRIATURAS-1');
     expect(boardPrefix({ ...def, name: 'Otra' })).toBe('CRI');
   });
 });
@@ -80,12 +76,12 @@ describe('sampleItems', () => {
       [null, null, 'done', null, 1],
     ]);
     expect(items.map(({ id }) => id)).toEqual([
-      'CRI-1',
-      'CRI-2',
-      'CRI-3',
-      'CRI-4',
-      'CRI-5',
-      'CRI-6',
+      'Example 1',
+      'Example 2',
+      'Example 3',
+      'Example 4',
+      'Example 5',
+      'Example 6',
     ]);
     expect(items[0]?.title).toBe('Tortuga musgosa');
     expect(items[1]?.title).toBe('Tortuga musgosa (2)');
