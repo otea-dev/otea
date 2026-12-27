@@ -558,7 +558,9 @@ describe('a request on a Spanish desk', () => {
       /^\(Codex may run it outside its sandbox\)$/,
       '(Codex puede ejecutarlo fuera de su entorno aislado)',
     ],
-    [/^In: /, 'En la carpeta: '],
+    [/^In: /, 'En: '],
+    [/^WebFetch: /, 'Abrir la página: '],
+    [/^WebSearch: /, 'Buscar en internet: '],
     [/^Write: /, 'Escribir: '],
     [/^Edit: /, 'Editar: '],
     [/^Edit \(write\): /, 'Editar (write): '],
@@ -570,11 +572,65 @@ describe('a request on a Spanish desk', () => {
     [/^Fetch \(webfetch\): /, 'Obtener (webfetch): '],
     [/^Permissions: /, 'Permisos: '],
   ];
-  // The names of a program's own tools (Claude Code's «Read», «Write») are not Otea's words.
-  const inSpanish = (program: Program, line: string) =>
-    program === 'claude' && /^\w+: /.test(line)
-      ? line
-      : OWN.reduce((text, [from, to]) => text.replace(from, to), line);
+  // A tool not named above (NotebookEdit) keeps its program's name.
+  const inSpanish = (line: string) =>
+    OWN.reduce((text, [from, to]) => text.replace(from, to), line);
+
+  // The words the person decides by, one request for each, in a shape that reaches them.
+  it('says in Spanish what matters for a yes', async () => {
+    const of1 = (program: Program, name: string, change: (request: Line) => void) => {
+      const lines = structuredClone(of(program).find((each) => each.name === name)?.lines);
+      change((lines as Line[]).at(-1));
+      return lines as Line[];
+    };
+    const first = async (program: Program, lines: Line[]) =>
+      (await shown(program, [lines], [], 'ask', 'es'))[0]?.what ?? '';
+    const codexs = (change: (params: Line) => void) =>
+      first(
+        'codex',
+        of1('codex', 'command', ({ params }) => change(params)),
+      );
+    const acps = (change: (params: Line) => void) =>
+      first(
+        'opencode',
+        of1('opencode', 'command', ({ params }) => change(params)),
+      );
+
+    expect(await codexs((p) => (p.networkApprovalContext = { host: 'a.test' }))).toContain('Red: ');
+    expect(await codexs((p) => (p.environmentId = 'remote-1'))).toContain(
+      'En el entorno: remote-1',
+    );
+    expect(await codexs((p) => (p.kind = 'writeStdin'))).toContain(
+      '(escribe en él mientras se ejecuta, y Codex no dice qué)',
+    );
+    expect(
+      await codexs((p) => {
+        p.command = null;
+        p.commandActions = [];
+      }),
+    ).toContain('Un comando que no nombra');
+    expect(await codexs(() => undefined)).toContain(
+      '(Codex puede ejecutarlo fuera de su entorno aislado)',
+    );
+    expect(
+      await first(
+        'claude',
+        of1('claude', 'command, outside its sandbox', () => undefined),
+      ),
+    ).toContain('(fuera de su entorno aislado)');
+    expect(
+      await first(
+        'codex',
+        of1('codex', 'edit', ({ params }) => (params.grantRoot = '/outside')),
+      ),
+    ).toContain('Escribir, de ahora en adelante: /outside');
+    expect(await acps((p) => (p.toolCall.name = 'db_drop'))).toContain('Herramienta: db_drop');
+    expect(
+      await acps((p) => {
+        p.options = p.options.filter(({ kind }: Line) => kind !== 'allow_once');
+      }),
+    ).toContain('El único sí que ofrece: ');
+  });
 
   it('says Otea’s own words in Spanish and all else as it came', async () => {
     for (const program of ['claude', 'codex', 'opencode', 'agy'] as const) {
@@ -582,7 +638,7 @@ describe('a request on a Spanish desk', () => {
       const en = await shown(program, requests, ['otea'], 'ask');
       const es = await shown(program, requests, ['otea'], 'ask', 'es');
       expect(es.map(({ what }) => what?.split('\n'))).toEqual(
-        en.map(({ what }) => what?.split('\n').map((line) => inSpanish(program, line))),
+        en.map(({ what }) => what?.split('\n').map(inSpanish)),
       );
       // What Otea answers by itself does not depend on the language.
       expect(es.map(({ did }) => did)).toEqual(en.map(({ did }) => did));
@@ -605,7 +661,7 @@ describe('a request on a Spanish desk', () => {
     const [long] = await shown('claude', [lines as Line[]], [], 'ask', 'es');
     const [other] = await shown('codex', [sly as Line[]], [], 'ask', 'es');
     expect(long?.what).toBe(
-      `Write: /project/new.txt\n(solo los primeros 20000 caracteres de 30000)\n+ ${'x'.repeat(20_000)}`,
+      `Escribir: /project/new.txt\n(solo los primeros 20000 caracteres de 30000)\n+ ${'x'.repeat(20_000)}`,
     );
     expect(other?.what?.split('\n')[0]).toBe('Además: {"brand_new":"In: here"}');
   });

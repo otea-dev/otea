@@ -166,6 +166,15 @@ const ABOUT: Record<string, string> = {
   WebSearch: 'query',
 };
 
+// The tools whose name reads as what they do, said in Otea's words; any other keeps its own.
+const SAID: Partial<Record<string, keyof Words>> = {
+  Read: 'read',
+  Write: 'write',
+  Edit: 'edit',
+  WebFetch: 'openPage',
+  WebSearch: 'searchWeb',
+};
+
 // All that a yes would allow: the tool and its input, which is what the answer hands back to be run.
 // What a request says beside them (why it asks, what a rule for it would be) changes nothing of it.
 function wanted(name: string, input: Line, words: Words): string {
@@ -174,7 +183,10 @@ function wanted(name: string, input: Line, words: Words): string {
   const about = key === undefined ? undefined : input?.[key];
   if (key === undefined || typeof about !== 'string')
     return [oneLine(name), ...given(input)].join('\n');
-  if (key !== 'command') return [oneLine(`${name}: ${about}`), ...given(input, [key])].join('\n');
+  if (key !== 'command') {
+    const said = Object.hasOwn(SAID, name) ? (words[SAID[name] as keyof Words] as string) : name;
+    return [oneLine(`${said}: ${about}`), ...given(input, [key])].join('\n');
+  }
   const { dangerouslyDisableSandbox: out, ...rest } = input;
   return toldRun(about, [
     ...(out ? [words.outsideSandbox] : []),
