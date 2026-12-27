@@ -38,6 +38,8 @@ export type InstallBannerViewProps = {
   manual?: boolean;
   // The banner is on screen (it has a height): it shows once.
   onSeen?: () => void;
+  // Work waits under it: only its title and buttons, the steps on a tap.
+  compact?: boolean;
 };
 
 export function InstallBannerView({
@@ -46,8 +48,11 @@ export function InstallBannerView({
   onDismiss,
   manual = false,
   onSeen,
+  compact = false,
 }: InstallBannerViewProps) {
   const box = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const short = compact && !open && !manual;
   const shown = offer !== 'none';
   // Only a banner with a height counts as seen: a screen that hides it (a phone on its side) leaves
   // it at 0, and it is still due on the next open.
@@ -64,17 +69,30 @@ export function InstallBannerView({
   }, [shown, onSeen]);
   if (!shown) return null;
   return (
-    <aside ref={box} className="install-banner" aria-labelledby="install-banner-title">
+    <aside
+      ref={box}
+      className="install-banner"
+      data-compact={short || undefined}
+      aria-labelledby="install-banner-title"
+    >
       <h2 id="install-banner-title">{t('install.title')}</h2>
       {manual ? <p role="status">{t('install.manual')}</p> : null}
-      <p>{offer === 'prompt' ? t('install.prompt') : t(STEPS[offer])}</p>
-      {offer === 'ios' ? <p className="install-note">{t('install.iosPair')}</p> : null}
-      {offer === 'ios' ? <p className="install-note">{t('install.iosPush')}</p> : null}
-      {offer === 'prompt' ? null : <p className="install-note">{t('install.again')}</p>}
+      {short ? null : (
+        <>
+          <p>{offer === 'prompt' ? t('install.prompt') : t(STEPS[offer])}</p>
+          {offer === 'ios' ? <p className="install-note">{t('install.iosPair')}</p> : null}
+          {offer === 'ios' ? <p className="install-note">{t('install.iosPush')}</p> : null}
+          {offer === 'prompt' ? null : <p className="install-note">{t('install.again')}</p>}
+        </>
+      )}
       <div className="install-acts">
         {offer === 'prompt' ? (
           <Button size="sm" variant="primary" onClick={onInstall}>
             {t('install.install')}
+          </Button>
+        ) : short ? (
+          <Button size="sm" variant="primary" onClick={() => setOpen(true)}>
+            {t('install.how')}
           </Button>
         ) : null}
         <Button size="sm" variant="quiet" onClick={onDismiss}>
@@ -85,22 +103,24 @@ export function InstallBannerView({
   );
 }
 
-// Nothing to offer where there is no browser (a page drawn to markup).
 export function InstallBanner() {
-  return typeof window === 'undefined' ? null : <InstallBannerLive />;
+  return useInstallBanner();
 }
 
-function InstallBannerLive() {
+// The banner to show, or null where there is none. Nothing to offer where there is no browser (a
+// page drawn to markup).
+export function useInstallBanner(compact = false) {
   const app = useApp();
+  const browser = typeof window !== 'undefined';
   // Dismissed by the person, or already on screen on an earlier load: either way it is not due.
   // What this load shows is decided once, so the banner stays while it is read.
   const [dismissed, setDismissed] = useState(
-    () => hintDismissed(browserStore()) || hintSeen(browserStore()),
+    () => browser && (hintDismissed(browserStore()) || hintSeen(browserStore())),
   );
   const noteSeen = useCallback(() => noteHintSeen(browserStore()), []);
   const [canPrompt, setCanPrompt] = useState(canPromptInstall);
-  const standalone = isStandalone(window.matchMedia, navigator);
-  const [installed, setInstalled] = useState(() => knownInstalled(browserStore()));
+  const standalone = browser && isStandalone(window.matchMedia, navigator);
+  const [installed, setInstalled] = useState(() => browser && knownInstalled(browserStore()));
   useEffect(() => onInstallPrompt(() => setCanPrompt(canPromptInstall())), []);
   // Running installed, or installed just now: the browser tab never offers it again.
   useEffect(() => {
@@ -114,6 +134,7 @@ function InstallBannerLive() {
   }, [standalone]);
   // The browser had no prompt to open after all: the banner stays, with this browser's steps.
   const [byHand, setByHand] = useState(false);
+  if (!browser) return null;
   const platform = platformOf(navigator.userAgent, navigator.maxTouchPoints);
   const offer = installOffer({
     phone: app.phone,
@@ -127,9 +148,11 @@ function InstallBannerLive() {
     dismissHint(browserStore());
     setDismissed(true);
   };
+  if (offer === 'none') return null;
   return (
     <InstallBannerView
       offer={offer === 'prompt' && byHand ? platform : offer}
+      compact={compact}
       manual={byHand}
       onInstall={() => {
         void promptInstall().then((opened) => {

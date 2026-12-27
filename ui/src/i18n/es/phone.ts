@@ -309,6 +309,7 @@ export const phone = {
     'En Chrome, abre el menú (⋮) y luego Agregar a la pantalla principal (o Instalar app).',
   'install.other': 'Usa el menú del navegador para agregar esta página a tu pantalla de inicio.',
   'install.again': 'Puedes agregarla más tarde desde Preferencias.',
+  'install.how': 'Ver cómo',
   'offline.install.why': 'Instalada, se abre aunque tu equipo esté apagado y se actualiza sola.',
   'phone.transport.lanOnly':
     'Por la red local el teléfono funciona solo mientras este equipo está encendido y Otea abierto.',

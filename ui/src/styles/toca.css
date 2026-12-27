@@ -103,6 +103,65 @@
 .view.narrow .noagents {
   display: none;
 }
+/* The notices over the list, one at a time (Notices.tsx), on the lanes' reading edge. */
+.notices {
+  margin-left: 72px;
+}
+.notices :is(.phonenote, .noagents, .assistant-off, .upd-ready) {
+  margin: 0 0 8px;
+}
+/* a thin line of its own, close under the notice it belongs to */
+.notices > .btn {
+  height: 24px;
+  min-height: 24px;
+  margin: -4px 0 0;
+}
+@media (pointer: coarse) {
+  .notices > .btn {
+    height: 36px;
+    min-height: 36px;
+  }
+}
+/* while work waits under them: the title and the buttons on one line, the words under it */
+.notices[data-compact] :is(.phonenote, .noagents[data-compact]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  align-items: center;
+  padding: 6px 14px;
+}
+.notices[data-compact] .pn-ic {
+  display: none;
+}
+.notices[data-compact] :is(.pn-words, .noagents[data-compact] > div) {
+  display: contents;
+}
+.notices[data-compact] :is(.pn-words b, .noagents h4) {
+  grid-area: 1 / 1;
+  margin: 0;
+  font: 500 14px / 1.35 var(--sans);
+}
+.notices[data-compact] :is(.pn-words span, .pn-words small, .noagents p) {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.notices[data-compact] :is(.pn-acts, .noagents .acts) {
+  grid-area: 1 / 2;
+  margin: 0;
+}
+.notices[data-compact] .assistant-off {
+  padding: 8px 14px;
+}
+.view.narrow .notices[data-compact] .noagents {
+  display: grid;
+}
+@media (max-width: 900px) {
+  .notices {
+    margin-left: 0;
+  }
+}
 /* the assistant is offline with things waiting for it: on the lanes' reading edge, in warn (not
    in your colour: it is the system, not you), with the way to Hablar. Phone too. */
 .assistant-off {

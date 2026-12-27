@@ -304,6 +304,7 @@ export const phone = {
   'install.android': 'In Chrome, open the menu (⋮), then Add to Home screen (or Install app).',
   'install.other': "Use your browser's menu to add this page to your home screen.",
   'install.again': 'You can add it later from Preferences.',
+  'install.how': 'See how',
   'offline.install.why': 'Installed, it opens even with your computer off and updates itself.',
   'phone.transport.lanOnly':
     'Over the local network the phone works only while this computer is on and Otea is open.',
