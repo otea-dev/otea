@@ -78,8 +78,9 @@ export async function forgetWorktree(checkout: string, tree: string): Promise<vo
     } catch {
       continue;
     }
-    // The entry names the worktree's `.git` file.
-    if (sameFolder(resolve(named, '..'), tree)) await removeTree(join(area, name));
+    // The entry names the worktree's `.git` file, from the entry's own folder when git was told to
+    // keep relative paths (`worktree.useRelativePaths`).
+    if (sameFolder(resolve(area, name, named, '..'), tree)) await removeTree(join(area, name));
   }
 }
 

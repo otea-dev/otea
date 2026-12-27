@@ -328,6 +328,98 @@ export const surfaces = {
   'space.confirm.free': 'Move {size} to the trash',
   'space.confirm.on': 'Turn on',
 
+  'copies.line': {
+    one: '{count} working copy of the agents',
+    other: '{count} working copies of the agents',
+  },
+  'copies.see': 'See',
+  'copies.title': 'Working copies of the agents',
+  'copies.what':
+    'A working copy is a folder with its own copy of the project, where an agent works without touching yours.',
+  'copies.none': 'There are none left.',
+  'copies.group.open': 'Of open tasks',
+  'copies.group.open.note':
+    'They go by themselves when the task closes, if nothing in them is unsaved.',
+  'copies.group.closed': 'Of closed tasks',
+  'copies.group.closed.note': 'Still here for the reason on each line.',
+  'copies.group.none': 'With no task',
+  'copies.group.none.note': 'An agent may be using them. Look before you delete.',
+  'copies.stuck': 'Stuck: nobody is on it',
+  'copies.yours.question': 'Waits for your answer',
+  'copies.yours.review': 'Waits for your review',
+  'copies.yours.step': 'Waits for a step of yours',
+  'copies.waiting': 'Waiting on {who} (you marked it)',
+  'copies.held': 'Held by {agent}: {status}',
+  'copies.queued': 'No agent has it',
+  'copies.why.files': {
+    one: '{count} file not saved in git',
+    other: '{count} files not saved in git',
+  },
+  'copies.why.locked': 'Somebody locked it in git',
+  'copies.why.half': 'Git is half way through something in it',
+  'copies.why.cannotTell': 'Git did not answer, so it cannot be deleted from here now',
+  'copies.group.unknown': 'Otea cannot tell whose these are',
+  'copies.group.unknown.note': 'Git did not answer. None of them can be deleted from here now.',
+  'copies.goes': 'goes by itself when the task closes',
+  'copies.group.open.stay': 'Delete is not offered while the task is open.',
+  'copies.why.inside': 'Has a repository of its own inside',
+  'copies.why.unknown': 'Otea cannot tell what it holds: git does not list it or did not answer',
+  'copies.why.empty': 'An empty folder',
+  'copies.why.left': 'Not removed yet',
+  'copies.why.removing': 'Its removal was left half way',
+  'copies.lastCommit': 'last commit {date}',
+  'copies.delete': 'Delete',
+  'copies.delete.of': 'Delete the copy {name}',
+  'copies.lose.files': {
+    one: '{count} file not saved in git is lost: {names}',
+    other: '{count} files not saved in git are lost: {names}',
+  },
+  'copies.lose.hidden': {
+    one: 'Git was told not to watch {count} file: Otea cannot tell whether it changed',
+    other: 'Git was told not to watch {count} files: Otea cannot tell whether they changed',
+  },
+  'copies.lose.half.rebase': 'A rebase is half done in it: what was done so far may be lost',
+  'copies.lose.half.merge': 'A merge is half done in it: what was settled so far is lost',
+  'copies.lose.half.cherry-pick':
+    'A cherry-pick is half done in it: what was done so far may be lost',
+  'copies.lose.half.revert': 'A revert is half done in it: what was done so far may be lost',
+  'copies.lose.half.bisect': 'A search for a bad commit (bisect) is half done in it, and is lost',
+  'copies.lose.unseen':
+    'Otea did not look at everything in the folders git ignores: a repository there would be lost',
+  'copies.lose.more': '{names} and {count} more',
+  'copies.lose.commits': {
+    one: '{count} commit that is on no branch or remote is lost',
+    other: '{count} commits that are on no branch or remote are lost',
+  },
+  'copies.lose.inside':
+    'It has a repository of its own inside: what is only there is lost, commits included',
+  'copies.lose.unknown': 'Otea cannot tell what is in it, so anything there may be lost',
+  'copies.lose.nothing': 'Nothing to lose: every file and commit git follows is saved',
+  'copies.lose.empty': 'The folder is empty: nothing to lose',
+  'copies.lose.locked': 'Somebody locked it in git',
+  'copies.confirm.useUnseen': 'Otea cannot tell whether an agent is working in it.',
+  'copies.confirm.title': 'Delete the copy {name}?',
+  'copies.confirm.size': 'It takes {size} on the disk.',
+  'copies.confirm.ignored': 'Files git ignores, such as dependencies and local settings, go too.',
+  'copies.confirm.branch': 'The branch {branch} stays.',
+  'copies.confirm.branches': 'No branch is deleted.',
+  'copies.confirm.forever': 'This cannot be undone.',
+  'copies.confirm.back': 'Back',
+  'copies.confirm.yes': 'Delete the copy',
+  'copies.refused.copy_open': 'It is the copy of an open task now: it is not deleted from here.',
+  'copies.refused.copy_changed':
+    'It changed since you saw it, so nothing was deleted. Go back and look again.',
+  'copies.refused.copy_in_use':
+    'A program is using this folder, so nothing was touched. Close it and try again.',
+  'copies.refused.copy_holds_copies':
+    'Git lists another working copy inside this folder, so it was not deleted.',
+  'copies.refused.copy_left':
+    'A removal of an earlier copy with this name is not finished. Delete that one first.',
+  'copies.refused.copy_cannot_tell':
+    'Git did not answer, so Otea cannot tell whose copy this is. Nothing was deleted.',
+  'copies.refused.copy_unfinished':
+    'The removal was not finished: what is left of the folder stays in the list.',
+
   'settings.copy': 'copy',
   'settings.copied': 'copied',
   'settings.copyCommand': 'Copy the command',
