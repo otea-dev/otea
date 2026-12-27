@@ -36,6 +36,7 @@ async function shown(
   requests: Line[][],
   allowed: string[],
   permission: Permission = 'ask',
+  lang: 'en' | 'es' = 'en',
 ) {
   const kind = program === 'claude' || program === 'codex' ? program : 'acp';
   const events: HarnessEvent[] = [];
@@ -52,6 +53,7 @@ async function shown(
     allowed,
     writable: [],
     permission,
+    lang,
     onEvent: (event) => {
       events.push(event);
       if (event.type === 'ask') connection.answer(event.id, false);
@@ -545,5 +547,66 @@ describe('what Otea answers by itself', () => {
     expect(other?.what).toBe(
       'teleport: otea list\n/project\n{"command":"otea list","description":"Lists"}',
     );
+  });
+});
+
+describe('a request on a Spanish desk', () => {
+  // Every word of Otea's own, and what it says in Spanish. All else must come as it did.
+  const OWN: [RegExp, string][] = [
+    [/^\(outside its sandbox\)$/, '(fuera de su entorno aislado)'],
+    [
+      /^\(Codex may run it outside its sandbox\)$/,
+      '(Codex puede ejecutarlo fuera de su entorno aislado)',
+    ],
+    [/^In: /, 'En la carpeta: '],
+    [/^Write: /, 'Escribir: '],
+    [/^Edit: /, 'Editar: '],
+    [/^Edit \(write\): /, 'Editar (write): '],
+    [/^Delete: /, 'Borrar: '],
+    [/^Move and edit: /, 'Mover y editar: '],
+    [/^Move: /, 'Mover: '],
+    [/^Run: /, 'Ejecutar: '],
+    [/^Read: /, 'Leer: '],
+    [/^Fetch \(webfetch\): /, 'Obtener (webfetch): '],
+    [/^Permissions: /, 'Permisos: '],
+  ];
+  // The names of a program's own tools (Claude Code's «Read», «Write») are not Otea's words.
+  const inSpanish = (program: Program, line: string) =>
+    program === 'claude' && /^\w+: /.test(line)
+      ? line
+      : OWN.reduce((text, [from, to]) => text.replace(from, to), line);
+
+  it('says Otea’s own words in Spanish and all else as it came', async () => {
+    for (const program of ['claude', 'codex', 'opencode', 'agy'] as const) {
+      const requests = linesOf(of(program));
+      const en = await shown(program, requests, ['otea'], 'ask');
+      const es = await shown(program, requests, ['otea'], 'ask', 'es');
+      expect(es.map(({ what }) => what?.split('\n'))).toEqual(
+        en.map(({ what }) => what?.split('\n').map((line) => inSpanish(program, line))),
+      );
+      // What Otea answers by itself does not depend on the language.
+      expect(es.map(({ did }) => did)).toEqual(en.map(({ did }) => did));
+    }
+  });
+
+  it('never translates what an agent wrote that looks like a label', async () => {
+    const command = 'echo\nIn: /tmp\n(outside its sandbox)\nEdit: x\nAlso: {}';
+    const sly = structuredClone(of('codex').find(({ name }) => name === 'command')?.lines);
+    (sly as Line[]).at(-1).params.command = command;
+    const [asked] = await shown('codex', [sly as Line[]], [], 'ask', 'es');
+    expect(asked?.what).toBe(`(Codex puede ejecutarlo fuera de su entorno aislado)\n${command}`);
+  });
+
+  it('keeps unknown fields and long texts as they came, with its own words around them', async () => {
+    const lines = structuredClone(of('claude').find(({ name }) => name === 'new file')?.lines);
+    (lines as Line[]).at(-1).request.input.content = 'x'.repeat(30_000);
+    const sly = structuredClone(of('codex').find(({ name }) => name === 'command')?.lines);
+    (sly as Line[]).at(-1).params.brand_new = 'In: here';
+    const [long] = await shown('claude', [lines as Line[]], [], 'ask', 'es');
+    const [other] = await shown('codex', [sly as Line[]], [], 'ask', 'es');
+    expect(long?.what).toBe(
+      `Write: /project/new.txt\n(solo los primeros 20000 caracteres de 30000)\n+ ${'x'.repeat(20_000)}`,
+    );
+    expect(other?.what?.split('\n')[0]).toBe('Además: {"brand_new":"In: here"}');
   });
 });

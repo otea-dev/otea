@@ -2,18 +2,9 @@ import { type LinkModel, PERMISSIONS, type Permission } from '../core/assistant-
 import { isPlainCall } from './allowed.ts';
 import { startFailure, turnFailure } from './failures.ts';
 import { type Failed, session } from './session.ts';
-import {
-  asCame,
-  changedLines,
-  given,
-  oneLine,
-  samePlace,
-  says,
-  type Told,
-  toldRun,
-  unknown,
-} from './told.ts';
+import { oneLine, samePlace, says, type Told, toldIn, toldRun } from './told.ts';
 import { type Connect, HarnessError } from './types.ts';
+import { wordsIn } from './words.ts';
 
 // Any agent that speaks the Agent Client Protocol (version 1) over its stdin and stdout. What it has
 // (models, efforts, permission modes) is what it lists: nothing is assumed, and no branch asks which
@@ -43,17 +34,17 @@ const NONE_MS = 1_000;
 const AUTH_REQUIRED = -32000;
 
 // What each kind of call does. One it does not list is shown by its own word.
-const DOES: Record<string, string> = {
-  read: 'Read',
-  edit: 'Edit',
-  delete: 'Delete',
-  move: 'Move',
-  search: 'Search',
-  execute: 'Run',
-  think: 'Think',
-  fetch: 'Fetch',
-  switch_mode: 'Change its mode',
-};
+const DOES = {
+  read: 'read',
+  edit: 'edit',
+  delete: 'delete',
+  move: 'move',
+  search: 'search',
+  execute: 'run',
+  think: 'think',
+  fetch: 'fetch',
+  switch_mode: 'changeMode',
+} as const;
 
 // What agents call the tool that runs a command.
 const SHELL =
@@ -82,6 +73,8 @@ export const acp: Connect = (input) => {
     context = undefined;
     return usage;
   });
+  const words = wordsIn(input.lang);
+  const { asCame, changedLines, given, unknown } = toldIn(words);
   let next = 1;
   let sessionId = '';
   let options: Line[] = [];
@@ -175,9 +168,9 @@ export const acp: Connect = (input) => {
     const twice = Object.keys(call).filter(
       (key) => JSON.stringify(call[key]) === JSON.stringify(gives),
     );
-    const { kind, name, title = name ?? 'a tool it does not name' } = call;
+    const { kind, name, title = name ?? words.unnamedTool } = call;
     const notes = [
-      ...(always && !once(ask, 'allow') ? [`Only yes: ${always.name ?? always.kind}`] : []),
+      ...(always && !once(ask, 'allow') ? [`${words.onlyYes}: ${always.name ?? always.kind}`] : []),
       ...more,
       ...unknown(call, [...CALL, ...twice]),
       ...(call.locations ?? []).flatMap((each: Line) => unknown(each, ['path', 'line'])),
@@ -194,13 +187,14 @@ export const acp: Connect = (input) => {
       );
       return toldRun(command, [
         ...notes,
-        ...(name === undefined || SHELL.test(name) ? [] : [oneLine(`Tool: ${name}`)]),
+        ...(name === undefined || SHELL.test(name) ? [] : [oneLine(`${words.tool}: ${name}`)]),
         ...given(gives, quiet),
-        ...elsewhere.map((each) => oneLine(`In: ${each}`)),
+        ...elsewhere.map((each) => oneLine(`${words.in}: ${each}`)),
       ]);
     }
     // By its kind and, where it says more, its name.
-    const does = kind && kind !== 'other' ? (DOES[kind] ?? kind) : undefined;
+    const known = Object.hasOwn(DOES, kind) ? DOES[kind as keyof typeof DOES] : undefined;
+    const does = kind && kind !== 'other' ? (known ? words[known] : kind) : undefined;
     const named = name !== undefined && name !== title && name !== kind && !SHELL.test(name);
     const is = does ? (named ? `${does} (${name})` : does) : named ? name : undefined;
     const head = is ? `${is}: ${title}` : String(title);
@@ -244,7 +238,8 @@ export const acp: Connect = (input) => {
     const id = String(update.toolCallId);
     const call = { ...calls.get(id), ...update };
     calls.set(id, call);
-    if (kind === 'tool_call') s.tool(id, commandOf(call) ?? String(call.title ?? 'tool'));
+    if (kind === 'tool_call')
+      s.tool(id, commandOf(call) ?? String(call.title ?? words.tool.toLowerCase()));
     if (call.status === 'completed' || call.status === 'failed')
       s.toolDone(id, call.status === 'failed');
   };

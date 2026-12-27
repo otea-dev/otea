@@ -777,6 +777,8 @@ describe('the assistant Otea holds', () => {
 
     setProjectLanguage(project, 'es');
     await post('¿Y en castellano?');
+    // Otea's own words in what it asks permission for are in that language too.
+    expect(agent().input.lang).toBe('es');
     expect(agent().input.resume).toBeUndefined();
     expect(agent().sent[0]?.text).toContain('¿Y en castellano?');
     expect(agent().input.env.OTEA_HOME).toBeTruthy();
