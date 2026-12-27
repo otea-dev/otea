@@ -20,8 +20,6 @@ export const TURNS_MIGRATIONS = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     token TEXT NOT NULL UNIQUE,
     project TEXT,
-    agent TEXT,
-    item TEXT,
     label TEXT,
     program TEXT NOT NULL,
     cpu REAL NOT NULL,
@@ -49,8 +47,6 @@ export type RequestRow = {
   id: number;
   token: string;
   project: string | null;
-  agent: string | null;
-  item: string | null;
   label: string | null;
   program: string;
   cpu: number;
@@ -126,8 +122,6 @@ export type NewRequest = Pick<
   RequestRow,
   | 'token'
   | 'project'
-  | 'agent'
-  | 'item'
   | 'label'
   | 'program'
   | 'cpu'
@@ -141,13 +135,11 @@ export type NewRequest = Pick<
 
 export function insertRequest(db: DatabaseSync, row: NewRequest): void {
   db.prepare(
-    `INSERT INTO requests (token, project, agent, item, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)`,
+    `INSERT INTO requests (token, project, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)`,
   ).run(
     row.token,
     row.project,
-    row.agent,
-    row.item,
     row.label,
     row.program,
     row.cpu,

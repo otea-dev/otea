@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, delimiter, extname, join, resolve, win32 } from 'node:path';
-import { systemProgram } from './process-start.ts';
-import { endTree } from './run-tree.ts';
+import { psEnv, psProgram, systemProgram } from './process-start.ts';
+import { endTree, spawnWatched } from './run-tree.ts';
 
 // Starts the command of `otea run` as it was given: no shell, so no argument is read as anything but
 // itself. On Windows a .cmd or .bat can only be run by cmd, which reads its line twice over: a shim of
@@ -61,27 +61,54 @@ function find(name: string, cwd: string, env: Env): string | undefined {
 
 export type Shim = { to: string; flags: string[]; nodePath?: string };
 
-// The lines a shim may hold besides the one that runs: anything else says it does more than run a
-// script, and then it is left to cmd.
-const SHIM_LINE =
-  /^(@?echo off|goto start|:find_dp0|:start|set dp0=%~dp0|exit \/b|@?setlocal|call :find_dp0|@?if .*\(|\) else \(|\)|@?set "?(_prog|pathext|node_path)=.*|)$/i;
+// A shim is read only when every one of its lines is one that npm (cmd-shim) or pnpm writes, whole:
+// anything else says it does more than run a script, and then it is left to cmd.
 const DIR = '%(?:~dp0|dp0%)\\\\';
-const RUN = new RegExp(
-  `(?:"%_prog%"|"${DIR}node\\.exe"|(?<![\\w."\\\\])node)\\s+((?:--?[\\w=.,:-]+\\s+)*)"${DIR}([^"%]+)"\\s+%\\*\\s*$`,
-  'i',
+const whole = (line: string): RegExp => new RegExp(`^@?(?:${line})$`, 'i');
+const SHIM_LINES = [
+  '',
+  'echo off',
+  'goto start',
+  ':find_dp0',
+  ':start',
+  'set dp0=%~dp0',
+  'exit /b',
+  'setlocal',
+  'call :find_dp0',
+  '\\) else \\(',
+  '\\)',
+  `if exist "${DIR}node\\.exe" \\(`,
+  'if not defined node_path \\(',
+  `set "_prog=(?:${DIR}node\\.exe|node)"`,
+  'set pathext=%pathext:;\\.js;=;%',
+  'set "node_path=[^"%]*(?:;%node_path%)?"',
+].map(whole);
+// What cmd-shim puts before the program on the line that runs, and nothing else.
+const BEFORE = '(?:endlocal & goto #_undefined_# 2>nul \\|\\| title %comspec% & )?';
+const RUN = whole(
+  `${BEFORE}(?:"%_prog%"|"${DIR}node\\.exe"|node)\\s+((?:--?[\\w=.,:-]+\\s+)*)"${DIR}([^"%]+)"\\s+%\\*`,
 );
-const NATIVE = new RegExp(`^@?"${DIR}([^"%]+\\.exe)"\\s+%\\*\\s*$`, 'i');
+const NATIVE = whole(`${BEFORE}"${DIR}([^"%]+\\.exe)"\\s+%\\*`);
 
-// What a shim of npm (cmd-shim) or pnpm runs, from its text; undefined for anything else.
+// What a shim of npm or pnpm runs, from its text; undefined for anything else.
 export function shimTarget(text: string): Shim | undefined {
   let target: Shim | undefined;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     const ran = RUN.exec(line);
     const native = ran ? null : NATIVE.exec(line);
-    if (ran) target = { to: ran[2] as string, flags: (ran[1] ?? '').split(/\s+/).filter(Boolean) };
-    else if (native) target = { to: native[1] as string, flags: [] };
-    else if (!SHIM_LINE.test(line) && !/^endlocal & goto/i.test(line)) return undefined;
+    if (!ran && !native) {
+      if (SHIM_LINES.some((known) => known.test(line))) continue;
+      return undefined;
+    }
+    const next: Shim = ran
+      ? { to: ran[2] as string, flags: (ran[1] ?? '').split(/\s+/).filter(Boolean) }
+      : { to: (native as RegExpExecArray)[1] as string, flags: [] };
+    // A shim may run it on two lines, one for each node: the same script both times.
+    if (target && (target.to !== next.to || target.flags.join() !== next.flags.join())) {
+      return undefined;
+    }
+    target = next;
   }
   if (target === undefined) return undefined;
   const nodePath = /^\s*@?SET "NODE_PATH=([^"%]*)"/im.exec(text)?.[1];
@@ -189,32 +216,74 @@ export function resolveCommand(
 
 export type Started = ChildProcess;
 
-// Starts it with this process's input and output, in this process's group: whatever ends this whole
-// group, or reads and signals at the terminal, reaches the command as it would with no otea between.
+// Otea's launchers run it on Electron by a variable, and mark it theirs where nobody had set it
+// (desktop/bin, server/held-bin.ts): then it is not the command's. One the person set stays.
+const MARK = 'OTEA_AS_NODE';
+const LAUNCHERS = [MARK, 'ELECTRON_RUN_AS_NODE'];
+
+function commandEnv(env: Env, nodePath: string | undefined): NodeJS.ProcessEnv {
+  const own =
+    variable(env, MARK) === '1'
+      ? Object.fromEntries(
+          Object.entries(env).filter(([key]) => !LAUNCHERS.includes(key.toUpperCase())),
+        )
+      : env;
+  if (nodePath === undefined) return own as NodeJS.ProcessEnv;
+  const before = variable(env, 'NODE_PATH');
+  return { ...own, NODE_PATH: before ? `${nodePath};${before}` : nodePath } as NodeJS.ProcessEnv;
+}
+
+// Starts it with this process's input and output.
+// At a terminal it shares this process's console and group, as with no otea between: Ctrl+C reaches
+// it, and what it opens is seen. With no terminal, one that holds a turn (`held`) runs under a
+// watchdog, so that nothing it starts stays running once this process is gone, however it goes.
 export function startCommand(
   run: Extract<Resolved, { ok: true }>,
-  { cwd, env }: { cwd: string; env: Env },
+  {
+    cwd,
+    env,
+    name,
+    held,
+    atTerminal,
+  }: { cwd: string; env: Env; name: string; held: boolean; atTerminal: boolean },
 ): Started {
-  const nodePath = run.nodePath;
-  const before = variable(env, 'NODE_PATH');
+  const own = commandEnv(env, run.nodePath);
+  const verbatim = run.verbatim === true;
+  if (held && !atTerminal) {
+    return spawnWatched(run.file, run.args, { cwd, env: own, name, verbatim });
+  }
   return spawn(run.file, run.args, {
     cwd,
-    env: (nodePath === undefined
-      ? env
-      : {
-          ...env,
-          NODE_PATH: before ? `${nodePath};${before}` : nodePath,
-        }) as NodeJS.ProcessEnv,
+    env: own,
     stdio: 'inherit',
-    windowsVerbatimArguments: run.verbatim === true,
+    // With no terminal there may be no console to share, and one of its own would flash.
+    windowsHide: !atTerminal,
+    windowsVerbatimArguments: verbatim,
   });
+}
+
+// Passes a signal on to a command the system did not send it to: the whole group of a watched one.
+// Windows has none to pass.
+export function passSignal(child: Started, signal: NodeJS.Signals, ownGroup: boolean): void {
+  const { pid } = child;
+  if (process.platform === 'win32' || pid === undefined) return;
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    process.kill(ownGroup ? -pid : pid, signal);
+  } catch {
+    // Ended meanwhile.
+  }
 }
 
 // `pid` and the processes under it, from the system's table (macOS and Linux).
 function under(pid: number): number[] {
-  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=,ppid='], {
+  const ps = psProgram();
+  if (ps === undefined) return [pid];
+  const { stdout } = spawnSync(ps, ['-A', '-o', 'pid=,ppid='], {
     encoding: 'utf8',
+    env: psEnv(),
     timeout: 5000,
+    windowsHide: true,
   });
   const rows = String(stdout ?? '')
     .split('\n')
@@ -228,35 +297,20 @@ function under(pid: number): number[] {
   return found;
 }
 
-// How long a command told to stop has before it is killed.
-const GRACE_MS = 5000;
-
-// Ends the command and all it started, and nothing else: by the ids of its own tree. Windows has no
-// gentle way for a program with no window, so it is ended at once; elsewhere it is told first.
-export function endCommand(child: Started, signal: NodeJS.Signals): void {
+// Ends the command and all it started, and nothing else, at once: by the ids of its own tree.
+export function endCommand(child: Started): void {
   const { pid } = child;
   if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') {
-    endTree(child);
+    endTree(child, undefined, undefined, systemProgram('taskkill.exe'));
     return;
   }
   // Read while the tree is whole: once a parent ends, its children are no longer under it.
-  const ids = under(pid);
-  const send = (with_: NodeJS.Signals) => {
-    for (const id of ids) {
-      try {
-        process.kill(id, with_);
-      } catch {
-        // Ended meanwhile.
-      }
+  for (const id of under(pid)) {
+    try {
+      process.kill(id, 'SIGKILL');
+    } catch {
+      // Ended meanwhile.
     }
-  };
-  send(signal);
-  const later = setTimeout(() => send('SIGKILL'), GRACE_MS);
-  later.unref();
-  child.once('exit', () => {
-    // What it started and left behind goes with it.
-    send('SIGKILL');
-    clearTimeout(later);
-  });
+  }
 }

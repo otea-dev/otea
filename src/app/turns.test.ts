@@ -73,8 +73,6 @@ function processNamed(pid: number): TurnsSystem {
 
 const request = (over: Partial<TurnRequest> = {}): TurnRequest => ({
   project: null,
-  agent: null,
-  item: null,
   label: null,
   program: 'node',
   cpu: 1,
@@ -322,8 +320,8 @@ describe('the queue', () => {
 describe('what the desk reads', () => {
   it('says who works and who waits, and why, without the dead', async () => {
     on();
-    const first = await asker(1, { gpu: true, label: 'train', agent: 'sol', project: 'p1' });
-    const second = await asker(2, { gpu: true, item: 'OT-4' });
+    const first = await asker(1, { gpu: true, label: 'train', project: 'p1' });
+    const second = await asker(2, { gpu: true, label: 'build' });
     await first.look();
     await second.look();
     const system = processNamed(9);
@@ -332,8 +330,8 @@ describe('what the desk reads', () => {
       enabled: true,
       mode: 'all',
       computer: { cores: 16, ramGb: 32 },
-      working: [{ agent: 'sol', project: 'p1', label: 'train', gpu: true }],
-      waiting: [{ item: 'OT-4', why: 'card' }],
+      working: [{ project: 'p1', label: 'train', gpu: true }],
+      waiting: [{ label: 'build', why: 'card' }],
     });
     running.delete(1);
     running.delete(2);

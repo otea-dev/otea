@@ -15,7 +15,14 @@ import {
   turnsPath,
   turnsSettings,
 } from '../app/turns.ts';
-import { endCommand, programName, resolveCommand, startCommand } from '../app/turns-command.ts';
+import {
+  endCommand,
+  passSignal,
+  programName,
+  resolveCommand,
+  type Started,
+  startCommand,
+} from '../app/turns-command.ts';
 import { systemTurns } from '../app/turns-computer.ts';
 import { type Need, needOf, reasonText, type Size, tooBig } from '../app/turns-judge.ts';
 import { onWrites } from '../store/database.ts';
@@ -46,17 +53,18 @@ const words = (given: string | undefined, most: number): string | null =>
     .trim()
     .slice(0, most) || null;
 
-// The project and the item of the folder the command runs in, as far as the folder says.
-function placeOf(env: Env, cwd: string): { project: string | null; item: string | null } {
-  let project: string | null = null;
+// The project of the folder the command runs in; who asks is not noted, since nothing proves it.
+function projectOf(env: Env, cwd: string): string | null {
   try {
-    project = withRegistry(env, (registry) => projectAt(registry, cwd)?.id) ?? null;
+    return withRegistry(env, (registry) => projectAt(registry, cwd)?.id) ?? null;
   } catch {
     // A list of projects that cannot be read names none: the turn needs no project.
+    return null;
   }
-  const item = /[\\/]\.otea[\\/]worktrees[\\/]([\w-]+)/.exec(cwd)?.[1] ?? null;
-  return { project, item };
 }
+
+// How long a command that holds a turn has to end by itself once it is stopped.
+const STOP_GRACE_MS = 10_000;
 
 // What failed in the turns file, as the command is told: it was not run.
 function unreadable(env: Env, error: unknown): CommandFailure {
@@ -112,7 +120,7 @@ async function waitFor(
           endTurn(opened.db, ticket, system.now());
           return false;
         }
-        if (look.why !== said) {
+        if (look.kind === 'waiting' && look.why !== said) {
           said = look.why;
           input.warn(`waiting for a turn (${asked}): ${reasonText(look)}`);
         }
@@ -185,17 +193,22 @@ async function execute(input: Input) {
     return done(resolved.code === 'not_found' ? 127 : 126);
   }
 
+  // What stops the wait, and then what a stop does to the command (`tell`, once it runs; `pass` is
+  // the signal to send it where the system did not).
   const stop = new AbortController();
   let stoppedBy: NodeJS.Signals = 'SIGINT';
-  const stopWith = (signal: NodeJS.Signals) => () => {
+  let tell: ((pass: NodeJS.Signals | undefined) => void) | undefined;
+  const stopped = (signal: NodeJS.Signals, pass?: NodeJS.Signals) => {
     stoppedBy = signal;
-    stop.abort();
+    if (tell) tell(pass);
+    else stop.abort();
   };
   const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   if (process.platform === 'win32') signals.push('SIGBREAK');
-  const heard = signals.map((signal) => [signal, stopWith(signal)] as const);
+  const heard = signals.map((signal) => [signal, () => stopped(signal, signal)] as const);
   for (const [signal, hear] of heard) process.on(signal, hear);
-  const interrupted = stopWith('SIGINT');
+  // The program's own Ctrl+C.
+  const interrupted = () => stopped('SIGINT');
   input.signal.addEventListener('abort', interrupted, { once: true });
 
   const opened: { db?: DatabaseSync } = {};
@@ -204,6 +217,7 @@ async function execute(input: Input) {
   let system: TurnsSystem | undefined;
   let owner: ReturnType<typeof watchOwner> | undefined;
   let beat: NodeJS.Timeout | undefined;
+  let deadline: NodeJS.Timeout | undefined;
   try {
     let childEnv = env;
     const settings = await steadily(input, env, stop.signal, () => turnsSettings(env));
@@ -231,11 +245,13 @@ async function execute(input: Input) {
         if (over) throw new UsageError(over);
         // Whoever started this is gone: nobody waits for the command any more.
         owner = watchOwner(input.signal);
-        owner.signal.addEventListener('abort', interrupted, { once: true });
+        const orphaned = () => {
+          if (!input.signal.aborted) stopped('SIGINT', 'SIGTERM');
+        };
+        owner.signal.addEventListener('abort', orphaned, { once: true });
         ticket = await newTicket(
           {
-            ...placeOf(env, input.cwd),
-            agent: words(input.agent, 60),
+            project: projectOf(env, input.cwd),
             label: words(input.option('label'), 80),
             program: programName(argv[0] as string),
             ...need,
@@ -254,16 +270,37 @@ async function execute(input: Input) {
     }
     if (stop.signal.aborted) return done(signalCode(stoppedBy));
 
-    const child = startCommand(resolved, { cwd: input.cwd, env: childEnv });
+    const name = programName(argv[0] as string);
+    const notStarted = (error: NodeJS.ErrnoException) => {
+      input.warn(`"${name}" could not be started (${error.code})`);
+      return error.code === 'ENOENT' ? 127 : 126;
+    };
+    const atTerminal = [process.stdin, process.stdout, process.stderr].some((each) => each.isTTY);
+    const where = { cwd: input.cwd, env: childEnv, name, held: holds, atTerminal };
+    let child: Started;
+    try {
+      child = startCommand(resolved, where);
+    } catch (error) {
+      return done(notStarted(error as NodeJS.ErrnoException));
+    }
     const ended = new Promise<number>((resolve) => {
-      child.once('error', (error: NodeJS.ErrnoException) => {
-        input.warn(`"${programName(argv[0] as string)}" could not be started (${error.code})`);
-        resolve(error.code === 'ENOENT' ? 127 : 126);
-      });
+      child.once('error', (error) => resolve(notStarted(error)));
       child.once('exit', (code, signal) => resolve(code ?? (signal ? signalCode(signal) : 1)));
     });
-    const end = () => endCommand(child, stoppedBy);
-    stop.signal.addEventListener('abort', end, { once: true });
+    // A watched command is apart from the terminal's and the caller's group: nothing reaches it
+    // unless passed on. Any other has had what a terminal sends, so only SIGTERM, which is for this
+    // process alone, is passed. With a turn it then has a while to end by itself; with none, what it
+    // does about a signal is its own affair, as with no otea between.
+    const watched = holds && !atTerminal;
+    let killed = false;
+    tell = (pass) => {
+      if (pass && (watched || pass === 'SIGTERM')) passSignal(child, pass, watched);
+      if (!holds || deadline) return;
+      deadline = setTimeout(() => {
+        killed = true;
+        endCommand(child);
+      }, system?.graceMs ?? STOP_GRACE_MS);
+    };
     const db = opened.db;
     const held = holds ? ticket : undefined;
     const clock = system;
@@ -274,9 +311,11 @@ async function execute(input: Input) {
       beat = setInterval(() => quietly(() => beatTurn(db, held, clock.now())), BEAT_MS);
     }
     const code = await ended;
-    return done(stop.signal.aborted ? signalCode(stoppedBy) : code);
+    // Its own code when it gave one.
+    return done(killed ? signalCode(stoppedBy) : code);
   } finally {
     clearInterval(beat);
+    clearTimeout(deadline);
     owner?.stop();
     input.signal.removeEventListener('abort', interrupted);
     for (const [signal, hear] of heard) process.removeListener(signal, hear);
@@ -311,8 +350,8 @@ export const runCommand: Command = {
     'Run a heavy command when this computer has room. With turns on it waits for its turn, runs below normal priority and gives the turn back when it ends; with turns off it just runs it. Exits with the command\u2019s own code',
   details: [
     'The command and its arguments come after --, and are passed as they are, with no shell (in this folder, with this environment, input and output).',
-    'With no estimate it asks for medium (4 cores, 4 GB); small is 1 core and 1 GB, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time.',
-    'While it waits it says why on stderr, so run it in the background. A command already inside a turn starts at once.',
+    'With no estimate it asks for 4 cores and 4 GB, and never more than a quarter of the computer; small is 1 core and 1 GB, medium 4 and 4, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time.',
+    'While it waits it says why on stderr, so run it in the background. A command already inside a turn starts at once. Stopped while it holds a turn, the command has 10 seconds to end before it and all it started are ended.',
   ].join('\n'),
   usage:
     'otea run [--cpu <cores>] [--ram <GB>] [--gpu] [--size <small|medium|large>] [--label <what>] -- <command> [args...]',
