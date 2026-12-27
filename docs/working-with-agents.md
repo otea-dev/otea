@@ -267,7 +267,7 @@ There are two ways, chosen for each project in **Settings › Assistant**, and t
 
 **When your agent is updated.** Otea checks what it uses of it (starting, talking, using a tool, asking for permission, stopping, going on later, changing model, effort and permissions, a picture, the quota) when you connect it and when its version changes, first with what costs nothing. Settings says what works with this version, what it does not have and what broke, and **Try it** runs all of it (a minute or two, and a little of your plan).
 
-**How many agents at once.** The assistant decides how many workers a job needs. In **Settings › Assistant** or the agents' menu you may set the most at once (1 to 9), or none; Otea enforces it when an agent claims an item.
+**How many agents at once.** The assistant decides how many workers a job needs. In **Settings › Assistant** or the agents' menu you may set the most at once (1 to 9), or none; Otea enforces it when an agent claims an item. While it is reached and work waits, the desk and `otea pending` say the work waits for a free place, and no one is told to start an agent.
 
 ## The texts of each role
 

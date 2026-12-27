@@ -1,0 +1,34 @@
+{
+  "version": "0.34.1",
+  "date": "2026-12-27",
+  "en": {
+    "title": "What it says is true, and your work in sight",
+    "news": [
+      {
+        "title": "Your work first",
+        "text": "While things wait for you, Your turn keeps one short notice above the list and folds the others behind a line. They are one tap away."
+      }
+    ],
+    "fixes": [
+      "In the list of all your projects, another project's item says when it is stuck or is your own step, and no longer says it is to review.",
+      "When the maximum of agents is reached, Otea says the work waits for a free place instead of saying an agent will be launched.",
+      "The board editor's preview shows items as examples, not with codes that could be real ones.",
+      "Otea's own words in a permission request are in the project's language."
+    ]
+  },
+  "es": {
+    "title": "Lo que dice es cierto, y tu trabajo a la vista",
+    "news": [
+      {
+        "title": "Primero tu trabajo",
+        "text": "Mientras algo te espera, Te toca deja un solo aviso corto sobre la lista y pliega los demás tras una línea. Están a un toque."
+      }
+    ],
+    "fixes": [
+      "En la lista de todos tus proyectos, un ítem de otro proyecto dice si está atascado o si es tu propio paso, y ya no dice que es para revisar.",
+      "Cuando se llega al máximo de agentes, Otea dice que el trabajo espera un lugar libre en vez de decir que se va a lanzar un agente.",
+      "La vista previa del editor de tableros muestra ítems como ejemplos, sin códigos que puedan ser reales.",
+      "Las palabras propias de Otea en un pedido de permiso están en el idioma del proyecto."
+    ]
+  }
+}
