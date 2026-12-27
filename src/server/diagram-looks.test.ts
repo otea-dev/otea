@@ -253,4 +253,31 @@ describe('a diagram’s looks, over the API', () => {
       arrows: {},
     });
   });
+
+  it('keeps a picture that left the item through other changes, and refuses nothing for it', async () => {
+    const mine = picture('CRI-1', 'mine.png', { kind: 'human', name: 'human' });
+    await change({ boxes: { api: { picture: mine, color: 'teal' } } });
+    detachEvidence(project, {
+      id: 'CRI-1',
+      evidence: mine,
+      actor: { kind: 'human', name: 'human' },
+      channel: 'ui',
+    });
+    const kept = () =>
+      project.db
+        .prepare("SELECT target, look FROM diagram_look WHERE part = 'box' ORDER BY target")
+        .all()
+        .map(({ target, look }) => [target, JSON.parse(String(look))]);
+
+    // As the page says it back: the picture it was given to draw, which is none.
+    expect((await change({ boxes: { api: { picture: 'none', color: 'plum' } } })).status).toBe(200);
+    expect(kept()).toEqual([['api', { picture: mine, color: 'plum' }]]);
+    // An undo of before the file left names it: the whole batch is taken.
+    const batch = { boxes: { api: { picture: mine }, db: { color: 'rose' } } };
+    expect((await change(batch)).status).toBe(200);
+    expect(kept()).toEqual([
+      ['api', { picture: mine }],
+      ['db', { color: 'rose' }],
+    ]);
+  });
 });

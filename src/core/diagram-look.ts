@@ -129,30 +129,34 @@ export type LookChanges = {
 };
 
 // The person's usual liking: where a drawing starts, only for what the agent's file leaves unsaid.
-// The agent chooses (what nothing said), in colour, or sober.
-export const LIKINGS = ['agent', 'colour', 'sober'] as const;
+// The agent chooses (what nothing said: colour by what each box is), or sober.
+export const LIKINGS = ['agent', 'sober'] as const;
 export type Liking = (typeof LIKINGS)[number];
 
 // The answers to «how do you like your diagrams?», in the order of LIKINGS, as the question keeps
 // their words (the project's language).
 export const STYLE_OPTIONS = [
   { en: 'The agent chooses', es: 'Que elija el agente' },
-  { en: 'In color', es: 'Con color' },
   { en: 'Plain', es: 'Sobrio' },
 ] as const;
 
-// The liking an answer's words say, those of a question asked when there were four answers
-// (boxes alike or not) included, each as the nearest of today's.
+// «In colour» was an answer once; it draws what the agent's choice draws, and is read as it.
+const COLOUR_WORDS = ['In color', 'Con color'];
+
+// The liking an answer's words say, those of a question asked with other answers («in colour»,
+// boxes alike or not) included, each as the nearest of today's.
 export function likingOfWords(words: string): Liking | undefined {
   const said = words.replace(/, (boxes alike|cajas iguales)$/, '');
+  if (COLOUR_WORDS.includes(said)) return 'agent';
   const at = STYLE_OPTIONS.findIndex(({ en, es }) => said === en || said === es);
   return at < 0 ? undefined : LIKINGS[at];
 }
 
 // A stored liking, or the three switches kept before there were likings, as the nearest one.
 export function likingOfStored(value: unknown): Liking | undefined {
+  if (value === 'colour') return 'agent';
   if (typeof value === 'string') return LIKINGS.find((each) => each === value);
   const { colour, kinds, icons } = (value ?? {}) as Partial<Style>;
   if (![colour, kinds, icons].every((each) => typeof each === 'boolean')) return undefined;
-  return colour ? 'colour' : 'sober';
+  return colour ? 'agent' : 'sober';
 }

@@ -47,9 +47,13 @@ describe('the person’s diagram style', () => {
     );
   };
 
-  const style = async (from: 'desk' | 'phone' = 'desk') =>
-    ((await (await call('/assistant', {}, from)).json()) as { diagramStyle?: unknown })
-      .diagramStyle ?? null;
+  const read = async (from: 'desk' | 'phone' = 'desk') =>
+    (await (await call('/assistant', {}, from)).json()) as {
+      diagramLiking?: unknown;
+      diagramStyle?: unknown;
+    };
+  const style = async (from: 'desk' | 'phone' = 'desk') => (await read(from)).diagramLiking ?? null;
+  const switches = { colour: false, kinds: true, icons: true };
   // The one rule that counts what waits for the person.
   const waiting = async () => pendingOf(project).count;
   const ask = () =>
@@ -76,67 +80,75 @@ describe('the person’s diagram style', () => {
   it('is nothing until the person says it, on the desk or the phone, and they can forget it', async () => {
     expect(await style()).toBeNull();
 
-    expect((await call('/diagram-style', { body: { style: sober } })).status).toBe(200);
+    expect((await call('/diagram-style', { body: { liking: sober } })).status).toBe(200);
     expect(await style('phone')).toEqual(sober);
 
-    expect((await call('/diagram-style', { body: { style: 'agent' } }, 'phone')).status).toBe(200);
+    expect((await call('/diagram-style', { body: { liking: 'agent' } }, 'phone')).status).toBe(200);
     expect(await style()).toBe('agent');
+
+    await call('/diagram-style', { body: { liking: null } });
+    expect(await style()).toBeNull();
+  });
+
+  // A tab left open from the version before sends and reads three switches.
+  it('takes the three switches of an older page, and gives it sober in its own shape', async () => {
+    expect((await call('/diagram-style', { body: { style: switches } })).status).toBe(200);
+    expect(await read()).toMatchObject({ diagramLiking: 'sober', diagramStyle: switches });
+
+    const colour = { colour: true, kinds: false, icons: true };
+    expect((await call('/diagram-style', { body: { style: colour } })).status).toBe(200);
+    expect(await style()).toBe('agent');
+    expect(await read()).not.toHaveProperty('diagramStyle');
 
     await call('/diagram-style', { body: { style: null } });
     expect(await style()).toBeNull();
   });
 
-  it('takes nothing from a page not signed in, another origin or a body that is no style', async () => {
-    const body = { style: sober };
+  it('takes nothing from a page not signed in, another origin or a body that is no liking', async () => {
+    const body = { liking: sober };
     expect((await call('/diagram-style', { body, cookie: '' })).status).toBeGreaterThanOrEqual(401);
     expect((await call('/diagram-style', { body, origin: 'http://evil.test' })).status).toBe(403);
-    expect((await call('/diagram-style', { body: { style: 'loud' } })).status).toBe(400);
+    expect((await call('/diagram-style', { body: { liking: 'loud' } })).status).toBe(400);
     expect((await call('/diagram-style', { body: {} })).status).toBe(400);
     expect(await style()).toBeNull();
   });
 
   // What this computer kept before there were likings, and what a question of that time asked.
   it.each([
-    [{ colour: true, kinds: true, icons: true }, 'colour'],
+    [{ colour: true, kinds: true, icons: true }, 'agent'],
     [{ colour: false, kinds: true, icons: true }, 'sober'],
-    [{ colour: true, kinds: false, icons: true }, 'colour'],
+    [{ colour: true, kinds: false, icons: true }, 'agent'],
     [{ colour: false, kinds: false, icons: false }, 'sober'],
-  ])('reads the three switches %j kept before as the nearest answer', async (kept, liking) => {
+    ['colour', 'agent'],
+  ])('reads %j, kept before, as the nearest answer', async (kept, liking) => {
     upsertPreference(server.machine, 'diagram_style', JSON.stringify(kept));
 
     expect(await style()).toBe(liking);
   });
 
   it.each([
-    [1, 'colour'],
-    [2, 'sober'],
-    [3, 'colour'],
-    [4, 'sober'],
-  ])('reads answer %i of a question asked with four of them', async (option, liking) => {
+    [['Con color', 'Sobrio', 'Con color, cajas iguales', 'Sobrio, cajas iguales'], 1, 'agent'],
+    [['Con color', 'Sobrio', 'Con color, cajas iguales', 'Sobrio, cajas iguales'], 2, 'sober'],
+    [['Con color', 'Sobrio', 'Con color, cajas iguales', 'Sobrio, cajas iguales'], 3, 'agent'],
+    [['Con color', 'Sobrio', 'Con color, cajas iguales', 'Sobrio, cajas iguales'], 4, 'sober'],
+    [['Que elija el agente', 'Con color', 'Sobrio'], 2, 'agent'],
+  ])('reads a question asked with %j, answer %i', async (options, option, liking) => {
     const question = ask();
     project.db
       .prepare('UPDATE conversation_messages SET options = ? WHERE id = ?')
-      .run(
-        JSON.stringify([
-          'Con color',
-          'Sobrio',
-          'Con color, cajas iguales',
-          'Sobrio, cajas iguales',
-        ]),
-        question.id,
-      );
+      .run(JSON.stringify(options), question.id);
 
     expect((await answer(question.id, { option })).status).toBe(201);
     expect(await style()).toBe(liking);
   });
 
-  it('asks with three answers of Otea’s, which wait like any question of the assistant’s', async () => {
+  it('asks with two answers of Otea’s, which wait like any question of the assistant’s', async () => {
     const before = await waiting();
 
     const question = ask();
 
     expect(question.asks).toBe('diagram_style');
-    expect(question.options).toEqual(['Que elija el agente', 'Con color', 'Sobrio']);
+    expect(question.options).toEqual(['Que elija el agente', 'Sobrio']);
     expect(await waiting()).toBe(before + 1);
   });
 
@@ -144,7 +156,7 @@ describe('the person’s diagram style', () => {
     const question = ask();
     const before = await waiting();
 
-    expect((await answer(question.id, { option: 3 }, 'phone')).status).toBe(201);
+    expect((await answer(question.id, { option: 2 }, 'phone')).status).toBe(201);
     expect(await style()).toEqual(sober);
     expect(await waiting()).toBe(before - 1);
 
@@ -165,7 +177,7 @@ describe('the person’s diagram style', () => {
     const question = ask();
     const before = await waiting();
 
-    await call('/diagram-style', { body: { style: sober } });
+    await call('/diagram-style', { body: { liking: sober } });
 
     expect(selectMessage(project.db, question.id)?.closed?.why).toBe('settled');
     expect(await waiting()).toBe(before - 1);

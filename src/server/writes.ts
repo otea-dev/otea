@@ -20,6 +20,7 @@ import {
   LINES,
   type Liking,
   type LookChanges,
+  likingOfStored,
   SHAPES,
 } from '../core/diagram-look.ts';
 import {
@@ -911,19 +912,21 @@ const LooksBody = z.strictObject({
   style: StyleBody.nullable().optional(),
 });
 
-const StylePreferenceBody = z.strictObject({ style: z.enum(LIKINGS).nullable() });
+// `style` is what a page of the version before sends: its three switches.
+const StylePreferenceBody = z.union([
+  z.strictObject({ liking: z.enum(LIKINGS).nullable() }),
+  z.strictObject({ style: StyleBody.nullable() }),
+]);
 
 // Where the person likes their diagrams to start; null forgets it.
 export async function styleRequest(c: Context): Promise<Liking | undefined> {
   const raw: unknown = await c.req.json().catch(() => undefined);
   const parsed = StylePreferenceBody.safeParse(raw);
   if (!parsed.success)
-    throw new RejectedRequest(
-      400,
-      'invalid_body',
-      'Expected {"style": "agent" | "colour" | "sober" | null}',
-    );
-  return parsed.data.style ?? undefined;
+    throw new RejectedRequest(400, 'invalid_body', 'Expected {"liking": "agent" | "sober" | null}');
+  return 'liking' in parsed.data
+    ? (parsed.data.liking ?? undefined)
+    : likingOfStored(parsed.data.style);
 }
 
 // What the person chose for boxes and arrows of a diagram, by their ids, or for all of it; null

@@ -153,11 +153,28 @@ export function keepLooks(ctx: Files, input: KeepLooksInput, now = systemClock):
     };
     for (const { part, target } of rowsOf(ctx, itemId, input.file))
       if (lacks(held, part, target)) drop.run(itemId, input.file, part, target);
+    // Every picture the item ever had: one that has left it since is stale, not another item's,
+    // and refuses nothing (an undo, a batch).
+    const had = new Set(
+      ctx.db
+        .prepare("SELECT id FROM evidence WHERE item_id = ? AND kind = 'image'")
+        .all(itemId)
+        .map(({ id }) => id as number),
+    );
     const images = imagesOf(ctx, itemId);
+    const wore = new Map(
+      rowsOf(ctx, itemId, input.file)
+        .filter(({ part }) => part === 'box')
+        .map(({ target, look }) => [target, (JSON.parse(look) as BoxLook).picture]),
+    );
     for (const [target, look] of Object.entries(input.changes.boxes ?? {})) {
-      if (typeof look?.picture === 'number' && !images.has(look.picture))
+      if (typeof look?.picture === 'number' && !had.has(look.picture))
         throw new OteaError('invalid_fields', `${itemId} has no picture #${look.picture}`);
-      set('box', target, look);
+      // The page reads a picture that left as none and says so back with any other change: the
+      // one kept stays, and comes back if the file does.
+      const kept = wore.get(target);
+      const left = typeof kept === 'number' && !images.has(kept);
+      set('box', target, left && look?.picture === 'none' ? { ...look, picture: kept } : look);
     }
     for (const [target, look] of Object.entries(input.changes.arrows ?? {}))
       set('arrow', target, look);

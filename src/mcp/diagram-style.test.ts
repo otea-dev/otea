@@ -79,7 +79,7 @@ describe('the diagram style question, over MCP', () => {
         ({ asks }) => asks === 'diagram_style',
       );
       expect(asked).toHaveLength(1);
-      expect(asked[0]?.options).toHaveLength(3);
+      expect(asked[0]?.options).toHaveLength(2);
     } finally {
       project.db.close();
     }

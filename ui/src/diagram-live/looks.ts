@@ -153,6 +153,16 @@ export function wearingPictures<V extends { nodes: { id: string; picture?: numbe
   };
 }
 
+// A diagram given «sober» wears no zone colour, in the bands a form draws (a timeline, a
+// comparison) as in the zones of a flow.
+export function quietZones<V extends { zones: { color?: Hue | undefined }[] }>(
+  view: V,
+  style: Style | undefined,
+): V {
+  if (style?.colour !== false) return view;
+  return { ...view, zones: view.zones.map(({ color: _, ...zone }) => zone) };
+}
+
 // The arrow looks that are those of the arrows the file has at their ids: one kept for another
 // arrow is left out, neither drawn nor built on.
 export const fittingLooks = (

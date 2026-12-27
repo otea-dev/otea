@@ -26,6 +26,7 @@ import {
   type Looks,
   lookOn,
   NO_LOOKS,
+  quietZones,
   wearingPictures,
 } from './looks.ts';
 import { drawn, type Pictures, pictured } from './model.ts';
@@ -124,7 +125,10 @@ export default function Still({
       ),
     [doc, changes, pictures, phone, kept],
   );
-  const scene = useMemo(() => formScene(view, phone), [view, phone]);
+  const scene = useMemo(
+    () => formScene(quietZones(view, kept?.looks.style), phone),
+    [view, kept, phone],
+  );
   const positions = useMemo<Positions>(() => {
     if (!kept) return {};
     if (scene) return scene.positions;

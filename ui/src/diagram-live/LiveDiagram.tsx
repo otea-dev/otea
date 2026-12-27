@@ -46,6 +46,7 @@ import {
   lookChanges,
   lookOn,
   NO_LOOKS,
+  quietZones,
   wearingPictures,
   withLook,
   withWords,
@@ -337,7 +338,10 @@ export default function LiveDiagram({
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
-  const scene = useMemo(() => (ready ? formScene(view, phone) : undefined), [ready, view, phone]);
+  const scene = useMemo(
+    () => (ready ? formScene(quietZones(view, looks.style), phone) : undefined),
+    [ready, view, looks.style, phone],
+  );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
     if (scene) return scene.positions;
@@ -649,7 +653,13 @@ export default function LiveDiagram({
   // The boxes and arrows of this file the person dressed by hand, and taking just those back.
   const dressedBoxes = Object.keys(looks.boxes).filter((id) => ofFile.has(id));
   const dressedArrows = Object.keys(worn).filter((id) => madeNow.has(id));
-  const undress = () => changeLooks({ ...looks, boxes: {}, arrows: {} });
+  const undress = () => {
+    const boxes = { ...looks.boxes };
+    const arrows = { ...looks.arrows };
+    for (const id of dressedBoxes) delete boxes[id];
+    for (const id of dressedArrows) delete arrows[id];
+    changeLooks({ ...looks, boxes, arrows });
+  };
 
   // ---- proposals: notes of the round with no words ----
   const about = (target: Target) =>

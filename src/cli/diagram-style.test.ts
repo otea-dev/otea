@@ -89,7 +89,7 @@ describe('the diagram style, from the command line', () => {
     await ok(sol, 'say', 'How do you like your diagrams?', '--diagram-style');
 
     expect(questions()).toHaveLength(1);
-    expect(questions()[0]?.options).toHaveLength(3);
+    expect(questions()[0]?.options).toHaveLength(2);
     expect(await make('Mapas')).not.toContain('--diagram-style');
     const again = await sol('say', 'And now?', '--diagram-style');
     expect(again.code).not.toBe(0);

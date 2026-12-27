@@ -787,10 +787,6 @@ const LIKED: Record<Liking | 'unsaid', Record<Lang, string>> = {
     es: 'la persona no dijo cómo le gustan; elige tú',
   },
   agent: { en: 'the person lets you choose the look', es: 'la persona te deja elegir el aspecto' },
-  colour: {
-    en: 'the person likes to start in color (not a rule)',
-    es: 'a la persona le gusta partir con color (no es regla)',
-  },
   sober: {
     en: 'the person likes to start plain (not a rule): color what matters',
     es: 'a la persona le gusta partir sobrio (no es regla): colorea lo que importe',

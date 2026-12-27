@@ -8,6 +8,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { ShapeMark } from './LookPanel.tsx';
 import { PLAIN_STYLE, type Style, sameStyle } from './looks.ts';
+import { useLiking } from './style-pref.ts';
 import './looks.css';
 
 // Otea's three dots, in colour or not: what the diagram's colour is now.
@@ -82,6 +83,15 @@ export function StyleChoices({ style, onStyle }: { style: Style; onStyle: (s: St
   );
 }
 
+// Which of the answers for the whole drawing a kept style is; `own` where it is none of them (a mix
+// of the switches there were before). In colour draws what the file does unless they start sober.
+function wholeOf(style: Style | undefined, sober: boolean): 'file' | 'colour' | 'sober' | 'own' {
+  if (!style) return 'file';
+  if (!style.kinds || !style.icons) return 'own';
+  if (!style.colour) return 'sober';
+  return sober ? 'colour' : 'file';
+}
+
 type Props = {
   // This diagram's own style, where the person gave it one.
   style: Style | undefined;
@@ -100,11 +110,14 @@ type Props = {
 export function StylePanel({ style, boxes, arrows, phone, onStyle, onUndress, onClose }: Props) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    panel.current?.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus({
-      preventScroll: true,
-    });
+    const radios = panel.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    const on = [...(radios ?? [])].find((r) => r.getAttribute('aria-checked') === 'true');
+    (on ?? radios?.[0])?.focus({ preventScroll: true });
   }, []);
+  // «In colour» is offered only where it draws something else than the file does.
+  const sober = useLiking() === 'sober';
   const plain = !!style && sameStyle(style, PLAIN_STYLE);
+  const value = wholeOf(style, sober);
   const dressed = [
     boxes ? t('style.dressedBoxes', { count: boxes }) : '',
     arrows ? t('style.dressedArrows', { count: arrows }) : '',
@@ -122,16 +135,19 @@ export function StylePanel({ style, boxes, arrows, phone, onStyle, onUndress, on
         well
         className="dl-whole"
         label={t('style.whole')}
-        value={style === undefined ? 'file' : style.colour ? 'colour' : 'sober'}
+        value={value}
         options={[
           { value: 'file', label: t('style.asSent') },
-          { value: 'colour', label: t('style.coloured'), icon: <StyleDots colour /> },
+          ...(sober
+            ? [{ value: 'colour', label: t('style.coloured'), icon: <StyleDots colour /> } as const]
+            : []),
           { value: 'sober', label: t('style.sober'), icon: <StyleDots colour={false} /> },
         ]}
         onChange={(v) =>
           onStyle(v === 'file' ? undefined : { colour: v === 'colour', kinds: true, icons: true })
         }
       />
+      {value === 'own' && !plain ? <p className="dl-hint">{t('style.own')}</p> : null}
       <Button
         size="sm"
         aria-pressed={plain}
@@ -139,7 +155,7 @@ export function StylePanel({ style, boxes, arrows, phone, onStyle, onUndress, on
       >
         {t('style.plain')}
       </Button>
-      <h3>{t('style.byBox')}</h3>
+      <h3>{t(arrows ? 'style.byPart' : 'style.byBox')}</h3>
       {dressed.length ? (
         <div className="dl-dressed">
           <p>{dressed.join(' · ')}</p>
@@ -150,7 +166,7 @@ export function StylePanel({ style, boxes, arrows, phone, onStyle, onUndress, on
       ) : (
         <p className="dl-hint">{t(phone ? 'style.noneOnPhone' : 'style.none')}</p>
       )}
-      <p className="dl-hint">{t('style.keepsBoxes')}</p>
+      <p className="dl-hint">{t(arrows ? 'style.keepsAll' : 'style.keepsBoxes')}</p>
     </section>
   );
 }

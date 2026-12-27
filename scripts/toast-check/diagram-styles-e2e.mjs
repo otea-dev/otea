@@ -505,8 +505,8 @@ try {
   await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').first().waitFor();
   await sleep(1500);
   check(
-    'the question draws three pictures on the desk',
-    (await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').count()) === 3,
+    'the question draws two pictures on the desk',
+    (await page.locator('.hb-opts[data-pictures] .dl-mini-diagram').count()) === 2,
   );
   // The notices of a first visit put away, and the answers brought into sight.
   const known = page.getByRole('button', { name: 'Entendido' });
@@ -528,10 +528,19 @@ try {
   await phone.page.goto(`${phone.base}#/hablar`);
   await phone.page.locator('.hb-opts[data-pictures] .dl-mini-diagram').first().waitFor();
   await sleep(1500);
-  const lefts = await phone.page
-    .locator('.hb-opts[data-pictures] > .hb-opt')
-    .evaluateAll((all) => [...new Set(all.map((o) => Math.round(o.getBoundingClientRect().left)))]);
-  check('on the phone the three answers stand one under another', lefts.length === 1, `${lefts}`);
+  const pair = (locator) =>
+    locator.evaluateAll((all) =>
+      all.map((o) => {
+        const { top, width, height } = o.getBoundingClientRect();
+        return [top, width, height].map(Math.round).join();
+      }),
+    );
+  const asked = await pair(phone.page.locator('.hb-opts[data-pictures] > .hb-opt'));
+  check(
+    'on the phone the two answers stand side by side, alike',
+    asked.length === 2 && asked[0] === asked[1],
+    asked.join(' / '),
+  );
   await shot(phone.page, '1-pregunta-telefono');
   await dark(phone.page);
   await sleep(500);
@@ -575,17 +584,11 @@ try {
   await phone.page.locator('.dl-preference').waitFor();
   await phone.page.locator('.dl-preference').scrollIntoViewIfNeeded();
   await sleep(900);
-  const likings = await phone.page.locator('.dl-likings > button').evaluateAll((all) =>
-    all.map((b) => {
-      const picture = b.querySelector('.dl-mini-diagram').getBoundingClientRect();
-      const words = b.querySelector(':scope > span').getBoundingClientRect();
-      return words.left >= picture.right;
-    }),
-  );
+  const likings = await pair(phone.page.locator('.dl-likings > button'));
   check(
-    'on the phone each answer in Preferences is one line, picture then words',
-    likings.length === 3 && likings.every(Boolean),
-    `${likings}`,
+    'on the phone the two answers in Preferences stand side by side, alike',
+    likings.length === 2 && likings[0] === likings[1],
+    likings.join(' / '),
   );
   await shot(phone.page, '3-preferencias-telefono');
   await dark(phone.page);
@@ -691,7 +694,7 @@ try {
   check('room inside the style’s buttons', spare >= 6, `${spare}px`);
   const said = await page.locator('.dl-dressed p').textContent();
   check('the panel counts what was dressed', said.startsWith('6 cajas'), said);
-  for (const name of ['Sobrio', 'Con color']) {
+  const whole = async (name) => {
     await page.locator('.dl-whole').getByRole('radio', { name }).click();
     await sleep(900);
     const now = await allLooks(page);
@@ -700,7 +703,10 @@ try {
       now.cobros.hue === 'violet' && now.avisos.picture === mixed.avisos.picture,
       JSON.stringify(now),
     );
-  }
+  };
+  const inColour = page.locator('.dl-whole').getByRole('radio', { name: 'Con color' });
+  check('«Con color» is not offered where it draws what comes', (await inColour.count()) === 0);
+  await whole('Sobrio');
   await page.locator('.dl-whole').getByRole('radio', { name: 'Como viene' }).click();
   await page.keyboard.press('Escape');
 
@@ -716,6 +722,14 @@ try {
   );
   await shot(page, '8-mezcla-con-costumbre-sobria');
 
+  // With «Sobrio» as their usual one, colour for this drawing is a choice.
+  await page.getByRole('button', { name: 'Estilo' }).click();
+  await whole('Con color');
+  await shot(page, '8b-estilo-con-color');
+  await page.locator('.dl-whole').getByRole('radio', { name: 'Como viene' }).click();
+  await sleep(700);
+  await page.keyboard.press('Escape');
+
   // «Como lo envió el agente» takes back one box; Undo brings it back.
   await boxOf(page, 'cobros').click();
   await page.getByRole('button', { name: 'Como lo envió el agente' }).first().click();
@@ -726,7 +740,10 @@ try {
   await sleep(1000);
   const undone = await lookOf(page, 'cobros');
   check('Undo brings the choice back', undone.hue === 'violet', JSON.stringify(undone));
-  await page.keyboard.press('Escape');
+  await page.reload();
+  await openCanvasAgain(page);
+  const stored = await lookOf(page, 'cobros');
+  check('and that is what the server keeps', stored.hue === 'violet', JSON.stringify(stored));
 
   // Only those boxes, from the panel.
   await page.getByRole('button', { name: 'Estilo' }).click();

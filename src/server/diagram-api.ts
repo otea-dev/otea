@@ -68,7 +68,7 @@ export function diagramApi(project: Project, doors: DiagramDoors): Hono<OteaEnv>
         }
         doors.notify();
         doors.changed();
-        return c.json({ style: style ?? null });
+        return c.json({ liking: style ?? null });
       })
   );
 }

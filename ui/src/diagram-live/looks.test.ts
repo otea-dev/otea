@@ -42,14 +42,13 @@ describe('who decides how a box looks', () => {
   it.each([
     // mine, this diagram's, file, liking -> drawn
     ['teal', whole(false), 'rose', 'sober', 'teal'],
-    ['none', whole(true), 'rose', 'colour', undefined],
-    [undefined, whole(false), 'rose', 'colour', undefined],
+    ['none', whole(true), 'rose', 'agent', undefined],
+    [undefined, whole(false), 'rose', 'agent', undefined],
     [undefined, whole(true), 'rose', 'sober', 'rose'],
     [undefined, whole(true), undefined, 'sober', 'teal'],
     [undefined, undefined, 'rose', 'sober', 'rose'],
-    [undefined, undefined, 'rose', 'colour', 'rose'],
+    [undefined, undefined, 'rose', 'agent', 'rose'],
     [undefined, undefined, undefined, 'sober', undefined],
-    [undefined, undefined, undefined, 'colour', 'teal'],
     [undefined, undefined, undefined, 'agent', 'teal'],
   ] as const)('box %s, diagram %o, file %s, liking %s: %s', (mine, own, file, liking, drawn) => {
     const box = { kind: 'store', ...(file ? { color: file } : {}) };

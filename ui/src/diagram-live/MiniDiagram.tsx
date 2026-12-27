@@ -11,12 +11,11 @@ const BOXES = [
   { id: 'c', kind: 'store', x: 152, y: 84, w: 120 },
 ] as const;
 
-// What each drawing shows: the agent's is a mix, with one box that stands out; in colour and sober
-// are every box's.
+// What each drawing shows is what the canvas draws of a file that says nothing: left to the agent,
+// each box in the colour of what it is; sober, none.
 const PLAIN: BoxLook = { color: 'none' };
 const WORN: Record<Liking, Partial<Record<(typeof BOXES)[number]['id'], BoxLook>>> = {
-  agent: { a: { ...PLAIN, icon: 'none' }, c: { ...PLAIN, icon: 'none' } },
-  colour: {},
+  agent: {},
   sober: { a: PLAIN, b: PLAIN, c: PLAIN },
 };
 

@@ -554,7 +554,7 @@ export async function fetchDiagramPictures(
 
 // Where the person likes their diagrams to start, for this computer; null forgets it.
 export async function postDiagramStyle(style: Liking | null): Promise<void> {
-  await post('/api/diagram-style', { style });
+  await post('/api/diagram-style', { liking: style });
 }
 
 // What the person judged of a file in the review, kept on the server for the desk and the phone:
@@ -1085,7 +1085,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
     link?: AssistantLink;
     agents?: AgentsLimit;
-    diagramStyle?: Liking;
+    diagramLiking?: Liking;
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
@@ -1103,7 +1103,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     phone: offer,
     link: body.link,
     agents: body.agents,
-    diagramStyle: body.diagramStyle,
+    diagramStyle: body.diagramLiking,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }

@@ -8,7 +8,7 @@ import { deletePreference, selectPreference, upsertPreference } from '../store/m
 import { withMachine } from './machine.ts';
 import type { Env, Project } from './project.ts';
 
-// How the person likes their diagrams, as a starting point: the agent chooses, in colour, or sober.
+// How the person likes their diagrams, as a starting point: the agent chooses, or sober.
 // One answer for this computer (machine.db), read by every desk, phone and `otea next`. Only the
 // person's own answer writes it: a tap on the assistant's one question, or Preferences on the
 // signed-in page. No command or tool of an agent does.
