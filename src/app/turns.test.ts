@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openTurns, selectByToken } from '../store/turns.ts';
+import { openTurns, selectByToken, updateMeasured } from '../store/turns.ts';
 import {
   endTurn,
   lookTurn,
@@ -174,6 +174,52 @@ describe('the queue', () => {
     await waits(60_000, [second]);
     expect(await second.look()).toBe('waiting: card');
     running.delete(100);
+    expect(await second.look()).toBe('running');
+  });
+
+  it('holds the room while something seen under a dead holder and its command still runs', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    running.set(100, now);
+    noteChild(first.db, first.ticket, 100, now);
+    // What the sampler saw under it: a grandchild that outlives both.
+    running.set(101, now);
+    updateMeasured(first.db, selectByToken(first.db, first.ticket.token)?.id ?? 0, now, undefined, [
+      { pid: 101, start: now },
+    ]);
+    running.delete(1);
+    running.delete(100);
+    await waits(60_000, [second]);
+    expect(await second.look()).toBe('waiting: card');
+    // Its id handed out again is not it.
+    running.set(101, now);
+    expect(await second.look()).toBe('running');
+  });
+
+  it('counts what a running turn is measured to take, only while the measure is recent', async () => {
+    const first = await asker(1, { cpu: 2 });
+    await first.look();
+    const id = selectByToken(first.db, first.ticket.token)?.id ?? 0;
+    // It reserved 2 of the 15 cores and takes 10: 5 are left, not 13.
+    updateMeasured(first.db, id, now, { cpu: 10, ram: 1 }, []);
+    const second = await asker(2, { cpu: 6 });
+    expect(await second.look()).toBe('waiting: cpu');
+    now += 12_001;
+    await first.look();
+    expect(await second.look()).toBe('running');
+  });
+
+  it('does not count twice what a measured turn already takes of the busy computer', async () => {
+    const first = await asker(1, { cpu: 8 });
+    await first.look();
+    // The computer is busy with the 8 cores the turn takes, and 1 of the person's.
+    load = { cpuBusy: 9, ramFreeGb: 32 };
+    const second = await asker(2, { cpu: 6 });
+    // Not measured, what it reserved is taken as still to come.
+    expect(await second.look()).toBe('waiting: busy_cpu');
+    const id = selectByToken(first.db, first.ticket.token)?.id ?? 0;
+    updateMeasured(first.db, id, now, { cpu: 8, ram: 1 }, []);
     expect(await second.look()).toBe('running');
   });
 
