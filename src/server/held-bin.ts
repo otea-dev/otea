@@ -37,9 +37,13 @@ function shScript({ execPath, execArgv, main, electron }: OteaRuntime): string {
   // Git's shell on Windows reads a drive path with forward slashes.
   const path = (part: string) =>
     single(process.platform === 'win32' ? part.replaceAll('\\', '/') : part);
+  // Marked as this script's own where nobody had set it, so that `otea run` takes it out of the
+  // command it runs.
+  const mark =
+    electron === undefined ? '' : '[ -n "$ELECTRON_RUN_AS_NODE" ] || export OTEA_AS_NODE=1\n';
   const env = electron === undefined ? '' : 'ELECTRON_RUN_AS_NODE=1 ';
   const words = [path(execPath), ...flags(execArgv).map(single), path(main)].join(' ');
-  return `#!/bin/sh\n${env}exec ${words} "$@"\n`;
+  return `#!/bin/sh\n${mark}${env}exec ${words} "$@"\n`;
 }
 
 function cmdScript({ execPath, execArgv, main, electron }: OteaRuntime): string {
@@ -49,7 +53,12 @@ function cmdScript({ execPath, execArgv, main, electron }: OteaRuntime): string 
     'setlocal',
     // A batch file is read in the console's code page, which an accent in a path is lost in.
     ...(/[^\x20-\x7e]/.test(`${execPath}${main}`) ? ['chcp 65001 >nul'] : []),
-    ...(electron === undefined ? [] : ['set "ELECTRON_RUN_AS_NODE=1"']),
+    ...(electron === undefined
+      ? []
+      : [
+          'if not defined ELECTRON_RUN_AS_NODE set "OTEA_AS_NODE=1"',
+          'set "ELECTRON_RUN_AS_NODE=1"',
+        ]),
     `${words} %*`,
     '',
   ].join('\r\n');
