@@ -144,6 +144,8 @@
   width: 100%;
   min-width: 0;
   overflow: hidden;
+  /* the drawing never widens what holds it: its size is read from this width */
+  contain: inline-size;
 }
 .dl-room > .dl-still {
   position: relative;

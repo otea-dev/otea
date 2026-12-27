@@ -332,6 +332,17 @@ export default function Still({
   // With a player under it the picture is the stage alone, and only the stage is out of reach.
   const player = story.has || (said && !big);
   const shut = !big && !picking;
+  // Held or played, the stage takes the drawing's size and keeps it: what holds it shows its start.
+  const staged = player || !!cover || !!size?.clipped;
+  // A start shown alone takes the whole width, its ground with it: its height keeps its size.
+  const framed: CSSProperties = size
+    ? {
+        ...frame,
+        ...(size.clipped && room !== undefined ? { width: Math.max(size.width, room) } : {}),
+        flex: 'none',
+        margin: '0 auto',
+      }
+    : frame;
   const keep = big
     ? undefined
     : // A still picture is not dragged: the press stays with the page, so a click reaches its box.
@@ -344,7 +355,7 @@ export default function Still({
       data-phone={(big && phone) || undefined}
       data-story={story.on || undefined}
       data-player={player || undefined}
-      style={player ? undefined : frame}
+      style={staged ? undefined : frame}
       inert={shut && !player}
       onPointerDownCapture={player ? undefined : keep}
     >
@@ -357,7 +368,7 @@ export default function Still({
       >
         <div
           className="dl-still-stage"
-          style={player ? frame : undefined}
+          style={staged ? framed : undefined}
           inert={shut && player}
           onPointerDownCapture={player ? keep : undefined}
         >

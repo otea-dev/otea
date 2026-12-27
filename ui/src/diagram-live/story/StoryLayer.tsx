@@ -236,7 +236,7 @@ export function StoryLayer({
             data-key={actor.key}
             style={{ transform: at(end.x, end.y), opacity: end.o }}
           >
-            <span className="ds-chip" data-kind={actor.kind}>
+            <span className="ds-chip" data-kind={actor.before === undefined ? 'one' : 'pair'}>
               {actor.before === undefined ? null : <span className="ds-was">{actor.before}</span>}
               <span className="ds-now">
                 {actor.before === undefined ? null : (

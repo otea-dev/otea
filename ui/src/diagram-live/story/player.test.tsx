@@ -141,6 +141,15 @@ describe('the story player', () => {
     expect(said()).toContain('hash');
   });
 
+  // Its height places it over the box: the two-line height on one name covered the box's title.
+  it('draws a change with no name before as a one-line label, the size it is placed by', () => {
+    less.motion = true;
+    open([{ id: '1', say: 'It is hashed.', nodes: ['b'], becomes: 'hash' }]);
+    press('Reproducir');
+    expect(chips()).toEqual(['hash']);
+    expect(page.root.querySelector('.ds-chip')?.getAttribute('data-kind')).toBe('one');
+  });
+
   it('leaves the drawing as it was', () => {
     open();
     press('Reproducir');

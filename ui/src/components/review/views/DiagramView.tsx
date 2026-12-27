@@ -35,19 +35,16 @@ const Still = lazy(() => import('../../../diagram-live/Still.tsx'));
 // What the card leaves a picture: the screen less the bar, the card's head and its actions.
 const cardRoom = () => Math.max(320, Math.min(640, window.innerHeight - 350));
 
-class Fallback extends Component<
-  { onFail?: () => void; instead?: ReactNode; children: ReactNode },
-  { failed: boolean }
-> {
+class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   override componentDidCatch() {
-    this.props.onFail?.();
+    this.props.onFail();
   }
   override render() {
-    return this.state.failed ? (this.props.instead ?? null) : this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }
 
@@ -82,6 +79,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
 
   // A card, and a page whose canvas could not be fetched, draw its still picture.
   const [noCanvas, setNoCanvas] = useState(false);
+  const [noStill, setNoStill] = useState(false);
   const live = !compact && !noCanvas ? doc : undefined;
 
   const changed = useMemo(() => {
@@ -241,9 +239,9 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
   const steps = compact ? (doc.story?.length ?? 0) : 0;
   return (
     <div className="rv-diagram" data-phone={review.phone ? 'true' : undefined}>
-      {noCanvas ? (
+      {noCanvas || noStill ? (
         <p className="rv-dim" role="status">
-          {rv('diagram.noCanvas')}
+          {rv(noStill ? 'diagram.noDrawing' : 'diagram.noCanvas')}
         </p>
       ) : null}
       <div className="rv-diagram-pic">
@@ -252,7 +250,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below does the same */}
           {/* biome-ignore lint/a11y/noStaticElementInteractions: as above */}
           <div className="rv-card-form" onClick={() => review.openFull?.(item)}>
-            <Fallback instead={cantShow('')}>
+            <Fallback onFail={() => setNoStill(true)}>
               <Suspense fallback={<span className="rv-wait">{rv('opening')}</span>}>
                 <Still
                   item={item.after.itemId}

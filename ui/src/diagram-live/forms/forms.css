@@ -253,9 +253,42 @@
   font-style: normal;
 }
 
-/* a form's boxes write their names whole, all at one size: the box grows (box-size.ts) */
-.dl-view[data-form] .dl-box[data-details] {
-  grid-template-rows: 24px minmax(24px, auto) auto;
+/* over the reader's and the dialogs' own paragraphs */
+.dl-world > .dl-heading {
+  font: 500 20px / 25px var(--serif);
+  color: var(--ink);
+}
+.dl-world > .dl-why {
+  font: italic 400 15px / 20px var(--serif);
+  color: var(--ink-3);
+}
+.dl-world .dl-form-text p {
+  font: inherit;
+}
+
+/* a form's boxes write their names and details whole, all at one size: the box grows
+   (box-size.ts), and its words start at the top, alike across a row */
+.dl-view[data-form] .dl-world .dl-box[data-details] {
+  grid-template-rows: auto auto auto;
+  padding-top: 8px;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details][data-nokind] {
+  padding-top: 13px;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details][data-nokind] > .dl-title {
+  align-self: start;
+}
+.dl-view[data-form] .dl-world .dl-box:not([data-details], [data-slim]) {
+  grid-template-rows: auto auto;
+  align-content: center;
+}
+.dl-view[data-form] .dl-world .dl-box[data-details] > .dl-details {
+  margin-top: 6px;
+}
+.dl-view[data-form] .dl-world .dl-details > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dl-view[data-form] .dl-world .dl-box > .dl-title {
   overflow: visible;

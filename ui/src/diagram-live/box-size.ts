@@ -81,7 +81,7 @@ export const linesOf = (node: {
 }): DetailLine[] =>
   detailLines(
     node.description,
-    node.slim ? SLIM.chars : DETAIL_CHARS,
+    node.slim ? SLIM.chars : node.full ? DETAIL_CHARS - 3 : DETAIL_CHARS,
     node.full ? Number.POSITIVE_INFINITY : DETAIL_MAX,
   );
 

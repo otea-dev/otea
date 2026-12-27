@@ -269,6 +269,7 @@ const es: Record<string, Entry> = {
   'diagram.unreadable': 'No se pudo dibujar este diagrama',
   'diagram.noCanvas':
     'No se pudo cargar el lienzo: este es el dibujo fijo. Recarga la página para intentar de nuevo.',
+  'diagram.noDrawing': 'No se pudo cargar el dibujo. Recarga la página para intentar de nuevo.',
   // video
   'video.play': 'Reproducir',
   'video.pause': 'Pausar',
@@ -549,6 +550,7 @@ const en: Record<string, Entry> = {
   'diagram.unreadable': 'This diagram could not be drawn',
   'diagram.noCanvas':
     'The canvas could not be loaded: this is the still drawing. Reload the page to try again.',
+  'diagram.noDrawing': 'The drawing could not be loaded. Reload the page to try again.',
   'video.play': 'Play',
   'video.pause': 'Pause',
   'video.frame': 'frame',
