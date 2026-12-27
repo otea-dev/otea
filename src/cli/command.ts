@@ -2,6 +2,7 @@ import type { Launcher } from '../app/launcher.ts';
 import type { Probe } from '../app/phone.ts';
 import type { Harness } from '../app/presence.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
+import type { TurnsSystem } from '../app/turns.ts';
 import type { AgentChannel } from '../core/authority.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
@@ -87,12 +88,20 @@ export type Input = {
   option(name: string): string | undefined;
   options(name: string): string[];
   required(name: string): string;
+  // For a command that passes words on (otea run): those after `--`, as given, and the environment
+  // to run them in.
+  passthrough?: { argv: readonly string[]; env: Readonly<Record<string, string | undefined>> };
+  // What the turns ask of the computer: the system's, unless a test gives its own.
+  turns?: TurnsSystem;
 };
 
 export type Output = {
   data: unknown;
   text: string;
   failure?: FailureCode;
+  // The exit code of the program the command ran, given back as the command's own, with nothing
+  // printed: it printed its output itself.
+  exit?: number;
   // The person's words in a sentence Otea added to the answer (their marks, told at the next
   // command): the MCP server leaves them as typed, as it does those the data holds.
   theirs?: readonly string[];
@@ -108,6 +117,10 @@ export type Command = {
   summary: string;
   // What its help prints after the summary, such as a list to pick a value from.
   details?: string;
+  // Its line of usage, where the one made from its arguments and options would not say it.
+  usage?: string;
+  // Every word after `--` is another program's and is not read by Otea (Input.passthrough).
+  passthrough?: boolean;
   // A last name ending in `...` (`ids...`) takes that argument and every one after it, at least one;
   // one ending in `?` (`name?`) may be left out.
   args: readonly string[];
@@ -156,6 +169,7 @@ function optionUsage(name: string, spec: OptionSpec): string {
 }
 
 export function usageOf(command: Command): string {
+  if (command.usage !== undefined) return command.usage;
   const args = command.args.map((arg) =>
     arg.endsWith('?') ? `[<${arg.slice(0, -1)}>]` : `<${arg}>`,
   );

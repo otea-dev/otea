@@ -3,13 +3,13 @@
 // (desktop/src/cut.ts). value-options.test.ts keeps it exact.
 export const VALUE_OPTIONS: ReadonlySet<string> = new Set(
   [
-    'as attach board branch budget caption change collection commit commits constraint definition',
-    'description diagram doing drop drop-option effort evidence field field-file file from-message',
-    'from-note gate harness icon impact item join lang later-option limit links log model module',
-    'motive name new new-topic no-changes note only option option-text orders out parent part',
-    'place point port pr prefix project quote reason recommend reply reply-to repo responsive',
-    'return role run send-back served-by setup shot since sort state success tell template test',
-    'timeout title to topic topic-name ttl turn type way why withdraw',
+    'as attach board branch budget caption change collection commit commits constraint cpu',
+    'definition description diagram doing drop drop-option effort evidence field field-file file',
+    'from-message from-note gate harness icon impact item join label lang later-option limit links',
+    'log model module motive name new new-topic no-changes note only option option-text orders out',
+    'parent part place point port pr prefix project quote ram reason recommend reply reply-to repo',
+    'responsive return role run send-back served-by setup shot since size sort state success tell',
+    'template test timeout title to topic topic-name ttl turn type way why withdraw',
   ]
     .join(' ')
     .split(' '),

@@ -506,6 +506,7 @@ import { portFrom, portToOpen, portToStart, projectPage } from './ports.ts';
 import { probeServer } from './probe.ts';
 import { listedText, projectsDelete, projectsRestore } from './projects-delete.ts';
 import { saysWhereItLives, unreachedWhere } from './reach.ts';
+import { runCommand } from './run-turn.ts';
 import { checkDrawings } from './said-drawings.ts';
 import { readServeFile, removeServeFile, serverVersionNote, writeServeFile } from './serve-file.ts';
 import {
@@ -8159,7 +8160,9 @@ const OWN_COMMANDS: readonly Command[] = [
 ];
 
 // Each command checks first that the name it acts under is not another session's (session-guard.ts).
-export const COMMANDS: readonly Command[] = OWN_COMMANDS.map(sessionBound);
+// otea run does not: it opens no project and writes nothing there, and with turns off it must only
+// run the command it was given.
+export const COMMANDS: readonly Command[] = [...OWN_COMMANDS.map(sessionBound), runCommand];
 
 export function findCommand(tokens: readonly string[]): Command | undefined {
   return COMMANDS.find((command) =>

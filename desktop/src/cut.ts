@@ -63,8 +63,9 @@ function asked(
     const value = before.startsWith('--') && VALUE_OPTIONS.has(before.slice(2));
     return !value && !word.startsWith('-');
   });
-  const kind =
-    verb === 'mcp' ? 'mcp' : verb === 'wait' || words.includes('--wait') ? 'wait' : undefined;
+  // The words of `otea run` are another program's, its --wait too.
+  const waits = verb === 'wait' || (verb !== 'run' && words.includes('--wait'));
+  const kind = verb === 'mcp' ? 'mcp' : waits ? 'wait' : undefined;
   if (!kind) return undefined;
   const as = words.indexOf('--as');
   const name =
