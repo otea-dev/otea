@@ -1,8 +1,8 @@
 // What a sequence, a timeline and a comparison draw: where each box stands (the order of the file
 // places them, never a hand) and what is drawn around them. Pure geometry, in the canvas's world.
 
-import { boxHeight, wrapText } from '../box-size.ts';
-import { BOX, type Positions, type Rect, union } from '../layout.ts';
+import { boxHeight, boxWidth, wrapText } from '../box-size.ts';
+import { type Positions, type Rect, union } from '../layout.ts';
 import type { DrawnEdge, DrawnNode, Point } from '../model.ts';
 import type { Route } from '../route.ts';
 
@@ -47,7 +47,17 @@ export type Scene = {
   // strip of the world they take.
   heads: { boxes: ReadonlySet<string>; texts: ReadonlySet<string>; top: number; foot: number };
   bounds: Rect;
+  // It runs from left to right: what stands further left is read first, not what stands higher.
+  across?: boolean;
+  // The smallest zoom it opens at: its smallest words are then SMALLEST px on screen.
+  least: number;
 };
+
+// The size of a message's, a date's, a note's, a row's and a frame's words in the world (forms.css),
+// about the width of one of their characters, and the least they may measure on screen.
+export const WORD = { size: 15, line: 19, char: 7.7 } as const;
+const SMALLEST = 12;
+export const LEAST = SMALLEST / WORD.size;
 
 export type Ordered = {
   nodes: readonly DrawnNode[];
@@ -68,7 +78,7 @@ export const linesIn = (text: string, width: number, char: number): string[] =>
 export const boxRect = (at: Point, node: DrawnNode): Rect => ({
   x: at.x,
   y: at.y,
-  w: BOX.w,
+  w: boxWidth(node),
   h: boxHeight(node),
 });
 
@@ -83,8 +93,43 @@ export function runsOf(nodes: readonly DrawnNode[]): { zone: string | undefined;
   return out;
 }
 
-export function boundsOf(scene: Omit<Scene, 'bounds'>, nodes: readonly DrawnNode[]): Rect {
+// What stands besides the heads, in the order it is read (by a screen reader and by Tab), which
+// is where it stands (their middles: a row's name stands half way down its first cell): each date
+// before its box, each row's name before its cells.
+export function inReading(
+  scene: Scene,
+  nodes: readonly DrawnNode[],
+): ({ text: Text } | { node: DrawnNode })[] {
+  const at = (x: number, y: number) => (scene.across ? [x, y] : [y, x]) as [number, number];
+  return [
+    ...scene.texts
+      .filter((text) => !scene.heads.texts.has(text.key))
+      .map((text) => ({
+        item: { text },
+        // Across, a date is read with its moment's box, over or under the line.
+        at: at(text.rect.x + (scene.across ? text.rect.w / 2 : 0), scene.across ? 0 : text.rect.y + text.rect.h / 2),
+      })),
+    ...nodes
+      .filter((node) => !scene.heads.boxes.has(node.id))
+      .map((node) => {
+        const p = scene.positions[node.id];
+        const x = p ? p.x + (scene.across ? boxWidth(node) / 2 : 0) : 0;
+        const y = p ? p.y + boxHeight(node) / 2 : 0;
+        return { item: { node }, at: at(x, scene.across ? 1 : y) };
+      }),
+  ]
+    .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1])
+    .map((x) => x.item);
+}
+
+export function boundsOf(
+  scene: Omit<Scene, 'bounds' | 'least'>,
+  nodes: readonly DrawnNode[],
+  // Words that hang past everything drawn.
+  more: readonly Rect[] = [],
+): Rect {
   const rects: Rect[] = [
+    ...more,
     ...nodes.flatMap((n) => {
       const p = Object.hasOwn(scene.positions, n.id) ? scene.positions[n.id] : undefined;
       return p ? [boxRect(p, n)] : [];

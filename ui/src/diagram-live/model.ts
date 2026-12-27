@@ -2,6 +2,7 @@
 // changes the person proposes laid over it. The page compares nothing itself, and nothing here
 // edits the agent's file.
 
+import type { SeqNote } from '../../../src/core/diagram.ts';
 import { proposedArrowId } from '../../../src/core/note-place.ts';
 import type {
   DiagramChange,
@@ -11,7 +12,6 @@ import type {
   DiagramZone,
   Proposal,
 } from './format.ts';
-import type { PlacedNote } from './forms/sequence.ts';
 import { hanging } from './layout.ts';
 
 export type Point = { x: number; y: number };
@@ -52,6 +52,8 @@ export type DrawnNode = DiagramNode & {
   // Of a box an open proposal moves: the zone the file has it in.
   home?: { zone: string | undefined };
   // The evidence number of the picture its `image` names, when the item has it.
+  // Drawn as a narrow head (box-size.ts): a sequence's participant on a phone.
+  slim?: boolean;
   picture?: number;
 };
 export type DrawnEdge = DiagramEdge & {
@@ -67,7 +69,7 @@ export type Drawn = {
   // A sequence, a timeline or a comparison, where the order places the boxes (forms/).
   form?: DiagramFile['view'];
   frames?: NonNullable<DiagramFile['frames']>;
-  notes?: PlacedNote[];
+  notes?: SeqNote[];
   // Why this form, in the agent's words.
   why?: string;
   // Read from Mermaid, whose dashed message is a reply.

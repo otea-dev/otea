@@ -1448,6 +1448,8 @@ export const detail = {
   'live.frame.together': 'A la vez',
   'live.frame.or': 'o bien',
   'live.frame.and': 'y además',
+  'live.stroke.message': 'mensaje',
+  'live.stroke.reply': 'respuesta o aviso',
   'live.message': 'Mensaje {n} de {of}',
   'live.message.lost': 'no llega',
   'live.message.in': 'dentro de «{what}»',

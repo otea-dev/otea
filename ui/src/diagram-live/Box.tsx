@@ -7,7 +7,7 @@ import { memo, useRef, useState } from 'react';
 import type { BoxShape, Hue, IconName } from '../../../src/core/diagram-look.ts';
 import { evidenceFileUrl } from '../api.ts';
 import { t } from '../i18n/i18n.ts';
-import { BOX, boxHeight, detailLines, sheetPath } from './box-size.ts';
+import { BOX, boxHeight, boxWidth, linesOf, sheetPath } from './box-size.ts';
 import { selectOnce } from './focus.ts';
 import { ICON_SET } from './icons.ts';
 import { kindWord } from './kinds.ts';
@@ -29,17 +29,21 @@ function Sheet({
   ring,
   fresh,
   height,
+  slim,
 }: {
   drawing: Outline;
   ring: boolean;
   fresh: boolean;
   height: number;
+  slim: boolean;
 }) {
   const { outline, face, detail } = drawing;
   return (
     <svg
       className="dl-sheet"
       viewBox={`0 0 216 ${height}`}
+      // A narrow head takes its shape's outline narrower, not smaller.
+      preserveAspectRatio={slim ? 'none' : undefined}
       style={height === BOX.h ? undefined : { height }}
       aria-hidden="true"
       data-fresh={fresh || undefined}
@@ -133,7 +137,7 @@ export const Box = memo(function Box({
   onRenamed,
 }: Props) {
   const mine = mineTag(node);
-  const lines = detailLines(node.description);
+  const lines = linesOf(node);
   const height = boxHeight(node);
   const kind = kindWord(node.kind);
   const pictured = node.picture !== undefined;
@@ -168,6 +172,7 @@ export const Box = memo(function Box({
       data-hue={hue}
       data-details={tall || undefined}
       data-picture={pictured || undefined}
+      data-slim={node.slim || undefined}
       data-nokind={!(kind || node.status) || undefined}
       data-noicon={!icon || undefined}
       data-long={node.label.length > LONG_NAME || undefined}
@@ -191,6 +196,7 @@ export const Box = memo(function Box({
         ring={selected}
         fresh={changed.current}
         height={height}
+        slim={boxWidth(node) !== BOX.w}
       />
       {icon ? <Glyph icon={icon} /> : null}
       {kind || node.status ? (

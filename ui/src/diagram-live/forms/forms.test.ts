@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { compareDiagrams, type DiagramDoc, readDiagramDoc } from '../../../../src/core/diagram.ts';
 import type { Rect } from '../layout.ts';
 import { drawn, pictured } from '../model.ts';
-import { formScene } from './form.ts';
-import { boxRect, type Scene } from './scene.ts';
+import { formScene, slimmed } from './form.ts';
+import { boxRect, inReading, type Scene } from './scene.ts';
 
 const read = (value: unknown, name = 'x.diagram.json'): DiagramDoc => {
   const out = readDiagramDoc(typeof value === 'string' ? value : JSON.stringify(value), name);
@@ -15,7 +15,7 @@ const read = (value: unknown, name = 'x.diagram.json'): DiagramDoc => {
 };
 
 const scene = (doc: DiagramDoc, narrow = false) => {
-  const view = drawn(doc, undefined, [], []);
+  const view = slimmed(drawn(doc, undefined, [], []), narrow);
   const made = formScene(view, narrow) as Scene;
   const boxes = view.nodes.map((n) => ({ id: n.id, ...boxRect(made.positions[n.id] as Rect, n) }));
   return { view, made, boxes };
@@ -85,6 +85,12 @@ describe('a sequence', () => {
       ];
       expect(collisions(written)).toEqual([]);
     }
+  });
+
+  it('stands three participants whole on a phone, at the size its words read', () => {
+    const { made } = scene(read(talk), true);
+    // 390 px less the margins the canvas keeps.
+    expect(made.bounds.w * made.least).toBeLessThanOrEqual(370);
   });
 
   it('draws a message to itself as a loop, and a frame round its own messages only', () => {
@@ -239,5 +245,39 @@ describe('a form', () => {
       boxRect({ x: 0, y: 0 }, pictured(view, pictures).nodes[0] as never).h;
     expect(tall({ 'a.png': 7 })).toBeGreaterThan(tall({}));
     expect(tall({})).toBe(tall(undefined));
+  });
+});
+
+describe('the order a form is read in', () => {
+  const read_ = (doc: DiagramDoc, narrow: boolean) => {
+    const { view, made } = scene(doc, narrow);
+    return inReading(made, view.nodes).map((i) => ('text' in i ? i.text.text : i.node.id));
+  };
+
+  it('reads each date before its box, down a phone and across a desk', () => {
+    const doc = read({
+      format: 1,
+      view: 'timeline',
+      nodes: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `n${n}`, label: 'x', when: `día ${n}` })),
+    });
+    const said = [1, 2, 3, 4, 5, 6].flatMap((n) => [`día ${n}`, `n${n}`]);
+    expect(read_(doc, false)).toEqual(said);
+    expect(read_(doc, true)).toEqual(said);
+  });
+
+  it("reads each row's name before its cells", () => {
+    const doc = read({
+      format: 1,
+      view: 'compare',
+      zones: [{ id: 'a' }, { id: 'b' }],
+      nodes: [
+        { id: 'a1', zone: 'a', row: 'Costo' },
+        { id: 'b1', zone: 'b', row: 'Costo' },
+        { id: 'a2', zone: 'a', row: 'Trabajo' },
+        { id: 'b2', zone: 'b', row: 'Trabajo' },
+      ],
+    });
+    for (const narrow of [false, true])
+      expect(read_(doc, narrow)).toEqual(['Costo', 'a1', 'b1', 'Trabajo', 'a2', 'b2']);
   });
 });

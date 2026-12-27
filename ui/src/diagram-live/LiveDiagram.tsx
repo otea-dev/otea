@@ -12,12 +12,12 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import type { Pin } from './Box.tsx';
 import { boxHeight } from './box-size.ts';
-import { type Asking, Card, type CardActions, type Mine, type Said } from './Card.tsx';
+import { type Asking, Card, type CardActions, type Mine, type Said, styleWord } from './Card.tsx';
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
-import { formScene } from './forms/form.ts';
+import { formScene, slimmed } from './forms/form.ts';
 import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
@@ -294,7 +294,8 @@ export default function LiveDiagram({
     () => pictured(drawn(doc, undefined, [], proposals), pictures),
     [doc, proposals, pictures],
   );
-  const view = final ? final_view : compared_view;
+  const drawnView = final ? final_view : compared_view;
+  const view = useMemo(() => slimmed(drawnView, phone), [drawnView, phone]);
 
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
   const large = doc.nodes.length > LARGE;
@@ -1313,8 +1314,10 @@ export default function LiveDiagram({
         </div>
       ) : null}
 
-      {/* In a Mermaid sequence a dashed message is a reply: «no espera» would not be true of it. */}
-      {!phone && !view.mermaid && asWritten.some((e) => e.style && e.style !== 'sync') ? (
+      {/* What each stroke in use is; a Mermaid flowchart's dashes say nothing Otea knows. */}
+      {!phone &&
+      (view.form === 'sequence' || !view.mermaid) &&
+      asWritten.some((e) => e.style && e.style !== 'sync') ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
             .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))
@@ -1323,7 +1326,7 @@ export default function LiveDiagram({
                 <svg width="26" height="4" aria-hidden="true">
                   <line x1="1" y1="2" x2="25" y2="2" />
                 </svg>
-                {t(`live.style.${s}`)}
+                {styleWord(s, view.form === 'sequence')}
               </li>
             ))}
         </ul>

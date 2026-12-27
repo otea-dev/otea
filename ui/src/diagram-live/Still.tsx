@@ -6,9 +6,9 @@ import { compareDiagrams, type DiagramDoc } from '../../../src/core/diagram.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { type DiagramLayout, fetchDiagram, fetchDiagramLayout, fetchDiagramLooks } from '../api.ts';
 import { usePhone } from '../hooks.ts';
-import { boxHeight } from './box-size.ts';
+import { boxHeight, boxWidth } from './box-size.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
-import { formScene } from './forms/form.ts';
+import { formScene, slimmed } from './forms/form.ts';
 import { handsDrawn, madeFor } from './hand.ts';
 import {
   arrange,
@@ -76,7 +76,7 @@ export default function Still({
   picking,
   canvas,
   onZoom = none,
-  least,
+  readable,
 }: {
   item: string;
   file: string;
@@ -89,8 +89,9 @@ export default function Still({
   picking?: boolean | undefined;
   canvas?: Ref<CanvasHandle>;
   onZoom?: (percent: number) => void;
-  // Never drawn smaller than this: where its frame is narrower, only its start shows.
-  least?: number;
+  // A form's words never smaller than it opens with: where its frame is narrower, only its start
+  // shows.
+  readable?: boolean;
 }) {
   const kept = useKept(item, file);
   const phone = usePhone();
@@ -99,16 +100,19 @@ export default function Still({
   const pictures = usePictures(item, file, doc);
   const view = useMemo(
     () =>
-      pictured(
-        drawn(
-          doc,
-          undefined,
-          changes.filter((c) => c.change === 'added'),
-          [],
+      slimmed(
+        pictured(
+          drawn(
+            doc,
+            undefined,
+            changes.filter((c) => c.change === 'added'),
+            [],
+          ),
+          pictures,
         ),
-        pictures,
+        phone,
       ),
-    [doc, changes, pictures],
+    [doc, changes, pictures, phone],
   );
   const scene = useMemo(() => formScene(view, phone), [view, phone]);
   const positions = useMemo<Positions>(() => {
@@ -145,7 +149,7 @@ export default function Still({
     union([
       ...view.nodes.flatMap((n) => {
         const p = spotOf(positions, n.id);
-        return p ? [{ x: p.x, y: p.y, w: BOX.w, h: boxHeight(n) }] : [];
+        return p ? [{ x: p.x, y: p.y, w: boxWidth(n), h: boxHeight(n) }] : [];
       }),
       ...zoneRects(view.nodes, view.zones, positions).values(),
     ]);
@@ -154,7 +158,7 @@ export default function Still({
     ? {}
     : {
         aspectRatio: `${all.w + EDGE * 2} / ${all.h + EDGE * 2}`,
-        minWidth: least && (all.w + EDGE * 2) * least,
+        minWidth: readable && scene ? (all.w + EDGE * 2) * scene.least : undefined,
       };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps a press from the canvas

@@ -2,7 +2,7 @@
 
 import { memo, type Ref } from 'react';
 import { t } from '../i18n/i18n.ts';
-import { boxHeight } from './box-size.ts';
+import { boxHeight, boxWidth } from './box-size.ts';
 import type { Size, View } from './camera.ts';
 import { BOX, type Positions, type Rect, spotOf } from './layout.ts';
 import type { Dressed } from './looks.ts';
@@ -94,7 +94,7 @@ export const Minimap = memo(function Minimap({
             data-mine={n.mine.length ? true : undefined}
             x={p.x}
             y={p.y}
-            width={BOX.w}
+            width={boxWidth(n)}
             height={boxHeight(n)}
             rx={12}
           />

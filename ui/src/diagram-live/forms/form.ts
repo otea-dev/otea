@@ -13,3 +13,9 @@ export function formScene(view: Drawn, narrow: boolean): Scene | undefined {
   if (view.form === 'compare') return compareScene(view, narrow);
   return undefined;
 }
+
+// The boxes as the form draws them: on a phone a sequence's participants are narrow heads.
+export const slimmed = (view: Drawn, narrow: boolean): Drawn =>
+  narrow && view.form === 'sequence'
+    ? { ...view, nodes: view.nodes.map((n) => ({ ...n, slim: true })) }
+    : view;

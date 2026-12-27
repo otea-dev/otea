@@ -279,6 +279,35 @@ describe('a form whose order places its boxes', () => {
     expect(root.querySelector('.rv-card-form [data-form="sequence"]')).not.toBeNull();
   });
 
+  it('says what each stroke of a sequence is, and never that a reply does not wait', async () => {
+    const talk: DiagramDoc = {
+      ...doc,
+      view: 'sequence',
+      edges: [
+        { id: 'e1', from: 'api', to: 'db', label: 'asks' },
+        { id: 'e2', from: 'db', to: 'api', label: 'answers', style: 'async' },
+      ],
+    };
+    const { root } = await open({ changes: [] }, {}, talk);
+    const key = root.querySelector('.dl-key')?.textContent;
+    expect(key).toContain('reply or notice');
+    expect(key).not.toContain('wait');
+  });
+
+  it('names the row of a box of a comparison on its card', async () => {
+    const { root } = await open(
+      { changes: [] },
+      {},
+      {
+        ...doc,
+        view: 'compare',
+        nodes: doc.nodes.map((n) => ({ ...n, row: 'Cost a month' })),
+      },
+    );
+    await select(root, 'api');
+    expect(card(root).textContent).toContain('Cost a month');
+  });
+
   it('offers it for the same file as a flow', async () => {
     const { root } = await open({ changes: [], saved }, {});
     expect(box(root, 'api').style.transform).toContain('900px');

@@ -5,7 +5,7 @@
 import { boxHeight } from '../box-size.ts';
 import { BOX, type Positions, setSpot } from '../layout.ts';
 import type { DrawnNode } from '../model.ts';
-import { boundsOf, type Line, linesIn, type Ordered, type Scene } from './scene.ts';
+import { boundsOf, LEAST, type Line, linesIn, type Ordered, type Scene } from './scene.ts';
 
 export const COMPARE = {
   gap: 28,
@@ -140,5 +140,5 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
     areas: [],
     heads: { boxes: new Set<string>(), texts: heads, top: headTop - 6, foot: 4 },
   };
-  return { ...scene, bounds: boundsOf(scene, nodes) };
+  return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
 }

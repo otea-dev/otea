@@ -234,6 +234,13 @@ const STYLES = ['sync', 'async', 'secret'] as const;
 
 // Which message of the sequence it is, the frames it is in and how it travels, as far as the file
 // says it.
+// How a stroke is said: in a sequence it is a message or what answers or tells, not a call that
+// waits or does not.
+export const styleWord = (style: 'sync' | 'async' | 'secret', sequence: boolean): string =>
+  sequence && style !== 'secret'
+    ? t(style === 'sync' ? 'live.stroke.message' : 'live.stroke.reply')
+    : t(`live.style.${style}`);
+
 export function messageWords(drawn: Drawn, edge: DrawnEdge): string {
   const at = drawn.edges.findIndex((e) => e.id === edge.id);
   const place = (id: string) => drawn.edges.findIndex((e) => e.id === id);
@@ -241,7 +248,7 @@ export function messageWords(drawn: Drawn, edge: DrawnEdge): string {
   return [
     t('live.message', { n: at + 1, of: drawn.edges.length }),
     edge.arrow === 'cross' ? t('live.message.lost') : '',
-    !drawn.mermaid && edge.style && edge.style !== 'sync' ? t(`live.style.${edge.style}`) : '',
+    edge.style && edge.style !== 'sync' ? styleWord(edge.style, true) : '',
     ...inside.map((f) =>
       t('live.message.in', {
         what: [t(`live.frame.${f.kind}`), f.label].filter(Boolean).join(' · '),
@@ -303,8 +310,10 @@ export function Card({
         <p className="dl-card-kind" data-hue={node ? dressed?.hue : undefined}>
           {node && dressed?.icon ? <Glyph icon={dressed.icon} /> : null}
           {node
-            ? [kindWord(node.kind), zoneName(node.zone)].filter(Boolean).join(' · ')
-            : (message ?? `${t('live.card.edge')} · ${t(`live.style.${edge?.style ?? 'sync'}`)}`)}
+            ? // In a comparison a box is its option's answer to a row: both are named.
+              [kindWord(node.kind), zoneName(node.zone), node.row].filter(Boolean).join(' · ')
+            : (message ??
+              `${t('live.card.edge')} · ${styleWord(edge?.style ?? 'sync', drawn.form === 'sequence')}`)}
         </p>
         <button
           type="button"
@@ -374,10 +383,10 @@ export function Card({
               <span>{t('live.card.how')}</span>
               <Choose
                 label={t('live.field.style')}
-                value={t(`live.style.${edge.style ?? 'sync'}`)}
+                value={styleWord(edge.style ?? 'sync', drawn.form === 'sequence')}
                 options={STYLES.map((s) => ({
                   value: s,
-                  word: t(`live.style.${s}`),
+                  word: styleWord(s, drawn.form === 'sequence'),
                   on: s === (edge.style ?? 'sync'),
                 }))}
                 onPick={(v) => actions.restyle(edge.id, v as EdgeStyle)}

@@ -45,30 +45,45 @@ export function wrapText(text: string, chars: number): string[] {
 
 // The lines a box shows: its description's own lines (or « • » parts) as a list, long ones wrapped;
 // past DETAIL_MAX the last one says there is more.
-export function detailLines(description: string | undefined): DetailLine[] {
+export function detailLines(
+  description: string | undefined,
+  chars: number = DETAIL_CHARS,
+): DetailLine[] {
   const parts = (description ?? '')
     .split(/\r?\n|\s+[•·]\s+/)
     .map((part) => part.replace(BULLET, '').trim())
     .filter(Boolean);
   const list = parts.length > 1;
   const lines = parts.flatMap((part) =>
-    wrapText(part, DETAIL_CHARS).map((text, i) => ({ text, bullet: list && i === 0 })),
+    wrapText(part, chars).map((text, i) => ({ text, bullet: list && i === 0 })),
   );
   if (lines.length <= DETAIL_MAX) return lines;
   const kept = lines.slice(0, DETAIL_MAX);
   const last = kept[DETAIL_MAX - 1] as DetailLine;
-  kept[DETAIL_MAX - 1] = { ...last, text: `${last.text.slice(0, DETAIL_CHARS - 1)}…` };
+  kept[DETAIL_MAX - 1] = { ...last, text: `${last.text.slice(0, chars - 1)}…` };
   return kept;
 }
 
 // What a picture takes in its box, under the words; it is shown whole in that room.
 export const PICTURE = 112;
 
+// A participant's head on a phone: narrow, so three stand side by side.
+export const SLIM = { w: 128, chars: 15 } as const;
+
+export const boxWidth = (node: { slim?: boolean | undefined }): number =>
+  node.slim ? SLIM.w : BOX.w;
+
+export const linesOf = (node: {
+  description?: string | undefined;
+  slim?: boolean | undefined;
+}): DetailLine[] => detailLines(node.description, node.slim ? SLIM.chars : DETAIL_CHARS);
+
 export function boxHeight(node: {
   description?: string | undefined;
   picture?: number | undefined;
+  slim?: boolean | undefined;
 }): number {
-  const lines = detailLines(node.description).length;
+  const lines = linesOf(node).length;
   if (node.picture !== undefined) return DETAIL_HEAD + lines * DETAIL_LINE + PICTURE + DETAIL_PAD;
   return lines ? DETAIL_HEAD + lines * DETAIL_LINE + DETAIL_PAD : BOX.h;
 }

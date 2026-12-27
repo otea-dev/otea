@@ -1446,6 +1446,8 @@ export const detail = {
   'live.frame.together': 'At the same time',
   'live.frame.or': 'or',
   'live.frame.and': 'and also',
+  'live.stroke.message': 'message',
+  'live.stroke.reply': 'reply or notice',
   'live.message': 'Message {n} of {of}',
   'live.message.lost': 'never arrives',
   'live.message.in': 'inside “{what}”',

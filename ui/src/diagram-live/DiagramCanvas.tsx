@@ -17,7 +17,7 @@ import { t } from '../i18n/i18n.ts';
 import { F } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { Box, mineTag, type Pin } from './Box.tsx';
-import { boxHeight } from './box-size.ts';
+import { boxHeight, boxWidth } from './box-size.ts';
 import {
   COLUMN_MOST,
   clampK,
@@ -34,7 +34,7 @@ import {
 } from './camera.ts';
 import { selectOnce } from './focus.ts';
 import { FormShapes, FormText } from './forms/FormLayer.tsx';
-import { type Scene, signOf } from './forms/scene.ts';
+import { inReading, type Scene, signOf } from './forms/scene.ts';
 import { type Grip, Grips, gripOf, withoutTurn } from './Grips.tsx';
 import {
   addBreak,
@@ -182,13 +182,18 @@ const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 const SNAP = 7;
 
 // A box where it stands, as tall as it is; a taller one is a plain sheet, with no shape's edge.
-const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>, h: number = BOX.h): Shaped => ({
+const rectOf = (
+  p: Point,
+  shape?: Pick<Shaped, 'edge' | 'bleed'>,
+  h: number = BOX.h,
+  w: number = BOX.w,
+): Shaped => ({
   x: p.x,
   y: p.y,
-  w: BOX.w,
+  w,
   h,
-  edge: h === BOX.h ? shape?.edge : undefined,
-  bleed: h === BOX.h ? shape?.bleed : undefined,
+  edge: h === BOX.h && w === BOX.w ? shape?.edge : undefined,
+  bleed: h === BOX.h && w === BOX.w ? shape?.bleed : undefined,
 });
 
 const UNWIRED: Map<string, Route> = new Map();
@@ -203,7 +208,9 @@ const WHY = { char: 7.4, line: 21, gap: 16, least: 420 };
 function captionOf(why: string | undefined, drawing: Rect, narrow: boolean): Rect | undefined {
   if (!why) return undefined;
   // On a phone a width that fits its screen at the size the drawing opens at.
-  const w = narrow ? 300 : Math.max(WHY.least, Math.min(drawing.w, 720));
+  const w = narrow
+    ? Math.min(400, Math.max(300, drawing.w))
+    : Math.max(WHY.least, Math.min(drawing.w, 720));
   const lines = Math.ceil(((why.length + 14) * WHY.char) / w);
   const h = lines * WHY.line;
   return { x: drawing.x, y: drawing.y - h - WHY.gap, w, h };
@@ -270,7 +277,11 @@ export function DiagramCanvas({
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = spotOf(positions, n.id);
-      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n)));
+      if (p)
+        m.set(
+          n.id,
+          rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n), boxWidth(n)),
+        );
     }
     return m;
   }, [nodes, positions, dressed]);
@@ -563,9 +574,10 @@ export function DiagramCanvas({
       const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
       const free = size.current.w - room.left - room.right;
       const tall = size.current.h - room.top - room.bottom;
-      fitted.current = all.k >= OPENS || !size.current.w;
+      const { least } = sceneNow.current;
+      fitted.current = all.k >= least || !size.current.w;
       if (fitted.current) return all;
-      const k = Math.max(OPENS, Math.min(1, free / r.w));
+      const k = Math.max(least, Math.min(1, free / r.w));
       const at = {
         k,
         x: r.w * k <= free ? room.left + (free - r.w * k) / 2 - r.x * k : room.left - r.x * k,
@@ -674,7 +686,9 @@ export function DiagramCanvas({
         if (!r) return;
         fitted.current = false;
         opened.current = false;
-        const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : 0.6));
+        // A form's words keep their least size on screen.
+        const least = sceneNow.current?.least ?? 0.6;
+        const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : least));
         const i = insetNow.current;
         const room = fitView(r, size.current, i, k);
         flyTo(room);
@@ -798,7 +812,7 @@ export function DiagramCanvas({
     if (!desk.current || !fitted.current) return;
     const to = fitted_();
     // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
-    if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
+    if (to.k >= Math.min(view.current.k, sceneNow.current?.least ?? OPENS)) flyTo(to, 440);
     else fitted.current = false;
   }, [room, flyTo, fitted_, fitRoom, makeRoom]);
 
@@ -1589,10 +1603,6 @@ export function DiagramCanvas({
             {drawn.why}
           </p>
         ) : null}
-        {scene?.texts.map((text) =>
-          scene.heads.texts.has(text.key) ? null : <FormText key={text.key} text={text} />,
-        )}
-        {nodes.map((n) => (scene?.heads.boxes.has(n.id) ? null : box(n)))}
         {sticky && scene ? (
           <div ref={heads} className="dl-heads">
             <div
@@ -1604,12 +1614,39 @@ export function DiagramCanvas({
                 height: 4000 + scene.heads.foot - scene.heads.top,
               }}
             />
+            {/* A group's name, said again for the eye where its heads stay. */}
+            {scene.heads.boxes.size
+              ? scene.grounds.map((g) =>
+                  g.named ? (
+                    <p
+                      key={`head:${g.key}`}
+                      className="dl-head-zone"
+                      data-hue={zoneHues.get(g.zone)}
+                      title={zoneName(g.zone)}
+                      style={{
+                        left: g.rect.x + 4,
+                        top: g.rect.y + 6,
+                        width: g.rect.w - 8,
+                        margin: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {zoneName(g.zone)}
+                    </p>
+                  ) : null,
+                )
+              : null}
             {scene.texts.map((text) =>
               scene.heads.texts.has(text.key) ? <FormText key={text.key} text={text} /> : null,
             )}
             {nodes.map((n) => (scene.heads.boxes.has(n.id) ? box(n) : null))}
           </div>
         ) : null}
+        {scene
+          ? inReading(scene, nodes).map((item) =>
+              'text' in item ? <FormText key={item.text.key} text={item.text} /> : box(item.node),
+            )
+          : nodes.map(box)}
         <svg className="dl-over" width="1" height="1" aria-hidden="true">
           <path ref={over} className="dl-drawing" />
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />

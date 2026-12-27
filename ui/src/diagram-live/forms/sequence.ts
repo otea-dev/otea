@@ -4,29 +4,33 @@
 // over anything else.
 
 import type { Frame, SeqNote } from '../../../../src/core/diagram.ts';
-import { boxHeight } from '../box-size.ts';
-import { BOX, type Positions, setSpot } from '../layout.ts';
+import { boxHeight, boxWidth } from '../box-size.ts';
+import { BOX, type Positions, type Rect, setSpot } from '../layout.ts';
 import type { DrawnEdge, Point } from '../model.ts';
 import type { Route } from '../route.ts';
-import { boundsOf, type Line, linesIn, type Ordered, runsOf, type Scene, signOf } from './scene.ts';
-
-// `frame` and `branch`: the frame a note stands in and which of its parts, where the file says so.
-export type PlacedNote = SeqNote & { frame?: string; branch?: number };
+import {
+  boundsOf,
+  LEAST,
+  type Line,
+  linesIn,
+  type Ordered,
+  runsOf,
+  type Scene,
+  signOf,
+  WORD,
+} from './scene.ts';
 
 export const SEQ = {
-  pitch: 256,
-  narrowPitch: 232,
-  // A line of a message's words, and about the width of one of its characters.
-  line: 16,
-  narrowLine: 19,
-  char: 6.4,
-  narrowChar: 7.5,
+  pitch: 240,
+  // Narrow heads (box-size.ts), so three participants are a phone's width.
+  narrowPitch: 140,
   selfOut: 44,
   selfDown: 26,
 } as const;
 
 // What a frame takes round the lifelines it holds, and more for each frame inside it.
 const FRAME_PAD = 96;
+const NARROW_FRAME_PAD = 60;
 const NEST = 10;
 
 const arrowHead = (at: Point, way: 1 | -1, kind: DrawnEdge['arrow']): string => {
@@ -62,15 +66,21 @@ function spansOf(frames: readonly Frame[], index: ReadonlyMap<string, number>): 
 }
 
 export function sequenceScene(
-  view: Ordered & { frames?: readonly Frame[]; notes?: readonly PlacedNote[] },
+  view: Ordered & { frames?: readonly Frame[]; notes?: readonly SeqNote[] },
   narrow: boolean,
 ): Scene {
   const { nodes, edges } = view;
   const pitch = narrow ? SEQ.narrowPitch : SEQ.pitch;
-  const line = narrow ? SEQ.narrowLine : SEQ.line;
-  const char = narrow ? SEQ.narrowChar : SEQ.char;
+  const { line, char } = WORD;
+  const pad = narrow ? NARROW_FRAME_PAD : FRAME_PAD;
+  const head_ = nodes[0] ? boxWidth(nodes[0]) : BOX.w;
+  const around = narrow ? 5 : 10;
+  // With more than three on a phone the drawing is moved across, and a long message's words stay
+  // near where it leaves.
+  const across = narrow && nodes.length > 3;
   const column = new Map(nodes.map((n, i) => [n.id, i]));
-  const centre = (id: string) => (column.get(id) ?? 0) * pitch + BOX.w / 2;
+  const centre = (id: string) => (column.get(id) ?? 0) * pitch + head_ / 2;
+  const hanging: Rect[] = [];
 
   // ---- the heads: their feet in line, so the lifelines start together ----
   const positions: Positions = {};
@@ -86,8 +96,8 @@ export function sequenceScene(
     if (!run.zone) continue;
     grouped = true;
     const first = column.get(run.ids[0] as string) as number;
-    const x = first * pitch - 10;
-    const w = (run.ids.length - 1) * pitch + BOX.w + 20;
+    const x = first * pitch - around;
+    const w = (run.ids.length - 1) * pitch + head_ + around * 2;
     grounds.push({
       key: `${run.zone}:${i}`,
       zone: run.zone,
@@ -111,10 +121,10 @@ export function sequenceScene(
       const a = centre(e.from);
       const b = centre(e.to);
       lo = Math.min(lo, a, b);
-      hi = Math.max(hi, a, b, e.from === e.to ? a + pitch - FRAME_PAD - 8 : b);
+      hi = Math.max(hi, a, b, e.from === e.to ? a + pitch - pad - 8 : b);
     }
-    lo -= FRAME_PAD;
-    hi += FRAME_PAD;
+    lo -= pad;
+    hi += pad;
     for (const inner of span.inner) {
       const r = widthOf(inner);
       lo = Math.min(lo, r.lo - NEST);
@@ -139,9 +149,10 @@ export function sequenceScene(
   const writeNote = ({ note, n }: (typeof notes)[number]) => {
     const columns = note.over.flatMap((id) => column.get(id) ?? []);
     if (!columns.length) return;
-    const lo = Math.min(...columns) * pitch + BOX.w / 2;
-    const hi = Math.max(...columns) * pitch + BOX.w / 2;
-    const half = (lo === hi ? Math.min(pitch - 28, 220) : 180) / 2;
+    const lo = Math.min(...columns) * pitch + head_ / 2;
+    const hi = Math.max(...columns) * pitch + head_ / 2;
+    // Over one participant, about its head's room; over several, past the outer lifelines.
+    const half = lo === hi ? (narrow ? 68 : 106) : narrow ? 64 : 90;
     const x = lo - half;
     const w = hi - lo + half * 2;
     const rows = linesIn(note.text, w - 24, char);
@@ -187,7 +198,7 @@ export function sequenceScene(
   const header = (span: Span) => {
     const { lo, hi } = wide.get(span) as { lo: number; hi: number };
     const label = span.frame.label ?? '';
-    const rows = label ? linesIn(label, hi - lo - 170, char).length : 1;
+    const rows = label ? linesIn(label, Math.max(120, hi - lo - 170), char).length : 1;
     const h = rows * line + 10;
     texts.push({
       key: `frame:${span.frame.id}`,
@@ -219,10 +230,10 @@ export function sequenceScene(
       const span = self ? 1 : Math.abs((column.get(e.to) ?? 0) - (column.get(e.from) ?? 0));
       // On a narrow window the words of a long one start where it leaves, to be read without
       // going after its middle.
-      const leftward = narrow && !self && span > 1;
+      const leftward = across && !self && span > 1;
       const room = self
         ? pitch - SEQ.selfOut - 14
-        : Math.min(span * pitch, narrow ? pitch * 1.5 : span * pitch) - 28;
+        : Math.min(span * pitch, across ? pitch * 1.5 : span * pitch) - 16;
       const text = e.label ? linesIn(signOf(e) + e.label, room, char) : [];
       const block = text.length * line;
       const arrowY = y + Math.max(block, 8) + 8;
@@ -241,6 +252,8 @@ export function sequenceScene(
         d = `M${a} ${arrowY}H${out - 8}Q${out} ${arrowY} ${out} ${arrowY + 8}V${arrowY + SEQ.selfDown - 8}Q${out} ${arrowY + SEQ.selfDown} ${out - 8} ${arrowY + SEQ.selfDown}H${a}`;
         head = arrowHead(points[3] as Point, -1, e.arrow);
         label = { x: a + 8, y: arrowY - 6 - block / 2, vertical: false };
+        const wide_ = Math.max(0, ...text.map((t) => t.length)) * char;
+        hanging.push({ x: a + 8, y, w: wide_, h: block });
       } else {
         points = [
           { x: a, y: arrowY },
@@ -341,5 +354,5 @@ export function sequenceScene(
       foot: 2,
     },
   };
-  return { ...scene, bounds: boundsOf(scene, nodes) };
+  return { ...scene, bounds: boundsOf(scene, nodes, hanging), least: LEAST };
 }

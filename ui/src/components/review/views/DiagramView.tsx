@@ -415,7 +415,7 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
                   doc={form.doc}
                   before={form.before}
                   // Read as a part, as a flow's card is, rather than whole and unreadable.
-                  least={0.6}
+                  readable
                 />
               </Suspense>
             </div>

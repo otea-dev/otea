@@ -50,7 +50,7 @@
   text-align: center;
 }
 .dl-form-text[data-kind="when"] {
-  font: italic 400 13px / 17px var(--serif);
+  font: italic 400 15px / 19px var(--serif);
 }
 /* on the ground, so the stem passes behind the words */
 .dl-form-text[data-kind="when"] p span {
@@ -80,7 +80,7 @@
 .dl-form-text[data-kind="branch"] {
   box-sizing: border-box;
   padding: 5px 12px 0;
-  font: italic 400 12.5px / 16px var(--serif);
+  font: italic 400 15px / 19px var(--serif);
 }
 .dl-form-text[data-kind="branch"] {
   padding-top: 0;
@@ -104,15 +104,11 @@
   border: 1px solid var(--rule-2);
   border-radius: 4px 14px 4px 4px;
   background: var(--sheet);
-  font: italic 400 12.5px / 16px var(--serif);
+  font: italic 400 15px / 19px var(--serif);
   text-align: center;
 }
-.dl-view[data-narrow]
-  .dl-form-text:is([data-kind="frame"], [data-kind="branch"], [data-kind="note"]) {
-  font-size: 15px;
-  line-height: 19px;
-}
-.dl-view[data-narrow] .dl-label {
+/* a form's words, the size the geometry measures with (scene.ts) */
+.dl-view[data-form] .dl-label {
   font-size: 15px;
 }
 
@@ -158,7 +154,7 @@
 /* a zone as a period or a group of participants: its name inside, centred */
 .dl-zone-name[data-band] {
   text-anchor: middle;
-  font-size: 14px;
+  font-size: 15px;
   /* a halo of the ground, so the line of time does not strike the name through */
   paint-order: stroke;
   stroke: var(--ground);
@@ -182,6 +178,65 @@
 }
 .dl-heads[data-stuck] .dl-heads-ground {
   visibility: visible;
+}
+/* the group's name, kept with its heads once they stay at the top */
+.dl-head-zone {
+  position: absolute;
+  overflow: hidden;
+  font: italic 400 15px / 19px var(--serif);
+  color: var(--ink-2);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  visibility: hidden;
+}
+.dl-head-zone[data-hue] {
+  color: var(--hue-ink);
+}
+.dl-heads[data-stuck] .dl-head-zone {
+  visibility: visible;
+}
+
+/* a participant's narrow head on a phone: its name alone, on two lines if it takes them */
+.dl-view .dl-world .dl-box[data-slim] {
+  grid-template-columns: minmax(0, 1fr);
+  width: 128px;
+  padding: 0 8px;
+  text-align: center;
+}
+.dl-view .dl-world .dl-box[data-slim] > :is(.dl-glyph, .dl-kind) {
+  display: none;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet {
+  width: 128px;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet path {
+  vector-effect: non-scaling-stroke;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-sheet .dl-face {
+  display: none;
+}
+.dl-view .dl-world .dl-box[data-slim] > :is(.dl-title, .dl-rename) {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  align-self: center;
+  display: -webkit-box;
+  font-size: 15px;
+  line-height: 1.16;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dl-view .dl-world .dl-box[data-slim][data-details] > :is(.dl-title, .dl-rename) {
+  grid-row: 1;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-details {
+  grid-column: 1;
+  text-align: left;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-picture {
+  margin: 4px 0 0;
 }
 
 /* why this form, said once over the drawing, in the agent's words */

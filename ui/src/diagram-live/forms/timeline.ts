@@ -4,17 +4,25 @@
 
 import { boxHeight } from '../box-size.ts';
 import { BOX, type Positions, setSpot } from '../layout.ts';
-import { boundsOf, type Line, linesIn, type Ordered, runsOf, type Scene } from './scene.ts';
+import {
+  boundsOf,
+  LEAST,
+  type Line,
+  linesIn,
+  type Ordered,
+  runsOf,
+  type Scene,
+  WORD,
+} from './scene.ts';
 
 export const TIME = {
-  // Past this many moments the line goes down on the desk too.
-  across: 16,
+  // Past this many moments the line goes down on the desk too: across, it would not fit a window
+  // at the size its words read.
+  across: 10,
   // Up to this many the boxes all stand under the line; past it they take turns over and under.
   oneSide: 4,
   step: 132,
   wideStep: 240,
-  line: 17,
-  char: 7.2,
 } as const;
 
 export const timelineDown = (count: number, narrow: boolean): boolean =>
@@ -36,9 +44,9 @@ function across({ nodes, zones }: Ordered): Scene {
   const dots: Scene['dots'] = [];
   const texts: Scene['texts'] = [];
   const grounds: Scene['grounds'] = [];
-  const rowsOf = (text: string) => linesIn(text, wide - 6, TIME.char).length;
+  const rowsOf = (text: string) => linesIn(text, wide - 6, WORD.char).length;
   // One height for the moments of a side, so their boxes stand in line.
-  const most = Math.max(0, ...nodes.map((n) => (n.when ? rowsOf(n.when) : 0))) * TIME.line;
+  const most = Math.max(0, ...nodes.map((n) => (n.when ? rowsOf(n.when) : 0))) * WORD.line;
   const gap = most ? most + 16 : 26;
   nodes.forEach((n, i) => {
     const x = i * step + BOX.w / 2;
@@ -55,7 +63,7 @@ function across({ nodes, zones }: Ordered): Scene {
       kind: 'stem',
     });
     if (n.when) {
-      const tall = rowsOf(n.when) * TIME.line;
+      const tall = rowsOf(n.when) * WORD.line;
       const at = above ? -half - 8 - tall : half + 8;
       texts.push({
         key: `when:${n.id}`,
@@ -85,7 +93,7 @@ function across({ nodes, zones }: Ordered): Scene {
       });
     at += run.ids.length;
   }
-  return finish(nodes, positions, grounds, lines, dots, texts);
+  return { ...finish(nodes, positions, grounds, lines, dots, texts), across: true };
 }
 
 function down({ nodes, zones }: Ordered): Scene {
@@ -113,14 +121,14 @@ function down({ nodes, zones }: Ordered): Scene {
     for (const id of run.ids) {
       const n = nodes.find((node) => node.id === id) as (typeof nodes)[number];
       if (n.when) {
-        const tall = linesIn(n.when, BOX.w, TIME.char).length * TIME.line;
+        const tall = linesIn(n.when, BOX.w, WORD.char).length * WORD.line;
         texts.push({
           key: `when:${id}`,
           kind: 'when',
           rect: { x, y, w: BOX.w, h: tall },
           text: n.when,
         });
-        dots.push({ x: 0, y: y + TIME.line / 2 });
+        dots.push({ x: 0, y: y + WORD.line / 2 });
         y += tall + 6;
       } else dots.push({ x: 0, y: y + BOX.h / 2 });
       setSpot(positions, id, { x, y });
@@ -160,5 +168,5 @@ function finish(
     areas: [],
     heads: { boxes: new Set<string>(), texts: new Set<string>(), top: 0, foot: 0 },
   };
-  return { ...scene, bounds: boundsOf(scene, nodes) };
+  return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
 }
