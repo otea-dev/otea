@@ -37,6 +37,7 @@ import type { Actor } from '../core/item.ts';
 import { markLines, type PictureMarks } from '../core/marks.ts';
 import { checkMarks } from '../core/marks-check.ts';
 import { plainLine, quoteAgent } from '../core/quote.ts';
+import { drawingWord } from '../core/said-diagrams.ts';
 import { clockText, timeText } from '../core/time.ts';
 import type { NoteCode } from '../core/topics.ts';
 import { selectTakeovers } from '../store/assistant.ts';
@@ -90,7 +91,7 @@ import { DiskFile, type FileContent, sha256Of } from './file-content.ts';
 import { type Clock, requireItem, requireWritableItem, systemClock } from './items.ts';
 import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
-import { projectLanguage } from './project-language.ts';
+import { projectLanguage, storedProjectLang } from './project-language.ts';
 import {
   placeAssistantTopics,
   placeByItem,
@@ -664,7 +665,7 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
     asks !== undefined &&
     (checked.options.length > 0 || action !== undefined || input.optionText?.length)
   )
-    invalid('Not said: --diagram-style brings its own four answers, give only the question');
+    invalid('Not said: --diagram-style brings its own two answers, give only the question');
   // A card's first button is named by what it does, in the project's language.
   const options =
     asks === undefined
@@ -1554,7 +1555,11 @@ export function turnsOfItem(ctx: Context, item: string): FromMessage[] {
       at: message.at,
       author: message.author,
       kind: message.kind,
-      snippet: messageSnippet(message.text),
+      snippet: messageSnippet(
+        message.text,
+        undefined,
+        drawingWord(storedProjectLang(ctx.db) ?? 'en'),
+      ),
       ...(files === 0 ? {} : { files }),
     };
   });

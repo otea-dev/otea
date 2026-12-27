@@ -3,10 +3,11 @@
 // (looks.ts). Its size is its words' (box-size.ts), never a look's: a box with details is a sheet,
 // since a pill or a drum cannot hold a list.
 
-import { memo, useRef } from 'react';
+import { memo, useRef, useState } from 'react';
 import type { BoxShape, Hue, IconName } from '../../../src/core/diagram-look.ts';
+import { evidenceFileUrl } from '../api.ts';
 import { t } from '../i18n/i18n.ts';
-import { BOX, boxHeight, detailLines, sheetPath } from './box-size.ts';
+import { BOX, boxHeight, boxWidth, linesOf, sheetPath } from './box-size.ts';
 import { selectOnce } from './focus.ts';
 import { ICON_SET } from './icons.ts';
 import { kindWord } from './kinds.ts';
@@ -28,17 +29,21 @@ function Sheet({
   ring,
   fresh,
   height,
+  slim,
 }: {
   drawing: Outline;
   ring: boolean;
   fresh: boolean;
   height: number;
+  slim: boolean;
 }) {
   const { outline, face, detail } = drawing;
   return (
     <svg
       className="dl-sheet"
       viewBox={`0 0 216 ${height}`}
+      // A narrow head takes its shape's outline narrower, not smaller.
+      preserveAspectRatio={slim ? 'none' : undefined}
       style={height === BOX.h ? undefined : { height }}
       aria-hidden="true"
       data-fresh={fresh || undefined}
@@ -59,6 +64,26 @@ const portAt = (drawing: Outline, side: Side): React.CSSProperties => {
   if (side === 'b') return { marginBottom: depth };
   return side === 'l' ? { marginLeft: depth } : { marginRight: depth };
 };
+
+// The picture whole, never stretched; one that does not load is said in words.
+function Picture({ id, name }: { id: number | string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const alt = t('live.picture', { name });
+  return (
+    <span className="dl-picture">
+      {failed ? (
+        t('live.pictureFailed')
+      ) : (
+        <img
+          src={typeof id === 'number' ? evidenceFileUrl(id) : id}
+          alt={alt}
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      )}
+    </span>
+  );
+}
 
 export type Pin = {
   key: string;
@@ -93,6 +118,8 @@ type Props = {
   renaming: boolean;
   pins: readonly Pin[] | undefined;
   onRenamed: (label: string | undefined) => void;
+  // Named where a reading order points at it.
+  htmlId?: string | undefined;
 };
 
 export const PORTS = ['t', 'r', 'b', 'l'] as const;
@@ -110,21 +137,26 @@ export const Box = memo(function Box({
   renaming,
   pins,
   onRenamed,
+  htmlId,
 }: Props) {
   const mine = mineTag(node);
-  const lines = detailLines(node.description);
+  const lines = linesOf(node);
   const height = boxHeight(node);
   const kind = kindWord(node.kind);
+  const pictured = node.picture !== undefined;
   const said = [
     [kind, node.label].filter(Boolean).join(' '),
+    node.when,
+    node.row,
     ...lines.map((line) => line.text),
+    pictured ? t('live.withPicture') : '',
     zoneName,
     node.mark ? t(`live.mark.${node.mark}`) : '',
     mine ?? '',
   ]
     .filter(Boolean)
     .join(', ');
-  const tall = lines.length > 0;
+  const tall = lines.length > 0 || pictured || height > BOX.h;
   const drawing = tall
     ? { outline: sheetPath(height, shape === 'rect' ? 0 : 12) }
     : outlineOf(node.kind, shape);
@@ -137,14 +169,19 @@ export const Box = memo(function Box({
     // biome-ignore lint/a11y/useSemanticElements: a box holds its own rename field and pins
     <div
       className="dl-box"
+      id={htmlId}
       data-id={node.id}
       data-kind={node.kind}
       data-shape={shown}
       data-hue={hue}
       data-details={tall || undefined}
+      data-picture={pictured || undefined}
+      data-slim={node.slim || undefined}
       data-nokind={!(kind || node.status) || undefined}
       data-noicon={!icon || undefined}
-      data-long={node.label.length > LONG_NAME || undefined}
+      // Where the name is written whole it has one size, however long.
+      data-long={(!node.full && node.label.length > LONG_NAME) || undefined}
+      data-under={node.under !== undefined || undefined}
       data-mark={node.mark}
       data-mine={node.mine.join(' ') || undefined}
       data-sel={selected || undefined}
@@ -164,6 +201,7 @@ export const Box = memo(function Box({
         ring={selected}
         fresh={changed.current}
         height={height}
+        slim={boxWidth(node) !== BOX.w}
       />
       {icon ? <Glyph icon={icon} /> : null}
       {kind || node.status ? (
@@ -190,7 +228,7 @@ export const Box = memo(function Box({
           {node.label}
         </span>
       )}
-      {tall ? (
+      {lines.length ? (
         <span className="dl-details">
           {lines.map((line, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: lines of one text, never reordered
@@ -200,6 +238,7 @@ export const Box = memo(function Box({
           ))}
         </span>
       ) : null}
+      {node.picture === undefined ? null : <Picture id={node.picture} name={node.label} />}
       {node.was ? <del className="dl-was">{t('live.was', { what: node.was })}</del> : null}
       {mine ? (
         <span className="dl-tag mine">{mine}</span>

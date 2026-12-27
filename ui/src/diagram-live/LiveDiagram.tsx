@@ -3,7 +3,8 @@
 // round, which goes with the review's one send-back. The agent's file is never edited here, and what
 // changed between rounds is the server's comparison, never one worked out on the page.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ItemPicture } from '../../../src/app/diagram-looks.ts';
 import type { KeptHand } from '../../../src/core/diagram-hand.ts';
 import type { Hue } from '../../../src/core/diagram-look.ts';
 import { proposalSay } from '../components/review/diagram-say.ts';
@@ -12,12 +13,14 @@ import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
 import type { Pin } from './Box.tsx';
 import { boxHeight } from './box-size.ts';
-import { type Asking, Card, type CardActions, type Mine, type Said } from './Card.tsx';
+import { type Asking, Card, type CardActions, type Mine, type Said, styleWord } from './Card.tsx';
 import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
+import { formBoxes, formScene } from './forms/form.ts';
 import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
+import { ofSystem } from './kinds.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
@@ -36,19 +39,16 @@ import {
 import {
   type ArrowLook,
   type BoxLook,
-  DEFAULT_STYLE,
   dressArrow,
   dressBox,
   fittingLooks,
-  hasLooks,
   type LookChanges,
   type Looks,
   lookChanges,
   lookOn,
   NO_LOOKS,
-  PLAIN_STYLE,
-  type Style,
-  sameStyle,
+  quietZones,
+  wearingPictures,
   withLook,
   withWords,
 } from './looks.ts';
@@ -57,14 +57,19 @@ import {
   keyOf,
   newEdgeId,
   newNodeId,
+  type Pictures,
   type Point,
+  pictured,
   type Target,
   targetOf,
   targetOfProposal,
 } from './model.ts';
 import { ChangesPanel, changeRows, ListPanel } from './Panels.tsx';
 import { StyleDots, StylePanel } from './StylePanel.tsx';
-import { keepStyle, usePreferredStyle } from './style-pref.ts';
+import { StoryBar } from './story/StoryBar.tsx';
+import { StoryLayer } from './story/StoryLayer.tsx';
+import { useStory } from './story/useStory.ts';
+import { useLiking } from './style-pref.ts';
 import { useUnproposed } from './unproposed.ts';
 import './live.css';
 import './looks.css';
@@ -82,6 +87,9 @@ export type LiveDiagramProps = {
   changes?: readonly DiagramChange[] | undefined;
   // Why the round before could not be compared with.
   lost?: string | undefined;
+  // The pictures its boxes name, and those of the round before: the item's evidence by file name.
+  pictures?: Pictures | undefined;
+  wasPictures?: Pictures | undefined;
   mine: readonly Mine[];
   notes: readonly Said[];
   // Where the person put the boxes, and how they shaped arrows by hand, as the server keeps them.
@@ -100,6 +108,8 @@ export type LiveDiagramProps = {
   // How the person chose it to look, kept with the arrangement: told only what changes.
   savedLooks?: Looks | undefined;
   onLooks?: ((changes: LookChanges) => Promise<boolean>) | undefined;
+  // The item's pictures a box may wear, read when the person asks to see them.
+  itemPictures?: ((signal: AbortSignal) => Promise<ItemPicture[]>) | undefined;
   // An agent is at work on the item: what would reach it at once is not offered.
   atWork?: boolean | undefined;
   // True once it is kept; refused, why, in the words to show.
@@ -139,6 +149,8 @@ const placesOf = (at: Positions, ids: readonly string[]): Positions =>
   );
 
 const NO_PATHS: Readonly<Record<string, KeptHand>> = {};
+// Nothing is chosen while a story is told.
+const nothing = () => {};
 
 // What one step changed of the arrows: each one's shape as it is kept, or null for none.
 type Shapes = ReadonlyMap<string, KeptHand | null>;
@@ -152,6 +164,8 @@ export default function LiveDiagram({
   was,
   changes,
   lost,
+  pictures,
+  wasPictures,
   mine,
   notes,
   saved,
@@ -161,6 +175,7 @@ export default function LiveDiagram({
   mayShape,
   savedLooks,
   onLooks,
+  itemPictures,
   atWork,
   onPropose,
   onChange,
@@ -219,7 +234,7 @@ export default function LiveDiagram({
     !phone && toSay ? 'changes' : undefined,
   );
   // «What changed» belongs to the changes: it does not stand over the file alone.
-  const open_panel = panel === 'changes' && final ? undefined : panel;
+  const stands = panel === 'changes' && final ? undefined : panel;
   const [dim, setDim] = useState(false);
   const [found, setFound] = useState('');
   const [percent, setPercent] = useState(100);
@@ -243,9 +258,10 @@ export default function LiveDiagram({
   const [chosen, setChosen] = useState<Looks>();
   const [styling, setStyling] = useState(false);
   const told = useRef(false);
-  // Boxes are carried on the desk; changes are asked for only where the round can take them.
-  const movable = !phone;
-  const editable = movable && !!onPropose;
+  // Boxes are carried on the desk, but not where the order places them (a sequence, a timeline, a
+  // comparison); changes are asked for only where the round can take them.
+  const movable = !phone && !doc.view;
+  const editable = !phone && !!onPropose;
 
   // Another file or version: nothing held from the last one.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when the picture changes
@@ -277,12 +293,33 @@ export default function LiveDiagram({
     return list;
   }, [mine, fresh, drop]);
   const compared_view = useMemo(
-    () => drawn(doc, was, changes ?? [], proposals),
-    [doc, was, changes, proposals],
+    () => pictured(drawn(doc, was, changes ?? [], proposals), pictures, wasPictures),
+    [doc, was, changes, proposals, pictures, wasPictures],
   );
   // The file alone: no removed box or line, no mark and no name it had. The person's own stay.
-  const final_view = useMemo(() => drawn(doc, undefined, [], proposals), [doc, proposals]);
-  const view = final ? final_view : compared_view;
+  const final_view = useMemo(
+    () => pictured(drawn(doc, undefined, [], proposals), pictures),
+    [doc, proposals, pictures],
+  );
+  const drawnView = final ? final_view : compared_view;
+  const looks = chosen ?? savedLooks ?? NO_LOOKS;
+  const view = useMemo(
+    () => formBoxes(wearingPictures(drawnView, looks.boxes), phone),
+    [drawnView, phone, looks.boxes],
+  );
+
+  // The story, played on the drawing as it stands. While it is open nothing is chosen, edited or
+  // listed: it is all there again on leaving.
+  const story = useStory(doc.story, view.edges, id);
+  const telling = story.on;
+  const open_panel = telling ? undefined : stands;
+  useEffect(() => {
+    if (!telling) return;
+    setSelection(new Set());
+    setRenaming(undefined);
+    setStyling(false);
+    setFound('');
+  }, [telling]);
 
   // A large diagram is laid out once the page has painted: what is seen first is never a blank.
   const large = doc.nodes.length > LARGE;
@@ -319,8 +356,14 @@ export default function LiveDiagram({
     [ready, was, doc, stored, shape],
   );
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
+  // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
+  const scene = useMemo(
+    () => (ready ? formScene(quietZones(view, looks.style), phone) : undefined),
+    [ready, view, looks.style, phone],
+  );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
+    if (scene) return scene.positions;
     // The places of the round before are for comparing with it: the file alone is laid out by
     // itself, so no gap is left where a box was.
     const held: Positions = final ? {} : { ...base };
@@ -331,7 +374,7 @@ export default function LiveDiagram({
     const theirs = new Set([...Object.keys(kept), ...moved, ...(drop ? [drop.node] : [])]);
     // What is being put somewhere stands there: the others make way.
     return arrange(view, all, shape, theirs, new Set(drop ? [drop.node] : []));
-  }, [ready, final, base, kept, local, moved, view, changes, drop, shape]);
+  }, [ready, scene, final, base, kept, local, moved, view, changes, drop, shape]);
   // What a shape of each arrow of the file is made for, as the file has it.
   const madeNow = useMemo(() => madeFor(doc.edges), [doc]);
   // What is drawn of what is kept, and the arrows whose shape is set aside. A path is drawn for the
@@ -495,10 +538,9 @@ export default function LiveDiagram({
     [positions, madeNow, arrange_],
   );
   // ---- how it looks: the person's, kept with the arrangement, never a proposal ----
-  const looks = chosen ?? savedLooks ?? NO_LOOKS;
-  const preferred = usePreferredStyle();
-  const usual = preferred ?? DEFAULT_STYLE;
-  const style = looks.style ?? usual;
+  const liking = useLiking();
+  // This diagram's own style, where the person gave it one.
+  const style = looks.style;
   const keepLooks = useCallback(
     (next: Looks) => {
       setChosen(next);
@@ -512,17 +554,10 @@ export default function LiveDiagram({
     past.current.push({ looks });
     keepLooks(next);
   };
-  // The diagram's own style only where it differs from the usual one, so that it follows it.
-  const restyle = (next: Style) =>
-    changeLooks({ ...looks, style: sameStyle(next, usual) ? undefined : next });
-  // Read when the write of the usual style ends, so over the looks as they are by then.
-  const follow = useRef<(kept: Style) => void>(() => {});
-  follow.current = (kept) => {
-    if (looks.style && sameStyle(looks.style, kept)) changeLooks({ ...looks, style: undefined });
-  };
   const dressed = useMemo(
-    () => new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style)])),
-    [view.nodes, looks.boxes, style],
+    () =>
+      new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)])),
+    [view.nodes, looks.boxes, style, liking],
   );
   // The looks chosen for the arrows the file has at those ids.
   const worn = useMemo(() => fittingLooks(looks.arrows, madeNow), [looks.arrows, madeNow]);
@@ -533,9 +568,9 @@ export default function LiveDiagram({
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style.colour ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
       ),
-    [view.zones, style.colour],
+    [view.zones, style],
   );
   const picked = [...selection].map(targetOf);
   const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
@@ -548,6 +583,7 @@ export default function LiveDiagram({
             kind: n.kind,
             dressed: dressed.get(n.id) ?? {},
             own: !!lookOn(looks.boxes, n.id),
+            picture: n.picture,
           },
         ]
       : [];
@@ -571,6 +607,7 @@ export default function LiveDiagram({
       <LookPanel
         boxes={chosenBoxes}
         arrows={chosenArrows}
+        pictures={itemPictures}
         onBoxes={(change) =>
           changeLooks({ ...looks, boxes: withLook<BoxLook>(looks.boxes, boxIds, change) })
         }
@@ -630,6 +667,17 @@ export default function LiveDiagram({
     // Only places and nulls are sent: there is no shape to refuse.
     void onPlace?.(none, paths).then((went) => !went && say(t('live.moveFailed')));
     canvas.current?.fit();
+  };
+
+  // The boxes and arrows of this file the person dressed by hand, and taking just those back.
+  const dressedBoxes = Object.keys(looks.boxes).filter((id) => ofFile.has(id));
+  const dressedArrows = Object.keys(worn).filter((id) => madeNow.has(id));
+  const undress = () => {
+    const boxes = { ...looks.boxes };
+    const arrows = { ...looks.arrows };
+    for (const id of dressedBoxes) delete boxes[id];
+    for (const id of dressedArrows) delete arrows[id];
+    changeLooks({ ...looks, boxes, arrows });
   };
 
   // ---- proposals: notes of the round with no words ----
@@ -791,7 +839,10 @@ export default function LiveDiagram({
 
   function addBox(where: Point) {
     if (fresh) return;
-    const zone = [...zoneRects(view.nodes, view.zones, positions)]
+    const grounds: [string, { x: number; y: number; w: number; h: number }][] = scene
+      ? scene.grounds.map((g) => [g.zone, g.rect])
+      : [...zoneRects(view.nodes, view.zones, positions)];
+    const zone = grounds
       .filter(
         ([, r]) => where.x > r.x && where.x < r.x + r.w && where.y > r.y && where.y < r.y + r.h,
       )
@@ -942,6 +993,8 @@ export default function LiveDiagram({
     const command = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     const picked = [...selection].map(targetOf);
+    // While the story is told the drawing is only looked at (its own keys are StoryBar's).
+    if (telling && (command || !['+', '=', '-', '0'].includes(e.key))) return;
     // What is taken here is marked as taken, so the review around does not act on it too.
     if (command && key === 'z') {
       e.preventDefault();
@@ -1067,13 +1120,26 @@ export default function LiveDiagram({
       </div>
     );
 
+  // What each stroke in use is has its own strip under the drawing, so it covers none of it; a
+  // Mermaid flowchart's dashes say nothing Otea knows.
+  const keyed =
+    !phone &&
+    (view.form === 'sequence' || !view.mermaid) &&
+    asWritten.some((e) =>
+      view.form === 'sequence' || ofSystem(view.nodes)
+        ? e.style && e.style !== 'sync'
+        : e.style === 'secret',
+    );
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the canvas's keys, wherever the focus stands in it
     <div
       className="dl-root"
       data-phone={phone || undefined}
+      data-keyed={keyed || undefined}
       data-card={cardOpen || undefined}
       data-panel={open_panel ? true : undefined}
+      data-story={telling || undefined}
       onKeyDown={keys}
       onFocus={(e) => {
         focused.current = e.target;
@@ -1083,22 +1149,31 @@ export default function LiveDiagram({
     >
       <DiagramCanvas
         ref={canvas}
+        arranged={Object.keys(stored).length > 0}
         drawn={view}
         dressed={dressed}
         arrows={arrowLooks}
         zoneHues={zoneHues}
         positions={positions}
+        scene={scene}
+        narrow={phone}
         stage={`${id}`}
         selection={selection}
         pins={pins}
-        editable={editable}
-        movable={movable}
+        editable={editable && !telling}
+        movable={movable && !telling}
         dimSame={dim && !final}
         renaming={renaming}
         inset={inset}
         column={phone && isList(view.nodes, view.edges, view.zones)}
-        map={!phone}
-        onSelect={select}
+        map={!phone && !telling}
+        onSelect={telling ? nothing : select}
+        onByHand={telling ? story.pause : undefined}
+        overlay={
+          telling ? (
+            <StoryLayer story={story} canvas={canvas} form={view.form} drawing={positions} />
+          ) : undefined
+        }
         onMove={move}
         hands={shapes}
         shapeable={arrowsOfFile}
@@ -1133,7 +1208,7 @@ export default function LiveDiagram({
           onWithdraw={(note) => void withdraw([note])}
           onClose={() => setPanel(undefined)}
         />
-      ) : panel === 'list' ? (
+      ) : open_panel === 'list' ? (
         <ListPanel
           drawn={view}
           onGo={(target) => {
@@ -1244,37 +1319,23 @@ export default function LiveDiagram({
             setStyling(!styling);
           }}
         >
-          <StyleDots colour={style.colour} />
+          <StyleDots
+            colour={style ? style.colour : liking !== 'sober' || view.nodes.some((n) => n.color)}
+          />
           {phone ? null : t('style.button')}
         </Button>
       </div>
 
+      <StoryBar story={story} />
+
       {styling ? (
         <StylePanel
           style={style}
-          usual={!!preferred && sameStyle(style, preferred)}
-          apart={looks.style !== undefined}
-          touched={hasLooks(looks)}
-          onStyle={restyle}
-          onPlain={() =>
-            restyle(
-              !sameStyle(style, PLAIN_STYLE)
-                ? PLAIN_STYLE
-                : sameStyle(usual, PLAIN_STYLE)
-                  ? DEFAULT_STYLE
-                  : usual,
-            )
-          }
-          onMine={() => changeLooks({ ...looks, style: undefined })}
-          onUsual={() => {
-            // Its own style is let go only once the usual one is kept, or it would be lost.
-            void keepStyle(style).then((went) => {
-              if (!went) return say(t('look.notKept'));
-              follow.current(style);
-              say(t('style.kept'));
-            });
-          }}
-          onOriginal={() => changeLooks(NO_LOOKS)}
+          boxes={dressedBoxes.length}
+          arrows={dressedArrows.length}
+          phone={phone}
+          onStyle={(next) => changeLooks({ ...looks, style: next })}
+          onUndress={undress}
           onClose={closeStyle}
         />
       ) : null}
@@ -1293,7 +1354,7 @@ export default function LiveDiagram({
         </div>
       ) : null}
 
-      {!phone && asWritten.some((e) => e.style && e.style !== 'sync') ? (
+      {keyed ? (
         <ul className="dl-key" aria-label={t('live.keysTitle')}>
           {(['sync', 'async', 'secret'] as const)
             .filter((s) => asWritten.some((e) => (e.style ?? 'sync') === s))
@@ -1302,7 +1363,7 @@ export default function LiveDiagram({
                 <svg width="26" height="4" aria-hidden="true">
                   <line x1="1" y1="2" x2="25" y2="2" />
                 </svg>
-                {t(`live.style.${s}`)}
+                {styleWord(s, view)}
               </li>
             ))}
         </ul>
@@ -1338,7 +1399,7 @@ export default function LiveDiagram({
         ) : null}
       </div>
 
-      {single && singleThere ? (
+      {telling ? null : single && singleThere ? (
         <Card
           key={keyOf(single)}
           target={single}

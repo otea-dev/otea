@@ -159,6 +159,7 @@ describe('mcp server', () => {
 
       expect(readOnly.map(({ name }) => name).sort()).toEqual([
         'board',
+        'diagram',
         'events',
         'list',
         'pending',

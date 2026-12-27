@@ -299,6 +299,92 @@ describe('what waits for you, on every surface', () => {
     );
   });
 
+  // The owner's decision: all the boards nobody works are one wait. The server sends one entry that
+  // names them; every surface counts it once, and each board stays reachable from it.
+  it('counts several boards with no agent once, naming the first few and the rest on demand', async () => {
+    const names = ['Errores', 'Cambios', 'Pedidos', 'Docs', 'Tareas', 'Ideas', 'Soporte', 'Web'];
+    const several = entry({
+      kind: 'worker',
+      ref: names[0] ?? '',
+      title: names.join(', '),
+      items: ['E-4', 'C-1'],
+      boards: names.map((board, at) => ({
+        board,
+        items: at === 0 ? ['E-4', 'E-9'] : [`C-${at}`],
+        since: ago(30),
+        text: 'nobody works it',
+      })),
+    });
+    const joined: Pending = {
+      ...pending,
+      entries: entries.map((each) => (each.kind === 'worker' ? several : each)),
+    };
+    expect(waitingCount({ all: items, now: NOW, pending: joined })).toBe(WAITING);
+
+    // With no assistant the person starts the agents: each board has its text to copy.
+    const toca = await draw(<TocaView />, { pending: joined, assistant: null });
+    const sec = toca.querySelector('.sec[data-k="sec:sinagente"] .nv');
+    expect(sec?.getAttribute('data-v')).toBe('1');
+    const rows = toca.querySelectorAll('.row[data-sec="sinagente"]');
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row?.textContent).toContain('8 boards have work and no agent');
+    const named = () => [...(row?.querySelectorAll('.wboards a') ?? [])].map((a) => a.textContent);
+    expect(named()).toEqual(names.slice(0, 3));
+    expect(row?.textContent).toContain('2 items');
+    expect(row?.querySelectorAll('.wboards button[aria-label]')).toHaveLength(3);
+    await press(row?.querySelector('.wboards button[aria-expanded="false"]'));
+    expect(named()).toEqual(names);
+
+    const strip = await draw(<TeEspera pending={joined} onJump={() => undefined} />, {
+      pending: joined,
+    });
+    expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
+    const sum = strip.querySelector('.hb-te-sum')?.textContent ?? '';
+    expect(sum).not.toContain('1 board');
+    expect(sum).toContain('boards where no worker is connected');
+  });
+
+  // With no agent at all, one thing says so: the «No agent connected» card, until the notice of the
+  // boards nobody works is listed, which then carries the card's way to connect one.
+  it('says that nobody is connected once: in the card, or in the notice of the boards', async () => {
+    const openConnect = vi.fn();
+    const none = { ...pending, entries: entries.filter(({ kind }) => kind !== 'worker') };
+    const said = async (read: Pending) => {
+      const toca = await draw(<TocaView />, {
+        pending: read,
+        assistant: null,
+        agents: [],
+        openConnect,
+      });
+      const connect = [...toca.querySelectorAll('.row[data-sec="sinagente"] button')].find(
+        (button) => button.textContent?.includes('Connect an agent'),
+      );
+      const card = toca.querySelector('.noagents')?.closest('.lonely-fold');
+      return { card: card?.hasAttribute('data-show') === true, connect };
+    };
+
+    // Before pending is read the card would flash and fold on every load: it waits for the read.
+    const loading = await draw(<TocaView />, {
+      pending: undefined,
+      pendingLoading: true,
+      assistant: null,
+      agents: [],
+    });
+    expect(loading.querySelector('.noagents')).toBeNull();
+    // Nor is there a number of what waits: it read 0, then a part of it, then the whole.
+    const rail = await draw(<Rail />, { pending: undefined, pendingLoading: true });
+    const row = rail.querySelector('[data-k="toca"], [data-v="toca"]') ?? rail;
+    expect(row.querySelector('.pair')?.textContent ?? '').not.toMatch(/\d/);
+
+    expect(await said(none)).toEqual({ card: true, connect: undefined });
+
+    const listed = await said(pending);
+    expect(listed.card).toBe(false);
+    await press(listed.connect);
+    expect(openConnect).toHaveBeenCalledTimes(1);
+  });
+
   // D-615c59: the question about a review is a decision of its own; its row names the review.
   it('lists the assistant’s question about a review as its own row, naming the review', async () => {
     const toca = await draw(<TocaView />);
@@ -549,7 +635,11 @@ describe('«agents» means the same agents everywhere', () => {
     });
 
     it('says it on Your turn, in the notice of an item that waits for an agent, and on its row', async () => {
-      const toca = await draw(<TocaView />, alone);
+      // The card stands while no notice of the boards is listed (the notice says it then).
+      const toca = await draw(<TocaView />, {
+        ...alone,
+        pending: { ...pending, entries: entries.filter(({ kind }) => kind !== 'worker') },
+      });
       const block = toca.querySelector('.noagents')?.textContent ?? '';
       expect(block).toContain('No worker is connected');
       expect(block).toContain('Your assistant is listening');

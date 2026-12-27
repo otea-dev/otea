@@ -11,7 +11,8 @@ const MOST = 6000;
 const LAST_PACE = 1500;
 const LAST = 0.08;
 
-const DRAWING = /```mermaid[\s\S]*?(\n```|$)/g;
+const DRAWING = /```(?:mermaid|diagram)[\s\S]*?(\n```|$)/g;
+const OPENED = /```(?:mermaid|diagram)/g;
 
 // How many letters are written after `ms` more. The code of a diagram is not read: it is waited for
 // whole and passed over.
@@ -20,7 +21,7 @@ export function writtenAfter(text: string, seen: number, ms: number, over = fals
   const pace = Math.max(over ? LAST_PACE : PACE, Math.min(MOST, waits / (over ? LAST : BEHIND)));
   // A frame's time may read a little before the moment it was asked for: never backwards.
   const next = Math.min(text.length, seen + (Math.max(0, Math.min(100, ms)) / 1000) * pace);
-  const from = text.lastIndexOf('```mermaid', next);
+  const from = [...text.matchAll(OPENED)].findLast((found) => found.index <= next)?.index ?? -1;
   if (from < 0) return next;
   const end = text.indexOf('\n```', from + 4);
   return end >= 0 && end + 4 > next ? end + 4 : next;

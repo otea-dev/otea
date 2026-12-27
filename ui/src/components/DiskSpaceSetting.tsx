@@ -13,6 +13,7 @@ import { Dialog } from '../kit/pop/Dialog.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { sizeLabel } from '../projects.ts';
 import { dayOf } from './evidence/Freed.tsx';
+import { WorkingCopies } from './WorkingCopies.tsx';
 
 // Configuración's disk space (src/app/disk.ts): what the project takes, the time after which closed
 // items free their heavy files, and what waits in the trash to be brought back. «Never» until the
@@ -54,6 +55,7 @@ export function DiskSpaceSetting({
       <>
         {takes}
         <p className="pj-hint">{t('space.local')}</p>
+        <WorkingCopies version={version} connection={connection} />
       </>
     );
   }
@@ -158,6 +160,7 @@ export function DiskSpaceSetting({
         <p className="pj-hint">{t('space.finishing', { count: view.finishing })}</p>
       ) : null}
       {error && asked === undefined ? <p className="action-error t-small">{error}</p> : null}
+      <WorkingCopies version={version} connection={connection} />
       <Confirm
         view={view}
         days={asked}

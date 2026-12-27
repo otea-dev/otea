@@ -9,7 +9,7 @@ import { assistantUnknown } from '../listening.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { askedOf, connectsOf } from '../orb/orb-state.ts';
 import { orbStatusText } from '../orb/orb-words.ts';
-import { permitsAsked, waitingCount } from '../pending.ts';
+import { permitsAsked, waitingCount, waitingRead } from '../pending.ts';
 import { useAssistantWorking } from '../progress.ts';
 import type { Route } from '../selection.ts';
 import { navSheet, useNavSheet } from './nav.ts';
@@ -141,7 +141,7 @@ export function TabBar() {
     <TabBarView
       ref={ref}
       on={tabOn(app.route)}
-      toca={waitingCount(app)}
+      toca={waitingRead(app) ? waitingCount(app) : 0}
       panelOpen={open}
       asked={unreachable ? 0 : asked}
       status={orbStatusText(

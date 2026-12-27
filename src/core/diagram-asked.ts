@@ -26,10 +26,19 @@ const WORDS = [
   'org chart',
   'org charts',
   'orgchart',
+  'sequence diagram',
+  'sequence diagrams',
 ];
 
-const ALTERNATIVES = WORDS.map((word) => word.replaceAll(' ', '\\s+')).join('|');
-const WORD = `(?:${ALTERNATIVES})(?![\\p{L}\\p{N}_\\-]|\\.[\\p{L}\\p{N}])`;
+// These also name a screen or a section of a document, so they ask for a drawing only as «make me
+// a timeline»: a verb that draws and «a», never «add», «the» or a title.
+const DRAWN_ONLY = '(?:timeline|linea\\s+de(?:l)?\\s+tiempo|cuadro\\s+comparativo)';
+
+const either = (words: readonly string[]) =>
+  words.map((word) => word.replaceAll(' ', '\\s+')).join('|');
+const ENDS = '(?![\\p{L}\\p{N}_\\-]|\\.[\\p{L}\\p{N}])';
+const ALTERNATIVES = either(WORDS);
+const WORD = `(?:${ALTERNATIVES})${ENDS}`;
 // Of something that shows or handles diagrams, not one to draw.
 const PART = `(?![\\s_\\-]+(?:view|viewer|preview|editor|canvas|component|panel|page|file|library|reader|layout|zoom|parser|renderer|button|code|tool|feature|mode|support)(?!\\p{L}))`;
 // A name of a file: its words are split by anything that is no letter.
@@ -60,6 +69,13 @@ const WITH_ONE = new RegExp(
   `(?:explica|explicame|explicalo|muestra|mostra|mostrame|explain|show|lay\\s+out)(?!\\p{L}).*?(?<!\\p{L})(?:con|en|with|as|in)\\s+${AN}${ADJECTIVE}?${WORD}${PART}${THEN}`,
   'u',
 );
+const A = '(?:un|una|a|an)\\s+';
+const DRAW_VERB =
+  '(?:haz|hazme|haceme|hace|arma|armar|armame|armen|arme|dibuja|dibujar|dibujame|dibuje|prepara|preparame|prepare|draw|sketch|make)';
+const DRAWN = new RegExp(
+  `(?:${LEAD}${DRAW_VERB}(?:\\s+(?:me|nos|us))?|(?:explica|explicame|explicalo|explain)(?!\\p{L}).*?(?<!\\p{L})(?:con|en|with|as|in))\\s+${A}${ADJECTIVE}?${DRAWN_ONLY}${ENDS}${PART}${THEN}`,
+  'u',
+);
 // A title that is the thing itself: «A diagram of the sync», «Mapa conceptual de la materia».
 const TITLED = new RegExp(`^\\s*${AN}?${ADJECTIVE}?${WORD}${PART}${THEN}`, 'u');
 const FAULT =
@@ -84,7 +100,7 @@ export function asksForDiagram(texts: readonly string[]): boolean {
     // A title with a «no» in it says what is wrong, or that none is wanted.
     if (TITLED.test(said) && !FAULT.test(said) && !REFUSED.test(said)) return true;
     return said.split(/[.;,!?\n¿¡]+(?=\s|$)/).some((clause) => {
-      const at = (REQUEST.exec(clause) ?? WITH_ONE.exec(clause))?.[0];
+      const at = (REQUEST.exec(clause) ?? WITH_ONE.exec(clause) ?? DRAWN.exec(clause))?.[0];
       if (at === undefined) return false;
       return !REFUSED.test(clause.slice(0, clause.indexOf(at) + at.length));
     });

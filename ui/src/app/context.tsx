@@ -101,6 +101,8 @@ export type AppData = {
   // What waits for the person, as Otea counts it (questions of the Bandeja and of the assistant
   // beside the items): undefined until the first answer.
   pending?: Pending | undefined;
+  // The first read of pending has not answered yet (a read that failed is not loading).
+  pendingLoading?: boolean | undefined;
   // The assistant's state and what waits for it: the one every screen shows (undefined until read,
   // null while the project has none).
   assistant?: AssistantView | null | undefined;
@@ -470,6 +472,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     studioWrites: data.studioWrites,
     agents: data.agents,
     pending: data.pending,
+    pendingLoading: data.pendingLoading,
     assistant: data.assistant,
     firstOpen: data.firstOpen,
     ownBoards: data.ownBoards,

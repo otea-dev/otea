@@ -2,6 +2,7 @@
 // changes the person proposes laid over it. The page compares nothing itself, and nothing here
 // edits the agent's file.
 
+import type { SeqNote } from '../../../src/core/diagram.ts';
 import { proposedArrowId } from '../../../src/core/note-place.ts';
 import type {
   DiagramChange,
@@ -50,6 +51,17 @@ export type DrawnNode = DiagramNode & {
   under?: string;
   // Of a box an open proposal moves: the zone the file has it in.
   home?: { zone: string | undefined };
+  // The evidence number of the picture its `image` names, when the item has it.
+  // Drawn as a narrow head (box-size.ts): a sequence's participant on a phone.
+  slim?: boolean;
+  // Of a sequence, a timeline or a comparison: its name and details are written whole, the box
+  // growing with them, and it is at least `tall`, as the others of its row (forms/form.ts).
+  full?: boolean;
+  // Of a still picture nobody arranged: its details are all written (box-size.ts).
+  whole?: boolean;
+  tall?: number;
+  // A number of the item's evidence, or an address where there is no item (the conversation).
+  picture?: number | string;
 };
 export type DrawnEdge = DiagramEdge & {
   mark?: Mark;
@@ -57,7 +69,38 @@ export type DrawnEdge = DiagramEdge & {
   was?: string;
   fields?: string[];
 };
-export type Drawn = { nodes: DrawnNode[]; edges: DrawnEdge[]; zones: DiagramZone[] };
+export type Drawn = {
+  nodes: DrawnNode[];
+  edges: DrawnEdge[];
+  zones: DiagramZone[];
+  // A sequence, a timeline or a comparison, where the order places the boxes (forms/).
+  form?: DiagramFile['view'];
+  frames?: NonNullable<DiagramFile['frames']>;
+  notes?: SeqNote[];
+  // What the drawing says, and why it has its form, in the agent's words.
+  title?: string;
+  why?: string;
+  // It has a story, whose labels need room round the drawing.
+  told?: true;
+  // Read from Mermaid, whose dashed message is a reply.
+  mermaid?: true;
+};
+
+// The pictures of the item by file name, as the server gives them; in the conversation, the address
+// of each name that is a picture of the project.
+export type Pictures = Readonly<Record<string, number | string>>;
+
+// Each box with the picture it names: one that was taken out, with the earlier round's.
+export function pictured(view: Drawn, now?: Pictures, was?: Pictures): Drawn {
+  return {
+    ...view,
+    nodes: view.nodes.map((n) => {
+      const from = n.mark === 'removed' ? was : now;
+      const id = n.image && from && Object.hasOwn(from, n.image) ? from[n.image] : undefined;
+      return id === undefined ? n : { ...n, picture: id };
+    }),
+  };
+}
 
 export function drawn(
   after: DiagramFile,
@@ -78,6 +121,20 @@ export function drawn(
   };
 
   for (const c of changes) {
+    // A message or a box that stands elsewhere in the order changed: said on it.
+    if (c.change === 'form') {
+      const x =
+        c.what === 'order'
+          ? edges.get(c.id ?? '')
+          : c.what === 'boxes'
+            ? nodes.get(c.id ?? '')
+            : undefined;
+      if (x) {
+        x.mark ??= 'changed';
+        x.fields = [...(x.fields ?? []), 'order'];
+      }
+      continue;
+    }
     if (c.change === 'retitled' || c.what === 'zone') continue;
     const list: Map<string, DrawnNode | DrawnEdge> = c.what === 'box' ? nodes : edges;
     if (c.change === 'removed') {
@@ -166,9 +223,49 @@ export function drawn(
       }
     }
   }
-  for (const [id, head] of hanging([...nodes.values()], [...edges.values()], zones)) {
-    const node = nodes.get(id) as DrawnNode;
-    nodes.set(id, { ...node, under: head });
+  const view = { nodes: [...nodes.values()], edges: [...edges.values()], zones };
+  const said = {
+    ...(after.title === undefined ? {} : { title: after.title }),
+    ...(after.why === undefined ? {} : { why: after.why }),
+    ...(after.story?.length ? { told: true as const } : {}),
+  };
+  if (!after.view) return { ...hung(view), ...said };
+  return {
+    ...said,
+    form: after.view,
+    // What was taken out stands where it stood, not at the end.
+    nodes: inPlace(view.nodes, was?.nodes ?? []),
+    edges: inPlace(view.edges, was?.edges ?? []),
+    zones,
+    ...(after.frames ? { frames: after.frames } : {}),
+    ...(after.notes ? { notes: after.notes } : {}),
+    ...(after.from === 'mermaid' ? { mermaid: true as const } : {}),
+  };
+}
+
+function inPlace<T extends { id: string; mark?: Mark }>(
+  list: readonly T[],
+  before: readonly { id: string }[],
+): T[] {
+  const out = list.filter((x) => x.mark !== 'removed');
+  for (const gone of list.filter((x) => x.mark === 'removed')) {
+    const was = before.findIndex((x) => x.id === gone.id.replace(/^was:/, ''));
+    // After the nearest one before it that is still drawn.
+    let at = -1;
+    for (let i = was - 1; i >= 0 && at < 0; i--) at = out.findIndex((x) => x.id === before[i]?.id);
+    out.splice(at + 1, 0, gone);
   }
-  return { nodes: [...nodes.values()], edges: [...edges.values()], zones };
+  return out;
+}
+
+// The same drawing, each box that is only a detail of another saying which one it hangs from.
+export function hung(view: Drawn): Drawn {
+  const heads = hanging(view.nodes, view.edges, view.zones);
+  return {
+    ...view,
+    nodes: view.nodes.map((n) => {
+      const under = heads.get(n.id);
+      return under === undefined ? n : { ...n, under };
+    }),
+  };
 }

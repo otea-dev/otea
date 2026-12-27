@@ -6,6 +6,7 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -17,7 +18,7 @@ import { t } from '../i18n/i18n.ts';
 import { F } from '../motion/curves.ts';
 import { reduced } from '../motion/reduced.ts';
 import { Box, mineTag, type Pin } from './Box.tsx';
-import { boxHeight } from './box-size.ts';
+import { boxHeight, boxWidth } from './box-size.ts';
 import {
   COLUMN_MOST,
   clampK,
@@ -32,7 +33,10 @@ import {
   viewOn,
   zoomAt,
 } from './camera.ts';
+import { captionsOf } from './captions.ts';
 import { selectOnce } from './focus.ts';
+import { FormShapes, FormText } from './forms/FormLayer.tsx';
+import { inReading, type Scene, signOf, type Text } from './forms/scene.ts';
 import { type Grip, Grips, gripOf, withoutTurn } from './Grips.tsx';
 import {
   addBreak,
@@ -94,6 +98,16 @@ export type CanvasHandle = {
   center: () => Point;
   // Boxes already standing where they are about to be written: nothing to show for them.
   settled: (moves: Positions) => void;
+  // Where a box stands, in the world.
+  boxRect: (id: string) => Rect | undefined;
+  // Brings a part of the drawing into view, over `bottom` px of the window, only as far as it needs
+  // to: nothing moves while it is in sight at a size that reads, or while the person holds the
+  // drawing. False when it cannot all be read at once (`try`: then nothing moves either).
+  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean }) => boolean;
+  // All that is drawn.
+  whole: () => Rect;
+  // Remembers the view; the answer goes back to it, unless the person moved the drawing since.
+  keep: () => () => void;
 };
 
 type Props = {
@@ -146,6 +160,22 @@ type Props = {
   still?: boolean | undefined;
   // Drawn in the world, over the diagram: it pans and zooms with it.
   overlay?: React.ReactNode;
+  // Of a sequence, a timeline or a comparison (forms/): what it draws besides the boxes, and where
+  // its messages go. `positions` are the scene's.
+  scene?: Scene | undefined;
+  // A phone's window: words a step larger.
+  narrow?: boolean | undefined;
+  // A conversation's drawing in a narrow room: its caption stands over it as wide as it, and a
+  // story frames its step whole, however small that reads.
+  slim?: boolean | undefined;
+  // It never opens smaller than this: where it does not fit, it opens on its start.
+  floor?: number | undefined;
+  // How much of the drawing's width is seen, in the world: its title and caption keep within it.
+  across?: number | undefined;
+  // The person placed boxes of it: its arrows are found as they were for them (route.ts).
+  arranged?: boolean | undefined;
+  // The person moved or zoomed the drawing themselves.
+  onByHand?: (() => void) | undefined;
 };
 
 type Gesture = {
@@ -175,25 +205,24 @@ const NO_HANDS: ReadonlyMap<string, Hand> = new Map();
 const SNAP = 7;
 
 // A box where it stands, as tall as it is; a taller one is a plain sheet, with no shape's edge.
-const rectOf = (p: Point, shape?: Pick<Shaped, 'edge' | 'bleed'>, h: number = BOX.h): Shaped => ({
+const rectOf = (
+  p: Point,
+  shape?: Pick<Shaped, 'edge' | 'bleed'>,
+  h: number = BOX.h,
+  w: number = BOX.w,
+): Shaped => ({
   x: p.x,
   y: p.y,
-  w: BOX.w,
+  w,
   h,
-  edge: h === BOX.h ? shape?.edge : undefined,
-  bleed: h === BOX.h ? shape?.bleed : undefined,
+  edge: h === BOX.h && w === BOX.w ? shape?.edge : undefined,
+  bleed: h === BOX.h && w === BOX.w ? shape?.bleed : undefined,
 });
 
 const UNWIRED: Map<string, Route> = new Map();
 
 const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
-
-const signOf = (e: DrawnEdge) => {
-  if (e.mine.includes('removed')) return '× ';
-  if (e.mine.length) return '';
-  return e.mark === 'added' ? '+ ' : e.mark === 'removed' ? '− ' : e.mark === 'changed' ? '~ ' : '';
-};
 
 export function DiagramCanvas({
   ref,
@@ -228,7 +257,23 @@ export function DiagramCanvas({
   column,
   still,
   overlay,
+  scene,
+  narrow,
+  slim,
+  floor,
+  across,
+  arranged,
+  onByHand,
 }: Props) {
+  // What a hand moved is counted, so a view is never given back over the person's own.
+  const moved = useRef(0);
+  const told = useRef(onByHand);
+  told.current = onByHand;
+  const byHand = useRef(() => {
+    moved.current++;
+    told.current?.();
+  });
+  const uid = useId();
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const frame = useRef<SVGRectElement>(null);
@@ -254,19 +299,35 @@ export function DiagramCanvas({
     const m = new Map<string, Shaped>();
     for (const n of nodes) {
       const p = spotOf(positions, n.id);
-      if (p) m.set(n.id, rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n)));
+      if (p)
+        m.set(
+          n.id,
+          rectOf(p, outlineOf(n.kind, dressed.get(n.id)?.shape), boxHeight(n), boxWidth(n)),
+        );
     }
     return m;
   }, [nodes, positions, dressed]);
-  const zoned = useMemo(() => zoneRects(nodes, zones, positions), [nodes, zones, positions]);
+  // A form draws its own grounds, one zone perhaps in several.
+  const zoned = useMemo(
+    () =>
+      scene
+        ? new Map(scene.grounds.map((g) => [g.key, g.rect]))
+        : zoneRects(nodes, zones, positions),
+    [nodes, zones, positions, scene],
+  );
   const names = useMemo(
     () =>
-      zones.flatMap((z) => {
-        const r = zoned.get(z.id);
-        return r ? [nameGround(r, z.label)] : [];
-      }),
-    [zones, zoned],
+      scene
+        ? []
+        : zones.flatMap((z) => {
+            const r = zoned.get(z.id);
+            return r ? [nameGround(r, z.label)] : [];
+          }),
+    [zones, zoned, scene],
   );
+  const heads = useRef<HTMLDivElement>(null);
+  const sceneNow = useRef(scene);
+  sceneNow.current = scene;
   // In a large diagram the boxes are drawn first and what joins them on the frame after.
   const large = nodes.length > LARGE;
   const [wired, setWired] = useState(!large);
@@ -306,8 +367,10 @@ export function DiagramCanvas({
     if (shaping) setRested(view.current.k);
   }, [shaping]);
   const standingRoutes = useMemo(
-    () => (wired ? routeAll(boxes, edges, undefined, names, undefined, hands) : UNWIRED),
-    [wired, boxes, edges, names, hands],
+    () =>
+      scene?.routes ??
+      (wired ? routeAll(boxes, edges, undefined, names, undefined, hands, arranged) : UNWIRED),
+    [wired, boxes, edges, names, hands, scene, arranged],
   );
   // While an arrow is held only it is drawn again.
   const routes = useMemo(() => {
@@ -325,6 +388,8 @@ export function DiagramCanvas({
   }, [edges]);
   // Arrows' words keep off what is already written: boxes, zone names and the name a box had.
   const labels = useMemo(() => {
+    // A sequence places its own words.
+    if (scene?.routes) return new Map<string, Route['label']>();
     const written = [...boxes.values()].map(groundOf);
     written.push(...names);
     for (const n of nodes) {
@@ -342,14 +407,14 @@ export function DiagramCanvas({
       if (held) pinned.set(e.id, held);
     }
     return spreadLabels(routes, words, written, pinned);
-  }, [routes, words, boxes, nodes, edges, names, pins]);
-  const all = useMemo(() => {
-    // An arrow shaped by hand may run out past every box.
-    const far = handed.size
-      ? [...routes.values()].flatMap((r) =>
-          r.hand ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })) : [],
-        )
-      : [];
+  }, [routes, words, boxes, nodes, edges, names, pins, scene]);
+  const drawing = useMemo(() => {
+    if (scene) return scene.bounds;
+    // An arrow may run out past every box: one shaped by hand, and in a drawing nobody arranged
+    // any that had to go round.
+    const far = [...routes.values()].flatMap((r) =>
+      r.hand || !arranged ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })) : [],
+    );
     return (
       union([...[...boxes.values()].map(groundOf), ...zoned.values(), ...far]) ?? {
         x: 0,
@@ -358,7 +423,17 @@ export function DiagramCanvas({
         h: 1,
       }
     );
-  }, [boxes, zoned, routes, handed]);
+  }, [boxes, zoned, routes, scene, arranged]);
+  const captions = useMemo(
+    () => captionsOf(drawn, drawing, !!narrow, across ?? (slim ? 250 : undefined)),
+    [drawn, drawing, narrow, across, slim],
+  );
+  const captioned = !!(captions.title || captions.why);
+  const all = useMemo(
+    () =>
+      union([drawing, ...[captions.title, captions.why].filter((r) => r !== undefined)]) as Rect,
+    [drawing, captions],
+  );
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
@@ -367,6 +442,7 @@ export function DiagramCanvas({
   const shownNow = useRef<Rect[]>([]);
   shownNow.current = [
     ...names,
+    ...(scene || captioned ? [all] : []),
     ...nodes.flatMap((n) => {
       const box = boxes.get(n.id);
       if (!box) return [];
@@ -396,6 +472,21 @@ export function DiagramCanvas({
     settlePins(el, k);
   }, [still]);
 
+  // A sequence's participants and a comparison's options stay at the top while the rest is read.
+  const stick = useCallback(() => {
+    const layer = heads.current;
+    const form = sceneNow.current;
+    if (!layer || !form) return;
+    const v = view.current;
+    const top = still ? 0 : Math.max(8, insetNow.current.top);
+    const { heads: held, bounds: whole } = form;
+    const by = still
+      ? 0
+      : Math.max(0, Math.min((top - v.y) / v.k - held.top, whole.y + whole.h - held.foot - 120));
+    layer.style.transform = by ? `translateY(${by}px)` : '';
+    layer.toggleAttribute('data-stuck', by > 0);
+  }, [still]);
+
   const apply = useCallback(() => {
     const v = view.current;
     const el = root.current;
@@ -406,6 +497,7 @@ export function DiagramCanvas({
     while (dot < 14) dot *= 2;
     el.style.backgroundSize = `${dot}px ${dot}px`;
     el.style.backgroundPosition = `${v.x}px ${v.y}px`;
+    stick();
     window.clearTimeout(rest.current);
     if (detailed.current) rest.current = window.setTimeout(detail, 90);
     else {
@@ -438,7 +530,7 @@ export function DiagramCanvas({
         a.y * v.k + v.y >= -1 &&
         (a.y + a.h) * v.k + v.y <= size.current.h + 1,
     );
-  }, [onZoom, detail]);
+  }, [onZoom, detail, stick]);
 
   const stop = useCallback(() => cancelAnimationFrame(flight.current), []);
   // The camera travels as a surface does; with less motion it is just there.
@@ -481,16 +573,63 @@ export function DiagramCanvas({
   const first = (list: readonly DrawnNode[]) =>
     list.flatMap((n) => boxes.get(n.id) ?? []).sort((a, b) => a.x + a.y - (b.x + b.y));
   changedNow.current = first(nodes.filter((n) => n.mark || n.mine.length));
+  // In a sequence the messages are what changes: where each one runs.
+  if (scene?.routes)
+    changedNow.current.push(
+      ...edges.flatMap((e) =>
+        e.mark || e.mine.length ? (boundsOfRoute(scene.routes?.get(e.id)) ?? []) : [],
+      ),
+    );
   const entered = new Set(edges.map((e) => e.to));
   startNow.current = first(nodes.filter((n) => !entered.has(n.id)))[0] ?? first(nodes)[0];
   const opening = useCallback((): View => {
     const all = fitted_();
+    if (floor !== undefined && size.current.w) {
+      fitted.current = all.k >= floor;
+      if (fitted.current) return all;
+      const r = allNow.current;
+      const i = insetNow.current;
+      const free = size.current.w - i.left - i.right;
+      const tall = size.current.h - i.top - i.bottom;
+      const k = Math.max(floor, Math.min(1, free / r.w));
+      return {
+        k,
+        x: i.left + Math.max(0, (free - r.w * k) / 2) - r.x * k,
+        y: i.top + Math.max(0, (tall - r.h * k) / 2) - r.y * k,
+      };
+    }
     if (still) {
       fitted.current = true;
       return all;
     }
     const changed = union(changedNow.current);
     const i = insetNow.current;
+    // A form is read from its start, at a size that reads: as wide as the window takes it, and the
+    // rest by moving along it.
+    if (sceneNow.current) {
+      const r = allNow.current;
+      const room = { ...i, top: Math.max(i.top, 60), bottom: Math.max(i.bottom, 60) };
+      const free = size.current.w - room.left - room.right;
+      const tall = size.current.h - room.top - room.bottom;
+      const { least } = sceneNow.current;
+      fitted.current = all.k >= least || !size.current.w;
+      if (fitted.current) return all;
+      const k = Math.max(least, Math.min(1, free / r.w));
+      const at = {
+        k,
+        x: r.w * k <= free ? room.left + (free - r.w * k) / 2 - r.x * k : room.left - r.x * k,
+        y: r.h * k <= tall ? room.top + (tall - r.h * k) / 2 - r.y * k : room.top - r.y * k,
+      };
+      const first_ = changedNow.current[0];
+      // What changed out of sight is brought in, a little below the heads.
+      if (first_) {
+        if ((first_.y + first_.h) * k + at.y > size.current.h - room.bottom)
+          at.y = room.top + 120 - first_.y * k;
+        if ((first_.x + first_.w) * k + at.x > size.current.w - room.right)
+          at.x = room.left + 24 - first_.x * k;
+      }
+      return at;
+    }
     if (columnNow.current) {
       const r = allNow.current;
       const free = size.current.w - i.left - i.right;
@@ -517,7 +656,7 @@ export function DiagramCanvas({
     fitted.current = all.k >= OPENS || !at || !size.current.w;
     if (fitted.current) return all;
     return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
-  }, [fitted_, still]);
+  }, [fitted_, still, floor]);
   const go = useCallback(
     (to: View) => {
       stop();
@@ -544,23 +683,86 @@ export function DiagramCanvas({
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id), boxes.get(id)?.h));
       const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
-      for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
+      for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going, arranged)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes, names, handed, positions],
+    [edges, boxes, names, handed, positions, arranged],
   );
 
   useImperativeHandle(
     ref,
     () => ({
       fit: () => {
+        byHand.current?.();
         fitted.current = true;
         opened.current = false;
         flyTo(fitted_());
       },
+      boxRect: (id) => boxes.get(id),
+      whole: () => allNow.current,
+      keep: () => {
+        const was = { ...view.current };
+        const [fit, open, at] = [fitted.current, opened.current, moved.current];
+        return () => {
+          if (moved.current !== at) return;
+          fitted.current = fit;
+          opened.current = open;
+          flyTo(was);
+        };
+      },
+      show: (r, how) => {
+        if (gesture.current) return true;
+        const v = view.current;
+        // Where it may not open small (`floor`), a step is not framed smaller either, while it fits.
+        const least = floor ?? sceneNow.current?.least ?? 0.8;
+        const form = sceneNow.current;
+        const side = 14;
+        // A sequence's heads stay at the top: what is under them is brought below them.
+        const held =
+          form?.heads.boxes.size && r.y > form.heads.foot ? form.heads.foot - form.heads.top : 0;
+        const room = (k: number) => ({
+          top: 14 + held * k,
+          right: side,
+          bottom: how.bottom,
+          left: side,
+        });
+        const free = (k: number) => {
+          const i = room(k);
+          return { i, w: size.current.w - i.left - i.right, h: size.current.h - i.top - i.bottom };
+        };
+        const now = free(v.k);
+        const x = r.x * v.k + v.x;
+        const y = r.y * v.k + v.y;
+        const seen =
+          v.k >= least - 0.001 &&
+          x >= now.i.left - 1 &&
+          y >= now.i.top - 1 &&
+          x + r.w * v.k <= now.i.left + now.w + 1 &&
+          y + r.h * v.k <= now.i.top + now.h + 1;
+        if (seen) return true;
+        const max = free(least);
+        const most = Math.min(max.w / r.w, max.h / r.h);
+        const read = Math.max(least, Math.min(slim || v.k < least ? 1 : v.k, most));
+        const k = clampK(slim && !how.try ? Math.min(read, most) : read);
+        const f = free(k);
+        const fits = r.w * k <= f.w + 1 && r.h * k <= f.h + 1;
+        if (!fits && how.try) return false;
+        fitted.current = false;
+        opened.current = false;
+        flyTo(
+          {
+            k,
+            x: fits ? f.i.left + (f.w - r.w * k) / 2 - r.x * k : f.i.left - r.x * k,
+            y: fits ? f.i.top + (f.h - r.h * k) / 2 - r.y * k : f.i.top - r.y * k,
+          },
+          how.ms ?? 760,
+        );
+        return fits;
+      },
       zoom: (factor) => {
+        byHand.current?.();
         fitted.current = false;
         opened.current = false;
         const i = insetNow.current;
@@ -570,10 +772,14 @@ export function DiagramCanvas({
         };
         flyTo(zoomAt(view.current, mid, factor), 360);
       },
-      pan: (dx, dy) => go({ ...view.current, x: view.current.x + dx, y: view.current.y + dy }),
+      pan: (dx, dy) => {
+        byHand.current?.();
+        go({ ...view.current, x: view.current.x + dx, y: view.current.y + dy });
+      },
       focus: (t) => {
         let r: Rect | undefined;
         if ('node' in t) r = boxes.get(t.node);
+        else if (scene?.routes) r = boundsOfRoute(scene.routes.get(t.edge));
         else {
           const e = edges.find((x) => x.id === t.edge);
           const a = e && boxes.get(e.from);
@@ -583,7 +789,9 @@ export function DiagramCanvas({
         if (!r) return;
         fitted.current = false;
         opened.current = false;
-        const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : 0.6));
+        // A form's words keep their least size on screen.
+        const least = sceneNow.current?.least ?? 0.6;
+        const k = clampK(Math.max(view.current.k, 'node' in t ? 0.9 : least));
         const i = insetNow.current;
         const room = fitView(r, size.current, i, k);
         flyTo(room);
@@ -623,7 +831,7 @@ export function DiagramCanvas({
       center: () => toWorld(view.current, { x: size.current.w / 2, y: size.current.h / 2 }),
       settled,
     }),
-    [boxes, edges, flyTo, fitted_, opening, go, settled],
+    [boxes, edges, flyTo, fitted_, opening, go, settled, scene, slim, floor],
   );
 
   useLayoutEffect(() => {
@@ -707,13 +915,14 @@ export function DiagramCanvas({
     if (!desk.current || !fitted.current) return;
     const to = fitted_();
     // Never shrunk past reading to make room: what is chosen is brought clear by a slide instead.
-    if (to.k >= Math.min(view.current.k, OPENS)) flyTo(to, 440);
+    if (to.k >= Math.min(view.current.k, sceneNow.current?.least ?? OPENS)) flyTo(to, 440);
     else fitted.current = false;
   }, [room, flyTo, fitted_, fitRoom, makeRoom]);
 
   // The map is drawn again: its frame is written again.
   useLayoutEffect(() => {
     apply();
+    stick();
   });
 
   // ---- the change of picture ----
@@ -785,6 +994,7 @@ export function DiagramCanvas({
       // A still picture leaves the wheel and the keys to the page it is on.
       if ((e.target as Element).closest('.dl-float') || el.closest('[data-flat]')) return;
       e.preventDefault();
+      byHand.current?.();
       const r = el.getBoundingClientRect();
       const unit = e.deltaMode === 1 ? 24 : 1;
       if (e.shiftKey && !e.ctrlKey) {
@@ -1008,6 +1218,7 @@ export function DiagramCanvas({
       const mid1 = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
       const factor = Math.hypot(c.x - d.x, c.y - d.y) / (Math.hypot(a.x - b.x, a.y - b.y) || 1);
       const zoomed = zoomAt(view.current, mid0, factor);
+      byHand.current?.();
       go({ ...zoomed, x: zoomed.x + mid1.x - mid0.x, y: zoomed.y + mid1.y - mid0.y });
       return;
     }
@@ -1026,8 +1237,10 @@ export function DiagramCanvas({
     }
     const dx = at.x - g.start.x;
     const dy = at.y - g.start.y;
-    if (g.t === 'pan') go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
-    else if (g.t === 'shape') {
+    if (g.t === 'pan') {
+      byHand.current?.();
+      go({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
+    } else if (g.t === 'shape') {
       const k = view.current.k;
       g.next = shaped(g, toWorld(view.current, at), { x: dx / k, y: dy / k }, e.altKey);
       // An end over another box asks to reach it instead.
@@ -1272,7 +1485,61 @@ export function DiagramCanvas({
       />
     );
   }
-  const zoneList = [...zoned].sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h);
+  // Each ground drawn: its key, its zone, where, and whether its name is written inside.
+  const zoneList = [...zoned]
+    .sort((a, b) => b[1].w * b[1].h - a[1].w * a[1].h)
+    .map(([key, r]) => {
+      const ground = scene?.grounds.find((g) => g.key === key);
+      return { key, id: ground?.zone ?? key, r, band: ground?.named, plain: !!ground };
+    });
+  // A sequence is read as it is told: its participants, then each message with the notes and
+  // frames where they stand, whatever order the page draws them in.
+  const tale = drawn.form === 'sequence' ? scene : undefined;
+  const named = (kind: string, id: string) => (tale ? `${uid}${kind}-${id}` : undefined);
+  const reading = tale
+    ? [
+        ...nodes.map((n) => named('n', n.id)),
+        ...[
+          ...edges.flatMap((e) => {
+            const y = routes.get(e.id)?.points[0]?.y;
+            return y === undefined ? [] : [{ id: named('e', e.id), y }];
+          }),
+          ...tale.texts
+            .filter((text) => !tale.heads.texts.has(text.key))
+            .map((text) => ({ id: named('t', text.key.replace(/\s/g, '_')), y: text.rect.y })),
+        ]
+          .sort((a, b) => a.y - b.y)
+          .map((each) => each.id),
+      ].join(' ')
+    : undefined;
+  const formText = (text: Text) => (
+    <FormText key={text.key} text={text} id={named('t', text.key.replace(/\s/g, '_'))} />
+  );
+  const box = (n: DrawnNode) => {
+    const p = spotOf(positions, n.id);
+    if (!p) return null;
+    const k = keyOf({ node: n.id });
+    return (
+      <Box
+        key={n.id}
+        htmlId={named('n', n.id)}
+        node={n}
+        at={p}
+        zoneName={zoneName(n.zone)}
+        shape={dressed.get(n.id)?.shape}
+        hue={dressed.get(n.id)?.hue}
+        icon={dressed.get(n.id)?.icon}
+        selected={selection.has(k)}
+        near={focus.near.has(n.id)}
+        ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
+        renaming={!!renaming && 'node' in renaming && renaming.node === n.id}
+        pins={pins.get(k)}
+        onRenamed={(label) => onRenamed({ node: n.id }, label)}
+      />
+    );
+  };
+  const held_ = scene?.heads;
+  const sticky = !!held_ && (held_.boxes.size > 0 || held_.texts.size > 0);
   const renamingEdge = renaming && 'edge' in renaming ? renaming.edge : undefined;
   const renameRoute = renamingEdge ? routes.get(renamingEdge) : undefined;
 
@@ -1288,6 +1555,8 @@ export function DiagramCanvas({
       data-handles={shaping ? '' : undefined}
       data-focus={focus.on || undefined}
       data-dim={dimSame || undefined}
+      data-form={drawn.form}
+      data-narrow={narrow || undefined}
       tabIndex={-1}
       onPointerDown={down}
       onPointerMove={move}
@@ -1338,13 +1607,24 @@ export function DiagramCanvas({
       }}
     >
       <div ref={world} className="dl-world">
+        {reading ? (
+          // biome-ignore lint/a11y/useSemanticElements: it draws nothing, it only orders the reading
+          <div className="dl-reading" role="group" aria-owns={reading} />
+        ) : null}
         <svg className="dl-under" width="1" height="1">
           <title>{t('live.listEdges')}</title>
-          {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
-              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={22} />
+          {zoneList.map(({ key, id, r, plain }) => (
+            <g key={key} className="dl-zone" data-zone={key} data-hue={zoneHues.get(id)}>
+              <rect
+                x={r.x}
+                y={r.y}
+                width={r.w}
+                height={r.h}
+                rx={plain ? Math.min(14, r.w / 2, r.h / 2) : 22}
+              />
             </g>
           ))}
+          {scene ? <FormShapes scene={scene} /> : null}
           <g className="dl-wires">
             {edges.map((e) => {
               const r = routes.get(e.id);
@@ -1354,6 +1634,7 @@ export function DiagramCanvas({
                 // biome-ignore lint/a11y/useSemanticElements: an arrow is drawn, and is chosen like a box
                 <g
                   key={e.id}
+                  id={named('e', e.id)}
                   {...standing(e)}
                   tabIndex={0}
                   role="button"
@@ -1362,7 +1643,11 @@ export function DiagramCanvas({
                 >
                   <path className="dl-halo" d={r.d} />
                   <path className="dl-line" d={r.d} />
-                  <path className="dl-head" d={r.head} />
+                  <path
+                    className="dl-head"
+                    d={r.head}
+                    data-solid={r.head.endsWith('Z') || undefined}
+                  />
                   <circle className="dl-start" cx={start.x} cy={start.y} r={2.6} />
                   <path className="dl-hit" d={r.d} />
                 </g>
@@ -1376,12 +1661,30 @@ export function DiagramCanvas({
               const edgePins = pins.get(keyOf({ edge: e.id }));
               if (!r || (!e.label && !edgePins)) return null;
               const at = labels.get(e.id) ?? r.label;
+              // What a message's several lines reach over its middle.
+              const over = r.lines ? (Math.max(1, r.lines.length) - 1) * (r.lineHeight ?? 0) : 0;
               return (
                 <g key={`words:${e.id}`} {...standing(e)}>
                   {e.label ? (
-                    <text className="dl-label" x={at.x} y={at.y + 4}>
-                      {signOf(e)}
-                      {e.label}
+                    <text
+                      className="dl-label"
+                      x={at.x}
+                      y={at.y + 4 - over / 2}
+                      style={r.anchor ? { textAnchor: r.anchor } : undefined}
+                    >
+                      {r.lines ? (
+                        r.lines.map((line, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: lines of one text
+                          <tspan key={i} x={at.x} dy={i ? r.lineHeight : 0}>
+                            {line}
+                          </tspan>
+                        ))
+                      ) : (
+                        <>
+                          {signOf(e)}
+                          {e.label}
+                        </>
+                      )}
                     </text>
                   ) : null}
                   {edgePins?.map((p, i) => (
@@ -1390,7 +1693,7 @@ export function DiagramCanvas({
                       className="dl-pin-svg"
                       data-kind={p.kind}
                       data-look={p.look}
-                      transform={`translate(${at.x + i * 22} ${at.y - 20})`}
+                      transform={`translate(${at.x + i * 22} ${at.y - 20 - over / 2})`}
                     >
                       <circle r="9.5" />
                       <text y="3.5">{p.text}</text>
@@ -1401,39 +1704,101 @@ export function DiagramCanvas({
             })}
           </g>
           {/* Zone names are written over the arrows, so no line strikes one through. */}
-          {zoneList.map(([id, r]) => (
-            <g key={id} className="dl-zone" data-zone={id} data-hue={zoneHues.get(id)}>
-              <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
-                {zoneName(id)}
-                <tspan className="dl-zone-count" dx="10">
-                  {held.get(id) ?? 0}
-                </tspan>
-              </text>
-            </g>
-          ))}
+          {zoneList.map(({ key, id, r, band, plain }) =>
+            plain && !band ? null : (
+              <g key={key} className="dl-zone" data-zone={key} data-hue={zoneHues.get(id)}>
+                {band ? (
+                  <text
+                    className="dl-zone-name"
+                    data-band
+                    x={r.x + r.w / 2}
+                    // A group of participants names itself over its heads; a period, mid line.
+                    y={r.h > 60 ? r.y + 22 : r.y + r.h / 2 + 5}
+                  >
+                    <title>{zoneName(id)}</title>
+                    {shortened(zoneName(id), r.w)}
+                  </text>
+                ) : (
+                  <text className="dl-zone-name" x={r.x + 20} y={r.y + 30}>
+                    {zoneName(id)}
+                    <tspan className="dl-zone-count" dx="10">
+                      {held.get(id) ?? 0}
+                    </tspan>
+                  </text>
+                )}
+              </g>
+            ),
+          )}
         </svg>
-        {nodes.map((n) => {
-          const p = spotOf(positions, n.id);
-          if (!p) return null;
-          const k = keyOf({ node: n.id });
-          return (
-            <Box
-              key={n.id}
-              node={n}
-              at={p}
-              zoneName={zoneName(n.zone)}
-              shape={dressed.get(n.id)?.shape}
-              hue={dressed.get(n.id)?.hue}
-              icon={dressed.get(n.id)?.icon}
-              selected={selection.has(k)}
-              near={focus.near.has(n.id)}
-              ports={editable && n.mark !== 'removed' && (hover === n.id || selection.has(k))}
-              renaming={!!renaming && 'node' in renaming && renaming.node === n.id}
-              pins={pins.get(k)}
-              onRenamed={(label) => onRenamed({ node: n.id }, label)}
+        {captions.title ? (
+          <p
+            className="dl-heading"
+            style={{
+              left: captions.title.x,
+              top: captions.title.y,
+              width: captions.title.w,
+              minHeight: captions.title.h,
+            }}
+          >
+            {drawn.title}
+          </p>
+        ) : null}
+        {captions.why ? (
+          <p
+            className="dl-why"
+            style={{
+              left: captions.why.x,
+              top: captions.why.y,
+              width: captions.why.w,
+              minHeight: captions.why.h,
+            }}
+          >
+            <span>{t('live.why')}</span>
+            {drawn.why}
+          </p>
+        ) : null}
+        {sticky && scene ? (
+          <div ref={heads} className="dl-heads">
+            <div
+              className="dl-heads-ground"
+              style={{
+                left: scene.bounds.x - 4000,
+                width: scene.bounds.w + 8000,
+                top: scene.heads.top - 4000,
+                height: 4000 + scene.heads.foot - scene.heads.top,
+              }}
             />
-          );
-        })}
+            {/* A group's name, said again for the eye where its heads stay. */}
+            {scene.heads.boxes.size
+              ? scene.grounds.map((g) =>
+                  g.named ? (
+                    <p
+                      key={`head:${g.key}`}
+                      className="dl-head-zone"
+                      data-hue={zoneHues.get(g.zone)}
+                      title={zoneName(g.zone)}
+                      style={{
+                        left: g.rect.x + 4,
+                        top: g.rect.y + 6,
+                        width: g.rect.w - 8,
+                        margin: 0,
+                      }}
+                      aria-hidden="true"
+                    >
+                      {zoneName(g.zone)}
+                    </p>
+                  ) : null,
+                )
+              : null}
+            {scene.texts.map((text) => (scene.heads.texts.has(text.key) ? formText(text) : null))}
+            {nodes.map((n) => (scene.heads.boxes.has(n.id) ? box(n) : null))}
+          </div>
+        ) : null}
+        {scene
+          ? inReading(scene, nodes).map((item) =>
+              'text' in item ? formText(item.text) : box(item.node),
+            )
+          : nodes.map(box)}
         <svg className="dl-over" width="1" height="1" aria-hidden="true">
           <path ref={over} className="dl-drawing" />
           <rect ref={marquee} className="dl-marquee" width="0" rx="8" />
@@ -1463,8 +1828,14 @@ export function DiagramCanvas({
           dressed={dressed}
           positions={positions}
           zones={zoned}
+          lines={
+            scene
+              ? [...scene.lines, ...[...(scene.routes ?? [])].map(([key, r]) => routeLine(key, r))]
+              : undefined
+          }
           frameRef={frame}
           onGo={(w) => {
+            byHand.current?.();
             const v = view.current;
             go({ k: v.k, x: size.current.w / 2 - w.x * v.k, y: size.current.h / 2 - w.y * v.k });
           }}
@@ -1473,6 +1844,22 @@ export function DiagramCanvas({
     </div>
   );
 }
+
+const boundsOfRoute = (route: Route | undefined): Rect | undefined =>
+  route && union(route.points.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })));
+
+const routeLine = (key: string, r: Route) => ({
+  key,
+  from: r.points[0] as Point,
+  to: r.points[r.points.length > 2 ? 1 : r.points.length - 1] as Point,
+});
+
+// A name in a band, cut with an ellipsis where the band cannot hold it (the whole of it is its
+// title, and the card and the list say it).
+const shortened = (name: string, wide: number): string => {
+  const most = Math.max(4, Math.floor((wide - 14) / 6.8));
+  return name.length > most ? `${name.slice(0, most - 1)}…` : name;
+};
 
 // How far each box is carried from where it stood.
 const movedBy = (from: Positions, to: Positions) => (node: string) => {

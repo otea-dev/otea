@@ -94,6 +94,147 @@
   font: 400 13px / 1.5 var(--sans);
   color: var(--ink-3);
 }
+.hb-near,
+.hb-drawn,
+.hb-unread {
+  min-width: 0;
+}
+.hb-unread {
+  display: grid;
+  gap: 4px;
+}
+/* A drawing of Otea's own: still, the width of the message, never larger than it is. */
+.hb-drawn {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.hb-drawn-card {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--ground);
+}
+.hb-drawn-card .dl-still {
+  position: relative;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+/* It is not panned: a swipe over it scrolls the thread. */
+.hb-drawn-card .dl-still[data-flat] .dl-view {
+  touch-action: auto;
+  cursor: auto;
+}
+/* The stage keeps the drawing's own width, so it stands in the middle of the card. */
+.hb-drawn-card .dl-still-held > .dl-still-stage {
+  flex: none;
+  width: 100%;
+  margin: 0 auto;
+}
+/* A narrow message is the drawing's whole width. */
+.hb-drawn[data-narrow] .hb-drawn-card {
+  padding: 0;
+}
+/* Under a still picture that shows only its start: how to see it all. */
+.dl-room {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  /* the drawing never widens what holds it: its size is read from this width */
+  contain: inline-size;
+}
+.dl-room > .dl-still {
+  position: relative;
+  margin: 0 auto;
+}
+/* A still picture's smallest words, raised so they keep their floor at the size it is drawn
+   (diagram-live/still-size.ts). */
+.dl-still[data-flat] :is(.dl-kind, .dl-kind i, .dl-zone-count, .dl-was, .dl-tag),
+.dg-said .dl-still :is(.dl-kind, .dl-kind i, .dl-zone-count, .dl-was, .dl-tag) {
+  font-size: 13px;
+}
+.dl-more {
+  display: block;
+  min-height: 36px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+.dl-still-held {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+.hb-drawn-open {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.hb-drawn-wait {
+  display: grid;
+  height: 220px;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+/* While its story plays, the drawing leaves the player room in the thread. */
+.hb-drawn-card .dl-still[data-story] .dl-still-stage {
+  max-height: max(240px, calc(100dvh - 570px));
+}
+/* The box looked for, among the enlarged view's controls; its list opens over the drawing. */
+.dg-dialog .dg-bar {
+  position: relative;
+  z-index: 2;
+}
+.dl-search.dg-find input {
+  height: 30px;
+}
+/* On a phone a drawing of the conversation takes the whole screen, as the review's reader does: the
+   drawing has what its controls leave. */
+@media (max-width: 720px) {
+  .dg-said .pin {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--dlg-top) - var(--dlg-foot));
+    padding: 10px 10px 8px;
+  }
+  .dg-said .dg-stage-big {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+  .dg-said .dg-bar {
+    flex-wrap: wrap;
+  }
+  .dg-said .dg-file {
+    flex: 1 0 100%;
+  }
+  .dl-search.dg-find,
+  .dl-search.dg-find input {
+    width: 100%;
+  }
+  .dl-search.dg-find input {
+    height: 40px;
+    font-size: 16px;
+  }
+}
 .dialog.hb-big .hb-big-diagram {
   max-height: calc(100dvh - 200px);
   overflow: auto;

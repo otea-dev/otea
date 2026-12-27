@@ -50,7 +50,7 @@ describe('a canvas that cannot be loaded', () => {
         <DiagramView item={item} />
       </ReviewContext.Provider>,
     );
-    const still = () => page?.root.querySelector('.rv-diagram-pic img');
+    const still = () => page?.root.querySelector('.rv-diagram-pic .dl-box');
     for (let i = 0; i < 60 && !still(); i++) await settle();
 
     expect(still()).not.toBeNull();

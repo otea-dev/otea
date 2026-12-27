@@ -27,6 +27,13 @@ describe('words that ask for a diagram', () => {
     'I would like a diagram of the release steps',
     'Add a flowchart to explain the refund',
     'Show me a diagram of the queue',
+    'Haz un diagrama de secuencia del cobro',
+    'Draw a sequence diagram of the login',
+    'Sequence diagram of the login',
+    'Hacé una línea de tiempo del proyecto',
+    'Armame un cuadro comparativo de los dos planes',
+    'Explicalo con una línea de tiempo',
+    'Make a timeline of the migration',
   ])('asks: %s', (text) => expect(asksForDiagram([text])).toBe(true));
 
   it.each([
@@ -62,6 +69,17 @@ describe('words that ask for a diagram', () => {
     'rename diagram-layout and the diagram_style key',
     'read https://example.com/diagram/1',
     '```\nflowchart LR\n```',
+    'La línea de tiempo del proyecto se rompió',
+    'Timeline del proyecto se rompió',
+    'Agregá una línea de tiempo al perfil',
+    'Haz que la línea de tiempo cargue',
+    'Add a timeline to the profile page',
+    'Fix the timeline of the player',
+    'Make the timeline scroll',
+    'No hagas una línea de tiempo',
+    'The database sequence is out of order',
+    'Create a sequence for the order ids',
+    'Revisar el cuadro comparativo de la landing',
   ])('does not ask: %s', (text) => expect(asksForDiagram([text])).toBe(false));
 
   it('reads a picture by its file name or its caption', () => {

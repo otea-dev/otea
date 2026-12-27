@@ -528,6 +528,8 @@ function App() {
         movable={!phone}
         dimSame={false}
         renaming={renaming}
+        // Its boxes stand where the file says: the arrows as they were found for them.
+        arranged
         inset={inset}
         map={!phone && !code}
         fitRoom

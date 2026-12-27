@@ -53,6 +53,7 @@
 
 .dg-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
 }
@@ -62,12 +63,15 @@
   padding: 6px;
 }
 
-/* The whole drawing in the column's width: as tall as its proportions ask, to most of a screen. */
+/* Its size is the drawing's (diagram-live/still-size.ts); where no width is known, the column's. */
 .dg-still .dl-still {
   position: relative;
   width: 100%;
-  min-height: 140px;
-  max-height: 70dvh;
+}
+/* The way to see it all stands over the tap that opens it. */
+.dg-still .dl-more {
+  position: relative;
+  z-index: 2;
 }
 
 /* The flat drawing is not panned: a swipe over it scrolls the page, also while a note can be left. */
@@ -85,6 +89,23 @@
   cursor: zoom-in;
 }
 
+/* Said quietly under a drawing that has a story; a tap opens it at its first step. */
+.dg-story {
+  align-self: flex-start;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dg-story:hover {
+  color: var(--ink);
+}
 /* Enlarged, the diagram takes the screen's width (pops.css places it on the dialogs' line). */
 .dialog.dg-dialog {
   --dlg-w: 1400px;

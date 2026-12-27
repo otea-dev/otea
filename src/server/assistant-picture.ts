@@ -22,7 +22,7 @@ const TYPES: Record<string, string> = {
 const SVG_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
 // The picture's real path, or none when it is not one to serve.
-function pictureAt(root: string, path: string): { real: string; type: string } | undefined {
+export function pictureAt(root: string, path: string): { real: string; type: string } | undefined {
   // A network path is never touched: opening it would tell another computer who is asking.
   if (path === '' || /^[\\/]{2}/.test(path)) return undefined;
   try {

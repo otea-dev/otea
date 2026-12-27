@@ -320,6 +320,13 @@ function nearest(cwd: string, root: string, env: Env): Found | undefined {
 
 const samePath = (a: string, b: string) => keyOf(a).pathKey === keyOf(b).pathKey;
 
+// Whether the folder is another project's: the one a command run there would open keeps its data
+// elsewhere. Throws when that cannot be read.
+export function ofAnotherProject(project: Project, folder: string, env: Env): boolean {
+  const found = nearest(folder, locate(folder).root, env);
+  return found !== undefined && !samePath(found.dataDir, project.dataDir);
+}
+
 // OTEA_PROJECT names a folder holding a local project, a registered folder, or a project id.
 function named(cwd: string, value: string, env: Env): Found {
   const path = resolve(cwd, value);

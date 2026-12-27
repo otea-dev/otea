@@ -1,12 +1,28 @@
 // The diagrams agents hand in, in two forms read into one model. Otea's own (`*.diagram.json`,
-// format 1: zones, nodes and edges with ids the agent keeps between rounds) and a Mermaid flowchart,
-// without running Mermaid: a strict subset (`flowchart` or `graph`, LR/RL/TD/TB/BT, `id[label]`-style
-// nodes, `-->`-style edges with an optional `|label|`, `subgraph` blocks as zones). Nothing in a file
-// is run or read as HTML. A Mermaid file outside the subset does not parse: the module shows its
-// source and the line that stopped the parser. A `.diagram.json` that does not read is refused when
-// attached. The diagram module (ui/src/diagram.ts) lays out what `parseDiagram` returns. Every text
-// of a file is an agent's: it is kept on one line, and quoted where it is read in a sentence.
+// format 1: zones, nodes and edges with ids the agent keeps between rounds) and Mermaid, without
+// running Mermaid: a strict subset of a flowchart (`flowchart` or `graph`, LR/RL/TD/TB/BT,
+// `id[label]`-style nodes, `-->`-style edges with an optional `|label|`, `subgraph` blocks as zones)
+// and of a `sequenceDiagram` (core/diagram-sequence.ts). Nothing in a file is run or read as HTML. A
+// Mermaid file outside the subset does not parse: the module shows its source and the line that
+// stopped the parser. A `.diagram.json` that does not read is refused when attached. The diagram
+// module (ui/src/diagram.ts) lays out what `parseDiagram` returns. Every text of a file is an
+// agent's: it is kept on one line, and quoted where it is read in a sentence.
 
+import {
+  type FormPart,
+  type Frame,
+  formChanges,
+  framesOf,
+  messageLines,
+  type OtherView,
+  rowLines,
+  type SeqNote,
+  type StoryStep,
+  storyLines,
+  storyOf,
+  VIEWS,
+} from './diagram-forms.ts';
+import { DIAGRAM_LIMITS } from './diagram-limits.ts';
 import {
   type BoxShape,
   HUES,
@@ -18,8 +34,30 @@ import {
   RESERVED_COLOURS,
   SHAPES,
 } from './diagram-look.ts';
-import { type AnyPlace, boxNamed, DIAGRAM_ID, type EdgeStyle, ID_LENGTH } from './note-place.ts';
+import {
+  type Entry,
+  entriesOf,
+  fail,
+  idOf,
+  isEntry,
+  optional,
+  textOf,
+  Unreadable,
+} from './diagram-read.ts';
+import { parseSequence, SEQUENCE_HEADER, type SequenceExtras } from './diagram-sequence.ts';
+import { type AnyPlace, boxNamed, type EdgeStyle } from './note-place.ts';
 import { oneLine, quoteAgent } from './quote.ts';
+
+export {
+  FRAME_KINDS,
+  type Frame,
+  type FrameKind,
+  type SeqNote,
+  type StoryStep,
+  VIEWS,
+  type View,
+} from './diagram-forms.ts';
+export { DIAGRAM_LIMITS } from './diagram-limits.ts';
 
 export type Direction = 'LR' | 'RL' | 'TD' | 'BT';
 
@@ -31,6 +69,8 @@ export type DiagramNode = {
   shape: 'box' | 'round' | 'diamond';
   // The subgraph it stands in.
   zone?: string;
+  // Declared as `actor` in a sequence.
+  actor?: true;
 };
 
 // `headless`: written with no arrowhead (`---`, `-.-`).
@@ -40,6 +80,8 @@ export type DiagramEdge = {
   label?: string;
   dashed: boolean;
   headless?: true;
+  // A sequence's `-x` (lost) and `-)` (open arrowhead).
+  end?: 'cross' | 'open';
 };
 
 export type DocZone = { id: string; label: string; parent?: string; color?: Hue };
@@ -49,6 +91,8 @@ export type Diagram = {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
   zones?: DocZone[];
+  // What a sequence has besides its participants and messages.
+  sequence?: SequenceExtras;
 };
 
 // A failure says why as data (`why`, and `at`, the text it stopped at) for the page to word in its
@@ -114,6 +158,11 @@ function parseMermaid(source: string): Parsed {
   // anything is split or matched.
   if (isTooLarge(source)) return tooLarge(1, `it is over ${DIAGRAM_LIMITS.bytes / 1024} KB`);
   const lines = source.split(/\r?\n/);
+  const first = lines.findIndex((raw) => {
+    const line = raw.trim();
+    return line !== '' && !line.startsWith('%%');
+  });
+  if (SEQUENCE_HEADER.test((lines[first] ?? '').trim())) return parseSequence(lines, first);
   const nodes = new Map<string, DiagramNode>();
   const edges: DiagramEdge[] = [];
   const zones = new Map<string, DocZone>();
@@ -230,30 +279,12 @@ export const DIAGRAM_SUFFIX = '.diagram.json';
 export const isDiagramJson = (filename: string): boolean =>
   filename.toLowerCase().endsWith(DIAGRAM_SUFFIX);
 
-// What one file holds at most: past these a person cannot read the drawing and Otea would spend
-// long on it, so the file is refused with which limit it went over (nothing is cut short).
-export const DIAGRAM_LIMITS = {
-  bytes: 256 * 1024,
-  nodes: 200,
-  edges: 400,
-  zones: 50,
-  // Zones inside zones.
-  depth: 6,
-  id: ID_LENGTH,
-  label: 120,
-  description: 1000,
-  files: 20,
-  path: 300,
-  // kind and status.
-  word: 40,
-} as const;
-
 // The format in one line, said with a refusal.
 export const DIAGRAM_FORMAT =
-  '{"format": 1, "title"?, "zones"?: [{"id", "label", "parent"?, "color"?}], "nodes": [{"id", "label", "kind"?, "zone"?, "status"?, "description"?, "files"?, "shape"?, "color"?, "icon"?}], "edges"?: [{"id", "from", "to", "label"?, "style"?: "sync"|"async"|"secret", "color"?, "line"?: "solid"|"dashed"|"dotted"}]}';
+  '{"format": 1, "title"?, "view"?: "flow"|"map"|"sequence"|"timeline"|"compare", "why"?, "zones"?: [{"id", "label", "parent"?, "color"?}], "nodes": [{"id", "label", "kind"?, "zone"?, "status"?, "description"?, "files"?, "shape"?, "color"?, "icon"?, "image"?, "when"?, "row"?}], "edges"?: [{"id", "from", "to", "label"?, "style"?: "sync"|"async"|"secret", "color"?, "line"?: "solid"|"dashed"|"dotted"}], "frames"?: [{"id", "label"?, "kind": "loop"|"either"|"optional"|"together", "from", "to", "branches"?: [{"from", "label"?}]}], "story"?: [{"id", "say", "nodes"?, "edges"?, "carries"?, "becomes"?}]}';
 
 // The names a look may have, for an agent to read with a refusal or a fallback.
-export const LOOK_NAMES = `shape: ${SHAPES.join(', ')}; color: ${HUES.join(', ')} (green, red and blue say added, removed and the person's, so they are not colours here); icon: ${ICONS.join(', ')}; line: ${LINES.join(', ')}`;
+export const LOOK_NAMES = `shape: ${SHAPES.join(', ')}; color: ${HUES.join(', ')} (green, red and blue say added, removed and the person's, so they are not colours here); icon: ${ICONS.join(', ')}; line: ${LINES.join(', ')}; view: ${VIEWS.join(', ')}`;
 
 export type DocNode = {
   id: string;
@@ -269,6 +300,11 @@ export type DocNode = {
   shape?: BoxShape;
   color?: Hue;
   icon?: IconName;
+  // The file name of a picture attached to the same item: a look, like the shape.
+  image?: string;
+  // A timeline's moment, and what a comparison's box answers (its zone is the option).
+  when?: string;
+  row?: string;
 };
 
 export type DocEdge = {
@@ -279,8 +315,8 @@ export type DocEdge = {
   style?: EdgeStyle;
   color?: Hue;
   line?: Line;
-  // Mermaid's: a line with no arrowhead.
-  arrow?: 'none';
+  // Mermaid's: a line with no arrowhead, one that ends in a cross or in an open head.
+  arrow?: 'none' | 'cross' | 'open';
 };
 
 // `from`: read from Mermaid, whose arrows have no id of their own (see `docOfMermaid`).
@@ -293,41 +329,16 @@ export type DiagramDoc = {
   from?: 'mermaid';
   // Looks the file names that Otea does not have, each drawn as if it said nothing.
   looksDropped?: string[];
+  // The form, when it is not a flow, and why it was chosen (the agent's words).
+  view?: OtherView;
+  why?: string;
+  frames?: Frame[];
+  story?: StoryStep[];
+  // A Mermaid sequence's notes; Otea's format has none.
+  notes?: SeqNote[];
 };
 
 export type DocRead = { ok: true; doc: DiagramDoc } | { ok: false; why: string };
-
-class Unreadable extends Error {}
-
-function fail(why: string): never {
-  throw new Unreadable(why);
-}
-
-type Entry = Record<string, unknown>;
-
-const isEntry = (value: unknown): value is Entry =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-function entriesOf(raw: Entry, key: string, what: string, max: number): Entry[] {
-  const list = raw[key];
-  if (list === undefined || list === null) return [];
-  if (!Array.isArray(list)) fail(`"${key}" must be a list`);
-  if (list.length > max)
-    fail(
-      `it has ${list.length} ${what}s: at most ${max}, so it can still be read (split it into several diagrams)`,
-    );
-  return list.map((each, at) =>
-    isEntry(each) ? each : fail(`${what} ${at + 1}: it must be an object`),
-  );
-}
-
-function textOf(entry: Entry, key: string, at: string, max: number): string | undefined {
-  const value = entry[key];
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== 'string') fail(`${at}: "${key}" must be text`);
-  if (value.length > max) fail(`${at}: "${key}" is over ${max} characters`);
-  return oneLine(value) || undefined;
-}
 
 // As `textOf`, keeping the lines apart: a box's description says one detail per line.
 function linesOf(entry: Entry, key: string, at: string, max: number): string | undefined {
@@ -337,8 +348,15 @@ function linesOf(entry: Entry, key: string, at: string, max: number): string | u
   return value.split(/\r?\n/).map(oneLine).filter(Boolean).join('\n') || undefined;
 }
 
-const optional = <K extends string, V>(key: K, value: V | undefined) =>
-  (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
+// A picture by its name among the item's files, never a way to another file or place. A drawing in
+// the conversation has no item: whatever it names is kept as said, and the page draws it only when
+// it is a path inside the project.
+function imageOf(entry: Entry, at: string, said: boolean): string | undefined {
+  const name = textOf(entry, 'image', at, said ? DIAGRAM_LIMITS.description : DIAGRAM_LIMITS.name);
+  if (!said && name !== undefined && (/[\\/:]/.test(name) || name.includes('..')))
+    fail(`${at}: "image" is the file name of a picture attached to this item, not a path or a URL`);
+  return name;
+}
 
 // A look by its name from a closed list: another is never a reason to refuse the file, it is left
 // out and said.
@@ -356,19 +374,6 @@ function lookOf<T extends string>(
   const taken = key === 'color' && (RESERVED_COLOURS as readonly unknown[]).includes(value);
   dropped.push(`${at}: ${key} ${said}${taken ? ' (reserved)' : ''}`);
   return undefined;
-}
-
-// The id of an entry, one of its own among those of its list.
-function idOf(entry: Entry, what: string, at: number, seen: Set<string>): string {
-  const { id } = entry;
-  if (id === undefined || id === null || id === '') fail(`${what} ${at + 1}: it needs an id`);
-  if (typeof id !== 'string' || !DIAGRAM_ID.test(id))
-    fail(
-      `${what} ${at + 1}: its id must be 1 to ${DIAGRAM_LIMITS.id} letters, digits or _ . : - # >`,
-    );
-  if (seen.has(id)) fail(`${what} ${id}: the id is used twice`);
-  seen.add(id);
-  return id;
 }
 
 function zonesOf(raw: Entry, dropped: string[]): DocZone[] {
@@ -420,12 +425,20 @@ function versionSaid(format: unknown): string {
   return isEntry(format) ? 'an object' : String(format);
 }
 
-function docOf(raw: Entry): DiagramDoc {
+function docOf(raw: Entry, said: boolean): DiagramDoc {
   if (raw.format === undefined) fail('it has no "format": 1');
   if (raw.format !== 1)
     fail(`format ${versionSaid(raw.format)} is not one Otea reads: it reads format 1`);
   const title = textOf(raw, 'title', 'the diagram', DIAGRAM_LIMITS.label);
   const dropped: string[] = [];
+  // A form Otea does not have is drawn as a flow, and said first. `map`, the guide's name for boxes
+  // with no arrows, is that flow and nothing to say.
+  const view = raw.view === 'map' ? 'flow' : VIEWS.find((each) => each === raw.view);
+  if (view === undefined && raw.view !== undefined && raw.view !== null && raw.view !== '') {
+    const said =
+      typeof raw.view === 'string' ? quoteAgent(raw.view, 24) : 'a value that is no name';
+    dropped.push(`view ${said} (drawn as flow)`);
+  }
   const zones = zonesOf(raw, dropped);
   const zoneIds = new Set(zones.map(({ id }) => id));
   const nodeIds = new Set<string>();
@@ -445,6 +458,9 @@ function docOf(raw: Entry): DiagramDoc {
       ...optional('shape', lookOf(entry, 'shape', SHAPES, where, dropped)),
       ...optional('color', lookOf(entry, 'color', HUES, where, dropped)),
       ...optional('icon', lookOf(entry, 'icon', ICONS, where, dropped)),
+      ...optional('image', imageOf(entry, where, said)),
+      ...optional('when', textOf(entry, 'when', where, DIAGRAM_LIMITS.word)),
+      ...optional('row', textOf(entry, 'row', where, DIAGRAM_LIMITS.label)),
     };
   });
   if (nodes.length === 0) fail('it has no boxes ("nodes")');
@@ -476,13 +492,17 @@ function docOf(raw: Entry): DiagramDoc {
     zones,
     nodes,
     edges,
+    ...(view === undefined || view === 'flow' ? {} : { view }),
+    ...optional('why', textOf(raw, 'why', 'the diagram', DIAGRAM_LIMITS.sentence)),
+    ...optional('frames', framesOf(raw, edges)),
+    ...optional('story', storyOf(raw, nodeIds, edgeIds)),
     ...(dropped.length ? { looksDropped: dropped.slice(0, 20) } : {}),
   };
 }
 
 // The model of a `.diagram.json`, or why it is none, with where. Fields it does not know are left
 // alone and never a reason to refuse.
-export function readDiagramJson(text: string): DocRead {
+export function readDiagramJson(text: string, { said = false } = {}): DocRead {
   try {
     if (isTooLarge(text))
       fail(`it is over ${DIAGRAM_LIMITS.bytes / 1024} KB, more than Otea reads of a diagram`);
@@ -493,22 +513,58 @@ export function readDiagramJson(text: string): DocRead {
       fail(`it is not valid JSON (${oneLine((error as Error).message)})`);
     }
     if (!isEntry(raw)) fail('it must be a JSON object');
-    return { ok: true, doc: docOf(raw) };
+    return { ok: true, doc: docOf(raw, said) };
   } catch (error) {
     if (error instanceof Unreadable) return { ok: false, why: error.message };
     throw error;
   }
 }
 
-// A Mermaid flowchart as the same model. Its ids are its names; its arrows have none, so each takes
-// `from->to`, and `from->to#2` for the next between the same two, in the order the file has them.
+// Mermaid as the same model. Its ids are its names; its arrows have none, so each takes `from->to`,
+// and `from->to#2` for the next between the same two, in the order the file has them.
 export function docOfMermaid(diagram: Diagram): DiagramDoc {
   const between = new Map<string, number>();
+  const edges = diagram.edges.map(({ from, to, label, dashed, headless, end }): DocEdge => {
+    const key = `${from}->${to}`;
+    const nth = (between.get(key) ?? 0) + 1;
+    between.set(key, nth);
+    return {
+      id: nth === 1 ? key : `${key}#${nth}`,
+      from,
+      to,
+      ...optional('label', label),
+      ...(dashed ? { style: 'async' as const } : {}),
+      ...(headless ? { arrow: 'none' as const } : end ? { arrow: end } : {}),
+    };
+  });
+  const { sequence } = diagram;
+  const at = (place: number) => edges[place]?.id ?? '';
+  const frames = sequence?.frames.map(
+    ({ kind, label, from, to, branches }, n): Frame => ({
+      id: `f${n + 1}`,
+      ...optional('label', label),
+      kind,
+      from: at(from),
+      to: at(to),
+      ...(branches.length
+        ? { branches: branches.map((each) => ({ ...each, from: at(each.from) })) }
+        : {}),
+    }),
+  );
+  const notes = sequence?.notes.map(
+    ({ text, over, after, frame, branch }): SeqNote => ({
+      text,
+      over,
+      ...(after === undefined ? {} : { after: at(after) }),
+      ...(frame === undefined ? {} : { frame: `f${frame + 1}` }),
+      ...optional('branch', branch),
+    }),
+  );
   return {
     format: 1,
     from: 'mermaid',
     zones: diagram.zones ?? [],
-    nodes: diagram.nodes.map(({ id, title, sub, zone, shape }) => ({
+    nodes: diagram.nodes.map(({ id, title, sub, zone, shape, actor }) => ({
       id,
       label: title,
       ...optional('description', sub),
@@ -516,20 +572,12 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
       ...(shape === 'box'
         ? {}
         : { shape: shape === 'round' ? ('rounded' as const) : ('diamond' as const) }),
+      ...(actor ? { icon: 'person' as const } : {}),
     })),
-    edges: diagram.edges.map(({ from, to, label, dashed, headless }) => {
-      const key = `${from}->${to}`;
-      const nth = (between.get(key) ?? 0) + 1;
-      between.set(key, nth);
-      return {
-        id: nth === 1 ? key : `${key}#${nth}`,
-        from,
-        to,
-        ...optional('label', label),
-        ...(dashed ? { style: 'async' as const } : {}),
-        ...(headless ? { arrow: 'none' as const } : {}),
-      };
-    }),
+    edges,
+    ...(sequence ? { view: 'sequence' as const } : {}),
+    ...(frames?.length ? { frames } : {}),
+    ...(notes?.length ? { notes } : {}),
   };
 }
 
@@ -609,23 +657,34 @@ export function diagramText(doc: DiagramDoc): string[] {
       node.description === undefined ? '' : `: ${quoteAgent(node.description, DESCRIPTION_SHOWN)}`;
     const status = node.status === undefined ? '' : ` · status: ${bare(node.status)}`;
     const files = node.files === undefined ? '' : ` · files: ${node.files.map(bare).join(', ')}`;
-    return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}${looksSaid(node)}`;
+    const when = node.when === undefined ? '' : ` · when: ${quoteAgent(node.when)}`;
+    const row = node.row === undefined ? '' : ` · row: ${quoteAgent(node.row)}`;
+    const image = node.image === undefined ? '' : ` · picture: ${quoteAgent(node.image)}`;
+    return `  ${node.id} ${quoteAgent(node.label)}${kind}${zone}${about}${status}${files}${when}${row}${image}${looksSaid(node)}`;
   });
   const ids = new Set(doc.edges.map(({ id }) => id));
-  const edges = doc.edges.map(({ id, from, to, label, style, color, line }) => {
+  const edgeLine = ({ id, from, to, label, style, color, line, arrow }: DocEdge) => {
     const said = label === undefined ? '' : ` ${quoteAgent(label)}`;
     const how = style === undefined || style === 'sync' ? '' : ` (${style})`;
+    const ends = arrow === 'cross' ? ' (lost)' : '';
     // A Mermaid arrow's id is its two ends, not said twice, but where several join the same two: a
     // note names one of them by it.
     const alone = doc.from === 'mermaid' && !id.includes('#') && !ids.has(`${id}#2`);
     const look = looksSaid({ ...(color ? { color } : {}), ...(line ? { line } : {}) });
-    return `  ${alone ? '' : `${id} `}${from} -> ${to}${said}${how}${look}`;
-  });
+    return `${alone ? '' : `${id} `}${from} -> ${to}${said}${how}${ends}${look}`;
+  };
+  const inOrder = doc.view === 'sequence' || doc.frames !== undefined;
+  const edges = inOrder ? messageLines(doc, edgeLine) : doc.edges.map((e) => `  ${edgeLine(e)}`);
+  const rows = rowLines(doc);
   return [
+    ...(doc.view === undefined ? [] : [`Form: ${doc.view}`]),
+    ...(doc.why === undefined ? [] : [`Why this form: ${quoteAgent(doc.why)}`]),
     ...(zones.length === 0 ? [] : [`Zones: ${zones.join('; ')}`]),
-    'Boxes:',
+    doc.view === 'sequence' ? 'Participants:' : 'Boxes:',
     ...nodes,
-    ...(edges.length === 0 ? [] : ['Connections:', ...edges]),
+    ...(edges.length === 0 ? [] : [inOrder ? 'Messages, in order:' : 'Connections:', ...edges]),
+    ...(rows.length === 0 ? [] : ['By row:', ...rows]),
+    ...(doc.story ? ['Story:', ...storyLines(doc.story)] : []),
     ...(doc.looksDropped
       ? [
           `Looks Otea does not have, drawn as if not said: ${doc.looksDropped.join('; ')}`,
@@ -653,7 +712,11 @@ export type DiagramChange =
       name: string;
       from?: string;
       to?: string;
-    };
+    }
+  // How it is told (core/diagram-forms.ts): the form, the place of a message in a sequence or of a
+  // step in the story (`move`: `id`, and its places from 1), a frame, a note or a step (`id`, what
+  // it says).
+  | { change: 'form'; what: FormPart; id?: string; before?: string; after?: string; move?: true };
 
 function fieldsBetween<T>(
   before: T,
@@ -774,6 +837,8 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
       status: ({ status }) => status,
       description: ({ description }) => description,
       files: ({ files }) => files?.join(', '),
+      when: ({ when }) => when,
+      row: ({ row }) => row,
       shape: ({ shape }) => (drawn ? (shape ?? 'box') : 'box'),
     }),
     ...after.edges
@@ -804,6 +869,7 @@ export function compareDiagrams(before: DiagramDoc, after: DiagramDoc): DiagramC
         ? []
         : [{ change: 'changed', what: 'connection', id: now.id, fields }];
     }),
+    ...formChanges(before, after, pairs),
   ];
 }
 
@@ -820,6 +886,22 @@ function changed({ before, after }: { before?: string; after?: string }): string
 
 export function diagramChangeText(change: DiagramChange): string {
   if (change.change === 'retitled') return `changed title: ${changed(change)}`;
+  if (change.change === 'form') {
+    const { what, id, before, after } = change;
+    if (what === 'view') return `changed form: ${changed(change)}`;
+    const part = {
+      order: 'message',
+      boxes: 'box',
+      frames: 'frame',
+      story: 'story step',
+      notes: 'note',
+    }[what];
+    if (change.move) return `moved ${part} ${id} in the order: ${before} -> ${after}`;
+    const how = before === undefined ? 'added' : after === undefined ? 'removed' : 'changed';
+    const said =
+      how === 'changed' ? changed(change) : quoteAgent(before ?? after ?? '', DESCRIPTION_SHOWN);
+    return `${how} ${part}${what === 'notes' ? '' : ` ${id}`}: ${said}`;
+  }
   if (change.change === 'changed') {
     const said = change.fields.map((field) => `${field.field} ${changed(field)}`);
     return `changed ${change.what} ${change.id}: ${said.join('; ')}`;
@@ -876,7 +958,15 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
   if (place.kind === 'edge') {
     // One the person proposed is in the file only once the agent draws it.
     if (proposed.arrows?.includes(place.edge)) return { kind: 'edge', edge: place.edge };
-    return { kind: 'edge', edge: place.edge, name: ends(edge(place.edge)) };
+    const found = edge(place.edge);
+    return {
+      kind: 'edge',
+      edge: place.edge,
+      name: ends(found),
+      ...(doc.view === 'sequence'
+        ? { message: doc.edges.indexOf(found) + 1, ...optional('says', found.label) }
+        : {}),
+    };
   }
   if (place.kind === 'node') {
     // A node named by its label (the diagram as drawn) or gone since is kept as it is said.
@@ -900,6 +990,7 @@ function resolved(place: AnyPlace, doc: DiagramDoc, file: string, proposed: Prop
         ...optional('style', style),
         fromName: end(from),
         toName: end(to),
+        ...(doc.view === 'sequence' ? { sequence: true as const } : {}),
       };
     }
     case 'add-node': {

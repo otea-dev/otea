@@ -1,4 +1,5 @@
 import type { ChecksSettings } from '../../src/app/checks-settings.ts';
+import type { ItemPicture } from '../../src/app/diagram-looks.ts';
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
@@ -17,9 +18,10 @@ import type {
 } from '../../src/core/assistant-link.ts';
 import { withoutUndone } from '../../src/core/board/history.ts';
 import type { PerformanceView } from '../../src/core/board/performance.ts';
+import type { Copy } from '../../src/core/copies.ts';
 import type { DiagramChange, DiagramDoc } from '../../src/core/diagram.ts';
 import type { KeptHand } from '../../src/core/diagram-hand.ts';
-import type { LookChanges, Looks, Style } from '../../src/core/diagram-look.ts';
+import type { Liking, LookChanges, Looks } from '../../src/core/diagram-look.ts';
 import type { DiskView, FreeAfter } from '../../src/core/disk.ts';
 import type { GuideClaim, GuideId, GuideView } from '../../src/core/guide.ts';
 import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
@@ -479,6 +481,9 @@ export type DiagramView = {
   was?: DiagramDoc;
   changes?: DiagramChange[];
   uncompared?: { since: number; why: string };
+  // The evidence number of each picture its boxes name, now and in the round before.
+  pictures?: Record<string, number>;
+  wasPictures?: Record<string, number>;
 };
 export type DiagramPositions = Record<string, { x: number; y: number }>;
 
@@ -539,9 +544,18 @@ export async function postDiagramLooks(
   await post(`/api/items/${encodeURIComponent(id)}/diagram-looks`, { file, ...changes });
 }
 
-// How the person likes their diagrams, for this computer; null forgets it.
-export async function postDiagramStyle(style: Style | null): Promise<void> {
-  await post('/api/diagram-style', { style });
+// The pictures of an item a box of its diagrams may wear (src/app/diagram-looks.ts).
+export async function fetchDiagramPictures(
+  id: string,
+  signal: AbortSignal,
+): Promise<ItemPicture[]> {
+  const path = `/api/items/${encodeURIComponent(id)}/diagram-pictures`;
+  return (await (await get(path, signal)).json()).pictures;
+}
+
+// Where the person likes their diagrams to start, for this computer; null forgets it.
+export async function postDiagramStyle(style: Liking | null): Promise<void> {
+  await post('/api/diagram-style', { liking: style });
 }
 
 // What the person judged of a file in the review, kept on the server for the desk and the phone:
@@ -1006,6 +1020,33 @@ export async function postRestore(
   return post('/api/project/space/restore', what);
 }
 
+// The working copies of the agents (src/app/copies.ts): how many, what they are, what each takes,
+// and the person's delete of one.
+export async function fetchCopyCount(signal: AbortSignal): Promise<number> {
+  const body = (await (await get('/api/project/copies/count', signal)).json()) as {
+    count?: number;
+  };
+  return body.count ?? 0;
+}
+
+export async function fetchCopies(signal: AbortSignal): Promise<Copy[]> {
+  return ((await (await get('/api/project/copies', signal)).json()) as { copies: Copy[] }).copies;
+}
+
+export async function fetchCopy(key: string, signal: AbortSignal): Promise<Copy> {
+  const response = await get(`/api/project/copies/one?key=${encodeURIComponent(key)}`, signal);
+  return ((await response.json()) as { copy: Copy }).copy;
+}
+
+export async function fetchCopySize(key: string, signal: AbortSignal): Promise<number> {
+  const response = await get(`/api/project/copies/size?key=${encodeURIComponent(key)}`, signal);
+  return ((await response.json()) as { bytes: number }).bytes;
+}
+
+export async function postDeleteCopy(key: string, stamp: string): Promise<void> {
+  await post('/api/project/copies/delete', { key, stamp });
+}
+
 // Otea's pre-push hook in every repo of the project that has none (Publicar's offer, P2S-R3-1).
 export async function installGitHook(): Promise<GitHookInstall> {
   return post<GitHookInstall>('/api/project/git-hook', {});
@@ -1058,7 +1099,7 @@ export type AssistantRead = {
   link: AssistantLink | undefined;
   agents: AgentsLimit | undefined;
   // How the person likes their diagrams, this computer's one answer; none until they say.
-  diagramStyle: Style | undefined;
+  diagramStyle: Liking | undefined;
   // What to add to this device's clock to get the PC's (ms): the PC's `now` minus this device's at
   // the moment the answer arrived. 0 when the server sends none (an older one).
   skew: number;
@@ -1072,7 +1113,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     phone?: { paired?: boolean; taken?: boolean; notices?: boolean };
     link?: AssistantLink;
     agents?: AgentsLimit;
-    diagramStyle?: Style;
+    diagramLiking?: Liking;
     now?: string;
   };
   const server = body.now === undefined ? Number.NaN : Date.parse(body.now);
@@ -1090,7 +1131,7 @@ export async function fetchAssistant(signal: AbortSignal): Promise<AssistantRead
     phone: offer,
     link: body.link,
     agents: body.agents,
-    diagramStyle: body.diagramStyle,
+    diagramStyle: body.diagramLiking,
     skew: Number.isNaN(server) ? 0 : server - Date.now(),
   };
 }

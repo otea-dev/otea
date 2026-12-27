@@ -177,6 +177,26 @@ describe('what waits for the person', () => {
     expect(pending.entries.find(({ ref }) => ref === String(mention.id))?.about).toBeUndefined();
   });
 
+  it('takes for its headline the words after a drawing and an empty line', () => {
+    const named = createItem(
+      project,
+      { collection: 'reviews', title: 'Liveness probe', actor: agent('kiln') },
+      clock(500),
+    ).id;
+    const { message } = sayAsAssistant(
+      project,
+      {
+        agent: 'sol',
+        text: `\`\`\`diagram\n{"title": "The probe"}\n\`\`\`\n\nDo I drop ${named}?`,
+        options: ['Drop it', 'No'],
+      },
+      clock(1000),
+    );
+    expect(
+      pendingOf(project, clock(MIN)).entries.find(({ ref }) => ref === String(message.id))?.about,
+    ).toBe(named);
+  });
+
   it('counts a review and a step of the person apart, oldest first', () => {
     const make = (title: string, actor: typeof you | ReturnType<typeof agent>, at: number) =>
       createItem(project, { collection: 'reviews', title, actor }, clock(at)).id;

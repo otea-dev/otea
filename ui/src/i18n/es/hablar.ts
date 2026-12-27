@@ -262,6 +262,22 @@ export const hablar = {
   },
   'hablar.te.worker.copy': 'Copiar el texto del agente',
   'hablar.te.worker.copied': 'Copiado',
+  // Varios tableros sin agente son una sola cosa que te espera: un solo aviso que los nombra. «Sin
+  // agente» solo se dice sin asistente; con él, la frase de todas partes (él también es un agente).
+  'hablar.te.sum.boards': `tableros: ${NO_WORKER.es}`,
+  'hablar.te.boards':
+    '{count} tableros con trabajo y sin agente. Abre una sesión por cada uno y pega en ella el texto de su agente.',
+  'hablar.te.boards.assistant': `{count} tableros con trabajo y ${NO_WORKER.es}. Tu asistente los lanza cuando hay tareas: no tienes que pegar nada.`,
+  'hablar.te.boards.asks': `{count} tableros con trabajo y ${NO_WORKER.es}. Tu asistente te pregunta antes de lanzarlos: no tienes que pegar nada.`,
+  'hablar.te.boards.idle': `{count} tableros con trabajo y ${NO_WORKER.es}. Tu asistente no está escuchando ahora: abre una sesión por cada uno y pega en ella el texto de su agente.`,
+  'hablar.te.boards.off': `{count} tableros con trabajo y ${NO_WORKER.es}. Tu asistente no lanza ninguno: abre una sesión por cada uno y pega en ella el texto de su agente.`,
+  // Los proyectos donde no se sabe nada de su asistente: la frase de todas partes.
+  'hablar.te.boards.elsewhere': `{count} tableros con trabajo y ${NO_WORKER.es}: {names}`,
+  'wboards.items': { one: '{count} ítem', other: '{count} ítems' },
+  'wboards.more': 'y {count} más',
+  'wboards.fewer': 'Menos',
+  'wboards.copy': 'Copiar texto',
+  'wboards.copyFor': 'Copiar el texto del agente de {board}',
   'hablar.te.what.review': 'revisión',
   'hablar.te.what.answer': 'respuesta',
   // Un ítem enlazado como bloqueado por varios: una línea por lo que espera, con todo lo que lo retiene.

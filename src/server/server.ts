@@ -560,6 +560,9 @@ type Doors = {
   log: (line: string) => void;
 };
 
+// The liking «sober» as a page from before there were likings reads it.
+const SOBER_SWITCHES = { colour: false, kinds: true, icons: true };
+
 const TransportBody = z.object({ transport: z.string() });
 const LanguageBody = z.object({
   lang: z.enum(LANGS as [Lang, ...Lang[]]),
@@ -1122,7 +1125,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           ownBoards: hasOwnBoards(project),
           // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
           phone: phoneOffer(project, machine),
-          ...(drawStyle ? { diagramStyle: drawStyle } : {}),
+          ...(drawStyle ? { diagramLiking: drawStyle } : {}),
+          // A page of the version before reads three switches here: sober, said in its own shape.
+          ...(drawStyle === 'sober' ? { diagramStyle: SOBER_SWITCHES } : {}),
           // This computer's clock as the answer was made: the desk judges how long ago the
           // assistant did something by it, so a phone whose clock is off says the same as the PC.
           now: new Date().toISOString(),

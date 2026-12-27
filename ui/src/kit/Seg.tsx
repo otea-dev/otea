@@ -19,6 +19,8 @@ type SegProps<V extends string> = {
 function placeKnob(seg: HTMLElement, animate: boolean): void {
   const on = seg.querySelector<HTMLElement>(':scope > button.on');
   const k = seg.querySelector<HTMLElement>(':scope > .knob');
+  // A value that is none of the options: no knob.
+  if (k) k.style.visibility = on ? '' : 'hidden';
   if (!on || !k) return;
   const to = { transform: `translateX(${on.offsetLeft}px)`, width: `${on.offsetWidth}px` };
   const from = { transform: k.style.transform || to.transform, width: k.style.width || to.width };

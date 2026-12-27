@@ -1,5 +1,6 @@
 import { asksForDiagram } from '../diagram-asked.ts';
-import { DEFAULT_STYLE, HUES, ICONS, LINES, SHAPES, type Style } from '../diagram-look.ts';
+import { chooserLine } from '../diagram-guide.ts';
+import { HUES, ICONS, LINES, type Liking, SHAPES } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
 import { timeText } from '../time.ts';
@@ -106,8 +107,8 @@ export type NextInput = {
   missing: readonly Missing[];
   // The item already holds a diagram of Otea's: its words are not asking for one again.
   hasDiagram?: true;
-  // How the person likes their diagrams; nothing said yet is the default (colour).
-  drawStyle?: Style | undefined;
+  // Where the person likes their diagrams to start; nothing said yet, the agent chooses.
+  drawStyle?: Liking | undefined;
   // Where each "at least N of" group of the step stands, by the group's id (groupStates).
   groups?: Readonly<Record<string, GroupState>>;
   // The agent asking, when known.
@@ -762,12 +763,10 @@ function lacking(lines: readonly string[]): string[] {
 
 // How a diagram is handed in, and read back.
 function diagramLine(lang: Lang, id: string): string {
-  const shape =
-    '{"format":1,"zones":[{id,label,parent}],"nodes":[{id,label,kind,zone,description,files}],"edges":[{id,from,to,label,style}]}';
   const read = `otea show ${id} --diagram all`;
   return lang === 'es'
-    ? `como archivo: .mmd (flowchart de Mermaid) o .diagram.json ${shape}, con los mismos id entre rondas. Los detalles de una caja van en su description, uno por línea, nunca una caja por detalle; una línea solo para una relación real; los grupos, como zonas en orden de lectura. Para leerlo: ${read}`
-    : `as a file: .mmd (a Mermaid flowchart) or .diagram.json ${shape}, with the same ids from round to round. A box's details go in its description, one per line, never a box for each; a line only for a real relation; groups as zones, in reading order. To read it back: ${read}`;
+    ? `como archivo .diagram.json o .mmd (Mermaid). Piensa qué debe entender la persona y elige (${chooserLine(lang)}); formato y ejemplo: otea diagram <forma>. La respuesta en title, por qué esa forma en why; viste cajas solo si ayuda. Mismos id entre rondas; detalles en description, no en más cajas; línea solo si hay relación real; grupos como zonas. Léelo: ${read}`
+    : `as .diagram.json or .mmd (Mermaid). Think what the person has to understand, then choose (${chooserLine(lang)}); format and example: otea diagram <form>. The answer in title, why this form in why; dress boxes only if it helps. Same ids every round; details in description, not more boxes; a line only for a real relation; groups as zones. Read it: ${read}`;
 }
 
 // After a send-back: the diagram to start from, so one change asked is one change made. Said only
@@ -780,38 +779,31 @@ function startLine(lang: Lang, files: readonly { path: string; name: string }[])
     : `start from the file handed in: copy ${paths} into your work, edit the copy and attach it under the same file name (${names}). Change only what the notes ask and keep every id; where the boxes stand and the looks the person chose are kept by Otea by file name and id, not in the file`;
 }
 
-// The looks a .diagram.json may ask for, short: only what the drawing shows is named. With no
-// choice of the person's it is the default, and never said to be their liking.
-function looksLine(lang: Lang, chosen: Style | undefined): string {
-  const es = lang === 'es';
-  const style = chosen ?? DEFAULT_STYLE;
+// The looks a .diagram.json may ask for, and the person's liking as a place to start, never a rule:
+// what the file asks is drawn over it. With no answer of theirs nothing is said to be their liking.
+const LIKED: Record<Liking | 'unsaid', Record<Lang, string>> = {
+  unsaid: {
+    en: 'the person has not said how they like them; you choose',
+    es: 'la persona no dijo cómo le gustan; elige tú',
+  },
+  agent: { en: 'the person lets you choose the look', es: 'la persona te deja elegir el aspecto' },
+  sober: {
+    en: 'the person likes to start plain (not a rule): color what matters',
+    es: 'a la persona le gusta partir sobrio (no es regla): colorea lo que importe',
+  },
+};
+
+function looksLine(lang: Lang, liking: Liking | undefined): string {
   const lists = [
-    ...(style.kinds ? [`shape: ${SHAPES.join(' ')}`] : []),
-    ...(style.colour ? [`color: ${HUES.join(' ')}`] : []),
-    ...(style.icons ? [`icon: ${ICONS.join(' ')}`] : []),
+    `shape: ${SHAPES.join(' ')}`,
+    `color: ${HUES.join(' ')}`,
+    `icon: ${ICONS.join(' ')}`,
     `line: ${LINES.join(' ')}`,
-  ];
-  const likes = [
-    style.colour ? (es ? 'con color' : 'in color') : es ? 'sin color' : 'no color',
-    style.kinds
-      ? es
-        ? 'forma según lo que es cada caja'
-        : 'shapes by what each box is'
-      : es
-        ? 'cajas todas iguales'
-        : 'boxes all alike',
-    style.icons ? (es ? 'con iconos' : 'with icons') : es ? 'sin iconos' : 'no icons',
-  ].join(', ');
-  const said = chosen
-    ? es
-      ? 'a la persona le gustan así'
-      : 'the person likes them'
-    : es
-      ? 'la persona no dijo cómo le gustan; por defecto'
-      : 'the person has not said how they like them; by default';
-  return es
-    ? `${said}: ${likes}. Opcional en .diagram.json, solo estos nombres: ${lists.join('; ')}`
-    : `${said}: ${likes}. Optional in .diagram.json, only these names: ${lists.join('; ')}`;
+  ].join('; ');
+  const said = LIKED[liking ?? 'unsaid'][lang];
+  return lang === 'es'
+    ? `${said}. Opcional en .diagram.json, solo estos nombres: ${lists}`
+    : `${said}. Optional in .diagram.json, only these names: ${lists}`;
 }
 
 // Whether the item's own words ask for a diagram: its title, its request and the person's notes on

@@ -91,7 +91,7 @@ describe('attach', () => {
   });
 
   it('says when a diagram is outside the Mermaid flowchart Otea draws, and keeps it', async () => {
-    repo.write('seq.mmd', 'sequenceDiagram\n  A->>B: hola\n');
+    repo.write('seq.mmd', 'classDiagram\n  A <|-- B\n');
     repo.write('flow.mmd', 'flowchart LR\n  A[Inicio] --> B[Fin]\n');
 
     const seq = await otea('attach', 'TASKS-1', 'seq.mmd');

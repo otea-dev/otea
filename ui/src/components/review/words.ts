@@ -265,14 +265,11 @@ const es: Record<string, Entry> = {
   'diagram.edgeAdded': 'Conexión nueva',
   'diagram.edgeRemoved': 'Conexión quitada',
   'diagram.same': 'Sin cambios en la estructura',
-  'diagram.part': {
-    one: 'Aquí se ve solo una parte de {count} caja',
-    other: 'Aquí se ve solo una parte de las {count} cajas',
-  },
   'diagram.node': 'Anotar esta caja',
   'diagram.unreadable': 'No se pudo dibujar este diagrama',
   'diagram.noCanvas':
     'No se pudo cargar el lienzo: este es el dibujo fijo. Recarga la página para intentar de nuevo.',
+  'diagram.noDrawing': 'No se pudo cargar el dibujo. Recarga la página para intentar de nuevo.',
   // video
   'video.play': 'Reproducir',
   'video.pause': 'Pausar',
@@ -549,14 +546,11 @@ const en: Record<string, Entry> = {
   'diagram.edgeAdded': 'New connection',
   'diagram.edgeRemoved': 'Connection removed',
   'diagram.same': 'The structure did not change',
-  'diagram.part': {
-    one: 'Only a part of {count} box is shown here',
-    other: 'Only a part of the {count} boxes is shown here',
-  },
   'diagram.node': 'Note this box',
   'diagram.unreadable': 'This diagram could not be drawn',
   'diagram.noCanvas':
     'The canvas could not be loaded: this is the still drawing. Reload the page to try again.',
+  'diagram.noDrawing': 'The drawing could not be loaded. Reload the page to try again.',
   'video.play': 'Play',
   'video.pause': 'Pause',
   'video.frame': 'frame',
