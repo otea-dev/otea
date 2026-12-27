@@ -1,4 +1,4 @@
-import { useApp } from '../app/context.tsx';
+import { useApp, useAppAround } from '../app/context.tsx';
 import { t, tx } from '../i18n/i18n.ts';
 import {
   type AssistantHere,
@@ -28,15 +28,19 @@ export function Unheard({
   const starter = whoStarts(useApp());
   if (hearing.kind === 'nobody') {
     // With the assistant here it says who starts them; set to start none, or not listening, the
-    // person does, with the text beside it, as with no assistant at all.
-    const offer = !hearing.assistant || starter === 'off' || starter === 'idle';
+    // person does, with the text beside it, as with no assistant at all. At the maximum nobody
+    // does: it says only that the item waits for a free place.
+    const offer =
+      starter !== 'full' && (!hearing.assistant || starter === 'off' || starter === 'idle');
     return (
       <p className={className} role="status" data-unheard="calm">
-        {hearing.assistant
-          ? `${t('listen.noWorkersNotice', { assistant: assistantWord(hearing.assistant) })}${starter === 'you' ? '' : ` ${t(`listen.starts.${starter}`)}`}`
-          : hearing.board === undefined
-            ? t('listen.noAgentsNotice')
-            : t('listen.noAgentsOpenNotice', { board: hearing.board })}
+        {starter === 'full' && !hearing.assistant
+          ? t('listen.starts.full')
+          : hearing.assistant
+            ? `${t('listen.noWorkersNotice', { assistant: assistantWord(hearing.assistant) })}${starter === 'you' ? '' : ` ${t(`listen.starts.${starter}`)}`}`
+            : hearing.board === undefined
+              ? t('listen.noAgentsNotice')
+              : t('listen.noAgentsOpenNotice', { board: hearing.board })}
         {offer && hearing.board !== undefined ? (
           <>
             {' '}
@@ -116,6 +120,8 @@ export function RowUnheard({
   working: readonly string[];
   assistant?: AssistantHere | undefined;
 }) {
+  const app = useAppAround();
+  const full = app !== null && whoStarts(app) === 'full';
   const named = markNames(agents, working, item);
   if (!named) return null;
   return (
@@ -124,7 +130,8 @@ export function RowUnheard({
       nobody={noAgents(agents)}
       connected={named.connected}
       assistant={assistant}
-      board={item.collection}
+      // At the maximum no board is named to open an agent on.
+      board={full ? undefined : item.collection}
     />
   );
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant, emitAssistantSignal } from '../app/assistant.ts';
+import { setAssistantAgentsMax } from '../app/assistant-agents.ts';
 import { ensureRequestsBoard } from '../app/boards.ts';
 import { addCollection, setCollectionIcon } from '../app/collections.ts';
 import { initBoards } from '../app/init-boards.ts';
@@ -182,6 +183,17 @@ describe('api', () => {
       link: { mode: 'manual', chosen: false },
       agents: { mode: 'yes', max: null },
     };
+    it('says the maximum of agents is reached, only while it is', async () => {
+      seeAgent(project.db, { agent: 'claude', channel: 'cli', call: true });
+      claimItem(project, { id: 'TASKS-1', actor: bot });
+      setAssistantAgentsMax(project, 2);
+      expect(await read()).toMatchObject({ agents: { mode: 'yes', max: 2 } });
+      expect((await read()) as unknown).not.toHaveProperty('agents.full');
+
+      setAssistantAgentsMax(project, 1);
+      expect(await read()).toMatchObject({ agents: { mode: 'yes', max: 1, full: true } });
+    });
+
     it('is null while the project has none, then says where its assistant stands', async () => {
       // No board of its own (the collections above sit on none) and no assistant: the first open.
       expect(await read()).toEqual({

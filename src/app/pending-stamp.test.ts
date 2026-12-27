@@ -8,6 +8,7 @@ import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { cambios, tareasDeRepo } from '../core/board/testing.ts';
 import { appendEvent, updateItemState } from '../store/queries.ts';
 import { declareAssistant } from './assistant.ts';
+import { setAssistantAgentsMax } from './assistant-agents.ts';
 import { addCollection } from './collections.ts';
 import type { Context } from './context.ts';
 import { escalateToAssistant } from './escalate.ts';
@@ -173,5 +174,30 @@ describe('what time alone adds to or takes from what waits for the person moves 
     );
 
     expect(clockSignature(ctx, at(MIN))).not.toBe(clockSignature(ctx, at(4 * MIN)));
+  });
+
+  // The maximum of agents frees up with time alone (an agent between two items stops counting),
+  // with nothing pending to tell it by: the desk says «waits for a free place» from it.
+  it('is told when the maximum of agents is reached', () => {
+    const ctx = memoryContext();
+    const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+    publishAs(ctx, def, 'bcam', at(0));
+    const { id } = createItem(
+      ctx,
+      {
+        collection: def.name,
+        title: 'regar',
+        fields: { want: 'x', branch: 'c/regar' },
+        actor: you,
+      },
+      at(0),
+    );
+    seeAgent(ctx.db, { agent: 'quill', channel: 'cli', call: true }, at(0));
+    claimItem(ctx, { id, actor: { kind: 'agent', name: 'quill' } }, at(0));
+    const free = clockSignature(ctx, at(MIN));
+
+    setAssistantAgentsMax(ctx, 1);
+
+    expect(clockSignature(ctx, at(MIN))).not.toBe(free);
   });
 });

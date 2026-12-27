@@ -6,7 +6,7 @@ import { selectEvents } from '../store/queries.ts';
 import { freedUnread } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { assistantAgentsMax } from './assistant-agents.ts';
-import { atMaximum, workersByBoard } from './board-workers.ts';
+import { atMaximum, workersAtWork, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, type Item, listItems, requireItem } from './items.ts';
 import { landWaitOf, liveBoardOf, offerableTo } from './next.ts';
@@ -101,7 +101,7 @@ export function agentsFull(
   const most = assistantAgentsMax(ctx);
   if (most === undefined) return false;
   const at = now();
-  return atMaximum(most, workersByBoard(ctx.db, listItems(ctx, {}, now), agents, at));
+  return atMaximum(most, workersAtWork(ctx.db, listItems(ctx, {}, now), agents, at));
 }
 
 export function wakeScan(
@@ -118,6 +118,7 @@ export function wakeScan(
   const hearers = hearersOf(ctx, agents, now);
   const scan = scanned(ctx);
   const most = assistantAgentsMax(ctx);
+  const counted = workersAtWork(ctx.db, items, agents, at);
   const unheard = new Map<string, UnheardItem>();
   const held = new Map<string, string>();
   const waiting = new Set<string>();
@@ -139,7 +140,7 @@ export function wakeScan(
     const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
     if (there.length > 0) continue;
     // At the person's maximum there is no worker to launch.
-    if (atMaximum(most, workers, unread?.asker)) continue;
+    if (atMaximum(most, counted, unread?.asker)) continue;
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
     // claim grace from then, until it claims it (the item is then held), claims something else, or
     // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant

@@ -428,14 +428,21 @@ describe('the agents the assistant starts', () => {
     expect(page.root.textContent).toContain('Hasta 3 a la vez');
   });
 
-  it('changes the most at once only from the signed-in desk, and not at all when it starts none', async () => {
+  it('changes the most at once only from the signed-in desk, and keeps a maximum that applies in reach', async () => {
     const sent = server();
     const agentsLimit = { mode: 'ask' as const, max: 3 };
     const { root } = await draw({ app: { agentsLimit } });
     await press(root.querySelector('[aria-label="Uno más"]'));
     expect(posts(sent).at(-1)?.body).toEqual({ max: 4 });
+    // The maximum holds back a claim whoever starts agents: it can still be changed with «No».
     await press(radio(root, 'No'));
-    expect(root.querySelector('.link-max')).toBeNull();
+    expect(root.querySelector('.link-max')).not.toBeNull();
+    page?.unmount();
+
+    // With no maximum there is nothing to say when the assistant starts none.
+    const none = await draw({ app: { agentsLimit: { mode: 'ask', max: null } } });
+    await press(radio(none.root, 'No'));
+    expect(none.root.querySelector('.link-max')).toBeNull();
     page?.unmount();
 
     const read = await draw({ canWrite: false, app: { agentsLimit } });

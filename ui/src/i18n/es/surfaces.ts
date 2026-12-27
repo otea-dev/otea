@@ -474,7 +474,7 @@ export const surfaces = {
   'connect.starts.asks':
     'Tu asistente te pregunta antes de lanzarlos, con un toque. No tienes que pegar nada.',
   'connect.starts.full':
-    'Ya trabaja el máximo de agentes que permites: tu asistente lanza otro cuando se libera un lugar. No tienes que pegar nada.',
+    'Ya trabaja el máximo de agentes que permites: el trabajo espera un lugar libre. No tienes que pegar nada.',
   'connect.byHand': 'Conectar uno a mano',
   // Behind «Detalles técnicos»: for the agent, and for whoever wants to know what it does.
   'connect.tech.summary': 'Detalles técnicos',
