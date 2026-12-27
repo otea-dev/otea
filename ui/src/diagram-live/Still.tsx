@@ -13,7 +13,6 @@ import { handsDrawn, madeFor } from './hand.ts';
 import {
   arrange,
   arrangementShape,
-  BOX,
   keptPlaces,
   type Positions,
   spotOf,

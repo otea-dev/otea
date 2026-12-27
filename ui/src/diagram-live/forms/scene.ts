@@ -107,7 +107,10 @@ export function inReading(
       .map((text) => ({
         item: { text },
         // Across, a date is read with its moment's box, over or under the line.
-        at: at(text.rect.x + (scene.across ? text.rect.w / 2 : 0), scene.across ? 0 : text.rect.y + text.rect.h / 2),
+        at: at(
+          text.rect.x + (scene.across ? text.rect.w / 2 : 0),
+          scene.across ? 0 : text.rect.y + text.rect.h / 2,
+        ),
       })),
     ...nodes
       .filter((node) => !scene.heads.boxes.has(node.id))
