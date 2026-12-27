@@ -1,4 +1,4 @@
-<!-- otea-es source=00d42a3d5fe8 sections=7801ce,92c83a,23893f,db4ede,c877fc,c511b5,802109,422b05,f515fb,b67080,734b8c,2879f6,3c5679 -->
+<!-- otea-es source=4a184ca2df24 sections=7801ce,92c83a,23893f,db4ede,c877fc,c511b5,802109,422b05,f515fb,b67080,5309f2,2879f6,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -268,7 +268,7 @@ Hay dos maneras, que se eligen para cada proyecto en **Configuración › Asiste
 
 **Cuando tu agente se actualiza.** Otea comprueba lo que usa de él (arrancar, hablar, usar una herramienta, pedir permiso, detenerse, seguir después, cambiar el modelo, el esfuerzo y los permisos, una imagen, la cuota) cuando lo conectas y cuando cambia su versión, primero con lo que no cuesta nada. Configuración dice qué funciona con esta versión, qué no tiene y qué se rompió, y **Probar** lo ejecuta todo (tarda uno o dos minutos y gasta un poco de tu plan).
 
-**Cuántos agentes a la vez.** El asistente decide cuántos agentes de trabajo necesita algo. En **Configuración › Asistente** o en el menú de los agentes puedes poner el máximo a la vez (de 1 a 9), o ninguno; Otea lo hace cumplir cuando un agente reclama un ítem.
+**Cuántos agentes a la vez.** El asistente decide cuántos agentes de trabajo necesita algo. En **Configuración › Asistente** o en el menú de los agentes puedes poner el máximo a la vez (de 1 a 9), o ninguno; Otea lo hace cumplir cuando un agente reclama un ítem. Mientras se llega al máximo y hay trabajo esperando, el escritorio y `otea pending` dicen que el trabajo espera un lugar libre, y a nadie se le pide lanzar un agente.
 
 ## Los textos de cada rol
 
