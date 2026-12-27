@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import { type Candidate, judge, keptFor, needOf, STARVED_MS, type Verdict } from './turns-judge.ts';
+
+// The rules of who goes next, with the computer and its load passed in: none needs a computer under
+// load to be told.
+const computer = { cores: 16, ramGb: 32 };
+const quiet = { cpuBusy: 0, ramFreeGb: 32 };
+
+const ask = (id: number, over: Partial<Candidate> = {}): Candidate => ({
+  id,
+  cpu: 1,
+  ram: 1,
+  gpu: false,
+  waitedMs: 0,
+  ...over,
+});
+
+const admitted = (verdicts: Map<number, Verdict>) =>
+  [...verdicts].filter(([, verdict]) => verdict.admitted).map(([id]) => id);
+
+const why = (verdicts: Map<number, Verdict>, id: number) => {
+  const verdict = verdicts.get(id);
+  return verdict === undefined || verdict.admitted ? undefined : verdict.reason.why;
+};
+
+const judged = (
+  waiting: Candidate[],
+  over: Partial<Parameters<typeof judge>[0]> = {},
+): Map<number, Verdict> =>
+  judge({ computer, mode: 'all', running: [], waiting, load: quiet, ...over });
+
+describe('what each mode keeps for the person', () => {
+  it('keeps a quarter while the person uses the computer, and one core and 2 GB otherwise', () => {
+    expect(keptFor(computer, 'present')).toEqual({ cpu: 4, ram: 8 });
+    expect(keptFor(computer, 'all')).toEqual({ cpu: 1, ram: 2 });
+  });
+
+  it('never keeps less in the person\u2019s mode than in the other, on a small computer', () => {
+    expect(keptFor({ cores: 2, ramGb: 4 }, 'present')).toEqual({ cpu: 1, ram: 1 });
+    expect(keptFor({ cores: 2, ramGb: 4 }, 'all')).toEqual({ cpu: 1, ram: 1 });
+  });
+});
+
+describe('what a request asks for', () => {
+  it('is medium with no estimate, small one core, large half the computer', () => {
+    expect(needOf(computer, {})).toEqual({ cpu: 4, ram: 4, gpu: false });
+    expect(needOf(computer, { size: 'small', gpu: true })).toEqual({ cpu: 1, ram: 1, gpu: true });
+    expect(needOf(computer, { size: 'large' })).toEqual({ cpu: 8, ram: 16, gpu: false });
+  });
+
+  it('takes the numbers given over the size\u2019s', () => {
+    expect(needOf(computer, { size: 'small', cpu: 6 })).toEqual({ cpu: 6, ram: 1, gpu: false });
+  });
+
+  it('fits a size to a small computer, so that a request with no estimate is not refused', () => {
+    expect(needOf({ cores: 4, ramGb: 8 }, {})).toEqual({ cpu: 3, ram: 4, gpu: false });
+    expect(needOf({ cores: 2, ramGb: 4 }, {})).toEqual({ cpu: 1, ram: 3, gpu: false });
+  });
+});
+
+describe('who goes next', () => {
+  it('gives the card to one at a time, the first that asked', () => {
+    const verdicts = judged([ask(1, { gpu: true }), ask(2, { gpu: true })]);
+    expect(admitted(verdicts)).toEqual([1]);
+    expect(why(verdicts, 2)).toBe('card');
+    const held = judged([ask(3, { gpu: true })], { running: [{ cpu: 1, ram: 1, gpu: true }] });
+    expect(why(held, 3)).toBe('card');
+  });
+
+  it('admits what fits what is not reserved, and lets a smaller one pass a big one', () => {
+    const verdicts = judged([ask(2, { cpu: 8 }), ask(3, { cpu: 2 })], {
+      running: [{ cpu: 10, ram: 4, gpu: false }],
+    });
+    expect(why(verdicts, 2)).toBe('cpu');
+    expect(admitted(verdicts)).toEqual([3]);
+  });
+
+  it('needs the memory to be really free too, keeping the 2 GB headroom', () => {
+    const verdicts = judged([ask(1, { ram: 4 })], { load: { cpuBusy: 0, ramFreeGb: 5 } });
+    expect(why(verdicts, 1)).toBe('busy_ram');
+    expect(admitted(judged([ask(1, { ram: 3 })], { load: { ramFreeGb: 5 } }))).toEqual([1]);
+  });
+
+  it('needs the cores to be really free too', () => {
+    const verdicts = judged([ask(1, { cpu: 4 })], { load: { cpuBusy: 13, ramFreeGb: 32 } });
+    expect(why(verdicts, 1)).toBe('busy_cpu');
+  });
+
+  it('counts a reading it could not take as no limit of its own', () => {
+    expect(admitted(judged([ask(1, { cpu: 4, ram: 4 })], { load: {} }))).toEqual([1]);
+  });
+
+  it('counts a running turn once: what it reserved or what it uses, the larger', () => {
+    // 8 reserved and 8 used by that very turn: 8 cores are left, not 0.
+    const running = [{ cpu: 8, ram: 8, gpu: false, used: { cpu: 8, ram: 8 } }];
+    const load = { cpuBusy: 8, ramFreeGb: 24 };
+    expect(admitted(judged([ask(1, { cpu: 7, ram: 8 })], { running, load }))).toEqual([1]);
+    // It uses more than it asked for: what it uses counts.
+    const over = [{ cpu: 2, ram: 2, gpu: false, used: { cpu: 10, ram: 2 } }];
+    const verdicts = judged([ask(2, { cpu: 8 })], {
+      running: over,
+      load: { cpuBusy: 10, ramFreeGb: 30 },
+    });
+    expect(why(verdicts, 2)).toBe('cpu');
+    // It has not used what it asked for yet: it is kept for it.
+    const early = [{ cpu: 2, ram: 20, gpu: false, used: { cpu: 0, ram: 1 } }];
+    const later = judged([ask(3, { ram: 12 })], { running: early, load: { ramFreeGb: 31 } });
+    expect(why(later, 3)).toBe('ram');
+  });
+
+  it('counts what the person uses inside what is kept for them', () => {
+    const running = [{ cpu: 4, ram: 4, gpu: false, used: { cpu: 4, ram: 4 } }];
+    // The person uses 2 of their 4 cores: 8 of 12 are free.
+    const little = { cpuBusy: 6, ramFreeGb: 26 };
+    expect(
+      admitted(judged([ask(1, { cpu: 8 })], { mode: 'present', running, load: little })),
+    ).toEqual([1]);
+    // They use 6: that is what is kept, and 6 are free.
+    const more = { cpuBusy: 10, ramFreeGb: 26 };
+    const verdicts = judged([ask(1, { cpu: 8 })], { mode: 'present', running, load: more });
+    expect(why(verdicts, 1)).toBe('busy_cpu');
+  });
+
+  it('keeps the person\u2019s quarter in their mode, and says it waits for the mode', () => {
+    const verdicts = judged([ask(1, { cpu: 14 })], { mode: 'present' });
+    expect(why(verdicts, 1)).toBe('mode');
+    expect(admitted(judged([ask(1, { cpu: 14 })]))).toEqual([1]);
+  });
+
+  it('starts keeping room for one that waited 10 minutes, and only then', () => {
+    const running = [{ cpu: 10, ram: 4, gpu: false }];
+    const big = ask(1, { cpu: 8, waitedMs: STARVED_MS - 1 });
+    const small = ask(2, { cpu: 2 });
+    expect(admitted(judged([big, small], { running }))).toEqual([2]);
+    const verdicts = judged([{ ...big, waitedMs: STARVED_MS }, small], { running });
+    expect(admitted(verdicts)).toEqual([]);
+    expect(why(verdicts, 2)).toBe('kept');
+  });
+
+  it('puts the one that waited long first, whoever asked before', () => {
+    const verdicts = judged([ask(1, { gpu: true }), ask(2, { gpu: true, waitedMs: STARVED_MS })]);
+    expect(admitted(verdicts)).toEqual([2]);
+  });
+
+  it('keeps no room for one the mode never lets in, so it does not stop the rest', () => {
+    const big = ask(1, { cpu: 14, waitedMs: STARVED_MS });
+    const running = [{ cpu: 2, ram: 2, gpu: false }];
+    expect(admitted(judged([big, ask(2)], { mode: 'present', running }))).toEqual([2]);
+  });
+
+  it('keeps no room while no turn runs: what holds it back then is not Otea\u2019s to free', () => {
+    const big = ask(1, { ram: 16, waitedMs: STARVED_MS });
+    const verdicts = judged([big, ask(2)], { load: { ramFreeGb: 10 } });
+    expect(admitted(verdicts)).toEqual([2]);
+  });
+
+  it('does not wait for one that stopped looking', () => {
+    const gone = ask(1, { gpu: true, silent: true });
+    expect(admitted(judged([gone, ask(2, { gpu: true })]))).toEqual([2]);
+  });
+});
