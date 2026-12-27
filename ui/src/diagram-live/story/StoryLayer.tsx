@@ -114,9 +114,11 @@ export function StoryLayer({
     took(reduced() ? 0 : script.total);
     setShown({ run, ...script });
 
-    const next = requestAnimationFrame(() => {
+    const place = () => {
       const bar = world.closest('.dl-root')?.querySelector<HTMLElement>('.ds-bar');
-      const bottom = (bar?.offsetHeight ?? 0) + 24;
+      // Over the drawing, its height is room the camera leaves; under it (a still picture), none.
+      const over = bar && getComputedStyle(bar).position !== 'relative';
+      const bottom = (over ? bar.offsetHeight : 0) + 24;
       const boxes = sequence ? [] : frame.nodes.flatMap((id) => geo.box(id) ?? []);
       const lines = frame.edges.flatMap((id) => {
         const points = geo.stroke(id);
@@ -161,6 +163,11 @@ export function StoryLayer({
             ms: Math.max(900, script.total - leaves),
           });
       }, leaves);
+    };
+    // A frame later: a player that stands under the drawing has by then taken its room from it,
+    // and the canvas has measured what is left.
+    let next = requestAnimationFrame(() => {
+      next = requestAnimationFrame(place);
     });
     return () => {
       cancelAnimationFrame(next);

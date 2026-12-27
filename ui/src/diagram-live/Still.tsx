@@ -217,47 +217,50 @@ export default function Still({
       data-flat={big ? undefined : true}
       data-phone={(big && phone) || undefined}
       data-story={story.on || undefined}
+      data-player={story.has || undefined}
       style={frame}
       inert={!big && !picking}
       // A still picture is not dragged: the press stays with the page, so a click reaches its box.
       onPointerDownCapture={big ? undefined : (e) => e.stopPropagation()}
     >
-      <DiagramCanvas
-        ref={both}
-        onByHand={story.on ? story.pause : undefined}
-        overlay={
-          story.on ? (
-            <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
-          ) : undefined
-        }
-        drawn={view}
-        dressed={dressed}
-        arrows={arrows}
-        zoneHues={zoneHues}
-        positions={positions}
-        scene={scene}
-        narrow={phone}
-        hands={hands}
-        stage={`${item}/${file}`}
-        selection={NONE}
-        pins={NO_PINS}
-        editable={false}
-        movable={false}
-        dimSame={false}
-        renaming={undefined}
-        inset={INSET}
-        map={false}
-        // Enlarged, a form is read from its start at a size that reads, as in the review.
-        still={!(big && scene)}
-        onSelect={none}
-        onMove={none}
-        onDropZone={none}
-        onConnect={none}
-        onRename={none}
-        onRenamed={none}
-        onAddBox={none}
-        onZoom={onZoom}
-      />
+      <div className="dl-still-stage">
+        <DiagramCanvas
+          ref={both}
+          onByHand={story.on ? story.pause : undefined}
+          overlay={
+            story.on ? (
+              <StoryLayer story={story} canvas={own} form={view.form} drawing={positions} />
+            ) : undefined
+          }
+          drawn={view}
+          dressed={dressed}
+          arrows={arrows}
+          zoneHues={zoneHues}
+          positions={positions}
+          scene={scene}
+          narrow={phone}
+          hands={hands}
+          stage={`${item}/${file}`}
+          selection={NONE}
+          pins={NO_PINS}
+          editable={false}
+          movable={false}
+          dimSame={false}
+          renaming={undefined}
+          inset={INSET}
+          map={false}
+          // Enlarged, a form is read from its start at a size that reads, as in the review.
+          still={!(big && scene)}
+          onSelect={none}
+          onMove={none}
+          onDropZone={none}
+          onConnect={none}
+          onRename={none}
+          onRenamed={none}
+          onAddBox={none}
+          onZoom={onZoom}
+        />
+      </div>
       <StoryBar story={story} />
     </div>
   );

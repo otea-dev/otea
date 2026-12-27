@@ -309,6 +309,35 @@ function DiagramFile({
   );
 }
 
+// The quiet way into a diagram's story where only its file's row stands (the phone's item page):
+// nothing for a file with no story.
+export function DiagramStory({ evidence }: { evidence: Evidence }) {
+  const text = useEvidenceText(evidence);
+  const source = text.status === 'ready' ? text.text : undefined;
+  const read = useMemo(
+    () => (source === undefined ? undefined : readDiagramDoc(source, evidence.filename)),
+    [source, evidence.filename],
+  );
+  const [open, setOpen] = useState(false);
+  if (!read?.ok || !read.doc.story) return null;
+  const { doc } = read;
+  return (
+    <>
+      <button type="button" className="dg-story t-cap" onClick={() => setOpen(true)}>
+        {t('live.story.has', { count: doc.story?.length ?? 0 })}
+      </button>
+      {open ? (
+        <Enlarged
+          open
+          onClose={() => setOpen(false)}
+          drawing={{ item: evidence.itemId, file: evidence.filename, doc, before: undefined }}
+          telling
+        />
+      ) : null}
+    </>
+  );
+}
+
 // The diagrams an agent attached: each file is drawn on its own, in the order first attached; only
 // the same file attached again counts as its next version.
 export function DiagramView({

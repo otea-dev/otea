@@ -1605,6 +1605,15 @@
 .p-file + .p-file {
   border-top: 1px solid var(--rule);
 }
+/* A diagram's story under its file's row, a finger's size. */
+.p-files .dg-story {
+  display: block;
+  min-height: 44px;
+  text-align: left;
+}
+.p-files .dg-story + .p-file {
+  border-top: 1px solid var(--rule);
+}
 /* The files a diff changed, under the round's files (P7-8). */
 .p-diff {
   display: grid;

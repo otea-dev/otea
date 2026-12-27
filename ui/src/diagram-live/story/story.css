@@ -277,3 +277,30 @@
   height: 44px;
   bottom: 64px;
 }
+
+/* On a still picture the player stands under the drawing, never over it: the drawing has its room
+   from the first step. */
+.dl-still-stage {
+  display: contents;
+}
+.dl-still[data-player] {
+  display: flex;
+  flex-direction: column;
+}
+.dl-still[data-player] > .dl-still-stage {
+  display: block;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dl-still[data-player] :is(.ds-bar, .ds-open) {
+  position: relative;
+  inset: auto;
+  translate: none;
+  align-self: center;
+  flex: none;
+  margin: 6px 0 8px;
+}
+.dl-still[data-player] .ds-bar {
+  width: min(580px, calc(100% - 16px));
+}
