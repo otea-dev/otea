@@ -1144,6 +1144,7 @@ export default function LiveDiagram({
     >
       <DiagramCanvas
         ref={canvas}
+        arranged={Object.keys(stored).length > 0}
         drawn={view}
         dressed={dressed}
         arrows={arrowLooks}

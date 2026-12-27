@@ -1387,6 +1387,14 @@ li[data-flag="true"] .rv-nbody b {
   object-fit: cover;
   object-position: top;
 }
+/* A drawing's buttons stand under it, not over it: nothing of it, and nothing of them, is cut. */
+.rv-diagram .rv-card-float .rv-card-open {
+  position: static;
+  min-height: 44px;
+}
+.rv-diagram .rv-card-float .rv-card-open:not(:last-child) {
+  margin-right: auto;
+}
 .rv-card-open {
   position: absolute;
   right: 10px;

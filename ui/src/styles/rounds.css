@@ -106,15 +106,6 @@
 .dg-story:hover {
   color: var(--ink);
 }
-/* On a review's card it lines up with the card's words, and takes a finger. */
-.rv-diagram > .dg-story {
-  padding: 0 14px;
-  text-align: left;
-}
-.rv-diagram[data-phone] > .dg-story {
-  min-height: 44px;
-}
-
 /* Enlarged, the diagram takes the screen's width (pops.css places it on the dialogs' line). */
 .dialog.dg-dialog {
   --dlg-w: 1400px;

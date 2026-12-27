@@ -777,6 +777,21 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
     expect(said(root)).not.toContain('Only a part shows here');
     vi.restoreAllMocks();
   });
+
+  it('offers to play a drawing with a story on its card, beside opening it', async () => {
+    const told = JSON.stringify({
+      format: 1,
+      nodes: [{ id: 'a', label: 'Pay' }],
+      story: [{ id: 's1', say: 'You pay', nodes: ['a'] }],
+    });
+    serve(told, told);
+    const root = draw(
+      <DiagramView item={itemOf('f.diagram.json', 'diagram', 'diagram')} compact />,
+    );
+    await until(() => root.querySelector('.rv-card-form .dl-box'));
+    const names = [...root.querySelectorAll('.rv-card-float button')].map((b) => b.textContent);
+    expect(names).toEqual(['Play', 'Open']);
+  });
 });
 
 // git writes a change of type (a file become a link) as two entries of the same path.

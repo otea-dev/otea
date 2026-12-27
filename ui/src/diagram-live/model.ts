@@ -57,6 +57,8 @@ export type DrawnNode = DiagramNode & {
   // Of a sequence, a timeline or a comparison: its name and details are written whole, the box
   // growing with them, and it is at least `tall`, as the others of its row (forms/form.ts).
   full?: boolean;
+  // Of a still picture nobody arranged: its details are all written (box-size.ts).
+  whole?: boolean;
   tall?: number;
   // A number of the item's evidence, or an address where there is no item (the conversation).
   picture?: number | string;

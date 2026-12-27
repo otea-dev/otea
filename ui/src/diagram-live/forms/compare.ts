@@ -57,12 +57,69 @@ export function compareRows(
   return { rows, named: named.size };
 }
 
+// A comparison read down: each row's name, then each option with its answer under its name.
+function byQuestion(
+  { nodes, zones }: Pick<Ordered, 'nodes' | 'zones'>,
+  options: string[],
+  rows: Row[],
+): Scene {
+  const positions: Positions = {};
+  const texts: Scene['texts'] = [];
+  const lines: Line[] = [];
+  let y = 0;
+  const said = (key: string, kind: 'row' | 'head', text: string, tall: number, hue?: string) => {
+    texts.push({
+      key,
+      kind,
+      rect: { x: 0, y, w: BOX.w, h: tall },
+      text,
+      ...(kind === 'head' ? { align: 'centre' as const, hue } : {}),
+    });
+    y += tall + 6;
+  };
+  rows.forEach((row, r) => {
+    if (row.name !== undefined)
+      said(`row:${r}`, 'row', row.name, linesIn(row.name, BOX.w, 8).length * 19);
+    for (const option of options) {
+      const cell = row.cells.get(option);
+      if (!cell) continue;
+      const zone = zones.find((z) => z.id === option);
+      if (zone)
+        said(
+          `head:${r}:${zone.id}`,
+          'head',
+          zone.label,
+          linesIn(zone.label, BOX.w, 9).length * COMPARE.head,
+          zone.color,
+        );
+      for (const n of cell) {
+        setSpot(positions, n.id, { x: 0, y });
+        y += boxHeight(n) + COMPARE.stack;
+      }
+    }
+    y += COMPARE.between - COMPARE.stack;
+    if (r < rows.length - 1)
+      lines.push({
+        key: `row:${r}`,
+        from: { x: 0, y: y - COMPARE.between / 2 },
+        to: { x: BOX.w, y: y - COMPARE.between / 2 },
+        kind: 'row',
+      });
+  });
+  // No column head stays at the top: each stands with its own answer.
+  const heads = { boxes: new Set<string>(), texts: new Set<string>(), top: 0, foot: 0 };
+  const scene = { positions, grounds: [], lines, dots: [], texts, areas: [], heads };
+  return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
+}
+
 export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene {
   const optionOf = optionIn(zones);
   const used = new Set(nodes.map(optionOf));
   // The options in the file's order; what is in none comes last.
   const options = [...zones.map((z) => z.id), ''].filter((id) => used.has(id));
   const { rows, named } = compareRows(nodes, zones);
+  // Three columns do not stand across a phone, and nothing would say the third is there.
+  if (narrow && options.length >= 3) return byQuestion({ nodes, zones }, options, rows);
 
   const gap = narrow ? COMPARE.narrowGap : COMPARE.gap;
   const left = !narrow && named ? COMPARE.names + 18 : 0;

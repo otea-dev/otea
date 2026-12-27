@@ -32,8 +32,9 @@ import { PictureView, type Src } from './PictureView.tsx';
 const DiagramLive = lazy(() => import('./DiagramLive.tsx'));
 const Still = lazy(() => import('../../../diagram-live/Still.tsx'));
 
-// What the card leaves a picture: the screen less the bar, the card's head and its actions.
-const cardRoom = () => Math.max(320, Math.min(640, window.innerHeight - 350));
+// What the card leaves a picture: the screen less the bar, the card's head and actions, the line
+// that says only a part shows and the buttons under it.
+const cardRoom = () => Math.max(260, Math.min(640, window.innerHeight - 420));
 
 class Fallback extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -263,18 +264,23 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
               </Suspense>
             </Fallback>
           </div>
+          {/* In a row of their own under the drawing, so both are whole above the actions. */}
           <div className="rv-card-float">
+            {steps ? (
+              <button
+                type="button"
+                className="rv-card-open"
+                onClick={() => review.openFull?.(item)}
+              >
+                {t('live.story.play')}
+              </button>
+            ) : null}
             <button type="button" className="rv-card-open" onClick={() => review.openFull?.(item)}>
               {mv('phone.open')}
             </button>
           </div>
         </div>
       </div>
-      {steps ? (
-        <button type="button" className="dg-story t-cap" onClick={() => review.openFull?.(item)}>
-          {t('live.story.has', { count: steps })}
-        </button>
-      ) : null}
       {list}
     </div>
   );

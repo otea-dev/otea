@@ -226,9 +226,15 @@
 .dl-view .dl-world .dl-box[data-slim][data-details] > :is(.dl-title, .dl-rename) {
   grid-row: 1;
 }
+/* its name is centred, and its details with it */
 .dl-view .dl-world .dl-box[data-slim] > .dl-details {
   grid-column: 1;
-  text-align: left;
+  margin-right: 0;
+  padding: 0;
+  text-align: center;
+}
+.dl-view .dl-world .dl-box[data-slim] > .dl-details > span:not([data-bullet]) {
+  padding-left: 0;
 }
 .dl-view .dl-world .dl-box[data-slim] > .dl-picture {
   margin: 4px 0 0;

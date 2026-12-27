@@ -172,6 +172,8 @@ type Props = {
   floor?: number | undefined;
   // How much of the drawing's width is seen, in the world: its title and caption keep within it.
   across?: number | undefined;
+  // The person placed boxes of it: its arrows are found as they were for them (route.ts).
+  arranged?: boolean | undefined;
   // The person moved or zoomed the drawing themselves.
   onByHand?: (() => void) | undefined;
 };
@@ -260,6 +262,7 @@ export function DiagramCanvas({
   slim,
   floor,
   across,
+  arranged,
   onByHand,
 }: Props) {
   // What a hand moved is counted, so a view is never given back over the person's own.
@@ -366,8 +369,8 @@ export function DiagramCanvas({
   const standingRoutes = useMemo(
     () =>
       scene?.routes ??
-      (wired ? routeAll(boxes, edges, undefined, names, undefined, hands) : UNWIRED),
-    [wired, boxes, edges, names, hands, scene],
+      (wired ? routeAll(boxes, edges, undefined, names, undefined, hands, arranged) : UNWIRED),
+    [wired, boxes, edges, names, hands, scene, arranged],
   );
   // While an arrow is held only it is drawn again.
   const routes = useMemo(() => {
@@ -407,12 +410,11 @@ export function DiagramCanvas({
   }, [routes, words, boxes, nodes, edges, names, pins, scene]);
   const drawing = useMemo(() => {
     if (scene) return scene.bounds;
-    // An arrow shaped by hand may run out past every box.
-    const far = handed.size
-      ? [...routes.values()].flatMap((r) =>
-          r.hand ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })) : [],
-        )
-      : [];
+    // An arrow may run out past every box: one shaped by hand, and in a drawing nobody arranged
+    // any that had to go round.
+    const far = [...routes.values()].flatMap((r) =>
+      r.hand || !arranged ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })) : [],
+    );
     return (
       union([...[...boxes.values()].map(groundOf), ...zoned.values(), ...far]) ?? {
         x: 0,
@@ -421,7 +423,7 @@ export function DiagramCanvas({
         h: 1,
       }
     );
-  }, [boxes, zoned, routes, handed, scene]);
+  }, [boxes, zoned, routes, scene, arranged]);
   const captions = useMemo(
     () => captionsOf(drawn, drawing, !!narrow, across ?? (slim ? 250 : undefined)),
     [drawn, drawing, narrow, across, slim],
@@ -681,12 +683,12 @@ export function DiagramCanvas({
       const rects = new Map<string, Shaped>();
       for (const [id, b] of s.boxes) rects.set(id, rectOf(b, boxes.get(id), boxes.get(id)?.h));
       const going = new Map([...handed, ...carried(edges, handed, movedBy(positions, moves))]);
-      for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going)) {
+      for (const [id, r] of routeAll(rects, edges, undefined, names, undefined, going, arranged)) {
         const was = s.edges.get(id);
         if (was) s.edges.set(id, { ...was, d: r.d });
       }
     },
-    [edges, boxes, names, handed, positions],
+    [edges, boxes, names, handed, positions, arranged],
   );
 
   useImperativeHandle(

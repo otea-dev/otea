@@ -358,6 +358,8 @@ export function routeAll(
   names: readonly Rect[] = [],
   before?: ReadonlyMap<string, Route>,
   hands: ReadonlyMap<string, Hand> = NO_HANDS,
+  // The person placed boxes of this drawing: its arrows stay as they were found for them.
+  arranged = false,
 ): Map<string, Route> {
   const ends = new Map<string, End[]>();
   const chosen = new Map<string, [Side, Side]>();
@@ -472,7 +474,7 @@ export function routeAll(
     return { ...path, points: handPoints(shape, a, b).points, hand: true };
   });
   // While a box is held only its arrows are drawn again: apart from the rest, they stay as found.
-  if (!only) separate(paths);
+  if (!only) separate(paths, !arranged);
   // Stems are left out of that: those of one box lie on each other on purpose.
   for (const [id, points] of stems) paths.push({ id, points, obstacles: [] });
   const ports = new Map<string, Port>();
@@ -545,7 +547,7 @@ function grid<T>() {
 
 // Runs of different arrows that would be drawn on top of each other are set side by side. The
 // stubs at the two ends stay where their ports are; only what runs between them moves.
-function separate(paths: readonly Path[]): void {
+function separate(paths: readonly Path[], stubsToo: boolean): void {
   const taken = { level: grid<Run>(), upright: grid<Run>() };
   const runOf = (id: string, p: Point, q: Point) => {
     const level = Math.abs(q.y - p.y) < 0.5;
@@ -589,10 +591,25 @@ function separate(paths: readonly Path[]): void {
       const after = points[i + 2] as Point;
       const { level } = runOf(id, p, q);
       const across = level ? 'y' : 'x';
-      for (const off of [0, -11, 11, -22, 22, -33, 33]) {
+      // Where the turn is taken also says how far the runs beside it go: one that goes down the
+      // same track as another arrow's reads as one with it. A turn that leaves both clear is taken
+      // first; else one that only stands apart itself.
+      const shared = (a: Point, b: Point) =>
+        [
+          [before, a],
+          [b, after],
+        ].some(([from, to]) => {
+          const beside = runOf(id, from as Point, to as Point);
+          return lies(beside.level, beside.run);
+        });
+      const offs = [0, -11, 11, -22, 22, -33, 33];
+      const tries = stubsToo ? [...offs.map((off) => ({ off, clear: true }))] : [];
+      tries.push(...offs.map((off) => ({ off, clear: false })));
+      for (const { off, clear } of tries) {
         const a = { ...p, [across]: p[across] + off };
         const b = { ...q, [across]: q[across] + off };
         if (lies(level, runOf(id, a, b).run)) continue;
+        if (clear && shared(a, b)) continue;
         if (off) {
           // The runs on both sides must keep their way, and nothing new may be crossed.
           const turns =

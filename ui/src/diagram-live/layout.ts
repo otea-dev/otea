@@ -4,10 +4,12 @@
 // neighbours.
 
 import dagre from '@dagrejs/dagre';
+import type { BoxShape } from '../../../src/core/diagram-look.ts';
 import { BOX, boxHeight, INDENT, STEM_GAP, stackedUnder } from './box-size.ts';
 import type { DiagramChange, DiagramZone } from './format.ts';
 import type { Drawn, DrawnEdge, DrawnNode, Point } from './model.ts';
 import { wordsWidth } from './route.ts';
+import { SHAPE_OUTLINES } from './shapes.ts';
 
 export { BOX };
 export const ZONE_PAD = { x: 26, top: 50, bottom: 26 };
@@ -259,7 +261,9 @@ function columns(
     const q = spotOf(down, b.id) as Point;
     return p.y - q.y || p.x - q.x;
   };
-  const sorted = nodes.filter((n) => !hung.has(n.id)).sort(order);
+  const heads = nodes.filter((n) => !hung.has(n.id));
+  // With no arrow there is no flow to follow: the boxes keep the order of the file.
+  const sorted = edges.length ? heads.sort(order) : heads;
   const rank = new Map(sorted.map((n, i) => [n.id, i]));
   const zoneIds = new Set(zones.map((z) => z.id));
   const within = (id: string | undefined) => (id && zoneIds.has(id) ? id : undefined);
@@ -290,7 +294,14 @@ function columns(
       if (!single && open?.length === 1 && !apart(open[0] as DrawnNode, n)) open.push(n);
       else rows.push([n]);
     }
+    // Of two in a row, each on the side its arrows come from, so that they do not cross over.
+    const from = (n: DrawnNode) => {
+      const at = edges.flatMap((e) => (e.to === n.id ? (spotOf(out, e.from)?.x ?? []) : []));
+      return at.length ? at.reduce((sum, x) => sum + x, 0) / at.length : step.x / 2;
+    };
     for (const row of rows) {
+      const [left, right] = row;
+      if (left && right && from(left) > from(right) && !apart(right, left)) row.reverse();
       row.forEach((n, i) => {
         // One alone in its row stands in the middle.
         const x = row.length === 1 ? step.x / 2 : i * step.x;
@@ -664,6 +675,59 @@ export function clearOf(
   return best?.q ?? p;
 }
 
+// What an arrow with words needs in sight between two boxes: the words, and some stroke and the
+// head past them.
+const WORDS_TALL = 46;
+const STROKE = 30;
+
+// Where an arrow with words is too short for them, everything from its far box on moves away by
+// what is missing, so rows and columns stay rows and columns.
+export function roomForWords(
+  at: Positions,
+  nodes: readonly DrawnNode[],
+  edges: readonly DrawnEdge[],
+): Positions {
+  const out: Positions = { ...at };
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const drawn = (n: DrawnNode) => {
+    const p = spotOf(out, n.id) as Point;
+    const h = boxHeight(n);
+    // A diamond and an oval pass their box, unless details made a sheet of them.
+    const bleed = h === BOX.h ? SHAPE_OUTLINES[n.shape as BoxShape]?.bleed : undefined;
+    const x = bleed?.x ?? 0;
+    const y = bleed?.y ?? 0;
+    return { x: p.x - x, y: p.y - y, w: BOX.w + 2 * x, h: h + 2 * y };
+  };
+  const links = edges.flatMap((e) => {
+    const from = byId.get(e.from);
+    const to = byId.get(e.to);
+    return e.label && from && to && spotOf(out, from.id) && spotOf(out, to.id)
+      ? [{ from, to, label: e.label }]
+      : [];
+  });
+  const push = (axis: 'x' | 'y', from: number, by: number) => {
+    for (const n of nodes) {
+      const p = spotOf(out, n.id);
+      if (p && p[axis] >= from) setSpot(out, n.id, { ...p, [axis]: p[axis] + by });
+    }
+  };
+  for (const { from, to, label } of links) {
+    const a = drawn(from);
+    const b = drawn(to);
+    const beside = a.y < b.y + b.h && b.y < a.y + a.h;
+    const axis = beside ? 'x' : 'y';
+    // Boxes off both ways have a turn between them, and room with it.
+    if (!beside && !(a.x < b.x + b.w && b.x < a.x + a.w)) continue;
+    const forward = a[axis] < b[axis];
+    const [first, last] = forward ? [a, b] : [b, a];
+    const far = forward ? to : from;
+    const gap = last[axis] - first[axis] - (beside ? first.w : first.h);
+    const need = beside ? wordsWidth(label) + STROKE : WORDS_TALL;
+    if (gap >= 0 && gap < need) push(axis, (spotOf(out, far.id) as Point)[axis], need - gap);
+  }
+  return out;
+}
+
 export function arrange(
   view: {
     nodes: readonly DrawnNode[];
@@ -688,11 +752,15 @@ export function arrange(
   // adds or carries is then placed around the rest.
   const asked = view.nodes.filter((n) => n.home || n.mine.includes('new'));
   const layout = (nodes: readonly DrawnNode[]) =>
-    autoLayout(
-      nodes.flatMap((n) => (n.mine.includes('new') ? [] : [n.home ? atHome(n, n.home.zone) : n])),
-      view.edges.filter((e) => !e.mine?.includes('new')),
-      view.zones,
-      aspect,
+    roomForWords(
+      autoLayout(
+        nodes.flatMap((n) => (n.mine.includes('new') ? [] : [n.home ? atHome(n, n.home.zone) : n])),
+        view.edges.filter((e) => !e.mine?.includes('new')),
+        view.zones,
+        aspect,
+      ),
+      nodes,
+      view.edges,
     );
   const ofFile = () => {
     const at = layout(view.nodes);

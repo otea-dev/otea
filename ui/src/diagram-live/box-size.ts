@@ -2,6 +2,8 @@
 // `description` under its title, so the layout, the routes, the frames and the map all read the
 // height from here.
 
+import { DETAIL_FACE, fitLines, NAME_FACE, textWidth } from './measure.ts';
+
 export const BOX = { w: 216, h: 64 };
 export const DETAIL_LINE = 17;
 // The head of a box with details: its kind and name, closer than in a box that has only them.
@@ -49,6 +51,8 @@ export function detailLines(
   description: string | undefined,
   chars: number = DETAIL_CHARS,
   most: number = DETAIL_MAX,
+  // What a line has to stand in, in the box's own units.
+  wide: number = DETAIL_WIDE,
 ): DetailLine[] {
   const parts = (description ?? '')
     .split(/\r?\n|\s+[•·]\s+/)
@@ -56,14 +60,24 @@ export function detailLines(
     .filter(Boolean);
   const list = parts.length > 1;
   const lines = parts.flatMap((part) =>
-    wrapText(part, chars).map((text, i) => ({ text, bullet: list && i === 0 })),
+    wrapText(part, chars)
+      .flatMap((line) => fitLines(line, wide, DETAIL_FACE))
+      .map((text, i) => ({ text, bullet: list && i === 0 })),
   );
   if (lines.length <= most) return lines;
   const kept = lines.slice(0, most);
   const last = kept[most - 1] as DetailLine;
-  kept[most - 1] = { ...last, text: `${last.text.slice(0, chars - 1)}…` };
+  let text = last.text.slice(0, chars - 1);
+  while (text && textWidth(`${text}…`, DETAIL_FACE) > wide) text = text.slice(0, -1);
+  kept[most - 1] = { ...last, text: `${text}…` };
   return kept;
 }
+
+// The room of a line in a box (live.css, forms.css): details, on the desk's box and a narrow head;
+// a name beside an icon, without one, and in a narrow head.
+const DETAIL_WIDE = 184;
+const SLIM_DETAIL_WIDE = 102;
+const NAME_WIDE = { icon: 146, bare: 174, slim: 110 } as const;
 
 // What a picture takes in its box, under the words; it is shown whole in that room.
 export const PICTURE = 112;
@@ -78,16 +92,32 @@ export const linesOf = (node: {
   description?: string | undefined;
   slim?: boolean | undefined;
   full?: boolean | undefined;
-}): DetailLine[] =>
-  detailLines(
+  // Of a still picture nobody arranged: every word of the details, wrapped by their width alone.
+  whole?: boolean | undefined;
+}): DetailLine[] => {
+  const all = node.full || node.whole;
+  return detailLines(
     node.description,
-    node.slim ? SLIM.chars : node.full ? DETAIL_CHARS - 3 : DETAIL_CHARS,
-    node.full ? Number.POSITIVE_INFINITY : DETAIL_MAX,
+    node.slim ? SLIM.chars : all ? Number.POSITIVE_INFINITY : DETAIL_CHARS,
+    all ? Number.POSITIVE_INFINITY : DETAIL_MAX,
+    node.slim ? SLIM_DETAIL_WIDE : DETAIL_WIDE,
   );
+};
 
-// The lines a name takes where it is written whole: its characters on a line, a little under what
-// fits, and the height of a line (forms.css).
-const NAME = { chars: 17, line: 20, slimLine: 18 } as const;
+// The height of a line of a name, where it is written whole (forms.css).
+const NAME = { line: 20, slimLine: 18 } as const;
+
+const nameLines = (node: {
+  label?: string | undefined;
+  icon?: string | undefined;
+  kind?: string | undefined;
+  slim?: boolean | undefined;
+}): number =>
+  fitLines(
+    node.label ?? '',
+    node.slim ? NAME_WIDE.slim : node.icon || node.kind ? NAME_WIDE.icon : NAME_WIDE.bare,
+    node.slim ? { ...NAME_FACE, size: 15, font: NAME_FACE.font.replace('16.5', '15') } : NAME_FACE,
+  ).length;
 
 export function boxHeight(node: {
   label?: string | undefined;
@@ -95,11 +125,13 @@ export function boxHeight(node: {
   picture?: number | string | undefined;
   slim?: boolean | undefined;
   full?: boolean | undefined;
+  whole?: boolean | undefined;
   tall?: number | undefined;
+  icon?: string | undefined;
+  kind?: string | undefined;
 }): number {
   const lines = linesOf(node).length;
-  const name =
-    node.full && node.label ? wrapText(node.label, node.slim ? SLIM.chars : NAME.chars).length : 1;
+  const name = node.full && node.label ? nameLines(node) : 1;
   const line = node.slim ? NAME.slimLine : NAME.line;
   const head = DETAIL_HEAD + Math.max(0, name - 1) * line;
   const own =

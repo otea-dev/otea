@@ -39,10 +39,12 @@ import {
   type Looks,
   lookOn,
   NO_LOOKS,
+  outlineOf,
   quietZones,
   wearingPictures,
 } from './looks.ts';
 import { type Drawn, drawn, type Pictures, pictured } from './model.ts';
+import { routeAll } from './route.ts';
 import { EDGE, EDGE_NARROW, leastScale, stillSize, TALL } from './still-size.ts';
 import { StoryBar } from './story/StoryBar.tsx';
 import { StoryLayer } from './story/StoryLayer.tsx';
@@ -56,6 +58,10 @@ const NONE: ReadonlySet<string> = new Set();
 const NO_PINS = new Map<string, never[]>();
 // A room this narrow is a phone's, whatever the screen.
 const NARROW_ROOM = 520;
+// Taller than this much of its width, a flow is a chain; opened, one that would be shrunk under
+// this scale starts at its full size instead.
+const CHAIN = 1.2;
+const CHAIN_READS = 0.8;
 const none = () => {};
 
 type Kept = { layout: DiagramLayout; looks: Looks };
@@ -247,22 +253,42 @@ export default function Still({
         }
       | undefined;
     for (const how of tries) {
-      const view = formBoxes(base, how.narrow);
-      const scene = formScene(quietZones(view, kept?.looks.style), how.narrow);
+      const made = formBoxes(base, how.narrow);
+      const scene = formScene(quietZones(made, kept?.looks.style), how.narrow);
+      const arranged = Object.keys(kept?.layout.positions ?? {}).length > 0;
+      // Where nobody arranged it, a box is as tall as all it says: a still picture cuts no words.
+      const view =
+        scene || arranged
+          ? made
+          : { ...made, nodes: made.nodes.map((n) => ({ ...n, whole: true })) };
       let positions: Positions = {};
       if (scene) positions = scene.positions;
       else if (kept) {
         const places = how.kept ? keptPlaces(kept.layout.positions, view, changes) : {};
         positions = arrange(view, places, how.shape, new Set(Object.keys(places)));
       }
+      const placed = new Map(
+        view.nodes.flatMap((n) => {
+          const p = spotOf(positions, n.id);
+          if (!p) return [];
+          const { edge: line, bleed } = outlineOf(n.kind, n.shape);
+          const box = { x: p.x, y: p.y, w: boxWidth(n), h: boxHeight(n), edge: line, bleed };
+          return [[n.id, box] as const];
+        }),
+      );
+      // Where nobody arranged it, an arrow that goes round the boxes is part of the drawing.
+      const round =
+        scene || arranged
+          ? []
+          : [...routeAll(placed, view.edges).values()].flatMap((r) =>
+              r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })),
+            );
       const drawing =
         scene?.bounds ??
         union([
-          ...view.nodes.flatMap((n) => {
-            const p = spotOf(positions, n.id);
-            return p ? [{ x: p.x, y: p.y, w: boxWidth(n), h: boxHeight(n) }] : [];
-          }),
+          ...placed.values(),
           ...zoneRects(view.nodes, view.zones, positions).values(),
+          ...round,
         ]);
       const least = leastScale(view);
       const across = room === undefined ? undefined : (room - edge * 2) / least;
@@ -390,7 +416,21 @@ export default function Still({
               narrow={big ? phone : laid.narrow}
               slim={slim}
               across={big ? undefined : laid.across}
-              floor={big && slim && small ? least : undefined}
+              arranged={Object.keys(kept.layout.positions).length > 0}
+              // Opened, a long chain nobody arranged is not shrunk into a thin strip: it starts
+              // at a size that reads, and goes on below.
+              floor={
+                big && slim && small
+                  ? least
+                  : big &&
+                      !scene &&
+                      !small &&
+                      view.edges.length &&
+                      whole &&
+                      whole.h > whole.w * CHAIN
+                    ? Math.min(least, CHAIN_READS)
+                    : undefined
+              }
               hands={hands}
               stage={stage}
               selection={selection}
