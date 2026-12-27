@@ -22,6 +22,7 @@ import {
   queueLines,
   UNVERIFIED_SHOWN,
   type WaitingOnOthers,
+  type WorkerBoard,
 } from '../core/pending.ts';
 import { oneLine, quoteAgent } from '../core/quote.ts';
 import { drawingWord, withoutDrawings } from '../core/said-diagrams.ts';
@@ -538,7 +539,7 @@ function queuesOf(
 
 // A board whose work has waited for an agent for a while with nobody working it: the person opens a
 // session for it (U3, field study 4: the assistant had no way to launch one, and nothing said they
-// had to).
+// had to). All such boards are one wait: one entry, counted once, that names each.
 function workerEntries(
   ctx: Context,
   queues: readonly BoardQueue[],
@@ -552,7 +553,7 @@ function workerEntries(
   // An item that is stuck already waits for the person (Atasco) and counts there: it is no second
   // thing for the board's entry to count, and a board whose only waiting items are stuck has none.
   const stuck = new Set(items.filter((item) => isStuck(item, at)).map(({ id }) => id));
-  return queues.flatMap((queue) => {
+  const boards = queues.flatMap((queue): WorkerBoard[] => {
     if (queue.workers.length > 0) return [];
     const waiting = queue.waiting.filter((id) => !stuck.has(id));
     if (waiting.length === 0) return [];
@@ -576,15 +577,27 @@ function workerEntries(
     if (since === undefined || at - Date.parse(since) < OPEN_WORKER_AFTER_MS) return [];
     return [
       {
-        kind: 'worker' as const,
+        board: queue.board,
         items: [...waiting],
-        ref: queue.board,
-        title: queue.board,
         since,
         text: `${waiting.length} ${waiting.length === 1 ? 'item waits' : 'items wait'} (${waiting.join(', ')}) and ${NO_WORKER.en} on this board: open a session and paste the worker text (otea prompt --role worker --board ${queue.board})`,
       },
     ];
   });
+  // Oldest first, so a board that joins later is named last and none told before moves.
+  boards.sort((a, b) => a.since.localeCompare(b.since));
+  const [first, ...more] = boards;
+  if (first === undefined) return [];
+  return [
+    {
+      kind: 'worker',
+      ref: first.board,
+      title: boards.map(({ board }) => board).join(', '),
+      since: first.since,
+      items: boards.flatMap(({ items: ids }) => ids),
+      ...(more.length === 0 ? { text: first.text } : { boards }),
+    },
+  ];
 }
 
 // Everything that waits for the person and is no item, as the bar counts it: the overview of each
@@ -648,7 +661,13 @@ export function pendingStamp(ctx: Context, now: Clock = systemClock): string {
   const { listed, more } = unverifiedOf(ctx, now);
   return JSON.stringify([
     counted(entries).length,
-    entries.map(({ kind, ref, signal }) => [kind, ref, signal ?? null]),
+    // With the boards nobody works, one entry: a board that joins it moves nothing else.
+    entries.map(({ kind, ref, signal, boards }) => [
+      kind,
+      ref,
+      signal ?? null,
+      boards?.map(({ board }) => board) ?? null,
+    ]),
     doneOf(ctx, items, now).map(({ id }) => id),
     listed.map(({ signal }) => signal),
     more,
@@ -744,8 +763,19 @@ export function lineOf(entry: PendingEntry): string {
       return entry.gone
         ? `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'}'s session ended, so nobody is on it${ago(entry.since)}`
         : `${entry.ref} ${quoted(entry.title)}: ${entry.by ?? 'its agent'} went quiet${ago(entry.since)}`;
-    case 'worker':
-      return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).`;
+    case 'worker': {
+      const rule =
+        'If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).';
+      if (entry.boards === undefined)
+        return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. ${rule}`;
+      // One wait for the person, yet a worker for each board: every one is named.
+      return [
+        ...entry.boards.map(
+          ({ board, text, since }) => `board ${quoted(board)}: ${text}${ago(since)}.`,
+        ),
+        `These ${entry.boards.length} boards are one thing that waits for the person, counted once; each needs its own worker. ${rule}`,
+      ].join('\n  ');
+    }
     case 'review':
       return `${entry.ref} ${quoted(entry.title)} waits for their review${mergeWords(entry.mergeRound)}${ago(entry.since)}${(entry.carried ?? []).map((carried) => ` ${carriedText(entry.ref, carried)}`).join('')}${(entry.checks ?? []).map((line) => ` ${line}`).join('')}`;
     case 'step':
@@ -966,13 +996,18 @@ export function pendingText(
     ].join('\n');
   }
   const counts = pendingCounts(entries);
+  const joined = entries.find(({ kind }) => kind === 'worker')?.boards?.length;
   const sum = [
     ...GROUPS.map(
-      ({ kinds, head }) => [head, kinds.reduce((n, kind) => n + counts[kind], 0)] as const,
+      ({ kinds, head }) =>
+        [head, kinds.reduce((n, kind) => n + counts[kind], 0), kinds.includes('worker')] as const,
     ),
   ]
     .filter(([, n]) => n > 0)
-    .map(([head, n]) => `${head.toLowerCase()} ${n}`)
+    .map(
+      ([head, n, boards]) =>
+        `${head.toLowerCase()} ${n}${boards && joined !== undefined ? ` (${joined} boards, counted as one)` : ''}`,
+    )
     .join(', ');
   // Your own card that acts on an item that waits for them as well (send it back, drop it) is that
   // item's decision, not a second one: listed, said so, and not counted twice. Any other question of

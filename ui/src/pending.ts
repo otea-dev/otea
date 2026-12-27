@@ -119,8 +119,10 @@ export function entryRoute(entry: PendingEntry): ViewRoute {
   }
   // Otea's offer to do the paperwork is answered where the project is set up (and on Te toca's row).
   if (entry.kind === 'proposal') return { view: 'settings' };
-  // A board nobody works is that board, never the conversation, which holds no text to copy.
-  if (entry.kind === 'worker') return { view: 'board', board: entry.ref };
+  // A board nobody works is that board, never the conversation, which holds no text to copy. Several
+  // are Your turn, where each is named with its way in.
+  if (entry.kind === 'worker')
+    return entry.boards ? { view: 'toca' } : { view: 'board', board: entry.ref };
   return { view: 'hablar' };
 }
 
@@ -140,7 +142,8 @@ export const rowKeyOf = (entry: PendingEntry): string =>
       : entry.kind === 'escalation'
         ? `esc:${entry.ref}:${entry.signal ?? ''}`
         : entry.kind === 'worker'
-          ? `worker:${entry.ref}`
+          ? // The one row of several boards stays the same row as they come and go.
+            `worker:${entry.boards ? 'boards' : entry.ref}`
           : entry.ref;
 
 // The assistant shown offline with something waiting for it: Te toca says so, with a way to Hablar.

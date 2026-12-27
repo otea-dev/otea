@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bandejaRef } from '../core/bandeja.ts';
 import { sequenceIds } from '../core/board/ids.ts';
+import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import { creatures } from '../core/board/testing.ts';
 import { signalsOf } from '../core/notify/signals.ts';
 import { OFF_ITEM, pendingCounts } from '../core/pending.ts';
@@ -22,7 +23,7 @@ import { claimItem } from './leases.ts';
 import { pendingLine, pendingOf, pendingText } from './pending.ts';
 import { CLI_HARNESS, endProcess, seeAgent, waitBeat } from './presence.ts';
 import type { Project } from './project.ts';
-import { memoryContext, projectOf, REVIEWS } from './testing.ts';
+import { memoryContext, projectOf, publishAs, REVIEWS } from './testing.ts';
 import { clearWaitingOn, setWaitingOn } from './waiting-on.ts';
 
 // The owner's rule: what Otea shows must be true, and one inconsistency (a «no agents» while two
@@ -369,6 +370,31 @@ describe('the assistant, from every place that says where it stands', () => {
       expect(taken).toBe(expected === 'offline');
     });
   }
+
+  // The owner's decision: all the boards nobody works are one wait, so every count says one for them.
+  it('counts three boards with no agent once, in pending, its line and the overview', () => {
+    for (const [name, id] of [
+      ['Uno', 'b1'],
+      ['Dos', 'b2'],
+      ['Tres', 'b3'],
+    ] as const) {
+      const def = instantiate(requireTemplate('changes'), 'es', { name }, undefined, {
+        keep: true,
+      });
+      publishAs(project, def, id, ago(60));
+      createItem(
+        project,
+        { collection: def.name, title: name, fields: { want: 'x', branch: name }, actor: you },
+        ago(30),
+      );
+    }
+
+    const pending = pendingOf(project);
+
+    expect(pending.count).toBe(1);
+    expect(pendingLine(pending)).toContain('1 thing waits');
+    expect(countsOf(project).asking).toHaveLength(1);
+  });
 
   // s-real2 D-fbe122: «2 messages are waiting» was one message and a report: the words are the
   // server's parts, never their sum called messages.

@@ -17,6 +17,7 @@ import { PermissionRow } from '../../components/PermissionRow.tsx';
 import { Prof } from '../../components/Prof.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { RowUnheard, SetAsideMark } from '../../components/Unheard.tsx';
+import { WorkerBoards } from '../../components/WorkerBoards.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
 import { mainPath } from '../../derive/path.ts';
 import {
@@ -326,9 +327,13 @@ export function OffRow({
   entry,
   now,
   aboutTitle,
+  connect,
 }: {
   entry: PendingEntry;
   now: number;
+  // The way to connect an agent, on the notice of the boards while it stands for the «No agent
+  // connected» card.
+  connect?: ReactNode;
   // The title of the item a question of the assistant's is about: the question is a decision beside
   // the item's own (D-615c59), so its row says which item it is.
   aboutTitle?: string | undefined;
@@ -356,18 +361,26 @@ export function OffRow({
               <Ticked text={rowText(entry, [], starter)} />
             </span>
           </div>
-          <div className="m" data-leaf="">
-            <span className="id">{entry.ref}</span>
-            <span className="bd">
-              <span className="bdc">{t('toca.off.worker')}</span>
-            </span>
-          </div>
-          {/* Where the person starts them, the text the row speaks of is here. */}
-          {assistantStarts(starter) ? null : (
-            <div className="pw-acts" data-leaf="">
-              <WorkerCopy board={entry.ref} />
+          {entry.boards ? (
+            // Several boards are this one row: each is named, with its way in and its text.
+            <div data-leaf="">
+              <WorkerBoards boards={entry.boards} copy={!assistantStarts(starter)} />
+            </div>
+          ) : (
+            <div className="m" data-leaf="">
+              <span className="id">{entry.ref}</span>
+              <span className="bd">
+                <span className="bdc">{t('toca.off.worker')}</span>
+              </span>
             </div>
           )}
+          {/* Where the person starts them, the text the row speaks of is here. */}
+          {connect || (!entry.boards && !assistantStarts(starter)) ? (
+            <div className="pw-acts" data-leaf="">
+              {!entry.boards && !assistantStarts(starter) ? <WorkerCopy board={entry.ref} /> : null}
+              {connect}
+            </div>
+          ) : null}
         </div>
         <div className="a" data-leaf="">
           {t(
@@ -669,7 +682,7 @@ function TocaRow({
   );
 }
 
-// Your sections: on the phone, the empty ones join one line instead of each saying it is empty.
+// Your sections: the empty ones join one line instead of each saying it is empty.
 const YOURS: readonly TocaSection[] = ['atasco', 'preguntas', 'revisiones', 'propios'];
 
 // phone (mobile mock 1): only what is yours on top, the empty ones in one italic line, En camino
@@ -703,7 +716,12 @@ function FoldLine({ rows, ctx, o }: { rows: Item[]; ctx: TocaContext; o: TocaPho
 
 // A heading of its own for what waits for you that is neither an item nor a question: the reports
 // agents escalated and the boards nobody works. Nothing at all when there are none.
-function offBlocks(key: 'avisos' | 'sinagente', entries: PendingEntry[], now: number): LaneBlock[] {
+function offBlocks(
+  key: 'avisos' | 'sinagente',
+  entries: PendingEntry[],
+  now: number,
+  connect?: ReactNode,
+): LaneBlock[] {
   if (entries.length === 0) return [];
   return [
     {
@@ -719,7 +737,7 @@ function offBlocks(key: 'avisos' | 'sinagente', entries: PendingEntry[], now: nu
         lane: 'you',
         look: 'yours',
         sec: key,
-        content: <OffRow entry={entry} now={now} />,
+        content: <OffRow entry={entry} now={now} connect={connect} />,
       }),
     ),
   ];
@@ -828,7 +846,7 @@ export function callSub(call: RowCall): ReactNode {
 export function tocaBlocks(
   app: TocaApp,
   atasco: boolean,
-  o: { onTriage?: () => void; phone?: TocaPhone } = {},
+  o: { onTriage?: () => void; phone?: TocaPhone; connect?: ReactNode } = {},
 ): LaneBlock[] {
   const phone = atasco ? undefined : o.phone;
   const ctx = tocaContext(app);
@@ -864,15 +882,16 @@ export function tocaBlocks(
     // Waiting on others and Set aside are there only while they have a row.
     if (OPTIONAL_SECTIONS.includes(sec) && !by.get(sec)?.length) continue;
     const asked = sec === 'preguntas' ? questions : [];
-    if (phone && YOURS.includes(sec) && !by.get(sec)?.length && asked.length === 0) {
+    // Atasco's own view (`atasco`) is that one section, which says so when it is empty.
+    if (!atasco && YOURS.includes(sec) && !by.get(sec)?.length && asked.length === 0) {
       quiet.push(sec);
       continue;
     }
-    if (phone && !YOURS.includes(sec)) quietBlock();
+    if (!YOURS.includes(sec)) quietBlock();
     if (sec === 'encamino') {
       blocks.push(
         ...offBlocks('avisos', reports, app.now),
-        ...offBlocks('sinagente', noWorker, app.now),
+        ...offBlocks('sinagente', noWorker, app.now, o.connect),
         ...unverifiedBlocks(
           app.pending?.unverified ?? [],
           app.pending?.unverifiedMore ?? 0,

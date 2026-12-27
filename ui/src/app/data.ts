@@ -78,6 +78,8 @@ export type LoadedData = {
   agents: Agent[] | null | undefined;
   // What waits for the person, as Otea counts it; undefined until the first answer.
   pending: Pending | undefined;
+  // The first read of it has not answered yet.
+  pendingLoading: boolean;
   // The project's assistant and what waits for it, as GET /api/assistant says; null while the
   // project has none, undefined until the first answer.
   assistant: AssistantView | null | undefined;
@@ -332,6 +334,7 @@ export function useAppData(): LoadedData {
     presetsRemote: presets,
     agents,
     pending: ready(pending),
+    pendingLoading: pending.status === 'loading',
     assistant: shown,
     firstOpen: ready(assistant)?.firstOpen,
     ownBoards: ready(assistant)?.ownBoards,

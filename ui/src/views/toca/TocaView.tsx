@@ -2,16 +2,16 @@ import { useEffect, useState } from 'react';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { waitingWords } from '../../assistant-waiting.ts';
 import { useBoards } from '../../board-studio/home/boards-store.ts';
+import { ConnectButton } from '../../components/ConnectButton.tsx';
 import { EmptyProject } from '../../components/EmptyProject.tsx';
+import { Fold } from '../../components/Fold.tsx';
 import { NextStep } from '../../components/NextStep.tsx';
 import { PaperworkFirstNote } from '../../components/PaperworkFirstNote.tsx';
 import { PhoneNote } from '../../components/PhoneNote.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import type { AssistantView } from '../../conversation.ts';
 import { t, tx } from '../../i18n/i18n.ts';
-import { Button } from '../../kit/Button.tsx';
 import { Count } from '../../kit/Count.tsx';
-import { Icon } from '../../kit/Icon.tsx';
 import { Swap } from '../../kit/Swap.tsx';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { LaneList } from '../../lanes/LaneList.tsx';
@@ -124,10 +124,7 @@ function NoAgents({
           {starter === 'off' || starter === 'idle' ? ` ${t(`listen.starts.${starter}`)}` : ''}
         </p>
         <div className="acts">
-          <Button variant={assistantStarts(starter) ? 'text' : 'quiet'} onClick={onConnect}>
-            {assistantStarts(starter) ? null : <Icon name="plus" />}
-            {t(assistantStarts(starter) ? 'connect.byHand' : 'toca.connect')}
-          </Button>
+          <ConnectButton starter={starter} onConnect={onConnect} />
         </div>
       </div>
     </div>
@@ -187,7 +184,9 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   // nothing read yet, and read 16/15/5 a few seconds later (shown-facts row 18).
   const recap = !atasco && !loading && app.feedLoaded;
   // Nobody connected, on the desk: the way to connect one, over the lanes.
-  const lonely = !atasco && !app.phone && !empty && noAgents(app.agents);
+  // Not before pending is read: the card would show and fold at once where the boards say it.
+  const lonely = !atasco && !app.phone && !empty && !app.pendingLoading && noAgents(app.agents);
+  const boardsListed = [...off.values()].some(({ kind }) => kind === 'worker');
   // What was captured while the PC did not answer, until it goes.
   const queue = useQueue();
 
@@ -274,20 +273,30 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
             {atasco ? null : <PhoneNote />}
             <UpdateReady />
             {away ? <AssistantAway assistant={away} /> : null}
-            {lonely ? (
-              <NoAgents
-                items={app.all}
-                now={app.now}
-                assistant={assistantHereNow(app)}
-                starter={whoStarts(app)}
-                onConnect={app.openConnect}
-              />
-            ) : null}
+            {/* The notice of the boards nobody works says it too, and then carries the button. */}
+            {atasco || app.phone ? null : (
+              <Fold className="lonely-fold" show={lonely && !boardsListed}>
+                <NoAgents
+                  items={app.all}
+                  now={app.now}
+                  assistant={assistantHereNow(app)}
+                  starter={whoStarts(app)}
+                  onConnect={app.openConnect}
+                />
+              </Fold>
+            )}
             <LaneHead />
             <LaneList
               list={atasco ? 'atasco' : 'toca'}
               blocks={tocaBlocks(app, atasco, {
                 onTriage: () => app.go({ view: 'triage' }),
+                ...(lonely && boardsListed
+                  ? {
+                      connect: (
+                        <ConnectButton starter={whoStarts(app)} onConnect={app.openConnect} />
+                      ),
+                    }
+                  : {}),
                 ...(app.phone ? { phone: { encamino, onFold: () => setEncamino((v) => !v) } } : {}),
               })}
               universe={universeOf(app.all, app.now)}
