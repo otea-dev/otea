@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { processStartNow } from './process-start.ts';
-import { endNoted, endTree, runTree, Sanitizer } from './run-tree.ts';
+import { endNoted, endTree, runTree, Sanitizer, spawnWatched } from './run-tree.ts';
 
 // What a command prints is text and nothing else, however it was cut into chunks; and no process of a
 // command survives the one that started it, however that one ended.
@@ -258,6 +258,39 @@ describe('what a command leaves behind when the process that ran it ends', () =>
       const pid = Number(readFileSync(pidFile(), 'utf8'));
       parent.kill('SIGTERM');
       await until(() => !alive(pid), 15_000);
+    },
+    60_000,
+  );
+});
+
+// Under the desktop app the watchdog runs as Node by a variable: the command gets it only as it was.
+describe('a command run under a watchdog with its own input and output', () => {
+  it.each([
+    ['unset', undefined, null],
+    ['set by the person', '7', '7'],
+  ])(
+    'gets Electron\u2019s variable as it was: %s',
+    async (_which, given, seen) => {
+      dir = mkdtempSync(join(tmpdir(), 'otea-watched-'));
+      const out = join(dir, 'seen.json');
+      const { ELECTRON_RUN_AS_NODE: _ours, ...env } = process.env;
+      const child = spawnWatched(
+        process.execPath,
+        [
+          '-e',
+          `require('node:fs').writeFileSync(process.argv[1], JSON.stringify(process.env.ELECTRON_RUN_AS_NODE ?? null))`,
+          out,
+        ],
+        {
+          cwd: dir,
+          env: given === undefined ? env : { ...env, ELECTRON_RUN_AS_NODE: given },
+          name: 'node',
+          electron: true,
+        },
+      );
+      const code = await new Promise((done) => child.once('exit', done));
+      expect(code).toBe(0);
+      expect(JSON.parse(readFileSync(out, 'utf8'))).toBe(seen);
     },
     60_000,
   );

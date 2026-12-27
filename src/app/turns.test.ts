@@ -251,6 +251,56 @@ describe('the queue', () => {
     expect(selectByToken(big.db, big.ticket.token)?.waited).toBe(0);
   });
 
+  it('decides who enters inside the transaction, with who runs by then', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    // The other enters after the first one judged itself free to, and before it takes the lock.
+    let entered = '';
+    first.system.committable = async () => {
+      entered = await second.look();
+      return undefined;
+    };
+    expect(await first.look()).toBe('waiting: card');
+    expect(entered).toBe('running');
+  });
+
+  it('does not bury a holder whose command was noted after it was judged dead', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    await second.look();
+    running.delete(1);
+    second.system.load = async () => {
+      running.set(100, now);
+      noteChild(first.db, first.ticket, 100, now);
+      return { ...load };
+    };
+    expect(await second.look()).toBe('waiting: card');
+    expect(selectByToken(second.db, first.ticket.token)?.state).toBe('running');
+  });
+
+  it('reads memory again rather than looking round and round, when the turns change', async () => {
+    const holder = await asker(1, { cpu: 15 });
+    const small = await asker(2, { cpu: 1 });
+    const big = await asker(3, { cpu: 10 });
+    await holder.look();
+    await small.look();
+    await big.look();
+    // The big one waited long and has room kept; the small one, which asked before it, passes it
+    // only once it has waited as long, which is found inside the transaction.
+    small.db.exec('UPDATE requests SET cpu = 8 WHERE pid = 1');
+    small.db.prepare('UPDATE requests SET waited = ?, beat = ? WHERE pid = 3').run(STARVED_MS, now);
+    small.db
+      .prepare('UPDATE requests SET waited = ?, beat = ? WHERE pid = 2')
+      .run(STARVED_MS - 1000, now - 2000);
+    let looks = 0;
+    small.system.load = async () => {
+      if (++looks > 20) throw new Error('the look goes round and round');
+      return { ...load };
+    };
+    expect(await small.look()).toBe('running');
+  });
+
   it('reads how much memory can be committed only when someone would enter, and obeys it', async () => {
     const first = await asker(1, { gpu: true });
     await first.look();

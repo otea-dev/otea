@@ -52,9 +52,20 @@ describe('what a request asks for', () => {
     expect(needOf(computer, { size: 'small', cpu: 6 })).toEqual({ cpu: 6, ram: 1, gpu: false });
   });
 
-  it('fits a size to a small computer, so that a request with no estimate is not refused', () => {
-    expect(needOf({ cores: 4, ramGb: 8 }, {})).toEqual({ cpu: 3, ram: 4, gpu: false });
-    expect(needOf({ cores: 2, ramGb: 4 }, {})).toEqual({ cpu: 1, ram: 3, gpu: false });
+  it('takes at most a quarter of the computer with no size asked for', () => {
+    expect(needOf({ cores: 8, ramGb: 16 }, {})).toEqual({ cpu: 2, ram: 4, gpu: false });
+    expect(needOf({ cores: 4, ramGb: 8 }, {})).toEqual({ cpu: 1, ram: 2, gpu: false });
+    expect(needOf({ cores: 2, ramGb: 4 }, {})).toEqual({ cpu: 1, ram: 1, gpu: false });
+    // The number not given is still a quarter at most.
+    expect(needOf({ cores: 8, ramGb: 16 }, { cpu: 6 })).toEqual({ cpu: 6, ram: 4, gpu: false });
+  });
+
+  it('fits a size that was asked for to what the person\u2019s mode leaves', () => {
+    expect(needOf({ cores: 4, ramGb: 8 }, { size: 'medium' })).toEqual({
+      cpu: 3,
+      ram: 4,
+      gpu: false,
+    });
   });
 });
 
@@ -79,6 +90,22 @@ describe('who goes next', () => {
     const verdicts = judged([ask(1, { ram: 4 })], { load: { cpuBusy: 0, ramFreeGb: 5 } });
     expect(why(verdicts, 1)).toBe('busy_ram');
     expect(admitted(judged([ask(1, { ram: 3 })], { load: { ramFreeGb: 5 } }))).toEqual([1]);
+  });
+
+  it('counts what a running turn reserved as still to come while nothing measures it', () => {
+    const running = [{ cpu: 8, ram: 8, gpu: false }];
+    const memory = judged([ask(1, { ram: 8 })], { running, load: { ramFreeGb: 12 } });
+    expect(why(memory, 1)).toBe('busy_ram');
+    const cores = judged([ask(2, { cpu: 6 })], { running, load: { cpuBusy: 4 } });
+    expect(why(cores, 2)).toBe('busy_cpu');
+  });
+
+  it('keeps no cores or memory for one that waits for another turn\u2019s card', () => {
+    const running = [{ cpu: 1, ram: 1, gpu: true }];
+    const big = ask(1, { cpu: 14, gpu: true, waitedMs: STARVED_MS });
+    const verdicts = judged([big, ask(2)], { running });
+    expect(why(verdicts, 1)).toBe('card');
+    expect(admitted(verdicts)).toEqual([2]);
   });
 
   it('needs the cores to be really free too', () => {
