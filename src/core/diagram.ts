@@ -429,8 +429,9 @@ function docOf(raw: Entry): DiagramDoc {
     fail(`format ${versionSaid(raw.format)} is not one Otea reads: it reads format 1`);
   const title = textOf(raw, 'title', 'the diagram', DIAGRAM_LIMITS.label);
   const dropped: string[] = [];
-  // A form Otea does not have is drawn as a flow, and said first.
-  const view = VIEWS.find((each) => each === raw.view);
+  // A form Otea does not have is drawn as a flow, and said first. `map`, the guide's name for boxes
+  // with no arrows, is that flow and nothing to say.
+  const view = raw.view === 'map' ? 'flow' : VIEWS.find((each) => each === raw.view);
   if (view === undefined && raw.view !== undefined && raw.view !== null && raw.view !== '') {
     const said =
       typeof raw.view === 'string' ? quoteAgent(raw.view, 24) : 'a value that is no name';

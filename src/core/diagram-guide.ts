@@ -99,7 +99,7 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
     },
   },
   sequence: {
-    use: 'who talks to whom and in what order: a request and its answers. Messages are the edges, in the order of the file.',
+    use: 'who talks to whom and in what order: a request and its answers. Messages are the edges, in the order of the file; an answer is dashed ("style": "async").',
     not: 'the same one does every step (flow), or there is no order (map).',
     example: {
       format: 1,
@@ -109,10 +109,10 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
       edges: [
         line('m1', 'you', 'app', 'Pay'),
         line('m2', 'app', 'bank', 'Charge the card'),
-        line('m3', 'bank', 'app', 'Accepted'),
-        line('m4', 'app', 'you', 'Receipt'),
-        line('m5', 'bank', 'app', 'Refused'),
-        line('m6', 'app', 'you', 'Try another card'),
+        { ...line('m3', 'bank', 'app', 'Accepted'), style: 'async' },
+        { ...line('m4', 'app', 'you', 'Receipt'), style: 'async' },
+        { ...line('m5', 'bank', 'app', 'Refused'), style: 'async' },
+        { ...line('m6', 'app', 'you', 'Try another card'), style: 'async' },
       ],
       frames: [
         {

@@ -78,11 +78,15 @@ describe('advice on a diagram', () => {
       { nodes: boxes(1, () => ({ row: 'Cost' })) },
       /1 box with "row"/,
     ],
-    ['a view Otea does not have', { view: 'map', nodes: boxes(2) }, /view «map»/],
+    ['a view Otea does not have', { view: 'gantt', nodes: boxes(2) }, /view «gantt»/],
   ])('says %s', (_, file, said) => {
     const lines = advice(file);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(said);
+  });
+
+  it("takes the guide's own word for boxes with no arrows", () => {
+    expect(advice({ view: 'map', nodes: boxes(2) })).toEqual([]);
   });
 
   it('leaves colour that groups, and a story that says more', () => {
