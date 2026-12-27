@@ -50,7 +50,7 @@ describe('practice', () => {
   it('refuses an empty handoff, then hands off once the step has what it asks for', () => {
     let s = start();
     expect(at(s)).toBe('sconcept:doing:1');
-    expect(s.log).toEqual([{ kind: 'created', id: 'CRI-1', step: 'Concepto' }]);
+    expect(s.log).toEqual([{ kind: 'created', id: 'Example 1', step: 'Concepto' }]);
     s = handOff(s);
     expect(at(s)).toBe('sconcept:doing:1');
     expect(s.said).toEqual({ kind: 'refused', missing: ['Arte conceptual'] });
@@ -116,7 +116,7 @@ describe('practice', () => {
     expect(at(s)).toBe('spolish:doing:1');
     s = handOff(s);
     expect(at(s)).toBe('done');
-    expect(s.log.at(-1)).toEqual({ kind: 'done', id: 'CRI-1' });
+    expect(s.log.at(-1)).toEqual({ kind: 'done', id: 'Example 1' });
   });
 
   it('approves along the way picked', () => {
@@ -135,7 +135,7 @@ describe('practice', () => {
   it('starts again from the first step', () => {
     const s = restartPractice(handOff(fillPart(start(), 'eart')));
     expect(at(s)).toBe('sconcept:doing:1');
-    expect(s.log).toEqual([{ kind: 'created', id: 'CRI-1', step: 'Concepto', again: true }]);
+    expect(s.log).toEqual([{ kind: 'created', id: 'Example 1', step: 'Concepto', again: true }]);
   });
 });
 
@@ -153,8 +153,8 @@ describe('practice: the new capabilities', () => {
     expect(at(s)).toBe('striage:doing:1');
     expect(s.said).toEqual({ kind: 'skipped', step: 'Triar', first: 'Completar' });
     expect(s.log).toEqual([
-      { kind: 'created', id: 'BUG-1', step: 'Completar', filled: true },
-      { kind: 'skipped', id: 'BUG-1', step: 'Triar', first: 'Completar' },
+      { kind: 'created', id: 'Example 1', step: 'Completar', filled: true },
+      { kind: 'skipped', id: 'Example 1', step: 'Triar', first: 'Completar' },
     ]);
     expect(practiceView(s).canSkip).toBe(false);
     expect(practiceView(bugs()).canSkip).toBe(true);
@@ -174,7 +174,7 @@ describe('practice: the new capabilities', () => {
       kind: 'tookBack',
       by: 'you',
       who: null,
-      id: 'BUG-1',
+      id: 'Example 1',
       to: 'Completar',
       reason: 'Faltan los pasos',
     });
@@ -213,8 +213,8 @@ describe('practice: the new capabilities', () => {
     s = handOff(s);
     expect(s.said).toMatchObject({ kind: 'waited', wait: 'parts', total: 3 });
     expect(s.said?.kind === 'waited' && s.said.open.map(({ id }) => id)).toEqual([
-      'BUG-4',
-      'BUG-7',
+      'Example 4',
+      'Example 7',
     ]);
     s = handOff(simulate(s, 'parts'));
     expect(s.said).toMatchObject({ kind: 'waited', wait: 'blockers' });
@@ -242,7 +242,7 @@ describe('practice: the new capabilities', () => {
       kind: 'dropped',
       by: 'agent',
       who: null,
-      id: 'BUG-1',
+      id: 'Example 1',
       motive: 'Duplicado',
       reason: 'Igual que BUG-3',
     });
@@ -281,23 +281,23 @@ describe('practice: a pair', () => {
     );
 
   it('starts on the parent’s item, or from the child’s tab on its first part', () => {
-    expect(run().items.map(({ id }) => id)).toEqual(['CAM-1']);
+    expect(run().items.map(({ id }) => id)).toEqual(['Example 1']);
     const fromChild = run(true);
     expect(fromChild.items.map(({ id, parent }) => `${id}:${parent}`)).toEqual([
-      'CAM-1:null',
-      'TAR-1:CAM-1',
+      'Example 1:null',
+      'Example 2:Example 1',
     ]);
     expect(fromChild.focus).toBe(1);
     expect(fromChild.log.at(-1)).toEqual({
-      id: 'TAR-1',
-      entry: { kind: 'created', id: 'TAR-1', step: 'Propuesta', parent: 'CAM-1' },
+      id: 'Example 2',
+      entry: { kind: 'created', id: 'Example 2', step: 'Propuesta', parent: 'Example 1' },
     });
   });
 
   it('refuses Ejecutar while its parts are open, hands off once they finish, and a reopened part stops the approval', () => {
     let r = addPart(addPart(atExecute(run())));
     expect(focused(r).position).toEqual({ step: 'sexec', phase: 'doing' });
-    expect(r.items.map(({ id }) => id)).toEqual(['CAM-1', 'TAR-1', 'TAR-2']);
+    expect(r.items.map(({ id }) => id)).toEqual(['Example 1', 'Example 2', 'Example 3']);
     r = act(r, (s, child) => handOff(s, withChild(child)));
     const said = focused(r).said;
     expect(said).toMatchObject({
@@ -307,8 +307,8 @@ describe('practice: a pair', () => {
       label: 'Tareas de repo',
     });
     expect(said?.kind === 'waited' && said.open.map(({ id, step }) => `${id} (${step})`)).toEqual([
-      'TAR-1 (Propuesta)',
-      'TAR-2 (Propuesta)',
+      'Example 2 (Propuesta)',
+      'Example 3 (Propuesta)',
     ]);
     for (const k of [1, 2]) {
       expect(quickAction(r.items[k] as PracticeState)).toEqual({
@@ -327,11 +327,11 @@ describe('practice: a pair', () => {
     expect(focused(r).position).toEqual({ step: 'sexec', phase: 'review' });
     r = reopenPart(r, 1);
     r = act(r, (s, child) => approvePractice(s, withChild(child)));
-    expect(focused(r).said).toMatchObject({ kind: 'approvalRefused', open: [{ id: 'TAR-1' }] });
+    expect(focused(r).said).toMatchObject({ kind: 'approvalRefused', open: [{ id: 'Example 2' }] });
     r = quickStep(quickStep(r, 1), 1);
     r = act(r, (s, child) => approvePractice(s, withChild(child)));
     expect(focused(r).position).toEqual({ closed: 'done' });
-    expect(r.log.at(-1)).toEqual({ id: 'CAM-1', entry: { kind: 'done', id: 'CAM-1' } });
+    expect(r.log.at(-1)).toEqual({ id: 'Example 1', entry: { kind: 'done', id: 'Example 1' } });
   });
 
   it('drops the parent’s refusal once a part moves, so it never reads stale', () => {
@@ -346,15 +346,18 @@ describe('practice: a pair', () => {
     let r = focusOn(addPart(run()), 1);
     r = act(r, (s) => handOff(fillPart(s, 'fwhat')));
     expect(focused(r).position).toEqual({ step: 'simpl', phase: 'doing' });
-    expect(focused(r).parent).toBe('CAM-1');
+    expect(focused(r).parent).toBe('Example 1');
     expect(tryGate(focused(r), 'push').gate?.answer.allowed).toBe(true);
   });
 
   it('starts again with no parts', () => {
     const r = restartRun(addPart(run()));
-    expect(r.items.map(({ id }) => id)).toEqual(['CAM-1']);
+    expect(r.items.map(({ id }) => id)).toEqual(['Example 1']);
     expect(r.log).toEqual([
-      { id: 'CAM-1', entry: { kind: 'created', id: 'CAM-1', step: 'Analizar', again: true } },
+      {
+        id: 'Example 1',
+        entry: { kind: 'created', id: 'Example 1', step: 'Analizar', again: true },
+      },
     ]);
   });
 });

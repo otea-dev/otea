@@ -31,30 +31,6 @@ export type SampleItem = {
   motive?: string;
 };
 
-// The item's id prefix as the preview shows it: three letters of the item's name, no accents.
-export function itemPrefix(item: string): string {
-  const letters = item
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z]/g, '');
-  return letters.slice(0, 3).toUpperCase() || 'ITM';
-}
-
-// The prefix the items of each board that already has a collection go by, by board name: a board
-// made before ids came from the item's name (ERRORES), or one whose three letters were taken
-// (BUG2), keeps its own. The editor sets it from the project's collections.
-let known: ReadonlyMap<string, string> = new Map();
-
-export function setBoardPrefixes(prefixes: ReadonlyMap<string, string>): void {
-  known = prefixes;
-}
-
-// The id prefix the preview shows for a board's items: the one its items already go by, else the
-// one a new board gets.
-export function boardPrefix(def: Pick<BoardDefinition, 'name' | 'item'>): string {
-  return known.get(def.name) ?? itemPrefix(def.item);
-}
-
 // What the preview shows where a real item shows its code: the word «Example», never a code, which
 // could be a real item's over an invented title (B54). `n` tells several apart.
 export const sampleId = (n?: number): string =>

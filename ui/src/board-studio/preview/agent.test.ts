@@ -10,7 +10,7 @@ import {
 } from '../../../../src/core/board/next.ts';
 import { cambios, creatures, errores, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { agentView } from './agent.ts';
-import { sampleId, sampleItems, setBoardPrefixes } from './samples.ts';
+import { sampleId, sampleItems } from './samples.ts';
 
 describe('agentView', () => {
   it('is exactly what next answers at the step, with the refusal of an empty handoff', () => {
@@ -75,7 +75,6 @@ describe('agentView', () => {
 // B54: the preview showed PEN-12, a code a real item has, over an invented title.
 describe('the codes of the preview', () => {
   it('are no code that a real item could have, in any tab’s text', () => {
-    setBoardPrefixes(new Map([['Errores', 'BUG']]));
     const shown = [
       ...sampleItems(errores()).map(({ id }) => id),
       sampleId(),
@@ -89,7 +88,6 @@ describe('the codes of the preview', () => {
         ];
       }),
     ];
-    setBoardPrefixes(new Map());
     expect(shown.join('\n')).not.toMatch(/\b[A-Z]{2,}[0-9]*-[0-9]+\b/);
     expect(sampleId()).toBe('Example');
   });
