@@ -170,17 +170,18 @@ async function idsIn(file: string): Promise<number[]> {
   return ids;
 }
 
-// Puts programs that do nothing under the names of the system's own where a bare name would find
-// them first: the folder the command runs in (Windows) and the start of the PATH.
+// Puts programs that do nothing under the names of the system's own first on the PATH, where a bare
+// name would find them.
 function planted(): Record<string, string> {
   if (process.platform === 'win32') {
     const other = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe');
     copyFileSync(other, join(dir, 'taskkill.exe'));
-    return {};
+  } else {
+    writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(dir, 'ps'), 0o755);
   }
-  writeFileSync(join(dir, 'ps'), '#!/bin/sh\nexit 1\n');
-  chmodSync(join(dir, 'ps'), 0o755);
-  return { PATH: `${dir}${delimiter}${process.env.PATH ?? ''}` };
+  const path = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  return { [path]: `${dir}${delimiter}${process.env[path] ?? ''}` };
 }
 
 // Stops otea, once the command is ready, as Ctrl+C does.
