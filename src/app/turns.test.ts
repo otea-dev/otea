@@ -1,0 +1,301 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { openTurns, selectByToken } from '../store/turns.ts';
+import {
+  endTurn,
+  lookTurn,
+  newTicket,
+  noteChild,
+  readTurns,
+  setTurns,
+  type TurnRequest,
+  type TurnsSystem,
+  turnsPath,
+  turnsSettings,
+} from './turns.ts';
+import { STARVED_MS } from './turns-judge.ts';
+
+// The queue through its public functions, on a database of its own, with the clock, the processes and
+// the computer's load passed in: each «process» is a system with its own id, and no test starts one.
+
+let env: { OTEA_HOME: string };
+let now = 1_800_000_000_000;
+// The processes that run, each with when it started.
+let running: Map<number, number>;
+let startsRead: number[];
+let load: { cpuBusy: number; ramFreeGb: number };
+let commit: number | undefined;
+let commitReads = 0;
+
+beforeEach(() => {
+  env = { OTEA_HOME: mkdtempSync(join(tmpdir(), 'otea-turns-')) };
+  now = 1_800_000_000_000;
+  running = new Map();
+  startsRead = [];
+  load = { cpuBusy: 0, ramFreeGb: 32 };
+  commit = undefined;
+  commitReads = 0;
+});
+
+const opened: Array<{ close(): void }> = [];
+afterEach(() => {
+  for (const db of opened.splice(0)) db.close();
+  rmSync(env.OTEA_HOME, { recursive: true, force: true, maxRetries: 10 });
+});
+
+function db() {
+  const connection = openTurns(turnsPath(env));
+  opened.push(connection);
+  return connection;
+}
+
+function processNamed(pid: number): TurnsSystem {
+  running.set(pid, now);
+  const started = now;
+  return {
+    now: () => now,
+    alive: (other) => running.has(other),
+    startOf: async (other) => {
+      startsRead.push(other);
+      return running.get(other);
+    },
+    self: async () => ({ pid, start: started }),
+    computer: () => ({ cores: 16, ramGb: 32 }),
+    load: async () => ({ ...load }),
+    committable: async () => {
+      commitReads++;
+      return commit;
+    },
+  };
+}
+
+const request = (over: Partial<TurnRequest> = {}): TurnRequest => ({
+  project: null,
+  agent: null,
+  item: null,
+  label: null,
+  program: 'node',
+  cpu: 1,
+  ram: 1,
+  gpu: false,
+  ...over,
+});
+
+async function asker(pid: number, over: Partial<TurnRequest> = {}) {
+  const system = processNamed(pid);
+  const ticket = await newTicket(request(over), system);
+  const connection = db();
+  return {
+    pid,
+    ticket,
+    system,
+    db: connection,
+    look: async () => {
+      const seen = await lookTurn(connection, ticket, system);
+      return seen.kind === 'waiting' ? `waiting: ${seen.why}` : seen.kind;
+    },
+  };
+}
+
+// Time passing as it does for one that waits: a look every few seconds.
+async function waits(ms: number, who: Array<{ look(): Promise<string> }>) {
+  for (let spent = 0; spent < ms; spent += 10_000) {
+    now += 10_000;
+    for (const each of who) await each.look();
+  }
+}
+
+const on = () => setTurns(env, { enabled: true, mode: 'all' });
+
+describe('the switch', () => {
+  it('is off until it is turned on, and reading it makes no file', () => {
+    expect(turnsSettings(env)).toEqual({ enabled: false, mode: 'present' });
+    setTurns(env, { enabled: false });
+    expect(existsSync(turnsPath(env))).toBe(false);
+  });
+
+  it('keeps the mode and the switch apart', () => {
+    on();
+    expect(setTurns(env, { mode: 'present' })).toEqual({ enabled: true, mode: 'present' });
+    expect(setTurns(env, { enabled: false })).toEqual({ enabled: false, mode: 'present' });
+    expect(turnsSettings(env)).toEqual({ enabled: false, mode: 'present' });
+  });
+
+  it('says it cannot tell where the file is damaged, never that it is off', () => {
+    writeFileSync(
+      turnsPath(env),
+      'not a database, and longer than a header of one would be'.repeat(9),
+    );
+    expect(() => turnsSettings(env)).toThrow();
+  });
+
+  it('turned off while one waits, lets it go', async () => {
+    on();
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    expect(await first.look()).toBe('running');
+    expect(await second.look()).toBe('waiting: card');
+    setTurns(env, { enabled: false });
+    expect(await second.look()).toBe('off');
+  });
+});
+
+describe('the queue', () => {
+  beforeEach(() => {
+    on();
+  });
+
+  it('has one holder of the card, and the next enters when it ends', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    expect(await first.look()).toBe('running');
+    expect(await second.look()).toBe('waiting: card');
+    endTurn(first.db, first.ticket, now);
+    expect(await second.look()).toBe('running');
+  });
+
+  it('frees the card of one that died while it held it, before its command was noted', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    await second.look();
+    running.delete(1);
+    expect(await second.look()).toBe('running');
+    expect(selectByToken(second.db, first.ticket.token)?.state).toBe('ended');
+  });
+
+  it('holds the room while the command of a dead one still runs', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    running.set(100, now);
+    noteChild(first.db, first.ticket, 100, now);
+    running.delete(1);
+    await waits(60_000, [second]);
+    expect(await second.look()).toBe('waiting: card');
+    running.delete(100);
+    expect(await second.look()).toBe('running');
+  });
+
+  it('takes a process id handed out again for another program, not for the holder', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    await second.look();
+    now += 60_000;
+    // The holder ended and another program has its id.
+    running.set(1, now);
+    expect(await second.look()).toBe('running');
+  });
+
+  it('asks the system when a process started only for one that stopped beating', async () => {
+    const first = await asker(1, { gpu: true });
+    const second = await asker(2, { gpu: true });
+    await first.look();
+    await second.look();
+    await second.look();
+    expect(startsRead).toEqual([]);
+    now += 60_000;
+    expect(await second.look()).toBe('waiting: card');
+    expect(startsRead).toEqual([1]);
+  });
+
+  it('forgets a waiting one that died, and the room kept for it', async () => {
+    const holder = await asker(1, { cpu: 10 });
+    const big = await asker(2, { cpu: 8 });
+    await holder.look();
+    await big.look();
+    await waits(STARVED_MS + 30_000, [big, holder]);
+    const small = await asker(3, { cpu: 2 });
+    expect(await small.look()).toBe('waiting: kept');
+    running.delete(2);
+    expect(await small.look()).toBe('running');
+  });
+
+  it('lets a big one in although small ones keep coming', async () => {
+    let small = await asker(1, { cpu: 2 });
+    await small.look();
+    const big = await asker(2, { cpu: 14 });
+    const entered: string[] = [];
+    // A small one asks every 10 seconds and the one before it ends a while later: without room kept
+    // there is always one running, and the big one never fits.
+    for (let pid = 3; pid < 100 && !entered.includes('big'); pid++) {
+      now += 10_000;
+      if ((await big.look()) === 'running') entered.push('big');
+      const next = await asker(pid, { cpu: 2 });
+      const seen = await next.look();
+      now += 10_000;
+      endTurn(small.db, small.ticket, now);
+      if (seen === 'running') small = next;
+      else if ((await big.look()) === 'running') entered.push('big');
+    }
+    expect(entered).toEqual(['big']);
+    expect(now - big.ticket.asked).toBeGreaterThanOrEqual(STARVED_MS);
+  });
+
+  it('counts no time waited for a sleep or a clock set forward or back', async () => {
+    const holder = await asker(1, { cpu: 10 });
+    const big = await asker(2, { cpu: 8 });
+    await holder.look();
+    await big.look();
+    // Hours at once, both ways.
+    now += 5 * 60 * 60_000;
+    await big.look();
+    await holder.look();
+    now -= 2 * 60 * 60_000;
+    await big.look();
+    const small = await asker(3, { cpu: 2 });
+    expect(await small.look()).toBe('running');
+    expect(selectByToken(big.db, big.ticket.token)?.waited).toBe(0);
+  });
+
+  it('reads how much memory can be committed only when someone would enter, and obeys it', async () => {
+    const first = await asker(1, { gpu: true });
+    await first.look();
+    expect(commitReads).toBe(1);
+    const second = await asker(2, { gpu: true });
+    await second.look();
+    await second.look();
+    // Nobody can enter while the card is held: nothing to read.
+    expect(commitReads).toBe(1);
+    endTurn(first.db, first.ticket, now);
+    commit = 2;
+    expect(await second.look()).toBe('waiting: busy_ram');
+    commit = 30;
+    now += 30_000;
+    expect(await second.look()).toBe('running');
+  });
+});
+
+describe('what the desk reads', () => {
+  it('says who works and who waits, and why, without the dead', async () => {
+    on();
+    const first = await asker(1, { gpu: true, label: 'train', agent: 'sol', project: 'p1' });
+    const second = await asker(2, { gpu: true, item: 'OT-4' });
+    await first.look();
+    await second.look();
+    const system = processNamed(9);
+    const state = await readTurns(env, system);
+    expect(state).toMatchObject({
+      enabled: true,
+      mode: 'all',
+      computer: { cores: 16, ramGb: 32 },
+      working: [{ agent: 'sol', project: 'p1', label: 'train', gpu: true }],
+      waiting: [{ item: 'OT-4', why: 'card' }],
+    });
+    running.delete(1);
+    running.delete(2);
+    expect(await readTurns(env, system)).toMatchObject({ working: [], waiting: [] });
+  });
+
+  it('is empty with the switch off, and makes no file', async () => {
+    expect(await readTurns(env, processNamed(9))).toMatchObject({
+      enabled: false,
+      working: [],
+      waiting: [],
+    });
+    expect(existsSync(turnsPath(env))).toBe(false);
+  });
+});

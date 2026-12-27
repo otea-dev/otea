@@ -1,0 +1,430 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { transaction } from '../store/database.ts';
+import {
+  deleteOldEnded,
+  deleteRequest,
+  insertRequest,
+  openTurns,
+  type RequestRow,
+  readSettings,
+  selectByToken,
+  selectLive,
+  selectSettings,
+  type TurnsSettings,
+  updateBeat,
+  updateChild,
+  updateEnded,
+  updateSettings,
+  updateStarted,
+  updateWaiting,
+} from '../store/turns.ts';
+import { oteaHome } from './home.ts';
+import { identityOf } from './process-start.ts';
+import type { Env } from './project.ts';
+import { type Computer, judge, type Load, type Verdict, type Why } from './turns-judge.ts';
+
+// The queue for the computer. There is no process that rules it: whoever waits looks, and each look
+// decides in one transaction, so two that look at once cannot both take what one of them may have.
+// A holder that died is found by its process id and start time, and freed by the next look.
+
+export type { TurnsSettings } from '../store/turns.ts';
+export type { Mode } from './turns-judge.ts';
+
+// How often one that waits looks.
+export const POLL_MS = 500;
+// How often a waiting or running one says it is still there.
+export const BEAT_MS = 5000;
+// One that beat this recently needs no other proof that it is the process that was noted.
+const FRESH_MS = 15_000;
+// A waiting one that did not beat for this long is passed, not forgotten.
+const SILENT_MS = 20_000;
+// The most one look adds to how long one has waited: a sleep or a clock set forward adds nothing.
+const GAP_MS = 30_000;
+// Where the system will not say when a process started, one that stopped beating is kept this long.
+const UNKNOWN_MS = 6 * 60 * 60_000;
+// How long a turn that ended is kept.
+const ENDED_KEPT_MS = 60 * 60_000;
+// How long a reading of the memory that can be committed stands, while the same turns run.
+const COMMIT_KEPT_MS = 10_000;
+
+// What the queue asks of the computer it runs on (app/turns-computer.ts; tests give their own).
+export type TurnsSystem = {
+  now(): number;
+  alive(pid: number): boolean;
+  startOf(pid: number): Promise<number | undefined>;
+  // This process: its id and when it started.
+  self(): Promise<{ pid: number; start: number | null }>;
+  computer(): Computer;
+  load(): Promise<Load>;
+  // Memory that can still be committed (GB), where the system counts it apart from what is free.
+  committable(): Promise<number | undefined>;
+};
+
+export type TurnRequest = {
+  project: string | null;
+  agent: string | null;
+  item: string | null;
+  label: string | null;
+  program: string;
+  cpu: number;
+  ram: number;
+  gpu: boolean;
+};
+
+export type Ticket = TurnRequest & {
+  token: string;
+  pid: number;
+  start: number | null;
+  asked: number;
+  waited: number;
+  commit?: { key: string; at: number; value: number | undefined };
+};
+
+export type Look =
+  | { kind: 'running' }
+  | { kind: 'off' }
+  | { kind: 'waiting'; why: Why; needs?: number; has?: number };
+
+export const turnsPath = (env: Env = process.env): string => join(oteaHome(env), 'turns.db');
+
+// The switch and the mode. Reading them makes no file.
+export const turnsSettings = (env: Env = process.env): TurnsSettings =>
+  readSettings(turnsPath(env));
+
+// Sets the switch or the mode. They are the person's: only the desk may call this, never an agent's
+// command or tool. Turning off what was never on makes no file.
+export function setTurns(env: Env, change: Partial<TurnsSettings>): TurnsSettings {
+  const before = turnsSettings(env);
+  const after = { ...before, ...change };
+  if (!after.enabled && !before.enabled && change.mode === undefined) return before;
+  mkdirSync(oteaHome(env), { recursive: true });
+  const db = openTurns(turnsPath(env));
+  try {
+    transaction(db, () => updateSettings(db, { ...selectSettings(db), ...change }));
+    return selectSettings(db);
+  } finally {
+    db.close();
+  }
+}
+
+export async function newTicket(request: TurnRequest, system: TurnsSystem): Promise<Ticket> {
+  const { pid, start } = await system.self();
+  return {
+    ...request,
+    token: randomBytes(12).toString('hex'),
+    pid,
+    start,
+    asked: system.now(),
+    waited: 0,
+  };
+}
+
+// Whether the process noted under `pid` is still there and still that one.
+async function there(
+  pid: number,
+  start: number | null,
+  beat: number,
+  system: TurnsSystem,
+): Promise<boolean> {
+  if (!system.alive(pid)) return false;
+  const quiet = Math.abs(system.now() - beat);
+  if (start === null) return quiet <= UNKNOWN_MS;
+  const who = identityOf(await system.startOf(pid), start);
+  if (who === 'unknown') return quiet <= UNKNOWN_MS;
+  return who !== 'another';
+}
+
+// Whether a request is still held by someone: its own process, or the command it started, which holds
+// the room while it runs even if the process that started it was killed.
+async function stands(row: RequestRow, system: TurnsSystem): Promise<boolean> {
+  // A beat says the process is that one without asking the system when it started, which costs a
+  // program on Windows.
+  if (system.alive(row.pid) && Math.abs(system.now() - row.beat) <= FRESH_MS) return true;
+  if (await there(row.pid, row.pid_start, row.beat, system)) return true;
+  if (row.state !== 'running' || row.child_pid === null) return false;
+  return there(row.child_pid, row.child_start, row.beat, system);
+}
+
+async function deadAmong(rows: readonly RequestRow[], system: TurnsSystem): Promise<RequestRow[]> {
+  const dead: RequestRow[] = [];
+  for (const row of rows) if (!(await stands(row, system))) dead.push(row);
+  return dead;
+}
+
+// Takes out the dead: judged outside the transaction, so each is taken only as it was judged.
+function bury(db: DatabaseSync, dead: readonly RequestRow[], now: number): void {
+  for (const judged of dead) {
+    const row = selectByToken(db, judged.token);
+    if (row === undefined || row.state !== judged.state || row.beat !== judged.beat) continue;
+    if (row.state === 'waiting') deleteRequest(db, row.id);
+    else updateEnded(db, row.id, now);
+  }
+}
+
+const running = (rows: readonly RequestRow[]) => rows.filter((row) => row.state === 'running');
+const runningKey = (rows: readonly RequestRow[]) =>
+  running(rows)
+    .map((row) => row.id)
+    .join(',');
+
+function decide(
+  rows: readonly RequestRow[],
+  self: string,
+  now: number,
+  computer: Computer,
+  mode: TurnsSettings['mode'],
+  load: Load,
+): Map<number, Verdict> {
+  return judge({
+    computer,
+    mode,
+    load,
+    running: running(rows).map((row) => ({ cpu: row.cpu, ram: row.ram, gpu: row.gpu === 1 })),
+    waiting: rows
+      .filter((row) => row.state === 'waiting')
+      .map((row) => ({
+        id: row.id,
+        cpu: row.cpu,
+        ram: row.ram,
+        gpu: row.gpu === 1,
+        waitedMs: row.waited,
+        silent: row.token !== self && Math.abs(now - row.beat) > SILENT_MS,
+      })),
+  });
+}
+
+const withCommit = (load: Load, commit: number | undefined): Load =>
+  commit === undefined ? load : { ...load, ramFreeGb: Math.min(load.ramFreeGb ?? commit, commit) };
+
+// The row this ticket would have, for a look made before it has one.
+const unsaved = (ticket: Ticket, now: number): RequestRow => ({
+  id: Number.MAX_SAFE_INTEGER,
+  token: ticket.token,
+  project: ticket.project,
+  agent: ticket.agent,
+  item: ticket.item,
+  label: ticket.label,
+  program: ticket.program,
+  cpu: ticket.cpu,
+  ram: ticket.ram,
+  gpu: ticket.gpu ? 1 : 0,
+  state: 'waiting',
+  asked: ticket.asked,
+  started: null,
+  ended: null,
+  waited: ticket.waited,
+  reason: null,
+  pid: ticket.pid,
+  pid_start: ticket.start,
+  child_pid: null,
+  child_start: null,
+  beat: now,
+});
+
+// One look of a request that waits: it enters if it may now. Throws what the database says (busy, or
+// damaged): then nothing was decided.
+export async function lookTurn(
+  db: DatabaseSync,
+  ticket: Ticket,
+  system: TurnsSystem,
+): Promise<Look> {
+  const settings = selectSettings(db);
+  if (!settings.enabled) return { kind: 'off' };
+  const rows = selectLive(db);
+  const dead = await deadAmong(
+    rows.filter((row) => row.token !== ticket.token),
+    system,
+  );
+  const alive = rows.filter((row) => !dead.includes(row));
+  const mine = alive.find((row) => row.token === ticket.token);
+  const seen = mine ? alive : [...alive, unsaved(ticket, system.now())];
+  const computer = system.computer();
+  const load = await system.load();
+
+  const key = runningKey(alive);
+  const readFor = (turns: string) =>
+    ticket.commit?.key === turns && Math.abs(system.now() - ticket.commit.at) < COMMIT_KEPT_MS;
+  const fresh = () => readFor(key);
+  const judged = () =>
+    decide(
+      seen,
+      ticket.token,
+      system.now(),
+      computer,
+      settings.mode,
+      withCommit(load, fresh() ? ticket.commit?.value : undefined),
+    );
+  let verdicts = judged();
+  // Asked only when somebody would enter: it costs a program on Windows. For all of them, so that
+  // every one judges those ahead of it with the same measures.
+  if (!fresh() && [...verdicts.values()].some((verdict) => verdict.admitted)) {
+    ticket.commit = { key, at: system.now(), value: await system.committable() };
+    verdicts = judged();
+  }
+
+  const own = verdicts.get(mine?.id ?? Number.MAX_SAFE_INTEGER);
+  // A look that changes nothing takes no lock.
+  if (
+    mine?.state === 'waiting' &&
+    dead.length === 0 &&
+    own?.admitted === false &&
+    own.reason.why === mine.reason &&
+    Math.abs(system.now() - mine.beat) < BEAT_MS
+  ) {
+    return { kind: 'waiting', ...own.reason };
+  }
+
+  const decided = transaction(db, (): Look | 'again' => {
+    const current = selectSettings(db);
+    if (!current.enabled) return { kind: 'off' };
+    const now = system.now();
+    bury(db, dead, now);
+    let row = selectByToken(db, ticket.token);
+    if (row?.state === 'running') return { kind: 'running' };
+    if (row?.state === 'ended') {
+      deleteRequest(db, row.id);
+      row = undefined;
+    }
+    if (row === undefined) {
+      insertRequest(db, {
+        ...ticket,
+        gpu: ticket.gpu ? 1 : 0,
+        asked: ticket.asked,
+        pid_start: ticket.start,
+      });
+      row = selectByToken(db, ticket.token) as RequestRow;
+      updateBeat(db, row.id, now);
+      row.beat = now;
+    }
+    const passed = now - row.beat;
+    const waited = row.waited + (passed > 0 && passed <= GAP_MS ? passed : 0);
+    ticket.waited = waited;
+    const live = selectLive(db).map((each) =>
+      each.token === ticket.token ? { ...each, waited, beat: now } : each,
+    );
+    const verdict = decide(
+      live,
+      ticket.token,
+      now,
+      computer,
+      current.mode,
+      withCommit(load, ticket.commit?.value),
+    ).get(row.id) as Verdict;
+    if (verdict.admitted) {
+      // The turns that run changed while the measures were taken: look again, with them.
+      if (!readFor(runningKey(live))) return 'again';
+      updateStarted(db, row.id, waited, now);
+      return { kind: 'running' };
+    }
+    updateWaiting(db, row.id, waited, verdict.reason.why, now);
+    return { kind: 'waiting', ...verdict.reason };
+  });
+  return decided === 'again' ? lookTurn(db, ticket, system) : decided;
+}
+
+// The turn that holds under `token` now, for a command started inside it.
+export function holdingTurn(env: Env, token: string): { gpu: boolean } | undefined {
+  const db = openTurns(turnsPath(env));
+  try {
+    const row = selectByToken(db, token);
+    return row?.state === 'running' ? { gpu: row.gpu === 1 } : undefined;
+  } finally {
+    db.close();
+  }
+}
+
+const own = (db: DatabaseSync, ticket: Ticket) => selectByToken(db, ticket.token);
+
+// The command of a running turn, noted as soon as it starts.
+export function noteChild(
+  db: DatabaseSync,
+  ticket: Ticket,
+  pid: number,
+  start: number | null,
+): void {
+  const row = own(db, ticket);
+  if (row) updateChild(db, row.id, pid, start);
+}
+
+export function beatTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
+  const row = own(db, ticket);
+  if (row) updateBeat(db, row.id, now);
+}
+
+// Gives the turn back, or leaves the queue.
+export function endTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
+  transaction(db, () => {
+    const row = own(db, ticket);
+    if (row?.state === 'waiting') deleteRequest(db, row.id);
+    else if (row?.state === 'running') updateEnded(db, row.id, now);
+    deleteOldEnded(db, now, ENDED_KEPT_MS);
+  });
+}
+
+export type Turn = {
+  id: number;
+  project: string | null;
+  agent: string | null;
+  item: string | null;
+  label: string | null;
+  program: string;
+  cpu: number;
+  ram: number;
+  gpu: boolean;
+  askedAt: number;
+  startedAt: number | null;
+  waitedMs: number;
+  supervisorPid: number;
+  commandPid: number | null;
+};
+
+export type TurnsState = TurnsSettings & {
+  computer: Computer;
+  working: Turn[];
+  // In the order they asked; `why` as of its last look (none before the first one).
+  waiting: Array<Turn & { why: Why | null }>;
+};
+
+const turnOf = (row: RequestRow): Turn => ({
+  id: row.id,
+  project: row.project,
+  agent: row.agent,
+  item: row.item,
+  label: row.label,
+  program: row.program,
+  cpu: row.cpu,
+  ram: row.ram,
+  gpu: row.gpu === 1,
+  askedAt: row.asked,
+  startedAt: row.started,
+  waitedMs: row.waited,
+  supervisorPid: row.pid,
+  commandPid: row.child_pid,
+});
+
+// Who works, who waits and why, for the desk. With the switch off there is nobody, and no file is
+// made. Those found dead are freed by this look too.
+export async function readTurns(env: Env, system: TurnsSystem): Promise<TurnsState> {
+  const settings = turnsSettings(env);
+  const state = { ...settings, computer: system.computer(), working: [], waiting: [] };
+  if (!settings.enabled) return state;
+  const db = openTurns(turnsPath(env));
+  try {
+    const rows = selectLive(db);
+    const dead = await deadAmong(rows, system);
+    if (dead.length > 0) transaction(db, () => bury(db, dead, system.now()));
+    const live = rows.filter((row) => !dead.includes(row));
+    return {
+      ...state,
+      working: running(live).map(turnOf),
+      waiting: live
+        .filter((row) => row.state === 'waiting')
+        .map((row) => ({ ...turnOf(row), why: row.reason as Why | null })),
+    };
+  } finally {
+    db.close();
+  }
+}
