@@ -219,6 +219,10 @@ export const GUIDE_KINDS = [
   'security',
 ] as const;
 
+// What the example of a frame does not say by itself, and a small model got wrong.
+const FRAMES =
+  'When only one of several things happens, write the messages of the first case, then those of the next, one after another, and put them all in one frame: "kind": "either", "from" and "to" the first and the last message of all of them, "label" the first case; each other case is one of "branches", its "from" the first message of that case. Other kinds, with no branches: "loop" (repeats), "optional" (only sometimes).';
+
 export function guideText(form: GuideForm): string {
   const { use, not } = GUIDES[form];
   return [
@@ -226,10 +230,11 @@ export function guideText(form: GuideForm): string {
     `Not when ${not}`,
     'Example (name the file something.diagram.json):',
     exampleFile(form),
-    `A box may say its kind: ${GUIDE_KINDS.join(', ')}. Looks, all optional: ${LOOK_NAMES}.`,
+    ...(form === 'sequence' ? [FRAMES] : []),
+    `A box may say its kind: ${GUIDE_KINDS.join(', ')}. Looks, all optional: ${LOOK_NAMES.replace(/; view:.*$/, '')}.`,
     ...(form === 'story'
       ? []
       : ['If something travels or changes on the way, add a story: otea diagram story.']),
-    'Then: otea diagram check <file>, and attach it. Keep every id from round to round.',
+    'Then: otea diagram check <file>, and attach it. If you change it later, keep the ids it had.',
   ].join('\n');
 }
