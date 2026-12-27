@@ -72,14 +72,76 @@ describe('the notices over Te toca', () => {
   it('stand one at a time while items wait, the rest behind «y N más», none lost', async () => {
     const root = await open();
     expect(standing(root, CARDS)).toHaveLength(1);
-    expect(standing(root, '.paperwork-card')).toHaveLength(1);
-    expect(more(root)?.textContent).toBe('y 2 más');
+    // What is true now stands, announced; the note of a first run waits behind it.
+    expect(standing(root, '.noagents')).toHaveLength(1);
+    expect(standing(root, '.noagents[role="status"]')).toHaveLength(1);
+    expect(standing(root, '.paperwork-card')).toHaveLength(0);
+    expect(more(root)?.textContent).toBe('y 2 avisos más');
     expect(root.querySelector('.notices')?.hasAttribute('data-compact')).toBe(true);
     // The «no agent» one is as small as the others while items wait.
     expect(root.querySelector('.noagents')?.hasAttribute('data-compact')).toBe(true);
     await press(more(root));
     expect(standing(root, CARDS)).toHaveLength(3);
     expect(more(root)?.textContent).toBe('Menos');
+  });
+
+  it('puts the assistant away before «no agent» and the note of a first run', async () => {
+    const assistant = {
+      name: 'sol',
+      state: 'offline' as const,
+      since: new Date(NOW).toISOString(),
+      pending: 0,
+      waiting: { count: 1, since: new Date(NOW).toISOString(), messages: 1, notes: 0, reports: 0 },
+    };
+    const root = await open({ assistant });
+    expect(standing(root, '.assistant-off[role="status"]')).toHaveLength(1);
+    expect(standing(root, '.noagents')).toHaveLength(0);
+    expect(standing(root, '.paperwork-card')).toHaveLength(0);
+  });
+
+  // The style sheets hide the install banner on a phone on its side (phone.css).
+  it.each([
+    [390, 844, 'y 1 aviso más'],
+    [844, 390, undefined],
+  ])('counts the install banner only where it is drawn (%i x %i)', async (width, height, line) => {
+    const view = window as unknown as { happyDOM: { setViewport(v: object): void } };
+    const touch = (points: number) =>
+      Object.defineProperty(window.navigator, 'maxTouchPoints', {
+        configurable: true,
+        value: points,
+      });
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120',
+      maxTouchPoints: 5,
+    });
+    touch(5);
+    view.happyDOM.setViewport({ width, height });
+    try {
+      const root = await open({
+        phone: true,
+        assistant: {
+          name: 'sol',
+          state: 'offline',
+          since: new Date(NOW).toISOString(),
+          pending: 0,
+          waiting: {
+            count: 1,
+            since: new Date(NOW).toISOString(),
+            messages: 1,
+            notes: 0,
+            reports: 0,
+          },
+        },
+      });
+      // Upright: the assistant away and the banner. On its side the banner is not drawn, so it is
+      // not counted and there is nothing behind the line.
+      expect(root.querySelector('.install-banner')).not.toBeNull();
+      expect(more(root)?.textContent).toBe(line);
+    } finally {
+      view.happyDOM.setViewport({ width: 1024, height: 768 });
+      touch(0);
+    }
   });
 
   it('keeps the large «no agent» card when nothing waits for you', async () => {

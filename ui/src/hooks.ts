@@ -298,7 +298,11 @@ export function useMediaQuery(query: string): boolean {
     },
     [query],
   );
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 // The phone: up to 720 px wide (SPEC §10.7, mock:893), or on its side (styles/phone-media.ts, which
