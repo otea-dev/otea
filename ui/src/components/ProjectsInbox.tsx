@@ -150,11 +150,14 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
   }
   for (const it of project.waiting) {
     const readable = project.unavailable === undefined;
+    // The words and the look of this project's own rows (rowCall), by what the server read it
+    // waits as: a stuck one is never «to review».
+    const stuck = it.waitsAs === 'stuck';
     blocks.push({
       kind: 'row',
       key: `${project.id}:${it.id}`,
-      lane: 'you',
-      look: 'yours',
+      lane: stuck ? 'ag' : 'you',
+      look: stuck ? 'stuck' : 'yours',
       sec: key,
       inert: !readable,
       content: (
@@ -171,8 +174,14 @@ export function elsewhereBlocks(project: ProjectOverview): LaneBlock[] {
             </span>
             <span className="mpt">
               <span className="sep">·</span>
-              <span className="stp you">
-                {it.asks ? t('projects.row.asks', { agent: it.asks.by }) : t('projects.row.review')}
+              <span className={stuck ? 'stp warn' : 'stp you'}>
+                {stuck
+                  ? t('toca.act.atasco')
+                  : it.asks
+                    ? t('projects.row.asks', { agent: it.asks.by })
+                    : it.waitsAs === 'step'
+                      ? t('toca.act.propios')
+                      : t('projects.row.review')}
               </span>
             </span>
           </div>

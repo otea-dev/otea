@@ -34,6 +34,8 @@ describe('what waits for you in a project', () => {
     expect(counts.waiting.map((item) => item.title)).toEqual(['To review', 'Gone quiet']);
     expect(counts.withAgents).toBe(1);
     expect(counts.open).toBe(3);
+    // What each waits as, so no page says «to review» of a stuck one (B69).
+    expect(counts.waiting.map((item) => item.waitsAs)).toEqual(['review', 'stuck']);
   });
 });
 

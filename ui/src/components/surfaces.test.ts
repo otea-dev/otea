@@ -368,6 +368,39 @@ describe('Te espera', () => {
     expect(html).not.toContain('sk3j9x');
   });
 
+  // B69: a row of another project said «para revisar» for anything that was no question, a stuck
+  // item too. It says what the server read the item waits as.
+  it('says of another project’s row what it waits as: stuck, your step, a review', () => {
+    setLanguage('es');
+    const row = (waitsAs: 'stuck' | 'step' | 'review') => {
+      const blocks = elsewhereBlocks({
+        ...salinas,
+        waiting: [
+          {
+            ...item({
+              id: 'SAL-9',
+              title: 'Cartel',
+              turn: waitsAs === 'stuck' ? 'agent' : 'human',
+              ...(waitsAs === 'stuck'
+                ? { expiredLease: { holder: 'quill', expiresAt: ago(30), gone: true } }
+                : {}),
+            }),
+            waitsAs,
+          },
+        ],
+      });
+      const block = blocks[1] as { lane: string; look: string; content: ReactNode };
+      return { block, html: renderToStaticMarkup(createElement('div', null, block.content)) };
+    };
+    const stuck = row('stuck');
+    expect(stuck.html).toContain('<span class="stp warn">Retomar o reasignar</span>');
+    expect(stuck.html).not.toContain('para revisar');
+    expect(stuck.block).toMatchObject({ lane: 'ag', look: 'stuck' });
+    expect(row('step').html).toContain('<span class="stp you">Tu paso</span>');
+    expect(row('review').html).toContain('<span class="stp you">para revisar</span>');
+    expect(row('step').block).toMatchObject({ lane: 'you', look: 'yours' });
+  });
+
   // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant about an item, a board
   // nobody works) and this page read «Nada te espera aquí»: it listed items only. It lists what the
   // bar counts, the same entries.

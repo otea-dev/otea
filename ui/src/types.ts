@@ -473,7 +473,12 @@ export type ProjectPath = { path: string; kind: PathKind; missing: boolean };
 
 // An item waiting for you in some project, with its type's icon there.
 // `stateName`: the step it is on in words, as its project names it (Refinar (en revisión)).
-export type WaitingItem = Item & { icon?: string; stateName?: string };
+// `waitsAs`: what it asks of you, as that project's server read it (absent from an older server).
+export type WaitingItem = Item & {
+  icon?: string;
+  stateName?: string;
+  waitsAs?: 'question' | 'review' | 'step' | 'stuck';
+};
 
 // A project on this machine, as the projects inbox reads it (GET /api/projects).
 export type ProjectOverview = {

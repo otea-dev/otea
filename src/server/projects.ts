@@ -30,12 +30,13 @@ import {
   remotesAddedLater,
   reposInside,
 } from '../app/repos.ts';
+import { kindOfTurn } from '../app/standing.ts';
 import { CommandFailure } from '../cli/command.ts';
 import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks.ts';
 import type { AgentStatus } from '../core/agent-status.ts';
 import { OteaError } from '../core/errors.ts';
 import type { PendingEntry } from '../core/pending.ts';
-import { countedOff, waitsForPerson } from '../core/waiting.ts';
+import { countedOff, isStuck, landingWaitsForPerson, waitsForPerson } from '../core/waiting.ts';
 import { stateLabel } from '../core/workflow.ts';
 import type { Storage } from '../store/registry.ts';
 import type { ServedPath, ServedProject } from './hub.ts';
@@ -69,12 +70,26 @@ export type ProjectOverview = {
 export type AgentGlimpse = { name: string; status: AgentStatus; holding: number };
 
 // `stateName`: the step it is on in words (a board's steps are hidden ids), as its type names it.
-export type WaitingItem = Item & { icon?: string; stateName: string };
+// `waitsAs`: what it asks of the person, so a page that holds no board of that project never says
+// «to review» of a stuck item or of a step of theirs.
+export type WaitingItem = Item & { icon?: string; stateName: string; waitsAs: WaitsAs };
+
+export type WaitsAs = 'question' | 'review' | 'step' | 'stuck';
+
+// The judgements `otea pending` sorts items by (app/standing.ts, core/waiting.ts), in its order.
+function waitsAsOf(project: Project, item: Item): WaitsAs {
+  if (item.turn === 'human' && !item.waitingOn) {
+    return item.asks ? 'question' : kindOfTurn(project, item);
+  }
+  if (landingWaitsForPerson(item)) return 'step';
+  return isStuck(item, Date.now()) ? 'stuck' : kindOfTurn(project, item);
+}
 
 function withIcon(project: Project, item: Item): WaitingItem {
   const type = typeOfItem(project, item);
   const stateName = stateLabel(type.workflow, item.state);
-  return type.icon === undefined ? { ...item, stateName } : { ...item, icon: type.icon, stateName };
+  const waiting = { ...item, stateName, waitsAs: waitsAsOf(project, item) };
+  return type.icon === undefined ? waiting : { ...waiting, icon: type.icon };
 }
 
 type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open'> & {
