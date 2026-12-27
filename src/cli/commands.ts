@@ -5921,7 +5921,7 @@ async function serveUntil(
   if (fresh) closeKeyWindow(machine);
   const source = machineProjects(process.env, machine);
   // The web server's modules load only here, so every other command starts without them.
-  const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update, dictation, ui] =
+  const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update, dictation, ui, meter] =
     await Promise.all([
       import('../server/server.ts'),
       import('../server/listen.ts'),
@@ -5929,6 +5929,7 @@ async function serveUntil(
       import('../server/npm-update.ts'),
       import('../app/voice-local.ts'),
       import('../server/ui.ts'),
+      import('../app/meter.ts'),
     ]);
   // Dictation transcribed here for the desk and paired phones, its models in the Otea home.
   const voice = dictation.localVoice(home, ui.BUILT_UI_DIR);
@@ -5979,6 +5980,8 @@ async function serveUntil(
       },
       ...(npmUpdate ? { npmUpdate } : {}),
       ...(voice ? { voice } : {}),
+      // While the person has turns on, what this computer uses is measured (app/meter.ts).
+      meter: (projects) => meter.createMeter({ env: process.env, projects }),
     });
     const listening = await listen(server, port);
     // Open to the local network when it was left open (Settings › Phone, otea phone lan --open),
