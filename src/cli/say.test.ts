@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
@@ -100,6 +101,23 @@ describe('the conversation from the assistant', () => {
       expect(said.out).toContain('advice');
       expect(said.out).toContain('no picture of this project');
       expect(conversation()).toHaveLength(2);
+    });
+
+    it('says a block in a list is not drawn, and never refuses for it', async () => {
+      const inList = `- paso\n\n${drawing({ nodes }).split('\n\n')[1]?.replace(/^/gm, '  ')}`;
+      const said = await otea('say', inList, '--as', 'sol');
+      expect(said.code).toBe(0);
+      expect(said.out).toContain('start its fences at the margin');
+    });
+
+    it('says a picture given from the root of the disk is not shown', async () => {
+      writeFileSync(join(repo.dir, 'shot.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+      const boxed = (image: string) =>
+        drawing({ ...good, title: 'Entrar', nodes: [{ ...nodes[0], image }, nodes[1]] });
+      const whole = await otea('say', boxed(join(repo.dir, 'shot.png')), '--as', 'sol');
+      expect(whole.out).toContain('no picture of this project');
+      const inside = await otea('say', boxed('shot.png'), '--as', 'sol');
+      expect(inside.out).not.toContain('no picture of this project');
     });
 
     it('never refuses a Mermaid block', async () => {

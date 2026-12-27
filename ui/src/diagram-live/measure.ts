@@ -48,8 +48,15 @@ export function fitLines(line: string, wide: number, face: Face): string[] {
     }
     if (at) out.push(at);
     while (word.length > 1 && textWidth(word, face) > wide) {
-      let cut = word.length - 1;
-      while (cut > 1 && textWidth(word.slice(0, cut), face) > wide) cut--;
+      // The longest start that stands: by halves, as a word of a thousand letters is measured often,
+      // and never past the letters a line could hold.
+      let cut = 1;
+      let over = Math.min(word.length, Math.ceil(wide / (face.size * 0.15)) + 1);
+      while (over - cut > 1) {
+        const half = (cut + over) >> 1;
+        if (textWidth(word.slice(0, half), face) <= wide) cut = half;
+        else over = half;
+      }
       out.push(word.slice(0, cut));
       word = word.slice(cut);
     }

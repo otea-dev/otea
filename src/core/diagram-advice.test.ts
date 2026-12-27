@@ -123,6 +123,13 @@ describe('advice on a diagram', () => {
     expect(advice({ view: 'map', nodes: boxes(2) })).toEqual([]);
   });
 
+  it('takes a step that says «completar» for a step', () => {
+    const labels = ['Completar el pago', 'Completar datos', 'Things to do today'];
+    expect(advice({ nodes: boxes(3, (n: number) => ({ label: labels[n] as string })) })).toEqual(
+      [],
+    );
+  });
+
   it('leaves an answer to each question alone', () => {
     const say = (id: string, from: string, to: string, style?: string) => ({
       id,

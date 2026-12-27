@@ -204,8 +204,9 @@ function untitled(doc: DiagramDoc): string[] {
     : [];
 }
 
+// «Completar el pago» is a step of theirs: the bare words count only where nothing else is said.
 const EMPTY =
-  /(?<!\p{L})(?:por completar|a completar|completar|por definir|pendiente de completar|to be completed|to be defined|to do|tbd|fill in)(?!\p{L})/iu;
+  /(?<!\p{L})(?:por completar|por definir|to be completed|to be defined|tbd)(?!\p{L})|^\W*(?:(?:a )?completar(?: aquí)?|to do|fill in(?: here)?)\W*$/iu;
 
 function empty(doc: DiagramDoc): string[] {
   const ids = doc.nodes

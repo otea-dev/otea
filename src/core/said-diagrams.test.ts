@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { messageSnippet } from './conversation.ts';
-import { withoutDrawings } from './said-diagrams.ts';
+import { drawingsOf, withoutDrawings } from './said-diagrams.ts';
 
 // A quote or a notice of a message with a drawing says so and its words, never its source.
 
@@ -34,5 +34,21 @@ describe('a short line of a message with a drawing', () => {
     expect(withoutDrawings(`Uno\n${titled}\nDos\n${block('mermaid', 'pie')}`, 'diagrama')).toBe(
       'Uno\n(diagrama: Cómo entra tu clave)\nDos\n(diagrama)',
     );
+  });
+
+  it('reads a long line of spaces after a fence at once', () => {
+    const from = performance.now();
+    expect(drawingsOf(`\`\`\`${' '.repeat(19_000)}\``)).toEqual([]);
+    expect(performance.now() - from).toBeLessThan(500);
+  });
+
+  it('says which blocks the page shows as source: in a list, or in HTML still open', () => {
+    const inside = (text: string) => drawingsOf(text).map((block) => block.inside);
+    const indented = titled.replace(/^/gm, '  ');
+    expect(inside(`- paso\n\n${indented}`)).toEqual([true]);
+    expect(inside(`<details>\n${titled}`)).toEqual([true]);
+    expect(inside(`- paso\n\nSigue:\n\n${indented}`)).toEqual([false]);
+    expect(inside(`- paso\n${titled}`)).toEqual([false]);
+    expect(inside(`<details>\n\n${titled}`)).toEqual([false]);
   });
 });

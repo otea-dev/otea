@@ -40,23 +40,27 @@ export function useStory(
   const [state, setState] = useState<State>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when the picture changes
   useEffect(() => setState(undefined), [id]);
+  // The place no longer plays it (it got too narrow): left, not held with nothing to close it.
+  useEffect(() => {
+    if (!count) setState(undefined);
+  }, [count]);
   const step = state?.step;
   const frame = useMemo(
     () => (step !== undefined && story ? storyFrame(story, edges, step) : undefined),
     [step, story, edges],
   );
   const motion = useRef(0);
-  // What is left of the step's time; unset when a step is shown anew.
-  const left = useRef<number>(undefined);
+  // What is left of the time of the step shown as `run`, and of no other.
+  const left = useRef<{ run: number | undefined; ms: number }>(undefined);
 
   const open = useCallback((play = true) => {
+    // Opened again its runs count from one: nothing of the time before is of them.
     left.current = undefined;
     setState((was) => ({ step: 0, mode: play ? 'playing' : 'stepping', run: (was?.run ?? 0) + 1 }));
   }, []);
   const close = useCallback(() => setState(undefined), []);
   const go = useCallback(
     (step: number) => {
-      left.current = undefined;
       setState(
         (was) =>
           was && {
@@ -78,10 +82,8 @@ export function useStory(
       if (!was) return was;
       if (was.mode === 'playing') return { ...was, mode: 'paused' };
       // At the end, again from the first step.
-      if (was.mode !== 'paused' && was.step === count - 1) {
-        left.current = undefined;
+      if (was.mode !== 'paused' && was.step === count - 1)
         return { step: 0, mode: 'playing', run: was.run + 1 };
-      }
       return { ...was, mode: 'playing' };
     });
   }, [count]);
@@ -95,10 +97,10 @@ export function useStory(
   // biome-ignore lint/correctness/useExhaustiveDependencies: a step shown anew starts its time again
   useEffect(() => {
     if (!playing || say === undefined) return;
-    const long = left.current ?? dwellMs(say, motion.current);
+    const held = left.current?.run === run ? left.current?.ms : undefined;
+    const long = held ?? dwellMs(say, motion.current);
     const from = Date.now();
     const timer = window.setTimeout(() => {
-      left.current = undefined;
       setState((was) => {
         if (!was) return was;
         if (was.step >= count - 1) return { ...was, mode: 'ended' };
@@ -108,8 +110,7 @@ export function useStory(
     return () => {
       window.clearTimeout(timer);
       // Held: what was left is what it goes on with.
-      if (left.current !== undefined || Date.now() - from < long)
-        left.current = Math.max(400, long - (Date.now() - from));
+      left.current = { run, ms: Math.max(400, long - (Date.now() - from)) };
     };
   }, [playing, step, run, count]);
 

@@ -175,6 +175,7 @@ export function StoryLayer({
     };
   }, [frame, run, drawing, form]);
 
+  const reached = useRef<{ run: number | undefined; at: number }>({ run: undefined, at: 0 });
   // The motion: one animation each over the step's one clock, transform and opacity alone.
   useLayoutEffect(() => {
     const el = layer.current;
@@ -209,9 +210,13 @@ export function StoryLayer({
           ),
         );
     }
+    // Laid out anew half way (the window changed): the step goes on from where it was.
+    const { run: was, at: time } = reached.current;
+    if (was === shown.run) for (const a of animations) a.currentTime = time;
     moving.current = animations;
     if (mode.current === 'paused') for (const a of animations) a.pause();
     return () => {
+      reached.current = { run: shown.run, at: Number(animations[0]?.currentTime ?? 0) };
       for (const a of animations) a.cancel();
     };
   }, [shown]);

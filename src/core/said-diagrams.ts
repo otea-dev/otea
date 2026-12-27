@@ -10,9 +10,37 @@ export type SaidBlock = {
   // The lines it takes of the text, from 0: the fence that opens it and the one past its end.
   from: number;
   to: number;
+  // It stands in a list or in HTML: the page shows its source there and draws nothing.
+  inside: boolean;
 };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`]*?)[ \t]*$/;
+// The words after the marks are trimmed apart: a pattern that also skipped the spaces round them took
+// minutes over one long line of spaces.
+const FENCE = /^( {0,3})(`{3,}|~{3,})([^`]*)$/;
+
+function fenceOf(line = ''): { indent: number; marks: string; info: string } | undefined {
+  const [, indent, marks, info] = FENCE.exec(line) ?? [];
+  return marks === undefined
+    ? undefined
+    : { indent: indent?.length ?? 0, marks, info: info?.trim() ?? '' };
+}
+
+const ITEM = /^( {0,3}(?:[-+*]|\d{1,9}[.)]) {1,4})\S/;
+const HTML = /^ {0,3}<\/?(?:details|summary|div|p|table|section|center|ul|ol|li)[\s>/]/i;
+
+// Whether the line stands in an item of a list, or in HTML no blank line has closed.
+function insideOther(lines: readonly string[], at: number, indent: number): boolean {
+  for (let i = at - 1; i >= 0 && lines[i]?.trim(); i -= 1)
+    if (HTML.test(lines[i] as string)) return true;
+  if (indent < 2) return false;
+  for (let i = at - 1; i >= 0; i -= 1) {
+    const line = lines[i] as string;
+    const item = ITEM.exec(line)?.[1];
+    if (item !== undefined && item.length <= indent) return true;
+    if (line.trim() && line.search(/\S/) < indent) return false;
+  }
+  return false;
+}
 
 // Every drawing block of a text, a fence inside another block being words of that block. One that
 // never closes holds the rest of the text.
@@ -21,22 +49,23 @@ export function drawingsOf(text: string): SaidBlock[] {
   const found: SaidBlock[] = [];
   let at = 0;
   while (at < lines.length) {
-    const [, fence, info] = FENCE.exec(lines[at] ?? '') ?? [];
-    if (fence === undefined) {
+    const fence = fenceOf(lines[at]);
+    if (!fence) {
       at += 1;
       continue;
     }
     let end = at + 1;
     for (; end < lines.length; end += 1) {
-      const closing = FENCE.exec(lines[end] ?? '');
-      if (closing && closing[2] === '' && closing[1]?.startsWith(fence)) break;
+      const closing = fenceOf(lines[end]);
+      if (closing && closing.info === '' && closing.marks.startsWith(fence.marks)) break;
     }
-    if (info === 'diagram' || info === 'mermaid')
+    if (fence.info === 'diagram' || fence.info === 'mermaid')
       found.push({
-        lang: info,
+        lang: fence.info,
         code: lines.slice(at + 1, end).join('\n'),
         from: at,
         to: Math.min(lines.length, end + 1),
+        inside: insideOther(lines, at, fence.indent),
       });
     at = end + 1;
   }

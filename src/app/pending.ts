@@ -98,7 +98,7 @@ function aboutOf(ctx: Context, message: Message): string | undefined {
   const headline =
     withoutDrawings(message.text, 'diagram')
       .split('\n')
-      .find((line) => !line.startsWith('(diagram')) ?? '';
+      .find((line) => line.trim() && !line.startsWith('(diagram')) ?? '';
   return headline.match(ITEM_NAMED)?.find((id) => findItem(ctx.db, id) !== undefined);
 }
 

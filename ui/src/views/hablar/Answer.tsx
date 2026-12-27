@@ -1,4 +1,5 @@
 import {
+  Component,
   createContext,
   lazy,
   type MouseEvent,
@@ -63,6 +64,17 @@ const Unread = ({ code }: { code: string }) => (
   </div>
 );
 
+// A drawing that fails (its piece did not load, or it broke) costs its own place, never the thread.
+class Kept extends Component<{ code: string; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? <Unread code={this.props.code} /> : this.props.children;
+  }
+}
+
 // How tall each drawing stood, so one drawn again later keeps its place.
 const heights = new Map<string, number>();
 
@@ -107,7 +119,9 @@ function Near({
   );
   return (
     <div className="hb-near" ref={ref}>
-      <Suspense fallback={wait}>{children(near, wait)}</Suspense>
+      <Kept key={code} code={code}>
+        <Suspense fallback={wait}>{children(near, wait)}</Suspense>
+      </Kept>
     </div>
   );
 }

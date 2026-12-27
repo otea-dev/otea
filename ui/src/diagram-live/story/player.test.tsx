@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createRef } from 'react';
+import { act, createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoryStep } from '../../../../src/core/diagram-forms.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -42,6 +42,22 @@ function Page({ steps }: { steps: StoryStep[] | undefined }) {
       </div>
       <StoryBar story={player} />
     </div>
+  );
+}
+
+// A place that stops playing the story, and plays it again.
+function Room() {
+  const [steps, setSteps] = useState<StoryStep[] | undefined>(story);
+  return (
+    <>
+      <Page steps={steps} />
+      <button type="button" onClick={() => setSteps(undefined)}>
+        narrow
+      </button>
+      <button type="button" onClick={() => setSteps(story)}>
+        wide
+      </button>
+    </>
   );
 }
 
@@ -116,6 +132,34 @@ describe('the story player', () => {
     // Moving by hand leaves it standing.
     wait(60_000);
     expect(count()).toBe('Paso 1 de 2');
+  });
+
+  it('gives a step reached by hand its whole time, not what was left of the one before', () => {
+    open([...story, { id: '3', say: 'It is kept.', nodes: ['a'] }]);
+    press('Reproducir');
+    let near = 0;
+    // How long the first step stands.
+    while (count() === 'Paso 1 de 3') {
+      wait(100);
+      near += 100;
+    }
+    press('Salir del recorrido');
+    press('Reproducir');
+    wait(near - 500);
+    expect(count()).toBe('Paso 1 de 3');
+    press('Paso siguiente');
+    press('Seguir');
+    wait(1_000);
+    expect(count()).toBe('Paso 2 de 3');
+  });
+
+  it('is left when its place no longer plays it', () => {
+    page = mount(<Room />);
+    press('Reproducir');
+    press('narrow');
+    expect(page.root.querySelector('[data-told], [data-story]')).toBeNull();
+    press('wide');
+    expect(count()).toBeUndefined();
   });
 
   it('pauses when the page is hidden', () => {

@@ -1,0 +1,17 @@
+import { expect, it } from 'vitest';
+import { DETAIL_FACE, fitLines, textWidth } from './measure.ts';
+
+it('breaks a word of a thousand letters where the box ends, measuring little', () => {
+  const word = 'abcdefghij'.repeat(100);
+  const from = performance.now();
+  let lines: string[] = [];
+  for (let i = 0; i < 200; i += 1) lines = fitLines(word, 180, DETAIL_FACE);
+  expect(performance.now() - from).toBeLessThan(2_000);
+  expect(lines.join('')).toBe(word);
+  for (const [at, line] of lines.entries()) {
+    expect(textWidth(line, DETAIL_FACE)).toBeLessThanOrEqual(180);
+    // As much as fits: one letter more would not.
+    const next = lines[at + 1]?.[0];
+    if (next) expect(textWidth(line + next, DETAIL_FACE)).toBeGreaterThan(180);
+  }
+});

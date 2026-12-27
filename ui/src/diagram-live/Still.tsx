@@ -230,6 +230,7 @@ export default function Still({
       ),
     [doc, changes, pictures, kept],
   );
+  const wires = useMemo(() => madeFor(doc.edges), [doc]);
   // The first arrangement that reads across the room; else the narrowest.
   const laid = useMemo(() => {
     const placed = Object.keys(kept?.layout.positions ?? {}).length > 0;
@@ -276,12 +277,30 @@ export default function Still({
           return [[n.id, box] as const];
         }),
       );
-      // Where nobody arranged it, an arrow that goes round the boxes is part of the drawing.
+      // An arrow that runs out past the boxes is part of the drawing, as the canvas counts it: one
+      // shaped by hand, and where nobody arranged it any that goes round.
+      const byHand = handsDrawn(
+        wires,
+        new Map(Object.entries(kept?.layout.paths ?? {})),
+        positions,
+      ).shapes;
       const round =
-        scene || arranged
+        scene || (arranged && !byHand.size)
           ? []
-          : [...routeAll(placed, view.edges).values()].flatMap((r) =>
-              r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 })),
+          : [
+              ...routeAll(
+                placed,
+                view.edges,
+                undefined,
+                undefined,
+                undefined,
+                byHand,
+                arranged,
+              ).values(),
+            ].flatMap((r) =>
+              r.hand || !arranged
+                ? r.points.map((p) => ({ x: p.x - 2, y: p.y - 2, w: 4, h: 4 }))
+                : [],
             );
       const drawing =
         scene?.bounds ??
@@ -300,13 +319,12 @@ export default function Still({
       if (room === undefined || !whole || whole.w * least + edge * 2 <= room + 1) break;
     }
     return out as NonNullable<typeof out>;
-  }, [kept, base, phone, room, edge, changes]);
+  }, [kept, base, phone, room, edge, changes, wires]);
   const { view, scene, positions, least, whole } = laid;
   const style = kept?.looks.style;
-  const made = useMemo(() => madeFor(doc.edges), [doc]);
   const hands = useMemo(
-    () => handsDrawn(made, new Map(Object.entries(kept?.layout.paths ?? {})), positions).shapes,
-    [made, kept, positions],
+    () => handsDrawn(wires, new Map(Object.entries(kept?.layout.paths ?? {})), positions).shapes,
+    [wires, kept, positions],
   );
   const dressed = useMemo(() => {
     const looks = kept?.looks ?? NO_LOOKS;
@@ -315,9 +333,9 @@ export default function Still({
     );
   }, [view, kept, style, liking]);
   const arrows = useMemo(() => {
-    const worn = fittingLooks((kept?.looks ?? NO_LOOKS).arrows, made);
+    const worn = fittingLooks((kept?.looks ?? NO_LOOKS).arrows, wires);
     return new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)]));
-  }, [view, kept, made, style]);
+  }, [view, kept, wires, style]);
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(

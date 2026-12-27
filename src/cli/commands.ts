@@ -7752,7 +7752,7 @@ const say: Command = {
       const hard =
         drawings.length === 0
           ? ''
-          : `\nSaid and drawn, but harder to read than it needs (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
+          : `\nSaid. Its drawings may be hard to read, or not be drawn (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
       return {
         data: { ...said, ...(drawings.length === 0 ? {} : { drawingAdvice: drawings }) },
         text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${hard}`,

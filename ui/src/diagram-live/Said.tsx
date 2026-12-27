@@ -4,10 +4,10 @@
 
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type DiagramDoc, readDiagramDoc, readDiagramJson } from '../../../src/core/diagram.ts';
+import { projectPath } from '../../../src/core/project-path.ts';
 import type { SaidLang } from '../../../src/core/said-diagrams.ts';
 import { Enlarged } from '../components/evidence/DiagramView.tsx';
 import { t } from '../i18n/i18n.ts';
-import { projectPath } from '../markdown.ts';
 import { mayLoad } from '../views/hablar/diagram.ts';
 import type { Pictures } from './model.ts';
 import Still from './Still.tsx';
@@ -26,6 +26,18 @@ const nameOf = (doc: DiagramDoc): string =>
     .slice(0, 4)
     .map((node) => node.label)
     .join(', ');
+
+// The drawing itself is out of reach of a screen reader: what its boxes and arrows say, in words.
+function wordsOf({ nodes, edges }: DiagramDoc): string[] {
+  const names = new Map(nodes.map((node) => [node.id, node.label]));
+  return [
+    ...nodes.map(({ label, description }) => (description ? `${label}: ${description}` : label)),
+    ...edges.map(({ from, to, label }) => {
+      const run = `${names.get(from) ?? from} → ${names.get(to) ?? to}`;
+      return label ? `${run}: ${label}` : run;
+    }),
+  ];
+}
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,6 +84,7 @@ function Drawn({
   const inline = steps > 0 && !narrow;
   const [large, setLarge] = useState<'drawing' | 'story'>();
   const name = nameOf(doc);
+  const words = useMemo(() => wordsOf(doc), [doc]);
   return (
     <div className="hb-drawn" data-narrow={narrow || undefined} ref={ref}>
       <div className="hb-drawn-card">
@@ -94,6 +107,12 @@ function Drawn({
           }
         />
       </div>
+      <ul className="visually-hidden" aria-label={name}>
+        {words.map((line, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one drawing, never moved
+          <li key={at}>{line}</li>
+        ))}
+      </ul>
       {steps > 0 && !inline ? (
         <button type="button" className="dg-story t-cap" onClick={() => setLarge('story')}>
           {t('live.story.has', { count: steps })}
