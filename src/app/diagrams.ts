@@ -157,7 +157,20 @@ export type DiagramRead = {
   dressed?: boolean;
 };
 
-// The picture of the item each name is: the newest one attached under it that is a picture.
+// The files of the item whose pictures a version of a diagram may show: the agents', never the
+// person's, up to the end of the round the version was handed in (all of them for one not handed in).
+function filesFor(
+  all: readonly EvidenceRecord[],
+  rounds: ReturnType<typeof roundsOfItem>,
+  version: EvidenceRecord,
+): EvidenceRecord[] {
+  const end = rounds.find(({ endedAt }) => version.createdAt <= endedAt)?.endedAt;
+  return all.filter(
+    ({ actor, createdAt }) => actor.kind !== 'human' && (end === undefined || createdAt <= end),
+  );
+}
+
+// The picture each name is among them: the newest one attached under it that is a picture.
 function picturesOf(files: readonly EvidenceRecord[]): Map<string, EvidenceRecord> {
   return new Map(
     files.filter(({ kind }) => kind === 'image').map((file) => [oneLine(file.filename), file]),
@@ -168,8 +181,10 @@ export type MissingPicture = {
   file: string;
   box: string;
   image: string;
-  // There is a file of that name, and it is no picture.
+  // There is a file of that name, and it is no picture; or only the person attached one, which is
+  // never shown in an agent's drawing.
   notPicture?: true;
+  theirs?: true;
 };
 
 // The boxes of the diagrams just attached (`ids`), or of the newest version of each, whose picture
@@ -181,28 +196,27 @@ export function missingPictures(
 ): MissingPicture[] {
   const item = requireItem(project.db, itemId);
   const all = selectEvidence(project.db, item.id);
-  const pictures = picturesOf(all);
-  const names = new Set(all.map(({ filename }) => oneLine(filename)));
+  const rounds = roundsOfItem(project, item);
+  const theirs = new Set(
+    all.filter(({ actor }) => actor.kind === 'human').map(({ filename }) => oneLine(filename)),
+  );
   const versions = ids
     ? all.filter(({ id, kind }) => kind === 'diagram' && ids.includes(id))
-    : [...diagramChains(project, item.id, roundsOfItem(project, item)).values()].map(
+    : [...diagramChains(project, item.id, rounds).values()].map(
         (chain) => chain.at(-1) as EvidenceRecord,
       );
   return versions.flatMap((file) => {
     const read = docOfEvidence(project, file);
     if (!read.ok) return [];
-    return read.doc.nodes.flatMap(({ id, image }): MissingPicture[] =>
-      image === undefined || pictures.has(image)
-        ? []
-        : [
-            {
-              file: file.filename,
-              box: id,
-              image,
-              ...(names.has(image) ? { notPicture: true as const } : {}),
-            },
-          ],
-    );
+    const files = filesFor(all, rounds, file);
+    const pictures = picturesOf(files);
+    const names = new Set(files.map(({ filename }) => oneLine(filename)));
+    return read.doc.nodes.flatMap(({ id, image }): MissingPicture[] => {
+      if (image === undefined || pictures.has(image)) return [];
+      const missing = { file: file.filename, box: id, image };
+      if (names.has(image)) return [{ ...missing, notPicture: true }];
+      return [theirs.has(image) ? { ...missing, theirs: true } : missing];
+    });
   });
 }
 
@@ -212,8 +226,12 @@ export function missingPictureLines(
   list: readonly MissingPicture[],
   handedIn = false,
 ): string[] {
-  return list.map(({ file, box, image, notPicture }) => {
-    const why = notPicture ? 'is a file of it but no picture' : 'is not attached to it';
+  return list.map(({ file, box, image, notPicture, theirs }) => {
+    const why = notPicture
+      ? 'is a file of it but no picture'
+      : theirs
+        ? 'only the person attached, and theirs is not shown in a drawing'
+        : 'is not attached to it';
     const next = handedIn
       ? 'the person sees it with its words alone'
       : `it is drawn with its words until you attach the picture: otea attach ${itemId} <png|jpg|webp|gif>`;
@@ -289,7 +307,7 @@ function comparisonOf(read: DiagramRead): string[] {
   if (read.dressed)
     return [
       ...was,
-      `Only the reason for the form or the pictures changed since the round before (#${since}): its boxes and connections are the same.`,
+      `No change that counts since the round before (#${since}): the reason for the form or the pictures differ, and looks are not compared.`,
     ];
   return [
     ...was,
@@ -346,27 +364,40 @@ export function diagramForView(
   project: Project,
   itemId: string,
   file: string,
-): DiagramRead & { was?: DiagramDoc; pictures?: Record<string, number> } {
+): DiagramRead & {
+  was?: DiagramDoc;
+  // The evidence number of each picture a box names, for the page to ask the evidence route for it:
+  // those of `model`, and those of `was`, which may be older files under the same names.
+  pictures?: Record<string, number>;
+  wasPictures?: Record<string, number>;
+} {
   if (file === 'all') throw new OteaError('not_found', 'Name one diagram of the item');
   const read = itemDiagrams(project, itemId, file).data.diagrams[0] as DiagramRead;
-  const all = selectEvidence(project.db, requireItem(project.db, itemId).id);
+  const item = requireItem(project.db, itemId);
+  const all = selectEvidence(project.db, item.id);
+  const rounds = roundsOfItem(project, item);
+  const newest = all.find(({ id }) => id === read.evidence);
   const earlier = all.find(({ id }) => id === read.since);
   const then = earlier && docOfEvidence(project, earlier);
   // The boxes followed to a new id are drawn under it, so none reads as taken out.
   const was = then?.ok && read.model ? sinceFacts(then.doc, read.model).was : undefined;
-  // The evidence number of each picture a box names, for the page to ask the evidence route for it.
-  const known = picturesOf(all);
-  const pictures = [read.model, was].flatMap((doc) =>
-    (doc?.nodes ?? []).flatMap(({ image }) => {
+  const shown = (doc: DiagramDoc | undefined, version: EvidenceRecord | undefined) => {
+    if (!doc || !version) return undefined;
+    const known = picturesOf(filesFor(all, rounds, version));
+    const named = doc.nodes.flatMap(({ image }) => {
       const picture = image === undefined ? undefined : known.get(image);
       return picture ? [[image as string, picture.id] as const] : [];
-    }),
-  );
+    });
+    // `fromEntries` makes each name a key of its own, `__proto__` too.
+    return named.length ? Object.fromEntries(named) : undefined;
+  };
+  const pictures = shown(read.model, newest);
+  const wasPictures = shown(was, earlier);
   return {
     ...read,
     ...(was ? { was } : {}),
-    // `fromEntries` makes each name a key of its own, `__proto__` too.
-    ...(pictures.length ? { pictures: Object.fromEntries(pictures) } : {}),
+    ...(pictures ? { pictures } : {}),
+    ...(wasPictures ? { wasPictures } : {}),
   };
 }
 

@@ -4,7 +4,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBoard, publishBoard, saveDraft } from '../app/boards.ts';
 import { diagramForView } from '../app/diagrams.ts';
-import { evidenceFile } from '../app/evidence.ts';
+import { attachEvidence, evidenceFile } from '../app/evidence.ts';
 import { newestRound } from '../app/hand-in-rounds.ts';
 import { requireItem } from '../app/items.ts';
 import { approveItem, liveBoardOf, sendBackItem } from '../app/next.ts';
@@ -282,6 +282,64 @@ describe('a diagram as evidence', () => {
     } finally {
       project.db.close();
     }
+  });
+
+  it('gives each version the pictures of its own round, never one a person attached', async () => {
+    const person = (name: string, content: string) => {
+      repo.write(name, content);
+      const project = openProject(repo.dir);
+      try {
+        attachEvidence(project, {
+          id,
+          path: join(repo.dir, name),
+          actor: { kind: 'human', name: 'human' },
+          channel: 'ui',
+        });
+      } finally {
+        project.db.close();
+      }
+    };
+    const picture = async (content: string) => {
+      repo.write('login.png', content);
+      await ok(otea, 'attach', id, 'login.png', '--module', 'eshot');
+      return evidence().findLast(({ filename }) => filename === 'login.png')?.id;
+    };
+    const view = () => {
+      const project = openProject(repo.dir);
+      try {
+        return diagramForView(project, id, 'orders.diagram.json');
+      } finally {
+        project.db.close();
+      }
+    };
+    const pictured = {
+      ...v1,
+      nodes: [
+        { ...v1.nodes[0], image: 'login.png' },
+        { ...v1.nodes[1], image: 'mine.png' },
+        v1.nodes[2],
+      ],
+    };
+    const first = await picture('one');
+    person('mine.png', 'theirs');
+    write('orders.diagram.json', pictured);
+    const said = await ok(otea, 'attach', id, 'orders.diagram.json');
+    expect(said).toContain('«mine.png», which only the person attached');
+    await ok(otea, 'handoff', id, '--note', 'drawn');
+    sendBack([]);
+    await ok(otea, 'claim', id);
+    write('orders.diagram.json', { ...pictured, why: 'another' });
+    await ok(otea, 'attach', id, 'orders.diagram.json');
+    // The newest version has no picture of this round yet: the latest earlier one.
+    expect(view().pictures).toEqual({ 'login.png': first });
+    const second = await picture('two');
+    person('login.png', 'theirs too');
+
+    expect(view().pictures).toEqual({ 'login.png': second });
+    expect(view().wasPictures).toEqual({ 'login.png': first });
+    expect(await ok(otea, 'show', id, '--diagram', 'all')).toContain(
+      'No change that counts since the round before',
+    );
   });
 
   it('refuses to read a diagram the item does not have', async () => {

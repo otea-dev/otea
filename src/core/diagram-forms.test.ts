@@ -134,6 +134,16 @@ describe('the forms of a diagram in Otea’s format', () => {
       { frames: [{ ...frame, branches: [{ from: 'm2' }] }] },
       'frame f: only an either',
     ],
+    [
+      'a branch inside a nested frame',
+      {
+        frames: [
+          { id: 'f', kind: 'either', from: 'm1', to: 'm3', branches: [{ from: 'm3' }] },
+          { id: 'g', kind: 'loop', from: 'm2', to: 'm3' },
+        ],
+      },
+      'frame f branch 1: "from" is inside frame g',
+    ],
     ['a step that says nothing', { story: [{ id: 's1' }] }, 'step s1: it needs "say"'],
     [
       'a step on no box',
@@ -222,6 +232,9 @@ describe('the forms of a diagram in Otea’s format', () => {
     expect(changes(before, read({ ...talk, view: 'flow' }))).toEqual([
       'changed form: «sequence» -> «flow»',
     ]);
+    const told = (say: string) =>
+      read({ format: 1, nodes: [{ id: 'a' }], story: [{ id: 's1', say }] });
+    expect(changes(told('1'), told('2'))).toEqual(['changed story step s1: «1» -> «2»']);
     const dated = (when: string) => read({ format: 1, nodes: [{ id: 'a', when, row: 'r' }] });
     expect(changes(dated('May'), dated('June'))).toEqual(['changed box a: when «May» -> «June»']);
   });
@@ -357,6 +370,79 @@ describe('a Mermaid sequence', () => {
     expect(facts.changes).toEqual([]);
   });
 
+  it('keeps each note in the frame and branch it stands in', () => {
+    const doc = sequence(
+      'alt yes',
+      'Note over a: first',
+      'a->>b: one',
+      'else no',
+      'Note over a: second',
+      'loop x',
+      'a->>b: two',
+      'Note over a: deep',
+      'end',
+      'Note over a: under no',
+      'end',
+      'Note over a: out',
+      'a->>b: three',
+    );
+
+    expect(doc.notes).toEqual([
+      { text: 'first', over: ['a'], frame: 'f1' },
+      { text: 'second', over: ['a'], after: 'a->b', frame: 'f1', branch: 1 },
+      { text: 'deep', over: ['a'], after: 'a->b#2', frame: 'f2' },
+      { text: 'under no', over: ['a'], after: 'a->b#2', frame: 'f1', branch: 1 },
+      { text: 'out', over: ['a'], after: 'a->b#2' },
+    ]);
+    expect(diagramText(doc).join('\n')).toContain(
+      [
+        '  either «yes»',
+        '    note over a: «first»',
+        '    1. a->b a -> b «one»',
+        '  or «no»',
+        '    note over a: «second»',
+        '    loop «x»',
+        '      2. a->b#2 a -> b «two»',
+        '      note over a: «deep»',
+        '    end',
+        '    note over a: «under no»',
+        '  end',
+        '  note over a: «out»',
+        '  3. a->b#3 a -> b «three»',
+      ].join('\n'),
+    );
+  });
+
+  it('counts a note that crosses the end of a block, or its else', () => {
+    const moved = (before: string[], after: string[]) =>
+      changes(sequence(...before), sequence(...after));
+    const note = 'Note over a: n';
+
+    expect(
+      moved(['loop l', 'a->>b: x', note, 'end'], ['loop l', 'a->>b: x', 'end', note]),
+    ).toHaveLength(2);
+    expect(
+      moved(
+        ['alt p', 'a->>b: x', note, 'else q', 'a->>b: y', 'end'],
+        ['alt p', 'a->>b: x', 'else q', note, 'a->>b: y', 'end'],
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('ends a statement at `;`, but not the one that closes an entity', () => {
+    const doc = sequence('a->>b: hi; b->>a: yo;', 'a->>b: n #35; m #quot;x#quot;; b->>a: z');
+
+    expect(doc.edges.map(({ label }) => label)).toEqual([
+      'hi',
+      'yo',
+      'n #35; m #quot;x#quot;',
+      'z',
+    ]);
+    const oneLine = parseDiagram('sequenceDiagram; a->>b: x');
+    expect(oneLine.ok && oneLine.diagram.edges).toHaveLength(1);
+    expect(stops('a->>b: x; rect y')).toMatchObject({ ok: false, line: 2 });
+  });
+
   it('reads any foreign text in linear time', () => {
     const space = ' '.repeat(120_000);
     const hostile = [
@@ -371,6 +457,8 @@ describe('a Mermaid sequence', () => {
       'a->>b: x\n'.repeat(20_000),
       'activate a\n'.repeat(20_000),
       'x'.repeat(250_000),
+      ';'.repeat(250_000),
+      '#aaaaaaaa'.repeat(27_000),
     ];
     const started = performance.now();
     for (const text of hostile) stops(text);

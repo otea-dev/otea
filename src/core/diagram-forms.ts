@@ -35,8 +35,15 @@ export type StoryStep = {
   becomes?: string;
 };
 
-// A note of a Mermaid sequence: the participants it is over, and the message it follows.
-export type SeqNote = { text: string; over: string[]; after?: string };
+// A note of a Mermaid sequence: the participants it is over, the message it follows, the innermost
+// frame it stands in (absent: outside any) and that frame's branch (from 0; absent: the first).
+export type SeqNote = {
+  text: string;
+  over: string[];
+  after?: string;
+  frame?: string;
+  branch?: number;
+};
 
 // `order` is the messages of a sequence, `boxes` those of a timeline or a comparison.
 export type FormPart = 'view' | 'order' | 'boxes' | 'frames' | 'story' | 'notes';
@@ -44,7 +51,7 @@ export type FormPart = 'view' | 'order' | 'boxes' | 'frames' | 'story' | 'notes'
 export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undefined {
   const at = new Map(edges.map(({ id }, index) => [id, index]));
   const seen = new Set<string>();
-  const spans: { id: string; from: number; to: number }[] = [];
+  const spans: { id: string; from: number; to: number; branches: number[] }[] = [];
   const frames = entriesOf(raw, 'frames', 'frame', DIAGRAM_LIMITS.frames).map((entry, n): Frame => {
     const id = idOf(entry, 'frame', n, seen);
     const where = `frame ${id}`;
@@ -60,7 +67,8 @@ export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undef
     const from = message(entry, 'from', where);
     const to = message(entry, 'to', where);
     if (to.index < from.index) fail(`${where}: "to" comes before "from" in the file`);
-    spans.push({ id, from: from.index, to: to.index });
+    const span = { id, from: from.index, to: to.index, branches: [] as number[] };
+    spans.push(span);
     let last = from.index;
     const branches = entriesOf(entry, 'branches', `${where} branch`, DIAGRAM_LIMITS.edges).map(
       (branch, b) => {
@@ -71,6 +79,7 @@ export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undef
         if (start.index <= last || start.index > to.index)
           fail(`${place}: "from" must come after the branch before it, inside the frame`);
         last = start.index;
+        span.branches.push(start.index);
         return {
           from: start.named,
           ...optional('label', textOf(branch, 'label', place, DIAGRAM_LIMITS.label)),
@@ -97,6 +106,19 @@ export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undef
     if (open.length > DIAGRAM_LIMITS.depth)
       fail(`frame ${span.id}: at most ${DIAGRAM_LIMITS.depth} frames inside one another`);
   }
+  // A branch starts between the frames inside its own, never in the middle of one. Of two over the
+  // same messages, the one the file has later is the inner one.
+  spans.forEach((outer, o) => {
+    for (const [i, inner] of spans.entries()) {
+      const same = inner.from === outer.from && inner.to === outer.to;
+      if (inner.from < outer.from || inner.to > outer.to || (same ? i <= o : i === o)) continue;
+      const cut = outer.branches.findIndex((at) => at > inner.from && at <= inner.to);
+      if (cut >= 0)
+        fail(
+          `frame ${outer.id} branch ${cut + 1}: "from" is inside frame ${inner.id}, after it starts`,
+        );
+    }
+  });
   return frames.length ? frames : undefined;
 }
 
@@ -184,6 +206,7 @@ function moved(
       id,
       before: String(was + 1),
       after: String(is + 1),
+      move: true,
     }));
 }
 
@@ -247,8 +270,18 @@ const stepSaid = (step: StoryStep, edge: (id: string) => string) =>
     step.say,
   ].join(', ');
 
-const noteSaid = ({ text, over, after }: SeqNote, message: (id: string) => string) =>
-  `over ${over.join(' ')}${after === undefined ? ' first' : ` after ${message(after)}`}: ${text}`;
+// Its frame by what it is, never by the number Otea gave it.
+const noteSaid = (
+  { text, over, after, frame, branch }: SeqNote,
+  message: (id: string) => string,
+  frames: readonly Frame[],
+) => {
+  const around = frames.find(({ id }) => id === frame);
+  const inside = around
+    ? `, in ${around.kind}${around.label === undefined ? '' : ` ${around.label}`}${branch ? ` part ${branch + 1}` : ''}`
+    : '';
+  return `over ${over.join(' ')}${after === undefined ? ' first' : ` after ${message(after)}`}${inside}: ${text}`;
+};
 
 // What changed in how the diagram is told: its form, the order of a sequence's messages, its frames,
 // notes and story. `pairs`: the connections of the two that are the same one.
@@ -268,7 +301,10 @@ export function formChanges(
     say: (of: T) => string,
   ): Said[] => (list ?? []).map((each) => ({ id: each.id, said: say(each) }));
   const notes = (doc: DiagramDoc, message: (id: string) => string): Said[] =>
-    (doc.notes ?? []).map((note, n) => ({ id: `note${n + 1}`, said: noteSaid(note, message) }));
+    (doc.notes ?? []).map((note, n) => ({
+      id: `note${n + 1}`,
+      said: noteSaid(note, message, doc.frames ?? []),
+    }));
   return [
     ...(was === is
       ? []
@@ -325,34 +361,48 @@ export function messageLines(doc: DiagramDoc, line: (edge: DocEdge) => string): 
     }))
     .sort((a, b) => a.from - b.from || b.to - a.to);
   const out: string[] = [];
-  const open: typeof frames = [];
+  const open: ((typeof frames)[number] & { branch: number })[] = [];
   const pad = (depth: number) => '  '.repeat(depth + 1);
   const label = (text: string | undefined) => (text === undefined ? '' : ` ${quoteAgent(text)}`);
-  const noteLines = (after: string | undefined) => {
-    for (const note of doc.notes ?? [])
-      if (note.after === after)
-        out.push(`${pad(open.length)}note over ${note.over.join(', ')}: ${quoteAgent(note.text)}`);
+  // The notes that follow the last message said, each written once the text stands in its frame and
+  // branch.
+  let waiting: SeqNote[] = [];
+  const follow = (after: string | undefined) => {
+    waiting = (doc.notes ?? []).filter((note) => note.after === after);
   };
-  noteLines(undefined);
+  const noteLines = () => {
+    const top = open.at(-1);
+    const here = (note: SeqNote) =>
+      note.frame === top?.frame.id && (note.branch ?? 0) === (top?.branch ?? 0);
+    for (const note of waiting.filter(here))
+      out.push(`${pad(open.length)}note over ${note.over.join(', ')}: ${quoteAgent(note.text)}`);
+    waiting = waiting.filter((note) => !here(note));
+  };
+  follow(undefined);
+  noteLines();
   let next = 0;
   doc.edges.forEach((edge, n) => {
-    for (const { frame } of open) {
-      const branch = frame.branches?.find((b) => b.from === edge.id);
-      if (!branch) continue;
-      const depth = open.findIndex((each) => each.frame === frame);
-      const word = frame.kind === 'either' ? 'or' : 'and';
-      out.push(`${pad(depth)}${word}${label(branch.label)}`);
-    }
+    open.forEach((each, depth) => {
+      const at = each.frame.branches?.findIndex((b) => b.from === edge.id) ?? -1;
+      if (at < 0) return;
+      each.branch = at + 1;
+      const word = each.frame.kind === 'either' ? 'or' : 'and';
+      out.push(`${pad(depth)}${word}${label(each.frame.branches?.[at]?.label)}`);
+      noteLines();
+    });
     while (frames[next]?.from === n) {
       const span = frames[next++] as (typeof frames)[number];
       out.push(`${pad(open.length)}${span.frame.kind}${label(span.frame.label)}`);
-      open.push(span);
+      open.push({ ...span, branch: 0 });
+      noteLines();
     }
     out.push(`${pad(open.length)}${n + 1}. ${line(edge)}`);
-    noteLines(edge.id);
+    follow(edge.id);
+    noteLines();
     while (open.length && (open.at(-1)?.to ?? 0) <= n) {
       open.pop();
       out.push(`${pad(open.length)}end`);
+      noteLines();
     }
   });
   return out;

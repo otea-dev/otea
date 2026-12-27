@@ -549,10 +549,12 @@ export function docOfMermaid(diagram: Diagram): DiagramDoc {
     }),
   );
   const notes = sequence?.notes.map(
-    ({ text, over, after }): SeqNote => ({
+    ({ text, over, after, frame, branch }): SeqNote => ({
       text,
       over,
       ...(after === undefined ? {} : { after: at(after) }),
+      ...(frame === undefined ? {} : { frame: `f${frame + 1}` }),
+      ...optional('branch', branch),
     }),
   );
   return {
@@ -709,8 +711,9 @@ export type DiagramChange =
       to?: string;
     }
   // How it is told (core/diagram-forms.ts): the form, the place of a message in a sequence or of a
-  // step in the story (`id`, its places from 1), a frame, a note or a step (`id`, what it says).
-  | { change: 'form'; what: FormPart; id?: string; before?: string; after?: string };
+  // step in the story (`move`: `id`, and its places from 1), a frame, a note or a step (`id`, what
+  // it says).
+  | { change: 'form'; what: FormPart; id?: string; before?: string; after?: string; move?: true };
 
 function fieldsBetween<T>(
   before: T,
@@ -890,9 +893,7 @@ export function diagramChangeText(change: DiagramChange): string {
       story: 'story step',
       notes: 'note',
     }[what];
-    // Two places of a step, a message or a box are numbers; what it says is never only one.
-    if (before !== undefined && after !== undefined && /^\d+$/.test(before + after))
-      return `moved ${part} ${id} in the order: ${before} -> ${after}`;
+    if (change.move) return `moved ${part} ${id} in the order: ${before} -> ${after}`;
     const how = before === undefined ? 'added' : after === undefined ? 'removed' : 'changed';
     const said =
       how === 'changed' ? changed(change) : quoteAgent(before ?? after ?? '', DESCRIPTION_SHOWN);
