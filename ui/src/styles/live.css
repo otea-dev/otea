@@ -209,13 +209,6 @@
 /* On a phone a drawing of the conversation takes the whole screen, as the review's reader does: the
    drawing has what its controls leave. */
 @media (max-width: 720px) {
-  .dialog.dg-dialog.dg-said {
-    --dlg-top: env(safe-area-inset-top, 0px);
-    --dlg-foot: env(safe-area-inset-bottom, 0px);
-    width: 100vw;
-    max-width: 100vw;
-    margin-left: -50vw;
-  }
   .dg-said .pin {
     display: flex;
     flex-direction: column;
