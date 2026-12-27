@@ -40,6 +40,8 @@ const table: ProcessRow[] = [
   // Not ours to tell: a command that ends at once, the app's own server, an otea from npm.
   otea(40, 10, 'show BUG-1'),
   otea(41, 2, 'serve --port 4400'),
+  // The --wait of the program otea run runs is not a wait of Otea's.
+  otea(43, 30, 'run -- docker compose up --wait'),
   row(42, 10, 'node.exe', '"node.exe" "C:\\npm\\@otea\\cli\\bin\\otea.mjs" wait'),
 ];
 

@@ -12,6 +12,7 @@ import { msysDrive } from '../app/msys-path.ts';
 import type { Probe } from '../app/phone.ts';
 import { CLI_HARNESS } from '../app/presence.ts';
 import { NO_TAILSCALE, type TailscaleCli } from '../app/tailscale.ts';
+import type { TurnsSystem } from '../app/turns.ts';
 import { type Actor, agentActor, PERSON_READER, readerActor } from '../core/item.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import {
@@ -63,6 +64,8 @@ export type Io = {
   ask?: (question: string) => Promise<string>;
   // Present only when something is piped in.
   stdin?: () => Promise<string>;
+  // The computer as otea run reads it, only in tests (command.ts Input.turns).
+  turns?: TurnsSystem;
 };
 
 type Values = Record<string, string | boolean | (string | boolean)[] | undefined>;
@@ -264,6 +267,7 @@ function inputFor(command: Command, values: Values, args: string[], io: Io, json
     signal: io.signal,
     openUrl: io.openUrl,
     ...(io.listing ? { listing: io.listing } : {}),
+    ...(io.turns ? { turns: io.turns } : {}),
     tailscale: io.tailscale ?? NO_TAILSCALE,
     probe: io.probe ?? (async () => false),
     ...(io.gh === undefined ? {} : { gh: io.gh }),
@@ -316,8 +320,28 @@ function unknownCommand(positionals: readonly string[]): string {
   return `Unknown command "${group} ${word}": otea ${group} takes ${list}${instead ? `; ${instead}` : ''}`;
 }
 
-async function dispatch(argv: string[], io: Io, json: boolean): Promise<number> {
-  const { values, positionals } = parse(argv);
+// The words Otea reads and those it passes on: for a command that runs another program, everything
+// after `--` is that program's, `--json`, `--help` and all.
+function split(argv: string[]): { own: string[]; rest?: string[] } {
+  const at = argv.indexOf('--');
+  if (at < 0) return { own: argv };
+  const head = argv.slice(0, at);
+  try {
+    if (findCommand(parse(head).positionals)?.passthrough) {
+      return { own: head, rest: argv.slice(at + 1) };
+    }
+  } catch {
+    // Read whole, which says what is wrong with it.
+  }
+  return { own: argv };
+}
+
+async function dispatch(
+  { own, rest }: { own: string[]; rest?: string[] },
+  io: Io,
+  json: boolean,
+): Promise<number> {
+  const { values, positionals } = parse(own);
   if (positionals[0] === 'help' || (values.help && positionals.length === 0)) {
     const [, ...words] = positionals;
     if (words.length === 0) io.stdout.write(`${shortHelp()}\n`);
@@ -350,9 +374,15 @@ async function dispatch(argv: string[], io: Io, json: boolean): Promise<number> 
     return EXIT_CODES.ok;
   }
   const args = positionals.slice(command.name.split(' ').length);
+  if (command.passthrough && args.length > 0) {
+    throw new UsageError(`Put -- before the command: otea ${command.name} -- ${args.join(' ')}`);
+  }
   validate(command, values, args);
-  const output = await command.execute(inputFor(command, values, args, io, json));
+  const input = inputFor(command, values, args, io, json);
+  if (command.passthrough) input.passthrough = { argv: rest ?? [], env: io.env };
+  const output = await command.execute(input);
   if (output === undefined) return EXIT_CODES.ok;
+  if (output.exit !== undefined) return output.exit;
   const words = json
     ? `${JSON.stringify(output.data)}\n`
     : output.text !== ''
@@ -409,25 +439,29 @@ function report(error: unknown, argv: string[], io: Io, json: boolean): number {
 }
 
 export async function run(argv: string[], io: Io): Promise<number> {
-  const json = argv.includes('--json');
-  // Asked while the command runs; the notice is told after its own output, on stderr.
-  const notice = io.fetch
-    ? startUpdateCheck({
-        home: oteaHome(io.env),
-        env: io.env,
-        version: OTEA_VERSION,
-        fetch: io.fetch,
-        command: findCommand(argv.filter((token) => !token.startsWith('-')))?.name,
-        json,
-        terminal: io.stdout.isTTY === true,
-        agent: argv.some((token) => token === '--as' || token.startsWith('--as=')),
-      })
-    : undefined;
+  const given = split(argv);
+  const { own } = given;
+  const json = own.includes('--json');
+  // Asked while the command runs; the notice is told after its own output, on stderr. Never around
+  // another program's output (otea run).
+  const notice =
+    io.fetch && given.rest === undefined
+      ? startUpdateCheck({
+          home: oteaHome(io.env),
+          env: io.env,
+          version: OTEA_VERSION,
+          fetch: io.fetch,
+          command: findCommand(own.filter((token) => !token.startsWith('-')))?.name,
+          json,
+          terminal: io.stdout.isTTY === true,
+          agent: own.some((token) => token === '--as' || token.startsWith('--as=')),
+        })
+      : undefined;
   let code: number;
   try {
-    code = await dispatch(argv, io, json);
+    code = await dispatch(given, io, json);
   } catch (error) {
-    code = report(error, argv, io, json);
+    code = report(error, own, io, json);
   }
   const line = notice && (await updateLine(notice));
   if (line) io.stderr.write(`otea: ${line}\n`);
