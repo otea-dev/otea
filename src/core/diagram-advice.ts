@@ -77,9 +77,41 @@ function sequenceAdvice(doc: DiagramDoc): string[] {
   if (doc.edges.length === 0)
     return ['A sequence with no messages shows no order: its messages are the "edges".'];
   const silent = doc.edges.filter(({ label }) => label === undefined).map(({ id }) => id);
-  return silent.length
-    ? [`Messages with no words (${named(silent)}): the person cannot tell what is said.`]
+  return [
+    ...(silent.length
+      ? [`Messages with no words (${named(silent)}): the person cannot tell what is said.`]
+      : []),
+    ...rivals(doc),
+  ];
+}
+
+// Two answers from the same one to the same one read as one after the other, when only one happens.
+function rivals(doc: DiagramDoc): string[] {
+  if (doc.frames?.length) return [];
+  const answers = new Map<string, string[]>();
+  for (const { id, from, to, style } of doc.edges) {
+    if (style !== 'async' || from === to) continue;
+    const key = JSON.stringify([from, to]);
+    answers.set(key, [...(answers.get(key) ?? []), id]);
+  }
+  const twice = [...answers.values()].find((ids) => ids.length > 1);
+  return twice
+    ? [
+        `Answers ${named(twice)} go the same way, so they read as one after the other: if only one of them happens, put them in a "frames" of kind "either" (see otea diagram sequence).`,
+      ]
     : [];
+}
+
+// A line of boxes with nothing said on the way: where a thing that changes is best told as a story.
+function chain(doc: DiagramDoc): string[] {
+  const { nodes, edges } = doc;
+  if ((doc.view ?? 'flow') !== 'flow' || doc.story || nodes.length < 4) return [];
+  const once = (end: 'from' | 'to') =>
+    new Set(edges.map((edge) => edge[end])).size === edges.length;
+  if (edges.length !== nodes.length - 1 || !once('from') || !once('to')) return [];
+  return [
+    'One straight line of steps: if something travels it or changes at each stop, a "story" lets the person see it change (otea diagram story).',
+  ];
 }
 
 function timelineAdvice(doc: DiagramDoc): string[] {
@@ -167,6 +199,7 @@ export function diagramAdvice(doc: DiagramDoc): string[] {
     ...tooMany(doc),
     ...longLabels(doc),
     ...sequenceAdvice(doc),
+    ...chain(doc),
     ...timelineAdvice(doc),
     ...compareAdvice(doc),
     ...unread(doc),

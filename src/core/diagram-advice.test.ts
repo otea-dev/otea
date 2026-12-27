@@ -78,6 +78,29 @@ describe('advice on a diagram', () => {
       { nodes: boxes(1, () => ({ row: 'Cost' })) },
       /1 box with "row"/,
     ],
+    [
+      'two answers of which one happens',
+      {
+        view: 'sequence',
+        nodes: boxes(2),
+        edges: ['Yes', 'No'].map((label, n) => ({
+          id: `m${n}`,
+          from: 'n1',
+          to: 'n0',
+          label,
+          style: 'async',
+        })),
+      },
+      /Answers m0, m1 .*"either"/,
+    ],
+    [
+      'a straight line with no story',
+      {
+        nodes: boxes(4),
+        edges: [0, 1, 2].map((n) => ({ id: `e${n}`, from: `n${n}`, to: `n${n + 1}` })),
+      },
+      /straight line.*"story"/,
+    ],
     ['a view Otea does not have', { view: 'gantt', nodes: boxes(2) }, /view «gantt»/],
   ])('says %s', (_, file, said) => {
     const lines = advice(file);

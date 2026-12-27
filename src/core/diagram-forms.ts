@@ -77,7 +77,9 @@ export function framesOf(raw: Entry, edges: readonly DocEdge[]): Frame[] | undef
           fail(`${where}: only an either or a together has "branches"`);
         const start = message(branch, 'from', place);
         if (start.index <= last || start.index > to.index)
-          fail(`${place}: "from" must come after the branch before it, inside the frame`);
+          fail(
+            `${place}: "from" must come after the branch before it, inside the frame: the frame's "from" and "to" are its first and last message, and a branch starts at one in between`,
+          );
         last = start.index;
         span.branches.push(start.index);
         return {

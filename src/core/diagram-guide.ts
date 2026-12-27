@@ -3,6 +3,7 @@
 // `otea diagram`, which also has one example of each that reads and draws no advice.
 
 import type { Lang } from './board/template-words.ts';
+import { LOOK_NAMES } from './diagram.ts';
 
 export const GUIDE_FORMS = ['flow', 'map', 'sequence', 'timeline', 'compare', 'story'] as const;
 export type GuideForm = (typeof GUIDE_FORMS)[number];
@@ -41,7 +42,9 @@ export function chooserText(): string {
   return [
     'First ask: what does the person have to understand? Then choose by that; a flow is not the answer to everything.',
     ...CHOICES.map((each) => `  ${each.en}: ${HOW[each.form] ?? each.form}`),
-    'Say in "why" what made you choose it. Dress a box on its own (shape, color, icon, image) only where that helps to understand.',
+    'Then ask: does something move through it, or turn into something else on the way (data, an order, a raw material)? If so, add a "story" over the form: the person plays it step by step and sees it change.',
+    'Last: what must they not miss (where it gets stuck, the risk, the answer)? Give that box a "color" and leave the others plain; say what a box is with "kind" or "icon"; show a screen with "image". Colour on everything says nothing.',
+    'Draw only what you know: what you were not told is said as not known, never made up. Say in "why" what made you choose the form.',
     'One with an example: otea diagram <flow|map|sequence|timeline|compare|story>. Read a file before handing it in: otea diagram check <file>.',
   ].join('\n');
 }
@@ -199,6 +202,23 @@ const GUIDES: Readonly<Record<GuideForm, Guide>> = {
 // The example as the text of a file.
 export const exampleFile = (form: GuideForm): string => JSON.stringify(GUIDES[form].example);
 
+// The kinds the canvas draws in a way of their own (ui/src/diagram-live/kinds.ts); any other word is
+// a plain box that says it.
+export const GUIDE_KINDS = [
+  'person',
+  'client',
+  'phone',
+  'service',
+  'worker',
+  'schedule',
+  'store',
+  'queue',
+  'files',
+  'external',
+  'ai',
+  'security',
+] as const;
+
 export function guideText(form: GuideForm): string {
   const { use, not } = GUIDES[form];
   return [
@@ -206,6 +226,10 @@ export function guideText(form: GuideForm): string {
     `Not when ${not}`,
     'Example (name the file something.diagram.json):',
     exampleFile(form),
+    `A box may say its kind: ${GUIDE_KINDS.join(', ')}. Looks, all optional: ${LOOK_NAMES}.`,
+    ...(form === 'story'
+      ? []
+      : ['If something travels or changes on the way, add a story: otea diagram story.']),
     'Then: otea diagram check <file>, and attach it. Keep every id from round to round.',
   ].join('\n');
 }
