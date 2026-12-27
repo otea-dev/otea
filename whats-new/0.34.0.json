@@ -1,0 +1,66 @@
+{
+  "version": "0.34.0",
+  "date": "2026-12-28",
+  "en": {
+    "title": "Answers you can see",
+    "news": [
+      {
+        "title": "The assistant answers with a drawing",
+        "text": "When seeing it explains better than reading it, the assistant draws its answer in the conversation, on the computer and on the phone. You can also ask for a drawing."
+      },
+      {
+        "title": "Each thing in its own form",
+        "text": "Besides boxes and arrows, agents can draw who talks to whom, a timeline or a comparison of options, and Otea tells them how to choose. Boxes can hold a picture."
+      },
+      {
+        "title": "Watch it step by step",
+        "text": "A diagram can tell a story: something travels along the arrows and changes on the way, with a line that says what happens. You play it, stop it or go one step at a time."
+      },
+      {
+        "title": "Every box its own look",
+        "text": "On the computer you can mix a plain box, one in colour and one with an icon or a picture in the same diagram. The preference is now one question: the agent chooses, or plain."
+      },
+      {
+        "title": "The copies agents leave behind",
+        "text": "The project's settings list the agents' working copies still on the disk, with their size and why they are there. Before you delete one, Otea says what would be lost."
+      }
+    ],
+    "fixes": [
+      "Several boards with no agent are one notice in Your turn, and count as one.",
+      "In a map, the ideas that hang from a box are all read in the same size.",
+      "Agents get shorter answers from Otea, so they spend less on reading.",
+      "The copy Otea makes for an agent uses the item's branch only when it is the item's own."
+    ]
+  },
+  "es": {
+    "title": "Respuestas que se ven",
+    "news": [
+      {
+        "title": "El asistente responde con un dibujo",
+        "text": "Cuando verlo explica mejor que leerlo, el asistente dibuja su respuesta en la conversación, en la computadora y en el teléfono. También puedes pedirle un dibujo."
+      },
+      {
+        "title": "Cada cosa con su forma",
+        "text": "Además de cajas y flechas, los agentes pueden dibujar quién habla con quién, una línea de tiempo o una comparación de opciones, y Otea les dice cómo elegir. Las cajas pueden llevar una imagen."
+      },
+      {
+        "title": "Míralo paso a paso",
+        "text": "Un diagrama puede contar una historia: algo viaja por las flechas y cambia en el camino, con una línea que dice qué pasa. Lo reproduces, lo detienes o avanzas de a un paso."
+      },
+      {
+        "title": "Cada caja a tu gusto",
+        "text": "En la computadora puedes mezclar en un mismo diagrama una caja sobria, otra de color y otra con icono o imagen. La preferencia ahora es una sola pregunta: que elija el agente, o sobrio."
+      },
+      {
+        "title": "Las copias que dejan los agentes",
+        "text": "La configuración del proyecto lista las copias de trabajo de los agentes que siguen en el disco, con su tamaño y por qué están ahí. Antes de borrar una, Otea dice qué se perdería."
+      }
+    ],
+    "fixes": [
+      "Varios tableros sin agente son un solo aviso en Te toca, y cuentan como uno.",
+      "En un mapa, las ideas que cuelgan de una caja se leen todas del mismo tamaño.",
+      "Los agentes reciben respuestas más cortas de Otea y gastan menos en leer.",
+      "La copia que Otea prepara para un agente usa la rama del ítem solo si es suya."
+    ]
+  }
+}
