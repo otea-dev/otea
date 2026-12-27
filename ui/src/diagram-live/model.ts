@@ -78,7 +78,7 @@ export function drawn(
   };
 
   for (const c of changes) {
-    if (c.change === 'retitled' || c.what === 'zone') continue;
+    if (c.change === 'retitled' || c.change === 'form' || c.what === 'zone') continue;
     const list: Map<string, DrawnNode | DrawnEdge> = c.what === 'box' ? nodes : edges;
     if (c.change === 'removed') {
       // The arrows of a Mermaid file are numbered anew: a gone one may share a number with another.

@@ -17,7 +17,7 @@ import { decodeText } from '../core/diff.ts';
 import { OteaError } from '../core/errors.ts';
 import { type AnyPlace, proposedArrowId } from '../core/note-place.ts';
 import { pairRounds } from '../core/pairing.ts';
-import { plainLine, quoteAgent } from '../core/quote.ts';
+import { oneLine, plainLine, quoteAgent } from '../core/quote.ts';
 import { type EvidenceRecord, selectEvents, selectEvidence } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { evidenceFile } from './evidence.ts';
@@ -153,7 +153,73 @@ export type DiagramRead = {
   rewritten?: boolean;
   // A version of the round before there is, and why it cannot be compared with.
   uncompared?: { since: number; why: string };
+  // Nothing that is compared changed, but the why or a picture did.
+  dressed?: boolean;
 };
+
+// The picture of the item each name is: the newest one attached under it that is a picture.
+function picturesOf(files: readonly EvidenceRecord[]): Map<string, EvidenceRecord> {
+  return new Map(
+    files.filter(({ kind }) => kind === 'image').map((file) => [oneLine(file.filename), file]),
+  );
+}
+
+export type MissingPicture = {
+  file: string;
+  box: string;
+  image: string;
+  // There is a file of that name, and it is no picture.
+  notPicture?: true;
+};
+
+// The boxes of the diagrams just attached (`ids`), or of the newest version of each, whose picture
+// the item has not. Never a reason to refuse: they are drawn with their words, and it is said.
+export function missingPictures(
+  project: Project,
+  itemId: string,
+  ids?: readonly number[],
+): MissingPicture[] {
+  const item = requireItem(project.db, itemId);
+  const all = selectEvidence(project.db, item.id);
+  const pictures = picturesOf(all);
+  const names = new Set(all.map(({ filename }) => oneLine(filename)));
+  const versions = ids
+    ? all.filter(({ id, kind }) => kind === 'diagram' && ids.includes(id))
+    : [...diagramChains(project, item.id, roundsOfItem(project, item)).values()].map(
+        (chain) => chain.at(-1) as EvidenceRecord,
+      );
+  return versions.flatMap((file) => {
+    const read = docOfEvidence(project, file);
+    if (!read.ok) return [];
+    return read.doc.nodes.flatMap(({ id, image }): MissingPicture[] =>
+      image === undefined || pictures.has(image)
+        ? []
+        : [
+            {
+              file: file.filename,
+              box: id,
+              image,
+              ...(names.has(image) ? { notPicture: true as const } : {}),
+            },
+          ],
+    );
+  });
+}
+
+// Said after an attach, or a handoff (`handedIn`: no file can be added until it comes back).
+export function missingPictureLines(
+  itemId: string,
+  list: readonly MissingPicture[],
+  handedIn = false,
+): string[] {
+  return list.map(({ file, box, image, notPicture }) => {
+    const why = notPicture ? 'is a file of it but no picture' : 'is not attached to it';
+    const next = handedIn
+      ? 'the person sees it with its words alone'
+      : `it is drawn with its words until you attach the picture: otea attach ${itemId} <png|jpg|webp|gif>`;
+    return `${plainLine(file)}: box ${box} names the picture ${quoteAgent(image)}, which ${why} (${itemId}); ${next}.`;
+  });
+}
 
 // The version of a diagram handed in a round before the newest one was: the one a review compares
 // with. A version replaced within the same round is none.
@@ -187,8 +253,13 @@ function readOf(project: Project, versions: EvidenceRecord[], earlier?: Evidence
   read.changes = facts.changes;
   if (facts.followed.length > 0) read.renamed = facts.followed;
   read.rewritten = earlier.sha256 !== newest.sha256;
+  if (facts.changes.length === 0 && dressOf(facts.was) !== dressOf(now.doc)) read.dressed = true;
   return read;
 }
+
+// What is read of a diagram and compared with nothing: why its form, and the pictures.
+const dressOf = ({ why, nodes }: DiagramDoc) =>
+  JSON.stringify([why, nodes.map(({ id, image }) => [id, image]).sort()]);
 
 function comparisonOf(read: DiagramRead): string[] {
   const { since, changes = [], renamed = [], rewritten, uncompared } = read;
@@ -215,6 +286,11 @@ function comparisonOf(read: DiagramRead): string[] {
     ];
   if (ids.length > 0)
     return [...was, `Only ids changed since the round before (#${since}):`, ...ids];
+  if (read.dressed)
+    return [
+      ...was,
+      `Only the reason for the form or the pictures changed since the round before (#${since}): its boxes and connections are the same.`,
+    ];
   return [
     ...was,
     rewritten
@@ -270,16 +346,28 @@ export function diagramForView(
   project: Project,
   itemId: string,
   file: string,
-): DiagramRead & { was?: DiagramDoc } {
+): DiagramRead & { was?: DiagramDoc; pictures?: Record<string, number> } {
   if (file === 'all') throw new OteaError('not_found', 'Name one diagram of the item');
   const read = itemDiagrams(project, itemId, file).data.diagrams[0] as DiagramRead;
-  if (read.since === undefined) return read;
-  const earlier = selectEvidence(project.db, requireItem(project.db, itemId).id).find(
-    ({ id }) => id === read.since,
-  );
-  const was = earlier && docOfEvidence(project, earlier);
+  const all = selectEvidence(project.db, requireItem(project.db, itemId).id);
+  const earlier = all.find(({ id }) => id === read.since);
+  const then = earlier && docOfEvidence(project, earlier);
   // The boxes followed to a new id are drawn under it, so none reads as taken out.
-  return was?.ok && read.model ? { ...read, was: sinceFacts(was.doc, read.model).was } : read;
+  const was = then?.ok && read.model ? sinceFacts(then.doc, read.model).was : undefined;
+  // The evidence number of each picture a box names, for the page to ask the evidence route for it.
+  const known = picturesOf(all);
+  const pictures = [read.model, was].flatMap((doc) =>
+    (doc?.nodes ?? []).flatMap(({ image }) => {
+      const picture = image === undefined ? undefined : known.get(image);
+      return picture ? [[image as string, picture.id] as const] : [];
+    }),
+  );
+  return {
+    ...read,
+    ...(was ? { was } : {}),
+    // `fromEntries` makes each name a key of its own, `__proto__` too.
+    ...(pictures.length ? { pictures: Object.fromEntries(pictures) } : {}),
+  };
 }
 
 // A box the person proposes, on the file it is proposed on.

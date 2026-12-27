@@ -1431,6 +1431,7 @@ export const detail = {
   'live.yours': 'What you propose',
   'live.earlierNotes': 'Notes of earlier rounds',
   'live.retitled': 'The title changed',
+  'live.reshaped': 'How it is told changed',
   'live.zoneNamed': 'Zone {name}',
   'live.field.label': 'name',
   'live.field.kind': 'kind',

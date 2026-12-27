@@ -151,7 +151,7 @@ describe('a diagram whose earlier round cannot be read', () => {
     const before = file(900, 'flujo.mmd', 'diagram');
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) =>
       String(input).includes('900')
-        ? new Response('sequenceDiagram\n  A->>B: hola\n')
+        ? new Response('classDiagram\n  A <|-- B\n')
         : new Response('flowchart LR\n  a[Uno] --> b[Dos]\n'),
     );
     page = mount(

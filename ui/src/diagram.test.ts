@@ -54,7 +54,11 @@ describe('the diagram module', () => {
   });
 
   it('names the line that stops the parser, never drawing a half diagram', () => {
-    expect(parseDiagram('sequenceDiagram\n  a->>b: hi')).toMatchObject({ ok: false, line: 1 });
+    expect(parseDiagram('classDiagram\n  a <|-- b')).toMatchObject({ ok: false, line: 1 });
+    // A sequence is drawn as a flow until it has a drawing of its own: it lays out, a message to
+    // oneself and its answers included.
+    const sequence = parsed('sequenceDiagram\n  a->>b: ask\n  b->>b: think\n  b-->>a: answer');
+    expect(layoutDiagram(sequence).edges).toHaveLength(3);
     expect(parseDiagram('flowchart LR\n  a --> b\n  a ==> ')).toMatchObject({ ok: false, line: 3 });
     expect(parseDiagram('')).toMatchObject({ ok: false });
   });
@@ -62,7 +66,7 @@ describe('the diagram module', () => {
   // The page words the failure in its own language: the English detail once showed inside a
   // Spanish sentence (IDEA-7).
   it('says why it stopped as data, for the page to word', () => {
-    expect(parseDiagram('sequenceDiagram\n  a->>b: hi')).toMatchObject({ why: 'header' });
+    expect(parseDiagram('classDiagram\n  a <|-- b')).toMatchObject({ why: 'header' });
     expect(parseDiagram('flowchart LR\n  a --> b\n  a ==> ')).toMatchObject({ why: 'edgeEnd' });
     expect(parseDiagram('flowchart LR\n  a{{hex}} --> b')).toMatchObject({
       why: 'edge',

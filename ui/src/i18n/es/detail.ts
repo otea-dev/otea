@@ -1433,6 +1433,7 @@ export const detail = {
   'live.yours': 'Lo que propones',
   'live.earlierNotes': 'Notas de rondas anteriores',
   'live.retitled': 'Cambió el título',
+  'live.reshaped': 'Cambió la forma de contarlo',
   'live.zoneNamed': 'Zona {name}',
   'live.field.label': 'nombre',
   'live.field.kind': 'tipo',

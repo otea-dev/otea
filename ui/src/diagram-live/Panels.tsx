@@ -58,7 +58,8 @@ function Panel({
 
 export type ChangeRow = {
   key: string;
-  change: DiagramChange['change'];
+  // A change of how it is told is listed as the title's is.
+  change: Exclude<DiagramChange['change'], 'form'>;
   text: string;
   sub?: string;
   target?: Target;
@@ -80,6 +81,8 @@ export function changeRows(
   return changes.map((c): ChangeRow => {
     if (c.change === 'retitled')
       return { key: 'title', change: c.change, text: t('live.retitled') };
+    if (c.change === 'form')
+      return { key: `form:${c.what}:${c.id}`, change: 'retitled', text: t('live.reshaped') };
     const key = `${c.change}:${c.what}:${c.id}`;
     if (c.what === 'zone') {
       const label = drawn.zones.find((z) => z.id === c.id)?.label ?? c.id;

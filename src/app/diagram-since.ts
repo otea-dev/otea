@@ -58,6 +58,8 @@ export type DiagramSince = {
   boxes?: Counts;
   arrows?: Counts;
   zones?: Counts;
+  // What changed in how it is told: its form, the order of its messages, its frames, notes or story.
+  form?: string[];
   // Its boxes, and how many still answer to an id of theirs.
   of?: number;
   kept?: number;
@@ -69,11 +71,19 @@ export type DiagramSince = {
 
 const PARTS = { boxes: 'box', arrows: 'connection', zones: 'zone' } as const;
 
+const FORM_SAID = {
+  view: 'the form',
+  order: 'the order of the messages',
+  frames: 'the frames',
+  story: 'the story',
+  notes: 'the notes',
+} as const;
+
 // How many of each were added, removed and changed; a box changed and moved counts once.
 function counted(changes: readonly DiagramChange[], part: string): Counts {
   const ids = { added: new Set(), removed: new Set(), changed: new Set() };
   for (const change of changes) {
-    if (change.change === 'retitled' || change.what !== part) continue;
+    if (change.change === 'retitled' || change.change === 'form' || change.what !== part) continue;
     ids[change.change === 'moved' ? 'changed' : change.change].add(change.id);
   }
   return { added: ids.added.size, removed: ids.removed.size, changed: ids.changed.size };
@@ -369,6 +379,10 @@ function sinceOf(
   if (!was || !now) return undefined;
   const facts = sinceFacts(was, now);
   if (earlier.filename !== newest.filename) said.formerly = earlier.filename;
+  const form = [
+    ...new Set(facts.changes.flatMap((c) => (c.change === 'form' ? [FORM_SAID[c.what]] : []))),
+  ];
+  if (form.length > 0) said.form = form;
   const path =
     project.dataDir === undefined
       ? undefined
@@ -539,6 +553,7 @@ function linesOf(since: DiagramSince): string[] {
       count?.[how] ? [`${many(count[how], one, more)} ${how}`] : [],
     ),
   );
+  if (since.form) counts.push(`${since.form.join(', ')} changed`);
   const { followed = [], changedIds = [], of = 0, kept = 0, path } = since;
   const lines = [
     ...(formerly === undefined

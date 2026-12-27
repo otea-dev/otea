@@ -85,6 +85,8 @@ export function changeLines(was: DiagramDoc, now: DiagramDoc): ChangeLine[] {
   return compareDiagrams(was, now).map((c): ChangeLine => {
     if (c.change === 'retitled')
       return { key: 'title', status: 'change', name: t('live.retitled') };
+    if (c.change === 'form')
+      return { key: `form:${c.what}:${c.id}`, status: 'change', name: t('live.reshaped') };
     const key = `${c.change}:${c.what}:${c.id}`;
     const status = STATUS[c.change];
     const doc = c.change === 'removed' ? was : now;
