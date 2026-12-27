@@ -1374,12 +1374,11 @@ li[data-flag="true"] .rv-nbody b {
   /* a capture leaves room for the bar, the sizes, the round, the card's head and its actions */
   max-height: max(180px, calc(100dvh - 350px - var(--kb, 0px)));
 }
-/* a form's still picture: whole, or from its top where it is taller than the card's room */
+/* a diagram's still picture: whole, or its start where the card has not the room for it */
 .rv-card-form {
   border-radius: 12px;
   background: var(--well);
   overflow: hidden;
-  max-height: max(180px, calc(100dvh - 350px - var(--kb, 0px)));
 }
 .rv-card-img img {
   display: block;

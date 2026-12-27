@@ -48,6 +48,7 @@ export function wrapText(text: string, chars: number): string[] {
 export function detailLines(
   description: string | undefined,
   chars: number = DETAIL_CHARS,
+  most: number = DETAIL_MAX,
 ): DetailLine[] {
   const parts = (description ?? '')
     .split(/\r?\n|\s+[•·]\s+/)
@@ -57,10 +58,10 @@ export function detailLines(
   const lines = parts.flatMap((part) =>
     wrapText(part, chars).map((text, i) => ({ text, bullet: list && i === 0 })),
   );
-  if (lines.length <= DETAIL_MAX) return lines;
-  const kept = lines.slice(0, DETAIL_MAX);
-  const last = kept[DETAIL_MAX - 1] as DetailLine;
-  kept[DETAIL_MAX - 1] = { ...last, text: `${last.text.slice(0, chars - 1)}…` };
+  if (lines.length <= most) return lines;
+  const kept = lines.slice(0, most);
+  const last = kept[most - 1] as DetailLine;
+  kept[most - 1] = { ...last, text: `${last.text.slice(0, chars - 1)}…` };
   return kept;
 }
 
@@ -76,16 +77,38 @@ export const boxWidth = (node: { slim?: boolean | undefined }): number =>
 export const linesOf = (node: {
   description?: string | undefined;
   slim?: boolean | undefined;
-}): DetailLine[] => detailLines(node.description, node.slim ? SLIM.chars : DETAIL_CHARS);
+  full?: boolean | undefined;
+}): DetailLine[] =>
+  detailLines(
+    node.description,
+    node.slim ? SLIM.chars : DETAIL_CHARS,
+    node.full ? Number.POSITIVE_INFINITY : DETAIL_MAX,
+  );
+
+// The lines a name takes where it is written whole: its characters on a line, a little under what
+// fits, and the height of a line (forms.css).
+const NAME = { chars: 17, line: 20, slimLine: 18 } as const;
 
 export function boxHeight(node: {
+  label?: string | undefined;
   description?: string | undefined;
   picture?: number | string | undefined;
   slim?: boolean | undefined;
+  full?: boolean | undefined;
+  tall?: number | undefined;
 }): number {
   const lines = linesOf(node).length;
-  if (node.picture !== undefined) return DETAIL_HEAD + lines * DETAIL_LINE + PICTURE + DETAIL_PAD;
-  return lines ? DETAIL_HEAD + lines * DETAIL_LINE + DETAIL_PAD : BOX.h;
+  const name =
+    node.full && node.label ? wrapText(node.label, node.slim ? SLIM.chars : NAME.chars).length : 1;
+  const line = node.slim ? NAME.slimLine : NAME.line;
+  const head = DETAIL_HEAD + Math.max(0, name - 1) * line;
+  const own =
+    node.picture !== undefined
+      ? head + lines * DETAIL_LINE + PICTURE + DETAIL_PAD
+      : lines
+        ? head + lines * DETAIL_LINE + DETAIL_PAD
+        : Math.max(BOX.h, name * line + 24);
+  return Math.max(own, node.tall ?? 0);
 }
 
 // The outline of a box with details: a sheet as tall as it is, whatever its shape would be at the

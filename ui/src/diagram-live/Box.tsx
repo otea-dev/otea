@@ -156,7 +156,7 @@ export const Box = memo(function Box({
   ]
     .filter(Boolean)
     .join(', ');
-  const tall = lines.length > 0 || pictured;
+  const tall = lines.length > 0 || pictured || height > BOX.h;
   const drawing = tall
     ? { outline: sheetPath(height, shape === 'rect' ? 0 : 12) }
     : outlineOf(node.kind, shape);
@@ -179,7 +179,8 @@ export const Box = memo(function Box({
       data-slim={node.slim || undefined}
       data-nokind={!(kind || node.status) || undefined}
       data-noicon={!icon || undefined}
-      data-long={node.label.length > LONG_NAME || undefined}
+      // Where the name is written whole it has one size, however long.
+      data-long={(!node.full && node.label.length > LONG_NAME) || undefined}
       data-under={node.under !== undefined || undefined}
       data-mark={node.mark}
       data-mine={node.mine.join(' ') || undefined}

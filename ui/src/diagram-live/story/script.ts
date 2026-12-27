@@ -52,7 +52,7 @@ const ease = (t: number): number => 0.25 * t + 0.75 * t * t * (3 - 2 * t);
 const SAMPLES = 24;
 const GAP = 6;
 // How far down into a box its label sits.
-const BITE = 11;
+const BITE = 4;
 // In a sequence the label rides a little under the line, never over the message's words.
 const UNDER = 8;
 

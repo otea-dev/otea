@@ -33,6 +33,7 @@ import {
   viewOn,
   zoomAt,
 } from './camera.ts';
+import { captionsOf } from './captions.ts';
 import { selectOnce } from './focus.ts';
 import { FormShapes, FormText } from './forms/FormLayer.tsx';
 import { inReading, type Scene, signOf, type Text } from './forms/scene.ts';
@@ -169,6 +170,8 @@ type Props = {
   slim?: boolean | undefined;
   // It never opens smaller than this: where it does not fit, it opens on its start.
   floor?: number | undefined;
+  // How much of the drawing's width is seen, in the world: its title and caption keep within it.
+  across?: number | undefined;
   // The person moved or zoomed the drawing themselves.
   onByHand?: (() => void) | undefined;
 };
@@ -219,40 +222,6 @@ const UNWIRED: Map<string, Route> = new Map();
 const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
-// About the width of a character of the drawing's caption, and the height of its line.
-const WHY = { char: 7.6, line: 21, gap: 16, least: 420 };
-
-// Why this form, written over the drawing and as wide as it, and never narrower than reads well.
-// Its height is that of its words wrapped in that width, with the label before them.
-export function captionOf(
-  why: string | undefined,
-  drawing: Rect,
-  narrow: boolean,
-  slim = false,
-): Rect | undefined {
-  if (!why) return undefined;
-  // On a phone a width that fits its screen at the size the drawing opens at.
-  // In a conversation's narrow room, no wider than the part of a long drawing that shows.
-  const w = slim
-    ? 250
-    : narrow
-      ? Math.min(400, Math.max(300, drawing.w))
-      : Math.max(WHY.least, Math.min(drawing.w, 720));
-  let lines = 1;
-  let used = 0;
-  for (const word of `${t('live.why')} ${why}`.split(/\s+/)) {
-    const long = (word.length + 1) * WHY.char;
-    if (used && used + long > w) {
-      lines += 1;
-      used = 0;
-    }
-    used += long;
-  }
-  const h = lines * WHY.line;
-  const x = slim ? drawing.x - Math.max(0, (w - drawing.w) / 2) : drawing.x;
-  return { x, y: drawing.y - h - WHY.gap, w, h };
-}
-
 export function DiagramCanvas({
   ref,
   drawn,
@@ -290,6 +259,7 @@ export function DiagramCanvas({
   narrow,
   slim,
   floor,
+  across,
   onByHand,
 }: Props) {
   // What a hand moved is counted, so a view is never given back over the person's own.
@@ -452,13 +422,15 @@ export function DiagramCanvas({
       }
     );
   }, [boxes, zoned, routes, handed, scene]);
-  const caption = useMemo(
-    () => captionOf(drawn.why, drawing, !!narrow, slim),
-    [drawn.why, drawing, narrow, slim],
+  const captions = useMemo(
+    () => captionsOf(drawn, drawing, !!narrow, across ?? (slim ? 250 : undefined)),
+    [drawn, drawing, narrow, across, slim],
   );
+  const captioned = !!(captions.title || captions.why);
   const all = useMemo(
-    () => (caption ? (union([drawing, caption]) as Rect) : drawing),
-    [drawing, caption],
+    () =>
+      union([drawing, ...[captions.title, captions.why].filter((r) => r !== undefined)]) as Rect,
+    [drawing, captions],
   );
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
@@ -468,7 +440,7 @@ export function DiagramCanvas({
   const shownNow = useRef<Rect[]>([]);
   shownNow.current = [
     ...names,
-    ...(scene || caption ? [all] : []),
+    ...(scene || captioned ? [all] : []),
     ...nodes.flatMap((n) => {
       const box = boxes.get(n.id);
       if (!box) return [];
@@ -1756,10 +1728,28 @@ export function DiagramCanvas({
             ),
           )}
         </svg>
-        {caption ? (
+        {captions.title ? (
+          <p
+            className="dl-heading"
+            style={{
+              left: captions.title.x,
+              top: captions.title.y,
+              width: captions.title.w,
+              minHeight: captions.title.h,
+            }}
+          >
+            {drawn.title}
+          </p>
+        ) : null}
+        {captions.why ? (
           <p
             className="dl-why"
-            style={{ left: caption.x, top: caption.y, width: caption.w, minHeight: caption.h }}
+            style={{
+              left: captions.why.x,
+              top: captions.why.y,
+              width: captions.why.w,
+              minHeight: captions.why.h,
+            }}
           >
             <span>{t('live.why')}</span>
             {drawn.why}

@@ -17,13 +17,20 @@ export const COMPARE = {
   head: 22,
 } as const;
 
-export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene {
+type Row = { name?: string; cells: Map<string, DrawnNode[]> };
+
+const optionIn = (zones: Ordered['zones']) => {
   const zoneIds = new Set(zones.map((z) => z.id));
-  const optionOf = (n: DrawnNode) => (n.zone && zoneIds.has(n.zone) ? n.zone : '');
-  const used = new Set(nodes.map(optionOf));
-  // The options in the file's order; what is in none comes last.
-  const options = [...zones.map((z) => z.id), ''].filter((id) => used.has(id));
-  const rows: { name?: string; cells: Map<string, DrawnNode[]> }[] = [];
+  return (n: DrawnNode) => (n.zone && zoneIds.has(n.zone) ? n.zone : '');
+};
+
+// The lines of the comparison: the named rows, then what says none, in its column's order.
+export function compareRows(
+  nodes: readonly DrawnNode[],
+  zones: Ordered['zones'],
+): { rows: Row[]; named: number } {
+  const optionOf = optionIn(zones);
+  const rows: Row[] = [];
   const named = new Map<string, number>();
   for (const n of nodes) {
     if (n.row === undefined) continue;
@@ -47,9 +54,18 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
     rows[at] ??= { cells: new Map() };
     rows[at]?.cells.set(option, [n]);
   }
+  return { rows, named: named.size };
+}
+
+export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene {
+  const optionOf = optionIn(zones);
+  const used = new Set(nodes.map(optionOf));
+  // The options in the file's order; what is in none comes last.
+  const options = [...zones.map((z) => z.id), ''].filter((id) => used.has(id));
+  const { rows, named } = compareRows(nodes, zones);
 
   const gap = narrow ? COMPARE.narrowGap : COMPARE.gap;
-  const left = !narrow && named.size ? COMPARE.names + 18 : 0;
+  const left = !narrow && named ? COMPARE.names + 18 : 0;
   const xOf = (i: number) => left + i * (BOX.w + gap);
   const width = xOf(options.length - 1) + BOX.w;
 

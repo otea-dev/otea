@@ -81,19 +81,9 @@ function Drawn({
           before={undefined}
           from={pictures}
           narrow={narrow}
-          // The card's padding and border are not the drawing's.
-          room={width === undefined ? undefined : width - (narrow ? 2 : 14)}
           play={inline}
           wait={!near}
-          more={
-            <button
-              type="button"
-              className="hb-drawn-more t-cap"
-              onClick={() => setLarge('drawing')}
-            >
-              {t('live.diagram.more')}
-            </button>
-          }
+          onMore={() => setLarge('drawing')}
           cover={
             <button
               type="button"

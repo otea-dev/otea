@@ -62,12 +62,15 @@
   padding: 6px;
 }
 
-/* The whole drawing in the column's width: as tall as its proportions ask, to most of a screen. */
+/* Its size is the drawing's (diagram-live/still-size.ts); where no width is known, the column's. */
 .dg-still .dl-still {
   position: relative;
   width: 100%;
-  min-height: 140px;
-  max-height: 70dvh;
+}
+/* The way to see it all stands over the tap that opens it. */
+.dg-still .dl-more {
+  position: relative;
+  z-index: 2;
 }
 
 /* The flat drawing is not panned: a swipe over it scrolls the page, also while a note can be left. */

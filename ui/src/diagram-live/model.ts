@@ -54,6 +54,10 @@ export type DrawnNode = DiagramNode & {
   // The evidence number of the picture its `image` names, when the item has it.
   // Drawn as a narrow head (box-size.ts): a sequence's participant on a phone.
   slim?: boolean;
+  // Of a sequence, a timeline or a comparison: its name and details are written whole, the box
+  // growing with them, and it is at least `tall`, as the others of its row (forms/form.ts).
+  full?: boolean;
+  tall?: number;
   // A number of the item's evidence, or an address where there is no item (the conversation).
   picture?: number | string;
 };
@@ -71,7 +75,8 @@ export type Drawn = {
   form?: DiagramFile['view'];
   frames?: NonNullable<DiagramFile['frames']>;
   notes?: SeqNote[];
-  // Why this form, in the agent's words.
+  // What the drawing says, and why it has its form, in the agent's words.
+  title?: string;
   why?: string;
   // Read from Mermaid, whose dashed message is a reply.
   mermaid?: true;
@@ -215,10 +220,13 @@ export function drawn(
     }
   }
   const view = { nodes: [...nodes.values()], edges: [...edges.values()], zones };
-  const why = after.why === undefined ? {} : { why: after.why };
-  if (!after.view) return { ...hung(view), ...why };
+  const said = {
+    ...(after.title === undefined ? {} : { title: after.title }),
+    ...(after.why === undefined ? {} : { why: after.why }),
+  };
+  if (!after.view) return { ...hung(view), ...said };
   return {
-    ...why,
+    ...said,
     form: after.view,
     // What was taken out stands where it stood, not at the end.
     nodes: inPlace(view.nodes, was?.nodes ?? []),

@@ -139,19 +139,25 @@
 .hb-drawn[data-narrow] .hb-drawn-card {
   padding: 0;
 }
-/* The smallest words of a box, raised so they read at 12 px at the scale the thread draws it. */
-.hb-drawn .dl-still .dl-kind,
-.hb-drawn .dl-still .dl-kind i,
-.hb-drawn .dl-still .dl-zone-count,
-.hb-drawn .dl-still .dl-was,
-.dg-said .dl-still .dl-kind,
-.dg-said .dl-still .dl-kind i,
-.dg-said .dl-still .dl-zone-count,
-.dg-said .dl-still .dl-was {
-  font-size: 12.5px;
+/* Under a still picture that shows only its start: how to see it all. */
+.dl-room {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
-.hb-drawn-more {
+.dl-room > .dl-still {
+  position: relative;
+  margin: 0 auto;
+}
+/* A still picture's smallest words, raised so they keep their floor at the size it is drawn
+   (diagram-live/still-size.ts). */
+.dl-still[data-flat] :is(.dl-kind, .dl-kind i, .dl-zone-count, .dl-was, .dl-tag),
+.dg-said .dl-still :is(.dl-kind, .dl-kind i, .dl-zone-count, .dl-was, .dl-tag) {
+  font-size: 13px;
+}
+.dl-more {
   display: block;
+  min-height: 36px;
   width: 100%;
   padding: 6px 10px;
   border: 0;

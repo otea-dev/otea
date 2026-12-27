@@ -171,8 +171,8 @@ describe('a drawing in a reply', { timeout: 40_000 }, () => {
   it('says how to see the whole of a drawing that does not fit a narrow message', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(180);
     const root = await draw(fence('diagram', flow()), () => boxes().length === 2);
-    const more = root.querySelector<HTMLElement>('.hb-drawn-more');
-    expect(more?.textContent).toBe('Tócalo para verlo completo');
+    const more = root.querySelector<HTMLElement>('.dl-more');
+    expect(more?.textContent).toBe('Aquí se ve una parte: tócalo para verlo completo');
     // Shown from its start at a size that reads, never shrunk into the message.
     const width = root.querySelector<HTMLElement>('.dl-still-stage')?.style.width ?? '';
     expect(Number.parseFloat(width)).toBeGreaterThan(180);

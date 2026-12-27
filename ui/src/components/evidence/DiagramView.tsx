@@ -277,7 +277,7 @@ function Version({
             aria-label={t('diagram.aria', { count: read.doc.nodes.length })}
           >
             <Suspense fallback={<div className="dl-still" />}>
-              <Still {...drawing} picking={picking} />
+              <Still {...drawing} picking={picking} onMore={onOpen} />
             </Suspense>
           </div>
           {picking ? null : (

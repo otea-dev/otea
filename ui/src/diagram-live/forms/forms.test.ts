@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compareDiagrams, type DiagramDoc, readDiagramDoc } from '../../../../src/core/diagram.ts';
 import type { Rect } from '../layout.ts';
 import { drawn, pictured } from '../model.ts';
-import { formScene, slimmed } from './form.ts';
+import { formBoxes, formScene } from './form.ts';
 import { boxRect, inReading, type Scene } from './scene.ts';
 
 const read = (value: unknown, name = 'x.diagram.json'): DiagramDoc => {
@@ -15,7 +15,7 @@ const read = (value: unknown, name = 'x.diagram.json'): DiagramDoc => {
 };
 
 const scene = (doc: DiagramDoc, narrow = false) => {
-  const view = slimmed(drawn(doc, undefined, [], []), narrow);
+  const view = formBoxes(drawn(doc, undefined, [], []), narrow);
   const made = formScene(view, narrow) as Scene;
   const boxes = view.nodes.map((n) => ({ id: n.id, ...boxRect(made.positions[n.id] as Rect, n) }));
   return { view, made, boxes };

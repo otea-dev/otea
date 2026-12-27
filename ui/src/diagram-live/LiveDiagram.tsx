@@ -18,7 +18,7 @@ import type { Inset } from './camera.ts';
 import { type CanvasHandle, DiagramCanvas } from './DiagramCanvas.tsx';
 import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
-import { formScene, slimmed } from './forms/form.ts';
+import { formBoxes, formScene } from './forms/form.ts';
 import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
@@ -303,7 +303,7 @@ export default function LiveDiagram({
   const drawnView = final ? final_view : compared_view;
   const looks = chosen ?? savedLooks ?? NO_LOOKS;
   const view = useMemo(
-    () => wearingPictures(slimmed(drawnView, phone), looks.boxes),
+    () => formBoxes(wearingPictures(drawnView, looks.boxes), phone),
     [drawnView, phone, looks.boxes],
   );
 

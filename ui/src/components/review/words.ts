@@ -265,10 +265,6 @@ const es: Record<string, Entry> = {
   'diagram.edgeAdded': 'Conexión nueva',
   'diagram.edgeRemoved': 'Conexión quitada',
   'diagram.same': 'Sin cambios en la estructura',
-  'diagram.part': {
-    one: 'Aquí se ve solo una parte de {count} caja',
-    other: 'Aquí se ve solo una parte de las {count} cajas',
-  },
   'diagram.node': 'Anotar esta caja',
   'diagram.unreadable': 'No se pudo dibujar este diagrama',
   'diagram.noCanvas':
@@ -549,10 +545,6 @@ const en: Record<string, Entry> = {
   'diagram.edgeAdded': 'New connection',
   'diagram.edgeRemoved': 'Connection removed',
   'diagram.same': 'The structure did not change',
-  'diagram.part': {
-    one: 'Only a part of {count} box is shown here',
-    other: 'Only a part of the {count} boxes is shown here',
-  },
   'diagram.node': 'Note this box',
   'diagram.unreadable': 'This diagram could not be drawn',
   'diagram.noCanvas':

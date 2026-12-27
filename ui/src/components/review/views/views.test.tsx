@@ -6,7 +6,6 @@ import { parsePlace, placeText } from '../../../../../src/core/note-place.ts';
 import { type Mounted, mount, press, settle } from '../../../test-dom.tsx';
 import type { Evidence } from '../../../types.ts';
 import { type ReviewApi, ReviewContext } from '../context.tsx';
-import { partOf } from '../diagram-svg.ts';
 import type { ReviewItem } from '../model.ts';
 import { anchorFrom, placeFrom, type ReviewNote } from '../notes.ts';
 import { CodeView } from './CodeView.tsx';
@@ -764,39 +763,19 @@ describe('what a diagram says of a note and of a freed earlier version', () => {
   // Forty boxes one after another: far wider than a card.
   const long = `flowchart LR\n${Array.from({ length: 39 }, (_, i) => `  n${i} --> n${i + 1}`).join('\n')}\n`;
 
-  it('says a card shows a part of a diagram too wide to be read there, and only then', async () => {
+  it('draws a flow on a card with the canvas, and says when only a part shows', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(340);
     serve(long, long);
     let root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
-    await until(() => said(root).includes('A part of it: 40 boxes in all'));
+    await until(() => said(root).includes('Only a part shows here'));
+    expect(root.querySelector('.rv-card-form .dl-box')).not.toBeNull();
     page?.unmount();
     serve(flow, flow);
     root = draw(<DiagramView item={itemOf('f.mmd', 'diagram', 'diagram')} compact />);
-    await until(() => root.querySelector('.rv-diag-changes'));
+    await until(() => root.querySelectorAll('.rv-card-form .dl-box').length === 2);
     await settle();
-    expect(said(root)).not.toContain('A part of it');
-  });
-});
-
-describe('the part of a wide diagram a card draws', () => {
-  const box = (id: string, x: number) => ({ id, title: id, x, y: 16, w: 96, h: 40 });
-  const drawing = {
-    width: 4000,
-    height: 72,
-    nodes: [box('a', 16), box('b', 2000), box('c', 3800)],
-    edges: [{ from: 'a', to: 'b' }],
-  } as unknown as Parameters<typeof partOf>[0];
-  const holds = (at: string[], x: number) => {
-    const part = partOf(drawing, at, 350);
-    return !!part && x >= part.x && x + 96 <= part.x + part.w;
-  };
-
-  it('holds what changed, and the start of the flow when nothing did', () => {
-    expect(holds(['b'], 2000)).toBe(true);
-    expect(holds(['c'], 3800)).toBe(true);
-    expect(holds([], 16)).toBe(true);
-    // Read at about 11 px: 350 px of a card are at most 500 of the drawing.
-    expect(partOf(drawing, [], 350)?.w).toBeCloseTo(500);
-    expect(partOf({ ...drawing, width: 400 }, [], 350)).toBeUndefined();
+    expect(said(root)).not.toContain('Only a part shows here');
+    vi.restoreAllMocks();
   });
 });
 
