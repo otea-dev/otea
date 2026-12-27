@@ -95,7 +95,17 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
     return { doc: now.doc, before: was?.ok ? was.doc : undefined };
   }, [isSvg, compact, texts, item.after.filename, item.before?.filename]);
 
-  const [needs, setNeeds] = useState<number>();
+  // Whether the card's room cuts it, across or down: said, as for a flow drawn in part.
+  const [room, setRoom] = useState<HTMLElement | null>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    if (!room) return;
+    const measure = () =>
+      setCut(room.scrollWidth > room.clientWidth + 1 || room.scrollHeight > room.clientHeight + 1);
+    const watch = new ResizeObserver(measure);
+    watch.observe(room);
+    return () => watch.disconnect();
+  }, [room]);
 
   const drawn = useMemo(() => {
     if (isSvg || live || texts.status !== 'ready') return null;
@@ -391,13 +401,13 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
       <div ref={setBox} className="rv-diagram-pic">
         {form ? (
           <div className="rv-card-pic">
-            {needs && wide !== undefined && needs > wide ? (
+            {cut ? (
               <p className="rv-card-said">{rv('diagram.part', { count: form.doc.nodes.length })}</p>
             ) : null}
             {/* A tap on the picture opens it too; «Abrir» is the control. */}
             {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button below does the same */}
             {/* biome-ignore lint/a11y/noStaticElementInteractions: as above */}
-            <div className="rv-card-form" onClick={() => review.openFull?.(item)}>
+            <div className="rv-card-form" ref={setRoom} onClick={() => review.openFull?.(item)}>
               <Suspense fallback={<span className="rv-wait">{rv('opening')}</span>}>
                 <Still
                   item={item.after.itemId}
@@ -406,7 +416,6 @@ export function DiagramView({ item, compact = false }: { item: ReviewItem; compa
                   before={form.before}
                   // Read as a part, as a flow's card is, rather than whole and unreadable.
                   least={0.6}
-                  onNeeds={setNeeds}
                 />
               </Suspense>
             </div>

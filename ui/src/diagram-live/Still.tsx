@@ -77,7 +77,6 @@ export default function Still({
   canvas,
   onZoom = none,
   least,
-  onNeeds,
 }: {
   item: string;
   file: string;
@@ -92,8 +91,6 @@ export default function Still({
   onZoom?: (percent: number) => void;
   // Never drawn smaller than this: where its frame is narrower, only its start shows.
   least?: number;
-  // The width that takes, once known.
-  onNeeds?: (px: number) => void;
 }) {
   const kept = useKept(item, file);
   const phone = usePhone();
@@ -152,14 +149,13 @@ export default function Still({
       }),
       ...zoneRects(view.nodes, view.zones, positions).values(),
     ]);
-  const needs = least && all ? Math.round((all.w + EDGE * 2) * least) : undefined;
-  useEffect(() => {
-    if (needs) onNeeds?.(needs);
-  }, [needs, onNeeds]);
   if (!kept || !all) return <div className="dl-still" data-big={big || undefined} />;
   const frame: CSSProperties = big
     ? {}
-    : { aspectRatio: `${all.w + EDGE * 2} / ${all.h + EDGE * 2}`, minWidth: needs };
+    : {
+        aspectRatio: `${all.w + EDGE * 2} / ${all.h + EDGE * 2}`,
+        minWidth: least && (all.w + EDGE * 2) * least,
+      };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps a press from the canvas
     <div
