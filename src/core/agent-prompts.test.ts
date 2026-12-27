@@ -203,11 +203,20 @@ describe('the assistant text onboards a project with no boards of its own', () =
     });
   }
 
+  // It answers with a drawing without the word being said, however the two talk.
+  it.each(['en', 'es'] as const)('knows it can draw an answer (%s)', (lang) => {
+    for (const direct of [false, true]) {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true, direct });
+      expect(text).toContain('```diagram');
+      expect(text).toContain('`otea diagram`');
+    }
+  });
+
   // The text is paid for at every turn and may not grow: each size is what it is now, once the screen's
   // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
   // Raise one only on purpose, and say why in the commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [29_798, 24_589], es: [31_477, 25_927] } as const;
+    const was = { en: [30_006, 24_797], es: [31_677, 26_127] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards] = was[lang];
       expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);
