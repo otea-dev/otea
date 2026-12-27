@@ -38,6 +38,7 @@ import {
   offlineWithWaiting,
   oldestOffItem,
   rowKeyOf,
+  waitingRead,
 } from '../../pending.ts';
 import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
@@ -178,14 +179,14 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const [encamino, setEncamino] = useState(false);
   // Before the first load nothing is known yet: it says so, never that nothing waits (P5-R3-6),
   // and draws no lanes, whose empty sections would say it too, nor a recap of zeros.
-  const loading = app.items.status === 'loading';
+  const loading = !waitingRead(app);
   // The day's recap sits under the title, on Te toca.
   // Nor before the feed's first read: «handed over 0, approved 0» of a reload was a count of
   // nothing read yet, and read 16/15/5 a few seconds later (shown-facts row 18).
   const recap = !atasco && !loading && app.feedLoaded;
   // Nobody connected, on the desk: the way to connect one, over the lanes.
   // Not before pending is read: the card would show and fold at once where the boards say it.
-  const lonely = !atasco && !app.phone && !empty && !app.pendingLoading && noAgents(app.agents);
+  const lonely = !atasco && !app.phone && !empty && !loading && noAgents(app.agents);
   const boardsListed = [...off.values()].some(({ kind }) => kind === 'worker');
   // What was captured while the PC did not answer, until it goes.
   const queue = useQueue();

@@ -21,7 +21,7 @@ import { C, F, lerp } from '../motion/curves.ts';
 import { type Drive, drive } from '../motion/drive.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
-import { waitingCount } from '../pending.ts';
+import { waitingCount, waitingRead } from '../pending.ts';
 import { phoneDoor } from '../phone-offer.ts';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
@@ -373,7 +373,7 @@ export function Rail() {
   const navs = useRef<HTMLDivElement>(null);
   const key = railKey(app.route);
   const { canWrite, canConfigure } = app.session;
-  const yours = waitingCount(app);
+  const yours = waitingRead(app) ? waitingCount(app) : 0;
   const boards = boardEntries(app.collections, app.all, app.now);
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
@@ -469,7 +469,7 @@ export function Rail() {
             icon={<Icon name="toca" />}
             label={t('nav.toca')}
             to={{ view: 'toca' }}
-            pair={<Count value={yours} tone="you" hold />}
+            pair={waitingRead(app) ? <Count value={yours} tone="you" hold /> : undefined}
             badge={{ n: yours }}
             say={yours > 0 ? t('nav.pending', { count: yours }) : undefined}
           />

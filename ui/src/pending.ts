@@ -99,6 +99,13 @@ export function waitingCount(waiting: Waiting): number {
   return waitingTotal(waiting.all, waiting.now, offItemCount(waiting));
 }
 
+// Whether what the number is made of was read: before, a count is of nothing or of a part (it read 0,
+// then 17, then 20 as a page opened), so no surface says one.
+export const waitingRead = (app: {
+  items: { status: string };
+  pendingLoading?: boolean | undefined;
+}): boolean => app.items.status !== 'loading' && !app.pendingLoading;
+
 // The formula, once: the items on their turn or stuck, and what is no item.
 export function waitingTotal(items: readonly WaitItem[], now: number, off: number): number {
   return items.filter((item) => waitsForPerson(item, now)).length + off;

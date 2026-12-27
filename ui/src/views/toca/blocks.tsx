@@ -173,9 +173,10 @@ export function rowCall(item: Item, sec: TocaSection, ctx: TocaContext): RowCall
       return {
         act: t('toca.act.atasco'),
         // Its holder's session ended: nobody holds it, whatever the lease says (D-448242).
-        sub: item.expiredLease?.gone
-          ? sub('toca.sub.nobody')
-          : sub('toca.sub.holds', item.expiredLease?.holder ?? agentOf(item, feed)),
+        sub:
+          item.expiredLease?.gone || item.expiredLease?.session === 'closed'
+            ? sub('toca.sub.nobody')
+            : sub('toca.sub.holds', item.expiredLease?.holder ?? agentOf(item, feed)),
       };
     case 'preguntas':
       return {

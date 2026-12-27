@@ -56,6 +56,12 @@ describe('an item whose holder left (its session ended, the lease still runs)', 
     expect(section(blocks, 'Stuck').filter((b) => b.kind === 'row')).toHaveLength(1);
     expect(section(blocks, 'On the way').filter((b) => b.kind === 'row')).toHaveLength(0);
     expect(rowCall(gone, 'atasco', ctx).sub).toEqual({ key: 'toca.sub.nobody' });
+    // Nor once its lease ran out too, with its session known to have ended.
+    const lapsed = {
+      ...gone,
+      expiredLease: { holder: 'claude-b', expiresAt: ago(7), session: 'closed' as const },
+    };
+    expect(rowCall(lapsed, 'atasco', ctx).sub).toEqual({ key: 'toca.sub.nobody' });
     const row = blocks.find((b) => b.kind === 'row');
     const html = row && row.kind === 'row' ? markup(row.content) : '';
     expect(html).toMatch(/claude-b left at \d\d:\d\d/);

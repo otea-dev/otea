@@ -252,6 +252,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .iv2-part:has(.ev-module),
+  .iv2-part:has(.dg-module),
   .iv2-part[data-module="diff"] {
     grid-column: 1 / -1;
   }

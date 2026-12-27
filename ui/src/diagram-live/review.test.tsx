@@ -295,6 +295,18 @@ describe('a form whose order places its boxes', () => {
     expect(key).not.toContain('wait');
   });
 
+  it('says a dash waits for no answer only in a drawing of a program', async () => {
+    const drawn = (kind?: string): DiagramDoc => ({
+      ...doc,
+      nodes: doc.nodes.map(({ kind: _, ...node }) => ({ ...node, ...(kind ? { kind } : {}) })),
+      edges: [{ id: 'e1', from: 'api', to: 'db', label: 'look again', style: 'async' }],
+    });
+    expect((await open({ changes: [] }, {}, drawn())).root.querySelector('.dl-key')).toBeNull();
+    page?.unmount();
+    const { root } = await open({ changes: [] }, {}, drawn('service'));
+    expect(root.querySelector('.dl-key')?.textContent).toContain('wait');
+  });
+
   it('names the row of a box of a comparison on its card', async () => {
     const { root } = await open(
       { changes: [] },

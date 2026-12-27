@@ -20,6 +20,7 @@ import { focusOnce } from './focus.ts';
 import type { DiagramChange, DiagramFile, Proposal } from './format.ts';
 import { formBoxes, formScene } from './forms/form.ts';
 import { carried, type Hand, handsDrawn, madeAt, madeFor } from './hand.ts';
+import { ofSystem } from './kinds.ts';
 import { type ChosenArrow, type ChosenBox, LookPanel } from './LookPanel.tsx';
 import {
   arrange,
@@ -1124,7 +1125,11 @@ export default function LiveDiagram({
   const keyed =
     !phone &&
     (view.form === 'sequence' || !view.mermaid) &&
-    asWritten.some((e) => e.style && e.style !== 'sync');
+    asWritten.some((e) =>
+      view.form === 'sequence' || ofSystem(view.nodes)
+        ? e.style && e.style !== 'sync'
+        : e.style === 'secret',
+    );
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the canvas's keys, wherever the focus stands in it
@@ -1314,7 +1319,9 @@ export default function LiveDiagram({
             setStyling(!styling);
           }}
         >
-          <StyleDots colour={style ? style.colour : liking !== 'sober'} />
+          <StyleDots
+            colour={style ? style.colour : liking !== 'sober' || view.nodes.some((n) => n.color)}
+          />
           {phone ? null : t('style.button')}
         </Button>
       </div>
@@ -1356,7 +1363,7 @@ export default function LiveDiagram({
                 <svg width="26" height="4" aria-hidden="true">
                   <line x1="1" y1="2" x2="25" y2="2" />
                 </svg>
-                {styleWord(s, view.form === 'sequence')}
+                {styleWord(s, view)}
               </li>
             ))}
         </ul>

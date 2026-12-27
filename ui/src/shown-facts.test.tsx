@@ -372,6 +372,10 @@ describe('what waits for you, on every surface', () => {
       agents: [],
     });
     expect(loading.querySelector('.noagents')).toBeNull();
+    // Nor is there a number of what waits: it read 0, then a part of it, then the whole.
+    const rail = await draw(<Rail />, { pending: undefined, pendingLoading: true });
+    const row = rail.querySelector('[data-k="toca"], [data-v="toca"]') ?? rail;
+    expect(row.querySelector('.pair')?.textContent ?? '').not.toMatch(/\d/);
 
     expect(await said(none)).toEqual({ card: true, connect: undefined });
 
