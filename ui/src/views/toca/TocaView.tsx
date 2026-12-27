@@ -12,6 +12,7 @@ import { usePaperworkNote } from '../../components/PaperworkFirstNote.tsx';
 import { usePhoneNote } from '../../components/PhoneNote.tsx';
 import { UpdateReady } from '../../components/UpdateReady.tsx';
 import type { AssistantView } from '../../conversation.ts';
+import { useMediaQuery } from '../../hooks.ts';
 import { t, tx } from '../../i18n/i18n.ts';
 import { Count } from '../../kit/Count.tsx';
 import { Swap } from '../../kit/Swap.tsx';
@@ -105,7 +106,7 @@ function NoAgents({
   // waits for that one, as its row says; D-4d87ad), nor what Otea holds or the person must settle.
   const waiting = waitingForAnAgent(items, now);
   return (
-    <div className="noagents" data-compact={compact || undefined} data-leaf="">
+    <div className="noagents" role="status" data-compact={compact || undefined} data-leaf="">
       {compact ? null : (
         <svg viewBox="-12 -12 24 24" width="34" height="34" aria-hidden="true">
           <circle
@@ -130,7 +131,9 @@ function NoAgents({
           {assistant
             ? ` ${t(assistantStarts(starter) ? `toca.noWorkers.starts.${starter}` : 'toca.noWorkers.assistant', { assistant: assistantWord(assistant) })}`
             : ''}
-          {starter === 'off' || starter === 'idle' ? ` ${t(`listen.starts.${starter}`)}` : ''}
+          {starter === 'off' || starter === 'idle' || (starter === 'full' && !assistant)
+            ? ` ${t(`listen.starts.${starter}`)}`
+            : ''}
         </p>
         <div className="acts">
           <ConnectButton starter={starter} onConnect={onConnect} />
@@ -206,9 +209,12 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const update = useUpdate();
   // The phone's first open in a browser: a quiet note in the header, never over the page.
   const install = useInstallBanner(waits);
+  // The style sheets draw it only on a phone held upright (phone.css): what is not drawn is not
+  // counted behind «y N avisos más».
+  const sideways = useMediaQuery('(max-height: 500px)');
   const listed = !loading && !empty;
+  // What is true now (the assistant away, no agent) stands before the note of a first run.
   const notices: Notice[] = [
-    { key: 'paperwork', due: !!paperwork, node: paperwork },
     {
       key: 'away',
       due: listed && !!away,
@@ -232,6 +238,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           </Fold>
         ),
     },
+    { key: 'paperwork', due: !!paperwork, node: paperwork },
     // Quiet and short, gone by itself. Not before the first note is read: one stands, then the other.
     ...(listed && !atasco && paperwork !== undefined
       ? [{ key: 'phone', due: phoneNote !== null, node: phoneNote }]
@@ -241,7 +248,11 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
       due: listed && update.view.state === 'ready',
       node: listed && <UpdateReady />,
     },
-    { key: 'install', due: app.phone && install !== null, node: app.phone && install },
+    {
+      key: 'install',
+      due: app.phone && install !== null && !sideways,
+      node: app.phone && install,
+    },
   ];
   const stack = <Notices list={notices} compact={waits} />;
 

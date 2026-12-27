@@ -282,6 +282,7 @@ export const hablar = {
   'wboards.items': { one: '{count} ítem', other: '{count} ítems' },
   'wboards.more': 'y {count} más',
   'wboards.fewer': 'Menos',
+  'notices.more': { one: 'y {count} aviso más', other: 'y {count} avisos más' },
   'wboards.copy': 'Copiar texto',
   'wboards.copyFor': 'Copiar el texto del agente de {board}',
   'hablar.te.what.review': 'revisión',
