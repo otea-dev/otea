@@ -16,7 +16,7 @@ const KIB_PER_GIB = 2 ** 20;
 
 export type CpuTimes = { total: number; idle: number };
 
-const times = (): CpuTimes =>
+export const cpuTimes = (): CpuTimes =>
   cpus().reduce(
     (sum, { times: t }) => ({
       total: sum.total + t.user + t.nice + t.sys + t.idle + t.irq,
@@ -52,7 +52,7 @@ export function committableFrom(meminfo: string, overcommit: string): number | u
 
 const run = promisify(execFile);
 
-async function freeGb(): Promise<number | undefined> {
+export async function freeGb(): Promise<number | undefined> {
   if (process.platform !== 'darwin') return freemem() / GIB;
   try {
     const { stdout } = await run('/usr/bin/vm_stat', [], { encoding: 'utf8', timeout: 5000 });
@@ -102,11 +102,11 @@ export function systemTurns(): TurnsSystem {
 
   const load = async (): Promise<Load> => {
     if (since === undefined) {
-      since = { at: Date.now(), times: times() };
+      since = { at: Date.now(), times: cpuTimes() };
       await delay(FIRST_MS);
     }
     if (busy === undefined || Math.abs(Date.now() - since.at) >= WINDOW_MS) {
-      const now = { at: Date.now(), times: times() };
+      const now = { at: Date.now(), times: cpuTimes() };
       busy = busyCores(since.times, now.times, cores);
       since = now;
     }

@@ -101,6 +101,7 @@ import type { Launcher } from '../app/launcher.ts';
 import { clockSignature, deskSignature, livenessSignature } from '../app/liveness.ts';
 import { memoryMachine } from '../app/machine.ts';
 import { mergeOnlyOf } from '../app/merge-only.ts';
+import type { Meter } from '../app/meter.ts';
 import { boardRoundOf, landWaitOf, liveBoardOf, liveBoards, rowFactsOf } from '../app/next.ts';
 import { changeProposal, editNote, notesSummary, notesView, withdrawNote } from '../app/notes.ts';
 import { listTargets } from '../app/notify-targets.ts';
@@ -383,6 +384,9 @@ export type ServerOptions = {
   firewall?: (port: number) => FirewallView | null;
   // Transcribes dictations on this computer (app/voice-local.ts); closed with the server.
   voice?: ComputerVoice;
+  // Measures the computer while turns are on (app/meter.ts): given the projects served, looked at on
+  // the server's own timer and closed with it. None in a test that does not ask for it.
+  meter?: (projects: () => Project[]) => Meter;
   // The assistant Otea holds (assistant-host.ts): what starts the person's agent (none found when
   // not given), how often it is looked at, what runs this server's CLI for its program (none: the
   // program takes the `otea` of the PATH), and for a test its clock and its processes.
@@ -2553,9 +2557,13 @@ export function createServer(
   mountUi(app, options.uiDir ?? BUILT_UI_DIR);
   app.onError(onError);
   sync();
+  const meter = options.meter?.(() => source.list().flatMap(({ project }) => project ?? []));
+  void meter?.look();
   // A project another process deleted (the CLI) is let go of here: its feed and database stop, so its
   // folder can be finished (app/trash.ts), and every open desk on it learns it is gone.
   const letGo = setInterval(() => {
+    // Starts or stops the sampler with the switch: a read of one file, which never rejects.
+    void meter?.look();
     // Whatever goes wrong in a pass (a busy registry, a folder that does not answer) ends that pass only.
     try {
       // A browser closed from the terminal, or run out, lets go of what it had open.
@@ -2584,6 +2592,7 @@ export function createServer(
       if (closed) return;
       closed = true;
       clearInterval(letGo);
+      meter?.close();
       options.voice?.close();
       void lan.close();
       for (const host of hosts.values()) {
