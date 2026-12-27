@@ -138,7 +138,7 @@ export function pictureOf(doc: Diagram): Picture {
     return r ? [nameGround(r, z.label)] : [];
   });
   const hands = new Map(Object.entries(doc.paths));
-  const routes = routeAll(boxes, drawn.edges, undefined, names, undefined, hands);
+  const routes = routeAll(boxes, drawn.edges, undefined, names, undefined, hands, true);
   const words = new Map(drawn.edges.flatMap((e) => (e.label ? [[e.id, e.label]] : [])));
   const written: Rect[] = [...boxes.values()].map(groundOf);
   written.push(...names);
