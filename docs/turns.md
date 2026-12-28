@@ -19,7 +19,7 @@ While turns are on, the menu has **Resources** just above Preferences: how many 
 - **Working**: the tasks that hold a turn, each with its project, what it asked for and how long ago it started.
 - **Waiting for room**: the tasks in the queue, in the order they asked, each with why it waits.
 
-A value Otea cannot read says «no reading», never zero, and a moment nobody measured is a gap in the curve. Measuring is done by the desk's server, every 5 seconds: with no server running the queue still works, from the computer's totals. «Agents» means what runs under a turn or under an agent session Otea knows; anything else is «everything else», and so are programs that live only a few seconds.
+A value Otea cannot read says «no reading», never zero, and a moment nobody measured is a gap in the curve. Measuring is done by the desk's server, every 5 seconds: with no server running the queue still works, from the computer's totals. «Agents» means what runs under a turn or under an agent session Otea knows; anything else is «everything else». A program that begins and ends between two readings is in none of them: on Windows, those a turn starts are counted all the same (Otea puts the turn's programs in a Windows job, which limits nothing); elsewhere, or outside a turn, they are in «everything else».
 
 ## The two modes
 
@@ -32,7 +32,11 @@ You change the mode on the page, on the computer or on a paired phone. Changing 
 
 ## What waits, and why
 
-A task starts when what it asks for fits both what the running turns have not reserved and what is really free. The graphics card goes to one task at a time. A smaller task may pass a bigger one that does not fit; once one has waited 10 minutes, room is kept for it. The page says for each one which of these holds it back: the card, the processor, the memory, the mode (it starts only if you choose **Use everything**) or room kept for a task that has waited longer.
+A task starts when what it asks for fits both what the running turns have not reserved and what is really free. The graphics card goes to one task at a time. A smaller task may pass a bigger one that does not fit; once one has waited 10 minutes, room is kept for it.
+
+A size, or none, is an estimate, not a need of the command. When no turn is running, so that none will give room back, such a task starts with what is really free, never below small (1 core and 1 GB), and the page and `otea run` say the numbers it got. Numbers you give with `--cpu` and `--ram` are exact: the task waits until they are free.
+
+The page says for each one which of these holds it back: the card, the processor, the memory, other programs (no turn is running, and only they can free it), the mode (it starts only if you choose **Use everything**), a task that asked before, or room kept for a task that has waited longer.
 
 ## Freeing a turn
 

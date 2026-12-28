@@ -1,4 +1,4 @@
-<!-- otea-es source=87b614276877 sections=29c3cd,805173,eee46f,6ad98c,9c4a03,1a79d6,3ff186,75e2ee,c99c51,b0d7d3 -->
+<!-- otea-es source=e47301ef6264 sections=29c3cd,805173,eee46f,3d59d5,9c4a03,87cd7c,3ff186,75e2ee,c99c51,b0d7d3 -->
 # Turnos para tareas pesadas
 
 Varios proyectos trabajando a la vez se disputan el mismo equipo. Con los turnos, una tarea pesada pide lugar antes, espera su turno y se ejecuta cuando hay lugar, y tú ves cuánto se usa de cada cosa. Es un solo interruptor y una sola cola para todo el equipo, entre todos tus proyectos, y viene apagado hasta que lo prendes.
@@ -20,7 +20,7 @@ Mientras los turnos están prendidos, el menú tiene **Recursos** justo encima d
 - **Trabajando**: las tareas que tienen un turno, cada una con su proyecto, lo que pidió y hace cuánto empezó.
 - **Esperan lugar**: las tareas en la cola, en el orden en que pidieron, cada una con el motivo por el que espera.
 
-Un valor que Otea no puede leer dice «sin lectura», nunca cero, y un momento que nadie midió es un hueco en la curva. Mide el servidor del escritorio, cada 5 segundos: sin ningún servidor en marcha, la cola sigue funcionando a partir de los totales del equipo. «Agentes» es lo que corre bajo un turno o bajo una sesión de agente que Otea conoce; todo el resto es «lo demás», y también los programas que viven solo unos segundos.
+Un valor que Otea no puede leer dice «sin lectura», nunca cero, y un momento que nadie midió es un hueco en la curva. Mide el servidor del escritorio, cada 5 segundos: sin ningún servidor en marcha, la cola sigue funcionando a partir de los totales del equipo. «Agentes» es lo que corre bajo un turno o bajo una sesión de agente que Otea conoce; todo el resto es «lo demás». Un programa que empieza y termina entre dos mediciones no aparece en ninguna: en Windows, los que arranca un turno se cuentan igual (Otea pone los programas del turno en un «job» de Windows, que no limita nada); en otros sistemas, o fuera de un turno, quedan en «lo demás».
 
 ## Los dos modos
 
@@ -33,7 +33,11 @@ El modo se cambia en la página, en el equipo o en un teléfono emparejado. Camb
 
 ## Qué espera y por qué
 
-Una tarea empieza cuando lo que pide entra tanto en lo que los turnos en marcha no reservaron como en lo que de verdad está libre. La placa de video es para una tarea a la vez. Una tarea más chica puede pasar a una más grande que no entra; cuando una lleva 10 minutos esperando, se le guarda lugar. La página dice de cada una qué la frena: la placa, el procesador, la memoria, el modo (empieza solo si eliges **Usa todo**) o que se guarda lugar para una tarea que espera hace más.
+Una tarea empieza cuando lo que pide entra tanto en lo que los turnos en marcha no reservaron como en lo que de verdad está libre. La placa de video es para una tarea a la vez. Una tarea más chica puede pasar a una más grande que no entra; cuando una lleva 10 minutos esperando, se le guarda lugar.
+
+Un tamaño, o ninguno, es una estimación, no una necesidad del comando. Cuando no hay ningún turno en marcha, así que ninguno va a devolver lugar, esa tarea empieza con lo que de verdad está libre, nunca menos que una chica (1 núcleo y 1 GB), y la página y `otea run` dicen los números que recibió. Los números que das con `--cpu` y `--ram` son exactos: la tarea espera a que estén libres.
+
+La página dice de cada una qué la frena: la placa, el procesador, la memoria, otros programas (no hay ningún turno en marcha y solo ellos pueden liberarlo), el modo (empieza solo si eliges **Usa todo**), una tarea que pidió antes o que se guarda lugar para una tarea que espera hace más.
 
 ## Liberar un turno
 
