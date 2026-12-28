@@ -13,6 +13,7 @@ import { type App, useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
 import { projectPage } from '../../base.ts';
 import { AskedText, closedNote } from '../../components/Asked.tsx';
+import { Ticked } from '../../components/Ticked.tsx';
 import type { TocaSection } from '../../derive/toca.ts';
 import { agoText, waitedText } from '../../derive/when.ts';
 import { useBeat, useThrottled } from '../../hooks.ts';
@@ -184,8 +185,11 @@ function AwayEntry({
   return (
     <>
       <div className="main-c">
-        <div className="t" data-leaf="" data-title="">
-          <span className="tt">{assistant ? <AskedText text={title} /> : title}</span>
+        {/* A board with no agent says a whole sentence, as its row in that project does. */}
+        <div className={worker ? 't wk' : 't'} data-leaf="" data-title="">
+          <span className="tt">
+            {assistant ? <AskedText text={title} /> : worker ? <Ticked text={title} /> : title}
+          </span>
         </div>
         <div className="m" data-leaf="">
           {/* A request for permission is said, never shown: its command stays in its project. */}

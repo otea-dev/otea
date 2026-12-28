@@ -13,6 +13,13 @@
   font: 400 italic 15px / 1.45 var(--serif);
   color: var(--ink-3);
 }
+.inbox-foot a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.inbox-foot a:hover {
+  color: var(--ink);
+}
 /* ───────── Te toca of every project (#/projects) ───────── */
 .all-bar {
   display: flex;
