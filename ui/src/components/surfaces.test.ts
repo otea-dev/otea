@@ -7,7 +7,7 @@ import { type App, AppTestProvider } from '../app/context.tsx';
 import { workspace } from '../app/workspace.ts';
 import { agent, ago, inMinutes, item, moved, NOW, officialType } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import type { CollectionView, ProjectOverview } from '../types.ts';
+import type { CollectionView } from '../types.ts';
 import { ActivityDrawer } from './ActivityDrawer.tsx';
 import { ConnectDialog, ConnectView } from './ConnectDialog.tsx';
 import { LandsAs, previewBlock } from './LandsAs.tsx';

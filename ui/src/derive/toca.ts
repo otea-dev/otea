@@ -2,7 +2,6 @@ import { positionOf } from '../../../src/core/board/engine.ts';
 import { legacyAsks } from '../../../src/core/board/questions.ts';
 import { boardThen } from '../../../src/core/board/then.ts';
 import { isStuck, landingWaitsForPerson, waitsForPerson } from '../../../src/core/waiting.ts';
-import { activeLease } from '../active-lease.ts';
 import type { FeedEvent } from '../activity.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import type { Agent } from '../presence.ts';

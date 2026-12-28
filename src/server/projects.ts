@@ -1,4 +1,4 @@
-import { basename, join, relative } from 'node:path';
+import { basename, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
 import { syncBoardPresets } from '../app/boards.ts';
