@@ -1,10 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { pendingOf } from '../app/pending.ts';
-import { seeAgent } from '../app/presence.ts';
+import { noteHarness, seeAgent } from '../app/presence.ts';
 import { askQuestion } from '../app/questions.ts';
 import { publishAs } from '../app/testing.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
@@ -170,7 +171,12 @@ describe('the agents of a project, as the switcher says them', () => {
   // P6-F1: an agent whose lease ran out is `away` in the API and was dropped here, so «Todos los
   // proyectos» lost it while its own project listed it. It stays, with the same status, while it
   // has an item stuck; an away agent that left nothing behind is still left out.
-  it('keeps an away agent that left an item stuck, and leaves out one that left nothing', () => {
+  // «Ausente» is only of a session known to have ended (0.37 review): with its session open or
+  // unknown the agent is «sin noticias», as the item's row and the project's own menu say it.
+  it.each([
+    { session: 'unknown', says: 'silent' },
+    { session: 'closed', says: 'away' },
+  ])('keeps an agent that left an item stuck, session $session, as $says', ({ session, says }) => {
     const project = memoryProject();
     addCollection(project, { name: 'tasks' });
     const { id } = createItem(project, {
@@ -183,7 +189,13 @@ describe('the agents of a project, as the switcher says them', () => {
     seeAgent(project.db, { agent: 'claude', channel: 'cli', call: true }, past);
     seeAgent(project.db, { agent: 'ghost', channel: 'cli', call: true }, past);
     claimItem(project, { id, actor: bot, ttlMs: 1 }, past);
+    if (session === 'closed') {
+      // Its harness is a process that already exited.
+      const { pid } = spawnSync(process.execPath, ['-e', '']);
+      noteHarness(project.db, 'claude', pid, past, true, Date.parse(past()));
+    }
 
-    expect(countsOf(project).agents).toEqual([{ name: 'claude', status: 'away', holding: 0 }]);
+    // Only the one that left something stuck is listed.
+    expect(countsOf(project).agents).toEqual([{ name: 'claude', status: says, holding: 0 }]);
   });
 });
