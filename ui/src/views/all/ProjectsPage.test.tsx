@@ -40,7 +40,9 @@ describe('a project with only notices of agents you did not start', () => {
 describe('the agents of each project', () => {
   it('says a quiet one is without news, as its stuck row does, never «ausente»', () => {
     setLanguage('es');
-    const html = render([project({ agents: [{ name: 'kiln', status: 'silent', holding: 0 }] })]);
+    const html = render([
+      project({ agents: [{ name: 'kiln', status: 'silent', holding: 0, noNews: true }] }),
+    ]);
     expect(html).toContain('>sin noticias<');
     expect(html).not.toContain('ausente');
   });

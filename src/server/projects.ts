@@ -87,7 +87,14 @@ export type ProjectOverview = {
   unavailable?: string;
 };
 
-export type AgentGlimpse = { name: string; status: AgentStatus; holding: number };
+// `noNews`: it left an item stuck and its session is not known to have ended («sin noticias»), which
+// is not the plain `silent` of an agent that says nothing for a while («sin novedades»).
+export type AgentGlimpse = {
+  name: string;
+  status: AgentStatus;
+  holding: number;
+  noNews?: true;
+};
 
 // `aboutTitle`: the title of the item a question is about, which a page holding no items of that
 // project cannot read, so its row names it as the project's own Te toca does.
@@ -260,11 +267,12 @@ export function countsOf(project: Project, link?: ReturnType<LinkOf>): Counts {
     agents: listAgents(project.db)
       .filter((agent) => agent.role !== 'assistant' && agent.role !== 'refiner')
       .filter((agent) => agent.status !== 'away' || leftStuck.has(agent.name))
-      .map((agent) => ({
-        name: agent.name,
-        status: agent.status === 'away' && !ended.has(agent.name) ? 'silent' : agent.status,
-        holding: agent.holding.length,
-      })),
+      .map((agent): AgentGlimpse => {
+        const each = { name: agent.name, holding: agent.holding.length };
+        return agent.status === 'away' && !ended.has(agent.name)
+          ? { ...each, status: 'silent', noNews: true }
+          : { ...each, status: agent.status };
+      }),
     open: open.length,
   };
 }

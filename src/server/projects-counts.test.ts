@@ -244,6 +244,8 @@ describe('the agents of a project, as the switcher says them', () => {
     }
 
     // Only the one that left something stuck is listed.
-    expect(countsOf(project).agents).toEqual([{ name: 'claude', status: says, holding: 0 }]);
+    expect(countsOf(project).agents).toEqual([
+      { name: 'claude', status: says, holding: 0, ...(says === 'silent' && { noNews: true }) },
+    ]);
   });
 });

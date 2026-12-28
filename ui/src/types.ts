@@ -516,7 +516,12 @@ export type ProjectOverview = {
   unavailable?: string;
 };
 
-export type ProjectAgent = { name: string; status: AgentStatus; holding: number };
+export type ProjectAgent = {
+  name: string;
+  status: AgentStatus;
+  holding: number;
+  noNews?: true;
+};
 
 export type GateKind = 'hard' | 'soft';
 
