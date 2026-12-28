@@ -17,7 +17,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { processAlive } from '../app/presence.ts';
 import { openProject } from '../app/project.ts';
 import { setTurns, turnsPath } from '../app/turns.ts';
-import { until } from './testing.ts';
+import { systemTurns } from '../app/turns-computer.ts';
+import { cliAt, until } from './testing.ts';
 
 // otea run as real processes: what passes through it, one holder of the card among many, and what is
 // left when something is killed. Every command is a script of this test's own.
@@ -463,6 +464,32 @@ describe('with the switch on', () => {
     const refused = await otea(['run', '--', node, '-e', inner(['--gpu'])]).ended;
     expect(refused.code).toBe(2);
     expect(refused.stderr).toContain('inside a turn without the card');
+  });
+
+  it('says the numbers it got when a size of ours was cut to what is free', async () => {
+    // In this process, so that the computer is the test's: 8 cores, 16 GB, 7 of them free.
+    const turns = {
+      ...systemTurns(),
+      computer: () => ({ cores: 8, ramGb: 16 }),
+      load: async () => ({ cpuBusy: 0, ramFreeGb: 7 }),
+      committable: async () => undefined,
+    };
+    const cli = cliAt(
+      dir,
+      environment() as Record<string, string>,
+      // Were it left waiting, the wait ends here and not with the tests' worker.
+      AbortSignal.timeout(30_000),
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { turns },
+    );
+    const run = await cli('run', '--size', 'large', '--', node, '-e', '');
+    expect(run.code, run.err).toBe(0);
+    expect(run.err).toContain('starting with 4 cores, 5 GB');
+    expect(run.err).toContain('asked for 4 cores, 8 GB');
+    expect(rows()).toMatchObject([{ cpu: 4, ram: 5 }]);
   });
 
   it('refuses at once what this computer can never give, with the numbers', async () => {

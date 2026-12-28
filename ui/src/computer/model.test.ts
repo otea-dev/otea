@@ -107,6 +107,14 @@ describe('the words', () => {
       'pide 12 GB y en este modo los turnos llegan hasta 8 GB: espera a que elijas «Usa todo»',
     );
     expect(said('kept')).toBe('se está guardando lugar para una tarea que espera hace más');
+    // Going after one that asked first is no 10-minute rule, and other programs are no queue.
+    expect(said('behind')).toBe('va después de una tarea que pidió antes');
+    expect(said('ram_others', { needs: 16, has: 11 })).toBe(
+      'pide 16 GB y ahora se pueden dar 11 GB: espera a que otros programas liberen memoria',
+    );
+    expect(said('cpu_others', { needs: 4, has: 1 })).toBe(
+      'pide 4 núcleos y ahora se puede dar 1 núcleo: espera a que otros programas liberen el procesador',
+    );
     expect(said(null)).toBe('sin decidir todavía');
     expect(whyText({ ...waiting, why: 'card' }, 'present', null)).toBe(
       'espera la placa, que la tiene otra tarea',
