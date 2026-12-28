@@ -21,6 +21,8 @@ import { listItems, systemClock } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import { paperworkOf } from './paperwork.ts';
 import { listAgents } from './presence.ts';
+import type { Env } from './project.ts';
+import { turnsAreOn } from './turns.ts';
 
 // A project as the prompts read it: its folder too, when known.
 type Place = Context & { root?: string };
@@ -115,11 +117,15 @@ export function promptFacts(ctx: Place, moment: PromptKind, now = systemClock): 
 // What the assistant's text is filled with for this project: whether the setting lets it start
 // agents, and whether the project already has a board of its own (then its text has no onboarding:
 // drafting the boards with the person is what an assistant does first only where there are none).
-export function assistantFacts(ctx: Context): Pick<RoleFacts, 'agents' | 'ownBoards' | 'max'> {
+export function assistantFacts(
+  ctx: Context,
+  env: Env = process.env,
+): Pick<RoleFacts, 'agents' | 'ownBoards' | 'max' | 'turns'> {
   return {
     agents: assistantAgents(ctx),
     ownBoards: hasOwnBoards(ctx),
     max: assistantAgentsMax(ctx),
+    ...(turnsAreOn(env) ? { turns: true } : {}),
   };
 }
 
@@ -134,7 +140,13 @@ export function promptKindOf(ctx: Context): Moment {
 }
 
 // The text to paste for a moment, in the language asked.
-export function promptFor(ctx: Place, moment: Moment, lang: Lang, now = systemClock): string {
-  if (moment === 'assistant') return rolePrompt('assistant', lang, assistantFacts(ctx));
+export function promptFor(
+  ctx: Place,
+  moment: Moment,
+  lang: Lang,
+  now = systemClock,
+  env: Env = process.env,
+): string {
+  if (moment === 'assistant') return rolePrompt('assistant', lang, assistantFacts(ctx, env));
   return agentPrompt(moment, lang, promptFacts(ctx, moment, now));
 }

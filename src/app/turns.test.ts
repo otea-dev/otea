@@ -9,6 +9,7 @@ import {
   lookTurn,
   newTicket,
   noteChild,
+  PLACE_KEPT_MS,
   readTurns,
   setTurns,
   type TurnRequest,
@@ -153,6 +154,37 @@ describe('the queue', () => {
     expect(await second.look()).toBe('waiting: card');
     endTurn(first.db, first.ticket, now);
     expect(await second.look()).toBe('running');
+  });
+
+  it('gives one that left and asks again its place, once, and only for a few minutes', async () => {
+    const holder = await asker(1, { gpu: true });
+    expect(await holder.look()).toBe('running');
+    const ask = async (pid: number, again: string) => {
+      const who = await asker(pid, { gpu: true, again });
+      await who.look();
+      return who;
+    };
+    const cut = await ask(2, 'same');
+    const later = await ask(3, 'other');
+    endTurn(cut.db, cut.ticket, now);
+    // Asked again twice: the place is one.
+    const back = await ask(4, 'same');
+    const twice = await ask(5, 'same');
+    endTurn(holder.db, holder.ticket, now);
+    expect(await twice.look()).toBe('waiting: card');
+    expect(await later.look()).toBe('waiting: card');
+    expect(await back.look()).toBe('running');
+
+    // Asked again too long after it left: it goes behind one that came meanwhile.
+    endTurn(later.db, later.ticket, now);
+    const meanwhile = await ask(6, 'meanwhile');
+    now += PLACE_KEPT_MS + 1000;
+    for (const each of [back, twice, meanwhile]) await each.look();
+    const late = await ask(7, 'other');
+    endTurn(twice.db, twice.ticket, now);
+    endTurn(back.db, back.ticket, now);
+    expect(await late.look()).toBe('waiting: card');
+    expect(await meanwhile.look()).toBe('running');
   });
 
   it('frees the card of one that died while it held it, before its command was noted', async () => {

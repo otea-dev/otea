@@ -68,6 +68,18 @@ export const TURNS_MIGRATIONS = [
   ALTER TABLE requests ADD COLUMN reason_needs REAL;
   ALTER TABLE requests ADD COLUMN reason_has REAL;
   `,
+  // The place of one that left the queue without getting in, kept for a while for the same request
+  // asking again (`again`: a hash of what was asked, never the words of it).
+  `
+  ALTER TABLE requests ADD COLUMN again TEXT;
+  CREATE TABLE places (
+    request INTEGER PRIMARY KEY,
+    again TEXT NOT NULL,
+    asked INTEGER NOT NULL,
+    waited INTEGER NOT NULL,
+    left_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export type TurnsSettings = { enabled: boolean; mode: Mode };
@@ -98,7 +110,11 @@ export type RequestRow = {
   used_at: number | null;
   reason_needs: number | null;
   reason_has: number | null;
+  again: string | null;
 };
+
+// A place kept in the queue: the order it had (`request`), when it asked and how long it waited.
+export type PlaceRow = { request: number; asked: number; waited: number };
 
 // A process seen under a running turn, and when last.
 export type MemberRow = { pid: number; start: number | null; seen: number };
@@ -179,13 +195,18 @@ export type NewRequest = Pick<
   | 'waited'
   | 'pid'
   | 'pid_start'
->;
+  | 'again'
+> & {
+  // The order of a place taken back; without one it goes last.
+  id?: number;
+};
 
 export function insertRequest(db: DatabaseSync, row: NewRequest): void {
   db.prepare(
-    `INSERT INTO requests (token, project, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)`,
+    `INSERT INTO requests (id, token, project, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat, again)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`,
   ).run(
+    row.id ?? null,
     row.token,
     row.project,
     row.label,
@@ -198,7 +219,32 @@ export function insertRequest(db: DatabaseSync, row: NewRequest): void {
     row.pid,
     row.pid_start,
     row.asked,
+    row.again,
   );
+}
+
+// Its time counts from its last sign, not from when somebody found it gone.
+export function insertPlace(db: DatabaseSync, row: RequestRow): void {
+  if (row.again === null) return;
+  db.prepare(
+    'INSERT OR REPLACE INTO places (request, again, asked, waited, left_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(row.id, row.again, row.asked, row.waited, row.beat);
+}
+
+// The oldest place kept for this request, taken (it is given once), after forgetting those kept for
+// longer than `keptMs`, on a clock that may have gone back.
+export function takePlace(
+  db: DatabaseSync,
+  again: string,
+  now: number,
+  keptMs: number,
+): PlaceRow | undefined {
+  db.prepare('DELETE FROM places WHERE abs(? - left_at) > ?').run(now, keptMs);
+  const place = db
+    .prepare('SELECT request, asked, waited FROM places WHERE again = ? ORDER BY request LIMIT 1')
+    .get(again) as PlaceRow | undefined;
+  if (place) db.prepare('DELETE FROM places WHERE request = ?').run(place.request);
+  return place;
 }
 
 export function updateWaiting(

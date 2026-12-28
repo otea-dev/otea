@@ -6,6 +6,7 @@
 // written from the project as it is now (its boards, their agent steps, what waits, who listens).
 // Pure and browser-safe: the server, the CLI and the UI build the same words.
 import type { Lang } from './board/template-words.ts';
+import { ASSISTANT_TURNS } from './turns-words.ts';
 import { type WorkerCopy, workerText } from './worker-text.ts';
 
 export const PROMPT_KINDS = ['join', 'design'] as const;
@@ -242,6 +243,8 @@ export type RoleFacts = {
   direct?: boolean;
   // The most agents that may work at once in the project, when the person set a limit.
   max?: number | undefined;
+  // The person's turns for the computer are on: the assistant is told how heavy work is run.
+  turns?: boolean;
 };
 
 // The project's setting «the assistant may start agents»: yes (it launches them as its text says),
@@ -620,14 +623,16 @@ const MOST_AGENTS = {
 export function rolePrompt(role: Role, lang: Lang, facts: RoleFacts): string {
   const words = ROLE_WORDS[lang];
   if (role === 'assistant') {
-    const { max } = facts;
+    const { max, turns } = facts;
     const lines = withAgentsSetting(
       lang,
       words.assistant(facts.name, facts.ownBoards !== true),
       facts.agents ?? 'yes',
-    ).map((line) =>
-      max !== undefined && line.startsWith('5. ') ? `${line}${MOST_AGENTS[lang](max)}` : line,
-    );
+    ).map((line) => {
+      if (!line.startsWith('5. ')) return line;
+      const most = max === undefined ? '' : MOST_AGENTS[lang](max);
+      return `${line}${most}${turns ? ASSISTANT_TURNS[lang] : ''}`;
+    });
     const as = facts.name ?? (lang === 'es' ? '<nombre>' : '<name>');
     return (facts.direct ? directLines(lang, lines, as) : lines).join('\n');
   }
