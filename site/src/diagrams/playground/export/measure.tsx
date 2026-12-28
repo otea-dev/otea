@@ -2,9 +2,12 @@
 // and stylesheet, drawn out of sight at full size, so that an export breaks a long name where the
 // screen does and leaves each shape the room it leaves there.
 
+import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Box } from '../../../../../ui/src/diagram-live/Box.tsx';
+import { FormText } from '../../../../../ui/src/diagram-live/forms/FormLayer.tsx';
+import type { Text as FormSaid } from '../../../../../ui/src/diagram-live/forms/scene.ts';
 import type { Picture } from '../app/view.ts';
 import { language } from '../seams/words.ts';
 
@@ -96,7 +99,8 @@ function shorten(text: string, room: number, font: Font): string {
   return `${kept.trimEnd()}…`;
 }
 
-export function measureBoxes(picture: Picture): Map<string, Inside> {
+// The canvas's own elements, out of sight and at full size, while they are read.
+function drawnAside<T>(picture: Picture, what: ReactNode, read: (host: HTMLElement) => T): T {
   const host = document.createElement('div');
   host.className = 'dl-root measuring';
   host.setAttribute('aria-hidden', 'true');
@@ -105,28 +109,78 @@ export function measureBoxes(picture: Picture): Map<string, Inside> {
   flushSync(() =>
     root.render(
       <div className="dl-view" data-level="near" data-form={picture.drawn.form}>
-        <div className="dl-world">
-          {picture.drawn.nodes.map((n) => (
-            <Box
-              key={n.id}
-              node={n}
-              at={{ x: 0, y: 0 }}
-              zoneName=""
-              shape={picture.dressed.get(n.id)?.shape}
-              hue={picture.dressed.get(n.id)?.hue}
-              icon={picture.dressed.get(n.id)?.icon}
-              selected={false}
-              near={false}
-              ports={false}
-              renaming={false}
-              pins={undefined}
-              onRenamed={() => {}}
-            />
-          ))}
-        </div>
+        <div className="dl-world">{what}</div>
       </div>,
     ),
   );
+  const out = read(host);
+  root.unmount();
+  host.remove();
+  return out;
+}
+
+export type FormWords = {
+  text: FormSaid;
+  // `named`: the word that names a frame («Loop», «If»).
+  lines: (Words & { font: Font; named?: boolean })[];
+};
+
+// The words of a sequence, a timeline and a comparison that are no box's and no arrow's.
+export function measureForm(picture: Picture): FormWords[] {
+  const texts = picture.scene?.texts ?? [];
+  if (!texts.length) return [];
+  return drawnAside(
+    picture,
+    texts.map((text) => <FormText key={text.key} text={text} />),
+    (host) =>
+      [...host.querySelectorAll<HTMLElement>('.dl-form-text')].map((el, i) => {
+        const text = texts[i] as FormSaid;
+        const base = el.getBoundingClientRect();
+        const lines = [...el.querySelectorAll<HTMLElement>('p > b, p > span')].flatMap((part) => {
+          const style = getComputedStyle(part);
+          const font: Font = {
+            family: 'serif',
+            size: Number.parseFloat(style.fontSize),
+            weight: Number.parseFloat(style.fontWeight),
+            italic: style.fontStyle === 'italic',
+          };
+          const ascent = ascentOf(font);
+          return linesOf(part).map((line) => ({
+            text: line.text,
+            x: text.rect.x + line.rect.x - base.x,
+            y: text.rect.y + line.rect.y - base.y + ascent,
+            width: line.rect.width,
+            font,
+            named: part.tagName === 'B',
+          }));
+        });
+        return { text, lines };
+      }),
+  );
+}
+
+export function measureBoxes(picture: Picture): Map<string, Inside> {
+  const boxes = picture.drawn.nodes.map((n) => (
+    <Box
+      key={n.id}
+      node={n}
+      at={{ x: 0, y: 0 }}
+      zoneName=""
+      shape={picture.dressed.get(n.id)?.shape}
+      hue={picture.dressed.get(n.id)?.hue}
+      icon={picture.dressed.get(n.id)?.icon}
+      selected={false}
+      near={false}
+      ports={false}
+      renaming={false}
+      pins={undefined}
+      onRenamed={() => {}}
+    />
+  ));
+  return drawnAside(picture, boxes, (host) => readBoxes(picture, host));
+}
+
+function readBoxes(picture: Picture, host: HTMLElement): Map<string, Inside> {
   const out = new Map<string, Inside>();
   for (const el of host.querySelectorAll<HTMLElement>('.dl-box')) {
     const id = el.dataset.id as string;
@@ -188,7 +242,5 @@ export function measureBoxes(picture: Picture): Map<string, Inside> {
     }
     out.set(id, read);
   }
-  root.unmount();
-  host.remove();
   return out;
 }

@@ -3,14 +3,14 @@
 
 import type { Hue } from '../../../../../src/core/diagram-look.ts';
 import { ICON_SET } from '../../../../../ui/src/diagram-live/icons.ts';
-import { outlineOf } from '../../../../../ui/src/diagram-live/looks.ts';
 import type { DrawnEdge, DrawnNode, Point } from '../../../../../ui/src/diagram-live/model.ts';
 import { groundOf } from '../../../../../ui/src/diagram-live/route.ts';
-import { BOX, type Picture } from '../app/view.ts';
+import { outlineAt, type Picture } from '../app/view.ts';
 import type { OnRoute } from '../play/on-route.ts';
 import { pointAt } from '../play/path.ts';
 import type { Frame } from '../play/timeline.ts';
-import { type Font, type Inside, widthOf } from './measure.tsx';
+import { formGroundOps, formNameOps, formShapeOps, formWordOps } from './form.ts';
+import { type Font, type FormWords, type Inside, widthOf } from './measure.tsx';
 import { circle, type Op, rounded } from './ops.ts';
 import { mix, type Paint } from './palette.ts';
 
@@ -28,13 +28,42 @@ const ZONE: Font = { family: 'serif', size: 17, weight: 400, italic: true };
 const COUNT: Font = { family: 'mono', size: 11, weight: 400 };
 const CAPTION: Font = { family: 'serif', size: 18, weight: 440 };
 
+// The words of an arrow are bigger in a form (forms.css).
+const labelFont = (picture: Picture): Font => (picture.drawn.form ? { ...LABEL, size: 15 } : LABEL);
+
+// An arrow's words as they are written: the lines a sequence breaks them into, where they start and
+// what each takes.
+function wordsOf(picture: Picture, e: DrawnEdge) {
+  const route = picture.routes.get(e.id);
+  if (!route || !e.label) return undefined;
+  const at = picture.labels.get(e.id) ?? route.label;
+  const lines = route.lines ?? [e.label];
+  const step = route.lines ? (route.lineHeight ?? 0) : 0;
+  const font = labelFont(picture);
+  return {
+    start: route.anchor === 'start',
+    x: at.x,
+    y: at.y + 4 - (Math.max(1, lines.length) - 1) * (step / 2),
+    step,
+    font,
+    lines: lines.map((text) => ({ text, wide: widthOf(text, font) })),
+  };
+}
+
 // The picture's own measure, with room for a route's words when it has any.
 export function boundsOf(picture: Picture, captions: boolean) {
   const rects = [...[...picture.boxes.values()].map(groundOf), ...picture.zones.values()];
-  for (const [id, at] of picture.labels) {
-    const text = picture.drawn.edges.find((e) => e.id === id)?.label ?? '';
-    const w = widthOf(text, LABEL) + 8;
-    rects.push({ x: at.x - w / 2, y: at.y - 9, w, h: 18 });
+  if (picture.scene) rects.push(picture.scene.bounds);
+  for (const e of picture.drawn.edges) {
+    const words = wordsOf(picture, e);
+    if (!words) continue;
+    const w = Math.max(...words.lines.map((l) => l.wide)) + 8;
+    rects.push({
+      x: words.start ? words.x - 4 : words.x - w / 2,
+      y: words.y - 13,
+      w,
+      h: 18 + (words.lines.length - 1) * words.step,
+    });
   }
   for (const route of picture.routes.values())
     for (const p of route.points) rects.push({ x: p.x, y: p.y, w: 0, h: 0 });
@@ -50,7 +79,12 @@ export function boundsOf(picture: Picture, captions: boolean) {
 }
 
 export function zoneOps(picture: Picture, paint: Paint): { ground: Op[]; names: Op[] } {
-  const { drawn, zones, zoneHues } = picture;
+  const { drawn, zones, zoneHues, scene } = picture;
+  if (scene)
+    return {
+      ground: formGroundOps(picture, scene, paint),
+      names: formNameOps(picture, scene, paint),
+    };
   const parent = new Map(drawn.zones.map((z) => [z.id, z.parent]));
   const held = new Map<string, number>();
   for (const n of drawn.nodes) {
@@ -128,31 +162,36 @@ export function edgeOps(picture: Picture, e: DrawnEdge, paint: Paint): { line: O
       width: dotted ? (look?.thick ? 3.2 : 1.8) : width,
       dash,
     },
-    { k: 'path', d: route.head, stroke: color, width },
+    // a closed head is a solid one: a message that waits for its answer
     {
+      k: 'path',
+      d: route.head,
+      stroke: color,
+      width,
+      ...(route.head.endsWith('Z') ? { fill: color } : {}),
+    },
+  ];
+  // In a form an arrow has no ring where it leaves.
+  if (!picture.drawn.form)
+    line.push({
       k: 'path',
       d: circle(start.x, start.y, 2.6),
       fill: paint('var(--ground)'),
       stroke: color,
       width: hue ? 1.5 : 1.25,
-    },
-  ];
-  const at = picture.labels.get(e.id) ?? route.label;
-  const words: Op[] = e.label
-    ? [
-        {
-          k: 'text',
-          x: at.x,
-          y: at.y + 4,
-          text: e.label,
-          font: LABEL,
-          anchor: 'middle',
-          fill: hue ? paint('var(--hue-ink)', hue) : paint('var(--ink-2)'),
-          halo: { color: paint('var(--ground)'), width: 8 },
-          wide: widthOf(e.label, LABEL),
-        },
-      ]
-    : [];
+    });
+  const said = wordsOf(picture, e);
+  const words: Op[] = (said?.lines ?? []).map((l, i) => ({
+    k: 'text',
+    x: said?.x ?? 0,
+    y: (said?.y ?? 0) + i * (said?.step ?? 0),
+    text: l.text,
+    font: said?.font ?? LABEL,
+    ...(said?.start ? {} : { anchor: 'middle' as const }),
+    fill: hue ? paint('var(--hue-ink)', hue) : paint('var(--ink-2)'),
+    halo: { color: paint('var(--ground)'), width: 8 },
+    wide: l.wide,
+  }));
   return { line, words };
 }
 
@@ -176,7 +215,7 @@ function boxOps(
   const look = picture.dressed.get(node.id);
   const hue: Hue | undefined = look?.hue;
   const shape = look?.shape;
-  const { outline, face, detail } = outlineOf(node.kind, shape);
+  const { outline, face, detail } = outlineAt(picture, node);
   const foreign = node.kind === 'external' && (shape === undefined || shape === 'rounded');
   const fill = hue ? 'var(--hue-fill)' : 'var(--sheet)';
   const edge = hue ? mix('var(--hue-edge)', 55, 'var(--rule-2)') : 'var(--rule-2)';
@@ -297,7 +336,7 @@ export function iconSpot(picture: Picture, moment: Moment): Point | undefined {
   if (leg) return pointAt(leg.trail, icon.p);
   const step = moment.on.route.steps[icon.leg + (icon.p > 0.5 ? 1 : 0)];
   const box = step && picture.boxes.get(step.box);
-  return box ? { x: box.x + BOX.w / 2, y: box.y } : undefined;
+  return box ? { x: box.x + box.w / 2, y: box.y } : undefined;
 }
 
 // What moves over the drawing: the lit way, the quiet ring, the traveller.
@@ -311,17 +350,15 @@ export function travelOps(
   if (frame.pulse) {
     const id = on.route.steps[frame.pulse.step]?.box ?? '';
     const box = picture.boxes.get(id);
-    if (box) {
+    const node = picture.drawn.nodes.find((x) => x.id === id);
+    if (box && node) {
       const { p } = frame.pulse;
-      const { outline } = outlineOf(
-        picture.drawn.nodes.find((x) => x.id === id)?.kind,
-        picture.dressed.get(id)?.shape,
-      );
+      const { outline } = outlineAt(picture, node);
       const grow = 1 + 0.16 * p;
       over.push({
         k: 'group',
-        x: box.x + (BOX.w / 2) * (1 - grow),
-        y: box.y + (BOX.h / 2) * (1 - grow) * 2.4,
+        x: box.x + (box.w / 2) * (1 - grow),
+        y: box.y + (box.h / 2) * (1 - grow) * 2.4,
         ops: [
           {
             k: 'group',
@@ -411,13 +448,18 @@ function captionOps(
   ];
 }
 
-export type SceneOptions = { background: boolean; moment?: Moment | undefined };
+export type SceneOptions = {
+  background: boolean;
+  moment?: Moment | undefined;
+  // A form's dates, rows, headings, frames and notes, as measured.
+  form?: readonly FormWords[] | undefined;
+};
 
 export function sceneOf(
   picture: Picture,
   inside: ReadonlyMap<string, Inside>,
   paint: Paint,
-  { background, moment }: SceneOptions,
+  { background, moment, form }: SceneOptions,
 ): Scene {
   const captions = !!moment?.on.route.steps.some((s) => s.text);
   const bounds = boundsOf(picture, captions);
@@ -426,6 +468,7 @@ export function sceneOf(
     ops.push({ k: 'ground', ...bounds, fill: paint('var(--ground)'), dot: paint('var(--dot)') });
   const zones = zoneOps(picture, paint);
   ops.push(...zones.ground);
+  if (picture.scene) ops.push(...formShapeOps(picture.scene, paint));
   const words: Op[] = [];
   for (const e of picture.drawn.edges) {
     const drawn = edgeOps(picture, e, paint);
@@ -443,6 +486,7 @@ export function sceneOf(
       ops: boxOps(picture, n, inside.get(n.id), paint, lit),
     });
   }
+  ops.push(...formWordOps(form ?? [], paint));
   ops.push(...travel.over);
   if (moment) ops.push(...captionOps(bounds, moment, paint));
   return { ...bounds, ops };

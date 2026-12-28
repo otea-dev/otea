@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { pictureOf } from '../../../site/src/diagrams/playground/app/view.ts';
 import { writeShared } from '../../../site/src/diagrams/playground/format/diagram.ts';
 import { openText } from '../../../site/src/diagrams/playground/format/open.ts';
+import { t } from '../../../site/src/diagrams/playground/seams/words.ts';
 import { readDiagramDoc } from '../../../src/core/diagram.ts';
+import { es } from '../i18n/es.ts';
 import { formBoxes, formScene } from './forms/form.ts';
 import { drawn } from './model.ts';
 
@@ -82,6 +84,11 @@ describe.each([
   it('is still that form in the file it hands out', () => {
     expect(appPlaces(JSON.parse(writeShared(opened(file))))).toEqual(appPlaces(file));
   });
+});
+
+it('names a frame with the words the app names it with', () => {
+  for (const word of ['loop', 'either', 'optional', 'together', 'or', 'and'] as const)
+    expect(t(`live.frame.${word}`)).toBe(es[`live.frame.${word}`]);
 });
 
 it('a flow has no form', () => {
