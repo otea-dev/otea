@@ -1,12 +1,18 @@
 // The issue of a report, in the owner's language. Every word the client sent stands inside code,
 // where GitHub makes no mention, no link, no picture, no HTML and no closing of another issue.
 
-import type { Kind, Report } from './report.ts';
+import type { Kind, Place, Report } from './report.ts';
 
 const KIND: Record<Kind, string> = {
   bug: 'error',
   suggestion: 'sugerencia',
   comment: 'comentario',
+};
+
+const PLACE: Record<Place, string> = {
+  app: 'escritorio',
+  browser: 'navegador',
+  phone: 'teléfono',
 };
 
 const WARNING =
@@ -46,6 +52,7 @@ export const inertTitle = (title: string) => title.replace(/[@#]/g, '$&\u200b');
 
 export function labelsOf(report: Report, name: string): string[] {
   const labels = [KIND[report.kind], `de:${name}`];
+  if (report.from) labels.push(`desde:${PLACE[report.from]}`);
   if (report.data?.version) labels.push(`version:${report.data.version}`);
   return labels;
 }
@@ -55,6 +62,7 @@ function table(report: Report, name: string): string {
     ['Tipo', KIND[report.kind]],
     ['De', name],
   ];
+  if (report.from) rows.push(['Desde', PLACE[report.from]]);
   const data = report.data;
   for (const [key, label] of [
     ['version', 'Versión'],

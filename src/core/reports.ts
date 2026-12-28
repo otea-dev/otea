@@ -5,6 +5,10 @@
 export const REPORT_KINDS = ['bug', 'suggestion', 'comment'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
+// Where the person sends it from, as this computer's server tells it (app/report-data.ts).
+export const REPORT_PLACES = ['app', 'browser', 'phone'] as const;
+export type ReportPlace = (typeof REPORT_PLACES)[number];
+
 export const REPORT_LIMITS = {
   body: 1024 * 1024,
   text: 8000,
@@ -24,6 +28,7 @@ export type ReportPicture = { data: string; marks?: ReportMark[] | undefined };
 export type ReportContent = {
   kind: ReportKind;
   text: string;
+  from?: ReportPlace | undefined;
   pictures?: ReportPicture[] | undefined;
   // With `kind: 'bug'` only.
   data?:
@@ -39,11 +44,12 @@ export type ReportContent = {
 
 // The one reading every surface has of the invitation. `available` is false while this Otea has no
 // service to send to: nothing of reports is shown then. `revoked`: the service said the code no
-// longer works, so the button goes until a new one is saved.
+// longer works, so the button goes until a new one is saved. `from`: what a report sent by whoever
+// asks says of where it was sent from.
 export type ReportsState =
   | { available: false }
   | { available: true; invited: false; revoked?: true }
-  | { available: true; invited: true; name: string };
+  | { available: true; invited: true; name: string; from: ReportPlace };
 
 export type ReportDraft = ReportContent & { key: string };
 

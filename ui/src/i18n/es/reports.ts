@@ -69,6 +69,7 @@ export const reports = {
   'report.news.updated': 'Otea {version} incluye algo que reportaste',
   'report.news.go': 'Ver',
   'report.as': 'Va con tu invitación, a nombre de {name}.',
+  'report.from': 'Dice también desde dónde lo envías: {from}.',
   'report.back': 'Volver',
   'report.submit': 'Enviar',
   'report.sending': 'Enviando',

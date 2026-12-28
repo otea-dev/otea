@@ -159,7 +159,13 @@ describe('the invitation', () => {
     expect((await invite()).body).toEqual({ outcome: 'saved', name: 'Ana' });
     expect(seen.at(-1)?.authorization).toBe(`Bearer ${CODE}`);
     const answers = JSON.stringify([await state(), await draft()]);
-    expect(await state()).toEqual({ available: true, invited: true, name: 'Ana' });
+    expect(await state()).toEqual({
+      available: true,
+      invited: true,
+      name: 'Ana',
+      from: 'browser',
+    });
+    expect(await get('', 'phone')).toMatchObject({ from: 'phone' });
     expect(answers).not.toContain(CODE);
     // The only file that holds it is its own.
     const holding = readdirSync(home, { recursive: true, withFileTypes: true })
@@ -338,6 +344,7 @@ describe('sending', () => {
       { ...BUG, kind: 'comment' },
       { ...BUG, text: '   ' },
       { ...BUG, extra: 1 },
+      { ...BUG, from: 'somewhere' },
       { ...BUG, pictures: [{ data: Buffer.from('<svg/>').toString('base64') }] },
       { ...BUG, pictures: Array(3).fill({ data: big.toString('base64') }) },
       { ...BUG, data: { user: 'me' } },

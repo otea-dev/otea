@@ -29,6 +29,7 @@ body. Any other field is refused.
 {
   "kind": "bug",
   "text": "What happened",
+  "from": "app",
   "pictures": [
     { "data": "<base64, no data: prefix>", "marks": [{ "number": 1, "text": "This button" }] }
   ],
@@ -46,6 +47,7 @@ body. Any other field is refused.
 |---|---|
 | `kind` | `bug`, `suggestion` or `comment` |
 | `text` | required, 1 to 8000 characters |
+| `from` | optional: `app`, `browser` or `phone`; a label of the issue |
 | `pictures` | optional, at most 3; PNG, JPEG or WebP, judged by the bytes; at most 512 KiB all together |
 | `pictures[].marks` | optional, at most 20; `number` 1 to 99; `text` 1 to 500 characters, shown on one line |
 | `data` | optional, only with `kind: "bug"`; every field optional |

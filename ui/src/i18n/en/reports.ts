@@ -69,6 +69,7 @@ export const reports = {
   'report.news.updated': 'Otea {version} includes something you reported',
   'report.news.go': 'See',
   'report.as': 'It goes with your invitation, under the name {name}.',
+  'report.from': 'It also says where you send it from: {from}.',
   'report.back': 'Back',
   'report.submit': 'Send',
   'report.sending': 'Sending',

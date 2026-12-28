@@ -387,6 +387,19 @@ describe('the issue', () => {
     ]);
   });
 
+  it('labels where any kind was sent from, and takes no other place', async () => {
+    const { invite, report, github } = await service();
+    const code = await invite('Ana');
+    for (const from of ['app', 'browser', 'phone']) await report(code, { ...comment(from), from });
+    expect(github.issues.map((issue) => issue.labels[2])).toEqual([
+      'desde:escritorio',
+      'desde:navegador',
+      'desde:teléfono',
+    ]);
+    expect(github.issues[2]?.body).toContain('| Desde | teléfono |');
+    expect((await report(code, { ...comment('x'), from: 'de:Otra' })).status).toBe(400);
+  });
+
   it('asks GitHub for a token of the one repository and the two permissions', async () => {
     const { invite, report, github } = await service();
     await report(await invite('Ana'), comment('x'));

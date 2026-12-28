@@ -3,6 +3,7 @@
 // a user, a project or an item.
 import os from 'node:os';
 import type { ViewName } from '../core/fault.ts';
+import type { ReportPlace } from '../core/reports.ts';
 import { errorLines } from './fault-log.ts';
 
 export type ReportData = {
@@ -39,6 +40,10 @@ function computer(): string {
 const phoneSystem = (userAgent: string): string =>
   /Android/.test(userAgent) ? 'Android' : /iPhone|iPad/.test(userAgent) ? 'iOS' : 'unknown';
 
+// Said by any report, not only one of an error: the desktop app, a browser or a phone.
+export const sentFrom = (phone: boolean, userAgent: string): ReportPlace =>
+  phone ? 'phone' : /\bElectron\//.test(userAgent) ? 'app' : 'browser';
+
 const size = (value: number | undefined): number | undefined =>
   value !== undefined && Number.isInteger(value) && value > 0 && value < 100_000
     ? value
@@ -46,7 +51,7 @@ const size = (value: number | undefined): number | undefined =>
 
 export function reportData(ask: ReportAsk): ReportData {
   const version = /^\d+\.\d+\.\d+/.exec(ask.version)?.[0];
-  const kind = ask.phone ? 'phone' : /\bElectron\//.test(ask.userAgent) ? 'app' : 'browser';
+  const kind = sentFrom(ask.phone, ask.userAgent);
   const width = size(ask.width);
   const height = size(ask.height);
   const system = ask.phone ? `${computer()}; phone ${phoneSystem(ask.userAgent)}` : computer();
