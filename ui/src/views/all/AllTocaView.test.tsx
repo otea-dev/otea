@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ago, item, NOW } from '../../derive/fixtures.ts';
+import { agent, ago, item, moved, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { PendingEntry } from '../../pending.ts';
 import { renderIn, testApp } from '../../shell/test-app.ts';
@@ -65,6 +65,15 @@ describe('the order and number of the projects', () => {
     // The same id in two projects is two rows.
     const keys = turns.flatMap((t) => t.sections.flatMap((s) => s.rows.map((r) => r.key)));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  // With no `otea ask`, the project's Te toca still reads a handoff that ends in «?» as a question.
+  it('puts a row in the section that project’s Te toca puts it', () => {
+    const asked = waiting('PED-3', 'review', ago(5), {
+      moves: [moved('PED-3', 'verify', agent('quill'), { reason: '¿Lo publico?' })],
+    } as Partial<WaitingItem>);
+    const turn = turnOf(project('shop', { waiting: [asked] }), NOW);
+    expect(turn.sections.map((each) => each.section)).toEqual(['preguntas']);
   });
 
   it('lists first the project that holds an agent up, keeps that order while you look', () => {
