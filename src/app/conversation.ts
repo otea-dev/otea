@@ -61,6 +61,7 @@ import {
   selectAnswerOf,
   selectDefaultTurn,
   selectKindNews,
+  selectLastAssistantBefore,
   selectLastTraceOf,
   selectLatestUnanswered,
   selectMessage,
@@ -865,6 +866,23 @@ export function linkMessageToItem(
 export function openQuestionsOfTurn(project: Project, root: number): number[] {
   return selectOpenQuestions(project.db)
     .filter((question) => question.root === root)
+    .map(({ id }) => id);
+}
+
+// The assistant's questions that a message of the person's may have answered in their own words: still
+// open, asked before it, and either about an item of the answer's turn or the last thing the
+// assistant said before they wrote. Whether it did is for the assistant to say.
+export function openQuestionsBefore(project: Project, answer: Message): number[] {
+  const { replyTo, links, options } = answer;
+  if (replyTo === null || options.length > 0) return [];
+  if (requireMessage(project, replyTo).author !== 'person') return [];
+  const last = selectLastAssistantBefore(project.db, replyTo);
+  return selectOpenQuestions(project.db)
+    .filter(
+      (question) =>
+        question.id < replyTo &&
+        (question.id === last || question.links.some((item) => links.includes(item))),
+    )
     .map(({ id }) => id);
 }
 

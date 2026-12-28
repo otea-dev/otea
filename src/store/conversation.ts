@@ -375,6 +375,15 @@ export function bumpKindNews(db: DatabaseSync, root: number): void {
 
 // The assistant's questions with options to tap that the person has not answered (no message of
 // theirs replies to it; see isAnswered). Oldest first.
+export function selectLastAssistantBefore(db: DatabaseSync, id: number): number | undefined {
+  const row = db
+    .prepare(
+      `SELECT MAX(id) AS id FROM conversation_messages WHERE author = 'assistant' AND id < ?`,
+    )
+    .get(id) as { id: number | null };
+  return row.id ?? undefined;
+}
+
 export function selectOpenQuestions(db: DatabaseSync): Message[] {
   const rows = db
     .prepare(
