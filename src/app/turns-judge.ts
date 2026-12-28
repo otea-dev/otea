@@ -25,8 +25,13 @@ export type Computer = { cores: number; ramGb: number };
 // is absent, and limits nothing: it is never taken as zero.
 export type Load = { cpuBusy?: number; ramFreeGb?: number };
 
-// A running turn; `used` is what its processes take now, where something measures it.
-export type Holder = Need & { used?: Amount };
+// A running turn; `used` is what its processes take now, where something measures it, and `ageMs` how
+// long it has run.
+export type Holder = Need & { used?: Amount; ageMs?: number };
+
+// How long a turn takes to get to what it uses. Past it, what one that nothing measures takes is in
+// the computer's load already.
+export const SETTLED_MS = 2 * 60_000;
 
 // A waiting request. `id` is the order it asked in; `silent`: it stopped looking.
 export type Candidate = Need & { id: number; waitedMs: number; silent?: boolean };
@@ -121,12 +126,17 @@ function roomFor(computer: Computer, mode: Mode, running: readonly Holder[], loa
     { cpu: 0, ram: 0 },
   );
   // What they reserved and are not known to use yet: it is free now and will not be. Where nothing
-  // measures a turn, all it reserved: it may have only just started.
+  // measures a turn, all it reserved while it is starting; then what it uses is taken to be in the
+  // load, or it would be counted there and here for as long as it runs. Its reservation is its own
+  // all along, in the first account.
   const coming = running.reduce(
-    (sum, turn) => ({
-      cpu: sum.cpu + Math.max(0, turn.cpu - (turn.used?.cpu ?? 0)),
-      ram: sum.ram + Math.max(0, turn.ram - (turn.used?.ram ?? 0)),
-    }),
+    (sum, turn) => {
+      if (turn.used === undefined && (turn.ageMs ?? 0) >= SETTLED_MS) return sum;
+      return {
+        cpu: sum.cpu + Math.max(0, turn.cpu - (turn.used?.cpu ?? 0)),
+        ram: sum.ram + Math.max(0, turn.ram - (turn.used?.ram ?? 0)),
+      };
+    },
     { cpu: 0, ram: 0 },
   );
   const reserved = minus(minus(whole(computer), keptFor(computer, mode)), taken);
