@@ -1269,6 +1269,15 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* A question, a stuck item or one set aside: the action leads, as on the desk; the request and the
           checklists stand under it. */}
         {leadsWithActs ? actsNode : null}
+        {/* What the holder left for whoever takes it over, where the person decides who does. */}
+        {item.progress ? (
+          <section className="p-part" data-c data-key="progress" data-guide="progress">
+            <Lab x={agoText(item.progress.at, now)}>
+              {t('sheet.progress', { agent: item.progress.by })}
+            </Lab>
+            <Quote text={item.progress.text} />
+          </section>
+        ) : null}
         {p.request || shown?.asked ? (
           <Fold
             label={t('iv2.asked')}
@@ -1287,14 +1296,6 @@ export function PhoneItem(p: PhoneItemProps) {
           </Fold>
         ) : null}
         {p.checks}
-        {item.progress ? (
-          <section className="p-part" data-c data-key="progress" data-guide="progress">
-            <Lab x={agoText(item.progress.at, now)}>
-              {t('sheet.progress', { agent: item.progress.by })}
-            </Lab>
-            <Quote text={item.progress.text} />
-          </section>
-        ) : null}
         {leave && roundNotes.length ? (
           <section className="p-part p-notes" data-c>
             <Lab x={<span className="you">{`${noteWords.count} · ${noteWords.state}`}</span>}>
