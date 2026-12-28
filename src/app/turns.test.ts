@@ -483,7 +483,7 @@ describe('the queue', () => {
     expect(commitReads).toBe(1);
     endTurn(first.db, first.ticket, now);
     commit = 2;
-    expect(await second.look()).toBe('waiting: ram');
+    expect(await second.look()).toBe('waiting: ram_others');
     commit = 30;
     now += 30_000;
     expect(await second.look()).toBe('running');
@@ -497,13 +497,13 @@ describe('a size of ours, when the computer has less', () => {
 
   it('enters with what is there, and the row says those numbers', async () => {
     load = { cpuBusy: 0, ramFreeGb: 13 };
-    const estimate = { cpu: 8, ram: 16, least: { cpu: 1, ram: 1 } };
+    const estimate = { cpu: 4, ram: 16, least: { cpu: 1, ram: 1 } };
     const first = await asker(1, estimate);
     const second = await asker(2, estimate);
     expect(await first.look()).toBe('running');
     expect(await second.look()).toBe('waiting: ram');
     const state = await readTurns(env, first.system);
-    expect(state.working.map(({ cpu, ram }) => ({ cpu, ram }))).toEqual([{ cpu: 8, ram: 11 }]);
+    expect(state.working.map(({ cpu, ram }) => ({ cpu, ram }))).toEqual([{ cpu: 4, ram: 11 }]);
     // The one waiting still says what it asks for.
     expect(state.waiting.map(({ ram }) => ram)).toEqual([16]);
   });

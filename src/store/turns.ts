@@ -85,6 +85,11 @@ export const TURNS_MIGRATIONS = [
   `
   ALTER TABLE samples ADD COLUMN covers INTEGER;
   `,
+  // The smallest a request may be cut to where no turn can give it more; NULL: what it asks is exact.
+  `
+  ALTER TABLE requests ADD COLUMN least_cpu REAL;
+  ALTER TABLE requests ADD COLUMN least_ram REAL;
+  `,
 ];
 
 export type TurnsSettings = { enabled: boolean; mode: Mode };
@@ -117,6 +122,8 @@ export type RequestRow = {
   reason_needs: number | null;
   reason_has: number | null;
   again: string | null;
+  least_cpu: number | null;
+  least_ram: number | null;
 };
 
 // A place kept in the queue: the order it had (`request`), when it asked and how long it waited.
@@ -209,6 +216,8 @@ export type NewRequest = Pick<
   | 'pid'
   | 'pid_start'
   | 'again'
+  | 'least_cpu'
+  | 'least_ram'
 > & {
   // The order of a place taken back; without one it goes last.
   id?: number;
@@ -216,8 +225,8 @@ export type NewRequest = Pick<
 
 export function insertRequest(db: DatabaseSync, row: NewRequest): void {
   db.prepare(
-    `INSERT INTO requests (id, token, project, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat, again)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO requests (id, token, project, label, program, cpu, ram, gpu, state, asked, waited, pid, pid_start, beat, again, least_cpu, least_ram)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     row.id ?? null,
     row.token,
@@ -233,6 +242,8 @@ export function insertRequest(db: DatabaseSync, row: NewRequest): void {
     row.pid_start,
     row.asked,
     row.again,
+    row.least_cpu,
+    row.least_ram,
   );
 }
 
@@ -274,10 +285,19 @@ export function updateWaiting(
   ).run(waited, reason, numbers.needs, numbers.has, beat, id);
 }
 
-export function updateStarted(db: DatabaseSync, id: number, waited: number, now: number): void {
+// `given`: what it enters with, where that is less than what it asked for.
+export function updateStarted(
+  db: DatabaseSync,
+  id: number,
+  waited: number,
+  now: number,
+  given?: { cpu: number; ram: number },
+): void {
   db.prepare(
-    "UPDATE requests SET state = 'running', waited = ?, reason = NULL, started = ?, beat = ? WHERE id = ?",
-  ).run(waited, now, now, id);
+    `UPDATE requests SET state = 'running', waited = ?, reason = NULL, started = ?, beat = ?,
+       cpu = coalesce(?, cpu), ram = coalesce(?, ram)
+     WHERE id = ?`,
+  ).run(waited, now, now, given?.cpu ?? null, given?.ram ?? null, id);
 }
 
 export function updateChild(

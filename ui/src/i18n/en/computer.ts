@@ -55,9 +55,17 @@ export const computer = {
     one: 'asks for {needs}: {has} left free',
     other: 'asks for {needs}: {has} left free',
   },
+  'computer.why.cpuOthers': {
+    one: 'asks for {needs} and {has} can be given now: it waits for other programs to free the processor',
+    other:
+      'asks for {needs} and {has} can be given now: it waits for other programs to free the processor',
+  },
+  'computer.why.ramOthers':
+    'asks for {needs} and {has} can be given now: it waits for other programs to free memory',
   'computer.why.mode':
     'asks for {needs} and turns may take {has} in this mode: it waits until you choose "Use everything"',
   'computer.why.modeAll': 'asks for {needs} and turns may take {has}',
+  'computer.why.behind': 'goes after a task that asked before',
   'computer.why.kept': 'room is being kept for a task that has waited longer',
   'computer.left': 'Whoever asked for it is gone; its programs are still running.',
   'computer.free': 'Free the turn',
