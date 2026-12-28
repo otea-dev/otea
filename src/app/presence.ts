@@ -839,6 +839,21 @@ export function renewLeases(db: DatabaseSync, agent: string, now: Clock = system
   }
 }
 
+// What a wait keeps, for an agent that is in `otea run` and so makes no otea call: the harness noted
+// for it is noted as running, and each live lease it holds is extended to a default lease from now,
+// never shortened, and only while it is still the one read (a release or a take since wins). It
+// says nothing of the agent: not seen, not heard, not waiting.
+export function keepHeld(db: DatabaseSync, agent: string, now: Clock = systemClock): void {
+  const at = now();
+  const harness = selectListenerProcesses(db).get(agent)?.harness ?? null;
+  if (harness !== null) beatProcess(db, harness, () => at);
+  const until = leaseExpiry(at, DEFAULT_LEASE_TTL_MS);
+  for (const { id, lease } of selectLeases(db)) {
+    if (activeLease(lease, at)?.holder !== agent || lease.expiresAt >= until) continue;
+    renewLease(db, id, lease, until);
+  }
+}
+
 // Whether every process an agent was heard listening through (its MCP server, its wait) has ended;
 // never for one heard through none.
 function listenersEnded(
