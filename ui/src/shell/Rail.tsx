@@ -77,7 +77,7 @@ type RowProps = {
   pair?: ReactNode;
   // What the pair counts, when its numbers alone do not say (a board's yours / open): the row's tip
   // says it after the label, even unfolded, since the + covers the pair under the pointer.
-  pairTip?: string;
+  pairTip?: string | undefined;
   badge?: { n: number; warn?: boolean };
   plus?: ReactNode;
   // What the row's numbers say in words, after its label («1 pendiente»): its name is its label and
