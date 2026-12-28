@@ -149,6 +149,19 @@
   .back-bar {
     justify-content: space-between;
   }
+  /* the item's page fills the phone: the way back stays above it, and the page starts under it */
+  .app[data-back]:has(.main > .sheet) > .back-bar {
+    position: fixed;
+    z-index: 41;
+    inset: 0 0 auto;
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 16px 0;
+    background: var(--sheet);
+    border-bottom: 1px solid var(--rule);
+  }
+  .app[data-back] .main > .sheet {
+    top: calc(52px + env(safe-area-inset-top, 0px));
+  }
   .all-ph {
     padding-top: 22px;
   }
