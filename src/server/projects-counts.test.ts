@@ -5,6 +5,7 @@ import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { pendingOf } from '../app/pending.ts';
 import { seeAgent } from '../app/presence.ts';
+import { askQuestion } from '../app/questions.ts';
 import { publishAs } from '../app/testing.ts';
 import { instantiate, requireTemplate } from '../core/board/templates.ts';
 import type { Actor } from '../core/item.ts';
@@ -84,6 +85,65 @@ describe('what waits for you that is no item, in a project', () => {
 
   it('has none when nothing asks', () => {
     expect(countsOf(memoryProject()).asking).toEqual([]);
+  });
+});
+
+// 0.37: the page of all projects draws each project's rows without its boards or its history, so
+// what a row says travels with it, read once by the rules `otea pending` reads it by.
+describe('what a row of another project says of an item that waits', () => {
+  it('carries what it asks, since when, who handed it over and its type’s words', () => {
+    const project = memoryProject();
+    addCollection(project, { name: 'tasks' });
+    const def = instantiate(requireTemplate('changes'), 'es', {}, undefined, { keep: true });
+    publishAs(project, def, 'bcam', () => '2026-01-01T09:00:00.000Z');
+    const asked = createItem(
+      project,
+      {
+        collection: def.name,
+        title: 'Two charges',
+        fields: { want: 'x', branch: 'cambio/charges' },
+        actor: { kind: 'human', name: 'fede' },
+      },
+      () => '2026-01-01T10:00:00.000Z',
+    ).id;
+    claimItem(project, { id: asked, actor: bot }, () => '2026-01-01T10:01:00.000Z');
+    askQuestion(
+      project,
+      { id: asked, text: 'Refund today?', options: ['Yes', 'No'], actor: bot, channel: 'cli' },
+      () => '2026-01-01T10:05:00.000Z',
+    );
+    const review = createItem(
+      project,
+      { collection: 'tasks', title: 'Export', fields: { description: 'x' }, actor: bot },
+      () => '2026-01-01T11:00:00.000Z',
+    ).id;
+    moveItem(
+      project,
+      { id: review, to: 'in_progress', actor: bot, channel: 'cli' },
+      () => '2026-01-01T11:00:00.000Z',
+    );
+    moveItem(
+      project,
+      { id: review, to: 'review', actor: bot, channel: 'cli' },
+      () => '2026-01-01T11:01:00.000Z',
+    );
+
+    const counts = countsOf(project);
+    const pending = pendingOf(project);
+
+    expect(counts.waiting.length + counts.asking.length).toBe(pending.count);
+    const row = (id: string) => counts.waiting.find((item) => item.id === id);
+    for (const entry of pending.entries) {
+      expect([row(entry.ref)?.waitsAs, row(entry.ref)?.since]).toEqual([entry.kind, entry.since]);
+    }
+    expect(row(asked)?.asks).toMatchObject({ text: 'Refund today?', options: ['Yes', 'No'] });
+    expect(row(review)?.typeView.states.map(({ name }) => name)).toContain('review');
+    expect(row(review)?.moves.at(-1)).toMatchObject({
+      type: 'transitioned',
+      itemId: review,
+      actor: bot,
+    });
+    expect(row(review)?.enteredAt).toBe('2026-01-01T11:01:00.000Z');
   });
 });
 
