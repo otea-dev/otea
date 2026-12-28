@@ -230,6 +230,15 @@ export const guide = {
   'guide.report.pointsPhone': 'the Panel button, where Send feedback is',
   'guide.report.when': 'Appears when you have an invitation to send feedback.',
 
+  'guide.everywhere.title': 'Your turn, everywhere',
+  'guide.everywhere.body':
+    'Things are on your turn in more than one project now. They are all there together, in the same sections as in each one, and a question is answered in its row.',
+  'guide.everywhere.tip': 'What you open from another project has a way back to the list.',
+  'guide.everywhere.points': 'the “Your turn, everywhere” entry, in the menu',
+  'guide.everywhere.pointsPhone': 'the Panel button, where “Your turn, everywhere” is',
+  'guide.everywhere.ask': 'What is my turn across all my projects?',
+  'guide.everywhere.when': 'Appears when things are on your turn in two projects.',
+
   'guide.language.title': 'Otea’s language',
   'guide.language.body':
     'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',

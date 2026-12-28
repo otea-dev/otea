@@ -73,6 +73,7 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'direct',
   'turns',
   'meter',
+  'everywhere',
 ]);
 
 const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {
@@ -110,7 +111,7 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
           ? key(id, 'tipPhone')
           : key(id, 'tip');
   const points =
-    (id === 'review' || id === 'language' || id === 'report') && place.phone
+    (id === 'review' || id === 'language' || id === 'report' || id === 'everywhere') && place.phone
       ? key(id, 'pointsPhone')
       : id === 'round2' && !place.phone
         ? key(id, 'pointsDesk')

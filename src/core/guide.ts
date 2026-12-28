@@ -58,6 +58,9 @@ export const GUIDE_MOMENTS = [
   // «Enviar comentario» (app/reports.ts), for who has an invitation only: nobody else is told it
   // or finds it on the guide's page (ui/src/guide).
   { id: 'report', group: 'news', version: '0.36.0', rests: 'later' },
+  // «Te toca» of every project (#/projects): told the first time two projects have something that
+  // waits for the person.
+  { id: 'everywhere', group: 'news', version: '0.37.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

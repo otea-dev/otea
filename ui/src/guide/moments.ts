@@ -7,6 +7,7 @@ import type { BoardSummary } from '../board-studio/api.ts';
 import { turnSince } from '../derive/when.ts';
 import { autoLanguageTag } from '../i18n/i18n.ts';
 import { agentsHere, assistantHere } from '../listening.ts';
+import { waitingIn } from '../projects.ts';
 import { roundOf } from '../rounds.ts';
 import type { Route, ViewRoute } from '../selection.ts';
 import { lanesPressed, storedLook } from '../views/hablar/sides-look.ts';
@@ -104,6 +105,10 @@ export type GuideFacts = {
   meterReads: boolean;
   // This computer has an invitation to send reports: the button is there.
   invited: boolean;
+  // There is more than one project, so the list of every project's Te toca has its entry.
+  severalProjects: boolean;
+  // Two projects or more have something that waits for them, as the projects' list says it.
+  twoWaiting: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -428,6 +433,16 @@ export const MOMENTS: readonly Moment[] = [
     // The assistant is told nothing of reports, so it is not asked about them.
     asks: false,
   },
+  {
+    id: 'everywhere',
+    group: 'news',
+    // The sidebar's entry; on a phone it is a row of the Panel's sheet: the Panel button.
+    lights: { desk: ['everywhere'], phone: ['prefs'] },
+    canBe: (p) => p.route.view !== 'projects',
+    due: (f) => f.twoWaiting && !view(f.route, 'projects'),
+    where: (f) => (f.severalProjects ? { route: { view: 'projects' } } : null),
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -583,6 +598,8 @@ export function factsOf(
     meterHere: computer?.state === 'on',
     meterReads: tellsApart(computer),
     invited,
+    severalProjects: (app.projects?.length ?? 0) > 1,
+    twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
   };
 }
 
