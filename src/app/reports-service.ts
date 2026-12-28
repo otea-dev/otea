@@ -9,15 +9,15 @@ import {
 import { VERSION } from '../core/whats-new.ts';
 import type { Env } from './project.ts';
 
-// Set at deploy to the address of the Worker (services/reports/README.md, «Set it up»). While it is
-// empty the feature reads as not available and nothing of it is shown.
-const REPORTS_URL = '';
+// The deployed Worker (services/reports/README.md, «Set it up»). Empty, the feature reads as not
+// available and nothing of it is shown.
+const REPORTS_URL = 'https://otea-reports.otea-reports.workers.dev';
 
 // OTEA_REPORTS_URL is for tests only: it takes a stand-in on this computer and nothing else, so it
-// can never send a code anywhere.
+// can never send a code anywhere. Set to anything else there is no service, never the real one.
 export function reportsUrl(env: Env): string | undefined {
   const test = env.OTEA_REPORTS_URL;
-  if (test && /^http:\/\/127\.0\.0\.1:\d+$/.test(test)) return test;
+  if (test) return /^http:\/\/127\.0\.0\.1:\d+$/.test(test) ? test : undefined;
   return REPORTS_URL || undefined;
 }
 

@@ -189,7 +189,9 @@ requests; D1 5 million rows read, 100,000 written, 5 GB.
   GitHub answering at once): about 1 ms with text only, 3 ms with a 300 KiB picture, 6.5 ms for the
   largest report allowed (8000 characters, 3 pictures of 512 KiB together, every note and error).
   The first request of a new instance also signs for a token and runs cold: 10 to 11 ms for the
-  largest. **Not measured deployed.** If a request passes the limit, Cloudflare ends it (error
+  largest. Deployed on the free plan (2026-12-28), the largest report allowed went through 6 times
+  out of 6, in about 7 s each, nearly all of it waiting for GitHub; the CPU time itself was not
+  read. If a request passes the limit, Cloudflare ends it (error
   1102, an answer that is not this service's JSON), and the client's retry with the same key is
   safe. Watch «CPU Time» in the Cloudflare dashboard. If it happens often, lower the limits in
   `src/report.ts` or take the paid plan.
@@ -217,9 +219,9 @@ npx wrangler dev
 With a real key in `.dev.vars`, local reports create real issues. The tests use a stand-in for
 GitHub and for D1 and run with the repository's: `npx vitest run services/reports`.
 
-## Not proved
+## Proved on the deployed service (2026-12-28)
 
-Until a deploy with a real App: that GitHub accepts the App's calls with these permissions, makes
-labels that do not exist yet, and answers the GraphQL read of the states; that the pictures show on
-GitHub's website to a signed-in member; CPU time on Cloudflare; and that the free plan includes the
-rate limiting binding as configured.
+An invitation made and revoked, a report with a marked picture, the same key sent twice (one issue),
+the largest report six times, labels that did not exist yet, and the states «in progress» and «done
+in a version» read back. Not proved: how the pictures look on GitHub's website to a signed-in member
+with this App, and many people sending at once.
