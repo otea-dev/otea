@@ -406,9 +406,37 @@ describe('the phone’s back link', () => {
   });
 });
 
-describe('the rounds as tabs, on the desk', () => {
+// The line of the rounds: the one in front, the comparison with the one before it, and the menu of
+// the earlier ones.
+const line = () => document.querySelector('.rbar');
+const lineButton = (name: string) =>
+  [...(line()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
+    b.textContent?.startsWith(name),
+  );
+const inFront = () => line()?.querySelector('.rbar-now')?.textContent ?? '';
+const listed = (phone: boolean) => [
+  ...document.querySelectorAll<HTMLButtonElement>(
+    phone ? '.rbar-sheet [data-round]' : '.rbar-menu [role=menuitemradio]',
+  ),
+];
+const openEarlier = async () => {
+  act(() => lineButton('Earlier rounds')?.click());
+  await settle();
+};
+const pickEarlier = async (n: number, phone = false) => {
+  await openEarlier();
+  const row = listed(phone).find((b) => b.textContent?.startsWith(`Round ${n}`));
+  expect(row).toBeDefined();
+  act(() => row?.click());
+  await settle();
+};
+
+describe.each([
+  ['the desk', false],
+  ['the phone', true],
+] as const)('the line of the rounds, on %s', (_, phone) => {
   const sheet = (shown: ItemView) => (
-    <AppTestProvider value={app(false)}>
+    <AppTestProvider value={app(phone)}>
       <ItemSheet
         item={shown}
         full={false}
@@ -419,38 +447,49 @@ describe('the rounds as tabs, on the desk', () => {
       />
     </AppTestProvider>
   );
-  const tab = (name: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>('.iv2-rounds [role=radio]')].find((b) =>
-      b.textContent?.startsWith(name),
-    );
-  const delivery = () => document.querySelector('.iv2-delivery')?.textContent ?? '';
+  const page = () => document.body.textContent ?? '';
 
-  it('show an earlier round with its own files and note, and compare the last two', async () => {
+  it('names the round in front, and lists the earlier ones newest first with how each ended', async () => {
     stubServer();
     const m = mount(sheet(item(8)));
     await settle();
-    expect(tab('Round 3')).toBeDefined();
-    expect(delivery()).toContain(SAID3);
-    act(() => tab('Round 2')?.click());
-    // Round 2's note and its two files, counted as the phone counts them, and none of round 3's.
-    expect(delivery()).toContain(SAID2);
-    expect(delivery()).not.toContain(SAID3);
-    expect(delivery()).toContain('shot-second.png');
-    expect(delivery()).not.toContain('shot-third.png');
-    expect(delivery()).toContain('2 files');
-    act(() => tab('Compare')?.click());
-    expect(delivery()).toContain(SAID2);
-    expect(delivery()).toContain(SAID3);
-    act(() => tab('Round 3')?.click());
-    expect(delivery()).not.toContain(SAID2);
+    expect(inFront()).toBe('Round 3 · current');
+    expect(line()?.querySelectorAll('button')).toHaveLength(2);
+    expect(lineButton('Earlier rounds')?.getAttribute('aria-expanded')).toBe('false');
+    await openEarlier();
+    expect(lineButton('Earlier rounds')?.getAttribute('aria-expanded')).toBe('true');
+    const rows = listed(phone).map((b) => b.textContent ?? '');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/^Round 2.*sent back.*ago/);
+    expect(rows[1]).toMatch(/^Round 1.*sent back.*ago/);
     m.unmount();
   });
 
-  it('are not there with one round', async () => {
+  it('shows an earlier round, compares a round with the one before it, and goes back', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    await pickEarlier(2, phone);
+    expect(inFront()).toBe('Round 2 · sent back');
+    expect(page()).toContain(SAID2);
+    expect(page()).not.toContain(SAID3);
+    expect(page()).toContain('shot-second.png');
+    expect(page()).not.toContain('shot-third.png');
+    act(() => lineButton('Compare with 1')?.click());
+    expect(lineButton('Comparing 1 → 2')?.getAttribute('aria-pressed')).toBe('true');
+    act(() => lineButton('Comparing 1 → 2')?.click());
+    expect(lineButton('Compare with 1')?.getAttribute('aria-pressed')).toBe('false');
+    await pickEarlier(1, phone);
+    // The first round has none before it.
+    expect(lineButton('Compar')).toBeUndefined();
+    m.unmount();
+  });
+
+  it('is not there with one round', async () => {
     stubServer();
     const m = mount(sheet(item(4)));
     await settle();
-    expect(document.querySelector('.iv2-rounds')).toBeNull();
+    expect(line()).toBeNull();
     m.unmount();
   });
 });
@@ -462,7 +501,7 @@ const base = item;
 describe.each([
   ['the desk', false],
   ['the phone', true],
-] as const)('a past round’s tab decides nothing, on %s', (_, phone) => {
+] as const)('an earlier round in front decides nothing, on %s', (_, phone) => {
   // The same item with the two moves of its review.
   const item = (upTo: number): ItemView => ({
     ...base(upTo),
@@ -483,12 +522,8 @@ describe.each([
       />
     </AppTestProvider>
   );
-  const tabs = phone ? '.p-rseg button' : '.iv2-rounds [role=radio]';
   const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('button')];
-  const tab = (name: string) =>
-    [...document.querySelectorAll<HTMLButtonElement>(tabs)].find((b) =>
-      b.textContent?.startsWith(name),
-    );
+  const back = () => buttons().filter((b) => b.textContent === 'Back to the current one');
   const moves = () => document.querySelectorAll('[data-move]').length;
   const page = () => document.body.textContent ?? '';
 
@@ -497,16 +532,14 @@ describe.each([
     const m = mount(sheet(item(8)));
     await settle();
     expect(moves()).toBeGreaterThan(0);
-    act(() => tab('Round 2')?.click());
+    await pickEarlier(2, phone);
     expect(moves()).toBe(0);
     expect(page()).toContain('You are looking at round 2');
     // The send-back note stands once, at the top of the page or in the round, never both.
     expect(times(page(), ASK2)).toBe(1);
-    act(() =>
-      buttons()
-        .find((b) => b.textContent === 'See round 3 to decide')
-        ?.click(),
-    );
+    // One way back, not two.
+    expect(back()).toHaveLength(1);
+    act(() => back()[0]?.click());
     expect(moves()).toBeGreaterThan(0);
     expect(page()).not.toContain('You are looking at round');
     m.unmount();
@@ -516,7 +549,7 @@ describe.each([
     stubServer();
     const m = mount(sheet(item(8)));
     await settle();
-    act(() => tab('Round 2')?.click());
+    await pickEarlier(2);
     const before = buttons().length;
     act(() => document.querySelector<HTMLButtonElement>('.iv2-delivery .iv2-review')?.click());
     await settle();
@@ -530,11 +563,35 @@ describe.each([
     stubServer();
     const m = mount(sheet(item(8)));
     await settle();
-    act(() => tab('Compare')?.click());
+    act(() => lineButton('Compare with 2')?.click());
+    expect(lineButton('Comparing 2 → 3')).toBeDefined();
     expect(moves()).toBeGreaterThan(0);
     expect(page()).toContain('These buttons act on round 3');
-    // The part the step requires and nobody attached is said here as on the newest round's tab.
+    // The part the step requires and nobody attached is said here as on the newest round.
     expect(page()).toContain('Cambios de código');
+    m.unmount();
+  });
+
+  it('decides nothing on a comparison of two earlier rounds', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    await pickEarlier(2, phone);
+    act(() => lineButton('Compare with 1')?.click());
+    expect(moves()).toBe(0);
+    expect(page()).toContain('You are looking at round 2');
+    expect(page()).not.toContain('These buttons act on round');
+    m.unmount();
+  });
+
+  it('keeps a way back where the turn is not the person’s', async () => {
+    stubServer();
+    const m = mount(sheet({ ...item(8), turn: 'agent', state: 'simpl' } as ItemView));
+    await settle();
+    await pickEarlier(1, phone);
+    expect(back()).toHaveLength(1);
+    act(() => back()[0]?.click());
+    expect(inFront()).toContain('Round 3');
     m.unmount();
   });
 
@@ -542,13 +599,13 @@ describe.each([
     stubServer();
     const m = mount(sheet(item(6)));
     await settle();
-    act(() => tab('Round 1')?.click());
+    await pickEarlier(1, phone);
     expect(moves()).toBe(0);
     act(() => m.render(sheet(item(8))));
     await settle();
     expect(page()).not.toContain('You are looking at round');
     expect(moves()).toBeGreaterThan(0);
-    act(() => tab('Round 1')?.click());
+    await pickEarlier(1, phone);
     act(() => m.render(sheet({ ...item(8), turn: 'agent', state: 'simpl' } as ItemView)));
     await settle();
     expect(page()).not.toContain('You are looking at round');
