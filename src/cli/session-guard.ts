@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assistantName } from '../app/assistant.ts';
 import { isDirect, linkRecord } from '../app/assistant-link.ts';
+import type { ReadingSession } from '../app/guide-told.ts';
 import { harnessHolds, noteHarness, processAlive } from '../app/presence.ts';
 import { linuxStarts } from '../app/process-start.ts';
 import { openProject, type Project } from '../app/project.ts';
@@ -210,6 +211,20 @@ async function callerOf(): Promise<Reading> {
 }
 
 type Bound = { noted: Noted; refusal: string };
+
+// The session a command runs in, as Otea tells sessions apart: the MCP server itself, or on the
+// command line the harness above its shells, with when that started. None when the listing does not
+// show both: nothing is proven.
+export async function readingSession(input: Input): Promise<ReadingSession | undefined> {
+  if (input.channel === 'mcp') {
+    return { pid: process.pid, started: Math.round(performance.timeOrigin) };
+  }
+  const { caller } = await callerOf();
+  if (caller?.pid === undefined || caller.started === undefined || caller.pid === process.pid) {
+    return undefined;
+  }
+  return { pid: caller.pid, started: caller.started };
+}
 
 // What a command under the assistant's name is told when the session noted for it is another.
 export function assistantElsewhere(agent: string): string {

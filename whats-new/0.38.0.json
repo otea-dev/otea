@@ -1,0 +1,40 @@
+{
+  "version": "0.38.0",
+  "date": "2026-12-29",
+  "en": {
+    "title": "Agents that spend less",
+    "news": [
+      {
+        "title": "What was tried and what is left",
+        "text": "An agent can leave a note on its item. You read it on the item's page, under its name, and whoever takes the item next gets it too."
+      },
+      {
+        "title": "Agents read less to start",
+        "text": "The assistant's instructions are half as long, and an agent asking about the boards gets a short answer, so more of your plan goes into the work."
+      },
+      {
+        "title": "Long files stay out of the way",
+        "text": "When you send a long file, the assistant can leave the reading to a helper and keep its own conversation short."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Agentes que gastan menos",
+    "news": [
+      {
+        "title": "Qué se probó y qué falta",
+        "text": "Un agente puede dejar una nota en su ítem. La lees en la página del ítem, con su nombre, y quien tome el ítem después también la recibe."
+      },
+      {
+        "title": "Los agentes leen menos para empezar",
+        "text": "Las instrucciones del asistente son la mitad de largas y un agente que pregunta por los tableros recibe una respuesta corta, así tu plan rinde más en el trabajo."
+      },
+      {
+        "title": "Los archivos largos no estorban",
+        "text": "Cuando envías un archivo largo, el asistente puede dejar la lectura a un ayudante y mantener corta su conversación."
+      }
+    ],
+    "fixes": []
+  }
+}

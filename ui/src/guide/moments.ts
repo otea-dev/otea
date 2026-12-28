@@ -1,6 +1,7 @@
 import type { ComputerView } from '../../../src/app/computer-view.ts';
 import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId, groupOf } from '../../../src/core/guide.ts';
+import { PROGRESS, progressIn } from '../../../src/core/progress.ts';
 import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
 import type { App } from '../app/context.tsx';
 import type { BoardSummary } from '../board-studio/api.ts';
@@ -109,6 +110,9 @@ export type GuideFacts = {
   severalProjects: boolean;
   // Two projects or more have something that waits for them, as the projects' list says it.
   twoWaiting: boolean;
+  // The item open has a progress note an agent left; and the first one that has.
+  noteHere: boolean;
+  firstNoted: { id: string; board: string } | undefined;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -443,6 +447,15 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.severalProjects ? { route: { view: 'projects' } } : null),
     asks: true,
   },
+  {
+    id: 'progress',
+    group: 'news',
+    lights: { desk: ['progress'], phone: ['progress'] },
+    canBe: withItem,
+    due: (f) => f.noteHere,
+    where: (f) => (f.firstNoted === undefined ? null : at(f.firstNoted.id, f.firstNoted.board)),
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -528,6 +541,11 @@ export function factsOf(
     waitsForPerson(i, app.now) && roundOf(i, app.feed) >= 2 && sentBackByPerson(app.feed, i.id);
   const returned = app.all.find(cameBack);
   const stuck = app.all.find((i) => isStuck(i, app.now));
+  // The progress note as its page reads it, from the events the feed already holds.
+  const noted = (id: string) => progressIn(app.feed.filter((e) => e.itemId === id)) !== undefined;
+  const firstNote = app.all.find(
+    (i) => app.feed.some((e) => e.itemId === i.id && e.type === PROGRESS) && noted(i.id),
+  );
   // How long it has waited for them: since it came to their turn, never since the first thing of
   // Otea's that names it (an agent's old report about it is no wait of theirs).
   const waitedDays = (i: App['all'][number]) =>
@@ -600,6 +618,8 @@ export function factsOf(
     invited,
     severalProjects: (app.projects?.length ?? 0) > 1,
     twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
+    noteHere: open !== undefined && noted(open.id),
+    firstNoted: at2(firstNote),
   };
 }
 

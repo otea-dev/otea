@@ -239,6 +239,13 @@ export const guide = {
   'guide.everywhere.pointsPhone': 'el botón Panel, donde está «Te toca, en todos»',
   'guide.everywhere.ask': '¿Qué me toca en todos mis proyectos?',
   'guide.everywhere.when': 'Aparece cuando te tocan cosas en dos proyectos.',
+  'guide.progress.title': 'Por dónde iba el agente',
+  'guide.progress.body':
+    'Un agente puede escribir aquí qué probó y qué falta. Quien tome el ítem después lo lee.',
+  'guide.progress.tip': 'Son palabras del agente: Otea no las comprueba.',
+  'guide.progress.points': 'la nota de avance',
+  'guide.progress.ask': '¿Qué es la nota de avance que un agente deja en un ítem?',
+  'guide.progress.when': 'Aparece la primera vez que abras un ítem con una nota de avance.',
 
   'guide.language.title': 'El idioma de Otea',
   'guide.language.body':

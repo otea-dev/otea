@@ -173,15 +173,21 @@ describe('the command line of an assistant Otea holds', () => {
     expect(manual).not.toContain('Next,');
 
     connect();
-    const made = await make('Sort the list', '--from-message', String(asked.id), '--as', 'sol');
+    // Whole at the first item of a message, short after it.
+    const more = person('Sort the list, and the pages');
+    const made = await make('Sort the list', '--from-message', String(more.id), '--as', 'sol');
     const next = made.trim().split('\n').at(-1);
     expect(next).toMatch(/once every item of this message is made/);
     expect(next).toMatch(/start no agent now.*write your whole answer/);
     expect(next).toMatch(/joined or left out.*check.*@otea start <ids>/);
     expect(next).not.toMatch(/before any other command|only after that|whether an agent started/);
+    const second = await make('Sort the pages', '--from-message', String(more.id), '--as', 'sol');
+    expect(second).toMatch(/write your whole answer last.*as said at its first/);
+    expect(second).not.toContain('start no agent now');
     // Where they are asked first, the start is not Otea's to hand: it is said as before.
     inProject((project) => setAssistantAgents(project, 'ask'));
-    const asks = await make('Filter', '--from-message', String(asked.id), '--as', 'sol');
+    const last = person('And a filter');
+    const asks = await make('Filter', '--from-message', String(last.id), '--as', 'sol');
     expect(asks).toMatch(/start an agent if one is to start.*then write your whole answer last/);
     expect(asks).not.toContain('@otea start');
     // Only for what it makes from their message: nobody else is told, and no item of its own.

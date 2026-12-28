@@ -518,6 +518,7 @@ export const surfaces = {
   'activity.askedYou': 'You asked on {id}',
   'activity.answered': 'answered on {id}',
   'activity.answeredYou': 'You answered the question on {id}',
+  'activity.progress': 'left a progress note on {id}',
   'activity.noteLeft': 'left a note on {id}',
   'activity.noteLeftYou': 'You left a note on {id}',
   'activity.noteAnswered': 'answered your note on {id}',
