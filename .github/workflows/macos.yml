@@ -91,6 +91,8 @@ jobs:
         run: |
           git fetch --depth=1 origin +main:refs/remotes/origin/main
           node .github/scripts/check-whats-new.mjs --take
+      # Spotlight indexes every file `npm ci` and the tests write, on the cores the tests need.
+      - run: sudo mdutil -a -i off || true
       - run: npm ci
       - timeout-minutes: 50
         run: npx vitest run --project "$PROJECT" --shard="$SHARD/2"

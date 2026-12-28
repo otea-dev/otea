@@ -102,7 +102,7 @@ const runs = async (pid: number, told: number) => {
 };
 const running = (pids: number[], told: number) => Promise.all(pids.map((pid) => runs(pid, told)));
 // Longer than a read of the start takes on a busy machine.
-const GONE = { timeout: 30_000 };
+const GONE = { timeout: 60_000 };
 
 describe.concurrent.each(KINDS)('the %s connector', (kind) => {
   it('starts, says what it has, and holds a conversation piece by piece', async () => {
@@ -329,7 +329,7 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     await it.connection.close();
     await expect.poll(() => running(pids, told), GONE).toEqual([false, false]);
     expect(it.events).toHaveLength(events);
-  }, 90_000);
+  }, 150_000);
 
   it('ends what it left running when it ends by itself', async ({ expect }) => {
     const it = harness(kind);
@@ -337,7 +337,7 @@ describe.concurrent.each(KINDS)('the %s connector', (kind) => {
     const pids = (await it.say('leave')).text.split(' ').map(Number);
     const told = Date.now();
     await expect.poll(() => running(pids, told), GONE).toEqual([false, false]);
-  }, 90_000);
+  }, 150_000);
 
   it('is not there', async () => {
     const it = harness(kind, 'ok', { command: join(folder, 'no-such-program'), prefix: [] });
