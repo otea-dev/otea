@@ -42,6 +42,7 @@ export const computer = {
   'computer.workingNone': 'No task holds a turn now.',
   'computer.waitingNone': 'Nothing is waiting for room.',
   'computer.noProject': 'outside a project',
+  'computer.otherProject': 'from another project',
   'computer.askedCard': 'graphics card',
   'computer.why.none': 'not decided yet',
   'computer.why.card': 'waits for the graphics card, which {who} has',

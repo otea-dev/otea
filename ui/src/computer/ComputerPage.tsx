@@ -87,7 +87,10 @@ function Row({
       <div>
         <p className="pc-what">{turn.label}</p>
         <p className="pc-meta">
-          <b>{turn.project ?? t('computer.noProject')}</b> · {askedText(turn)} · {when}
+          <b>
+            {turn.project ?? t(turn.elsewhere ? 'computer.otherProject' : 'computer.noProject')}
+          </b>{' '}
+          · {askedText(turn)} · {when}
         </p>
         {children}
       </div>

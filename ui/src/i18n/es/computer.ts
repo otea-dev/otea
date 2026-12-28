@@ -44,6 +44,7 @@ export const computer = {
   'computer.workingNone': 'Ninguna tarea tiene turno ahora.',
   'computer.waitingNone': 'Nadie espera lugar.',
   'computer.noProject': 'fuera de un proyecto',
+  'computer.otherProject': 'de otro proyecto',
   'computer.askedCard': 'placa de video',
   'computer.why.none': 'sin decidir todavía',
   'computer.why.card': 'espera la placa, que la tiene {who}',

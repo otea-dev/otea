@@ -10,8 +10,10 @@ import { type Computer, keptFor, type Mode, type Why } from './turns-judge.ts';
 
 export type ComputerTurn = {
   id: number;
-  // The project's name; null when the command ran outside one.
+  // The project's name; null when the command ran outside one, or in one this desk does not list.
   project: string | null;
+  // It ran in a project this desk does not list (one kept in its own folder): not outside one.
+  elsewhere?: true;
   // What the task is: its label, else the program's name.
   label: string;
   cpu: number;
@@ -114,14 +116,18 @@ export async function computerView(
     if (unit === undefined) return { why: null };
     return { why: each.why, unit, needs: each[unit], has: Math.floor(limit[unit] * 10) / 10 };
   };
-  const turn = (each: (typeof state.working)[number] | (typeof state.waiting)[number]) => ({
-    id: each.id,
-    project: each.project === null ? null : nameOf(each.project),
-    label: each.label ?? each.program,
-    cpu: each.cpu,
-    ram: each.ram,
-    gpu: each.gpu,
-  });
+  const turn = (each: (typeof state.working)[number] | (typeof state.waiting)[number]) => {
+    const name = each.project === null ? null : nameOf(each.project);
+    return {
+      id: each.id,
+      project: name,
+      ...(each.project !== null && name === null ? { elsewhere: true as const } : {}),
+      label: each.label ?? each.program,
+      cpu: each.cpu,
+      ram: each.ram,
+      gpu: each.gpu,
+    };
+  };
   return {
     state: 'on',
     mode,
