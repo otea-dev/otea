@@ -1,6 +1,8 @@
 // The desk's own faults (app/fault-log.ts): a page says that it broke, and a report's preview reads
 // what would go with it. The signed-in desk and a paired phone only, as every call under /api; no
 // command or tool of an agent reaches either, and neither sends anything off the computer.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { routePath } from 'hono/route';
@@ -38,7 +40,7 @@ export function keepRouteFault(env: Env, c: Context, error: unknown): void {
   });
 }
 
-export function faultsApi(env: Env, auth: Session): Hono<OteaEnv> {
+export function faultsApi(env: Env, auth: Session, uiDir: string): Hono<OteaEnv> {
   const tooLarge = () => {
     throw new RejectedRequest(413, 'too_large', 'This is too large to keep');
   };
@@ -54,6 +56,7 @@ export function faultsApi(env: Env, auth: Session): Hono<OteaEnv> {
         where: 'page',
         version: OTEA_VERSION,
         fault: { error },
+        built: (file) => existsSync(join(uiDir, file)),
         route: viewName(view),
       });
       return c.body(null, 204);

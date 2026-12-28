@@ -3,6 +3,7 @@
 // message can quote a path, a title or what the person typed, so none of it is ever copied. What is
 // kept is the error's class, a code, a sentence of ours chosen by what the message looks like, and
 // the places in Otea's own code it went through. The version and those places say which line threw.
+import { constants } from 'node:os';
 import { OteaError } from './errors.ts';
 
 export const FAULT_PLACES = ['server', 'page', 'desktop'] as const;
@@ -25,6 +26,7 @@ export const VIEW_NAMES = [
   'studio',
   'modules',
   'brief',
+  'computer',
   'pair',
 ] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
@@ -108,8 +110,29 @@ function systemSentence(error: Record<string, unknown>): string | undefined {
   return /^[A-Za-z_]{2,30}$/.test(call) ? `system call ${call} failed` : undefined;
 }
 
-const NAME = /^[A-Za-z]{0,40}(Error|Exception)$|^(Error|Unheard)$/;
-const SYSTEM_CODE = /^E[A-Z0-9_]{1,40}$/;
+// The classes and codes that are said. Lists and no pattern: a word that only looks like an error's
+// name can be somebody's.
+const NAMES: ReadonlySet<string> = new Set(
+  `Error TypeError RangeError ReferenceError SyntaxError EvalError URIError AggregateError
+  InternalError AssertionError SystemError ThrownValueError ZodError HTTPException ChunkLoadError
+  AbortError DataCloneError DataError ConstraintError EncodingError HierarchyRequestError
+  InUseAttributeError IndexSizeError InvalidAccessError InvalidCharacterError
+  InvalidModificationError InvalidNodeTypeError InvalidStateError NamespaceError NetworkError
+  NotAllowedError NotFoundError NotReadableError NotSupportedError OperationError OverconstrainedError
+  QuotaExceededError ReadOnlyError SecurityError TimeoutError TransactionInactiveError UnknownError
+  VersionError WrongDocumentError
+  OteaError UsageError CommandFailure GitSilent HarnessError PortInUseError NewerDatabaseError
+  TailscaleFailure Unheard ReviewError StudioRequestError EngineError DownloadError`.split(/\s+/),
+);
+const CODES: ReadonlySet<string> = new Set([
+  ...Object.keys(constants.errno),
+  ...`ENOTFOUND EAI_AGAIN EAI_FAIL EAI_NONAME ENOSPC EDQUOT EROFS ELOOP
+  ERR_SQLITE_ERROR ERR_INVALID_ARG_TYPE ERR_INVALID_ARG_VALUE ERR_OUT_OF_RANGE ERR_INVALID_STATE
+  ERR_INVALID_URL ERR_MODULE_NOT_FOUND ERR_PACKAGE_PATH_NOT_EXPORTED ERR_STREAM_DESTROYED
+  ERR_STREAM_PREMATURE_CLOSE ERR_STREAM_WRITE_AFTER_END ERR_SERVER_NOT_RUNNING ERR_SERVER_ALREADY_LISTEN
+  ERR_HTTP_HEADERS_SENT ERR_SOCKET_CLOSED ERR_IPC_CHANNEL_CLOSED ERR_UNHANDLED_REJECTION
+  ERR_WORKER_OUT_OF_MEMORY ERR_ASSERTION ERR_STRING_TOO_LONG ERR_FS_FILE_TOO_LARGE`.split(/\s+/),
+]);
 
 const PAGE_FRAME = /\/(assets\/[A-Za-z0-9_.-]+\.js|sw\.js)(?:\?[^\s:)]*)?:(\d+):(\d+)\)?\s*$/;
 const OWN_FILE = /^(src|dist)\/[A-Za-z0-9_./-]+\.(ts|tsx|js|mjs|cjs)$/;
@@ -139,12 +162,14 @@ function placeOf(line: string): string | undefined {
   return /^[^\s]*@(\S+:\d+:\d+)$/.exec(line)?.[1];
 }
 
-// `root` is the folder of Otea's own code, or null for the desk's page, whose frames are its built
-// files. Anything outside (the person's files, a dependency, Node itself) is left out.
-function ownFrame(place: string, root: string | null): string | undefined {
-  if (root === null) {
+// The folder of Otea's own code; for the desk's page, whether a file is one of its built ones.
+export type OwnCode = string | ((file: string) => boolean);
+
+// Anything outside (the person's files, a dependency, Node itself) is left out.
+function ownFrame(place: string, root: OwnCode): string | undefined {
+  if (typeof root !== 'string') {
     const built = PAGE_FRAME.exec(place);
-    return built ? `${built[1]}:${built[2]}:${built[3]}` : undefined;
+    return built && root(built[1] as string) ? `${built[1]}:${built[2]}:${built[3]}` : undefined;
   }
   const found = /^(.*):(\d+):(\d+)$/.exec(place);
   if (!found) return undefined;
@@ -159,17 +184,16 @@ function ownFrame(place: string, root: string | null): string | undefined {
   return `${file}:${found[2]}:${found[3]}`;
 }
 
-export function scrubFault(error: unknown, root: string | null): Fault {
+export function scrubFault(error: unknown, root: OwnCode): Fault {
   if (typeof error !== 'object' || error === null) return { name: 'ThrownValueError', frames: [] };
   const given = error as Record<string, unknown>;
   const { name, message, stack, code } = given;
   const text = typeof message === 'string' ? message : '';
   const kept: Fault = {
-    name: typeof name === 'string' && NAME.test(name) ? name : 'Error',
+    name: typeof name === 'string' && NAMES.has(name) ? name : 'Error',
     frames: [],
   };
-  if (typeof code === 'string' && (SYSTEM_CODE.test(code) || error instanceof OteaError))
-    kept.code = code;
+  if (typeof code === 'string' && (CODES.has(code) || error instanceof OteaError)) kept.code = code;
   const said = systemSentence(given) ?? sentence(text);
   if (said !== undefined) kept.message = said;
   if (typeof stack !== 'string') return kept;

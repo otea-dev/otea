@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -39,6 +40,8 @@ export type Keeping = {
   fault: { error: unknown } | { own: Pick<Fault, 'name' | 'message'> };
   // The folder of Otea's code the frames are kept from: this package, unless the caller is a bundle.
   root?: string;
+  // For a page's fault: whether the desk was built with this file. Without it no frame is kept.
+  built?: (file: string) => boolean;
   route?: string | undefined;
 };
 
@@ -49,9 +52,9 @@ const WRITES_A_MINUTE = 30;
 const held = new Map<string, { at: number; pending: number }>();
 const spent = new Map<string, { since: number; writes: number }>();
 
-function scrubbed({ fault, where, root }: Keeping): Fault {
+function scrubbed({ fault, where, root, built }: Keeping): Fault {
   if ('own' in fault) return { ...fault.own, frames: [] };
-  if (where === 'page') return scrubFault(fault.error, null);
+  if (where === 'page') return scrubFault(fault.error, built ?? (() => false));
   return scrubFault(fault.error, root ?? fileURLToPath(new URL('../../', import.meta.url)));
 }
 
@@ -102,6 +105,8 @@ export function keepFault(keeping: Keeping, now: number = Date.now()): void {
       count: (before?.count ?? 0) + 1 + (again?.pending ?? 0),
     };
     mkdirSync(dir, { recursive: true });
+    // A link leads to a folder that is not Otea's: nothing is written nor swept there.
+    if (lstatSync(dir).isSymbolicLink()) return;
     // Written whole and moved into place, so a reader never sees half a file.
     const half = `${path}.${process.pid}.tmp`;
     writeFileSync(half, JSON.stringify(kept), { mode: 0o600 });
@@ -137,9 +142,11 @@ function readFault(path: string, now: number): KeptFault | undefined {
   }
 }
 
+const OURS = /^(server|page|desktop)-[0-9a-f]{16}\.json(\.\d+\.tmp)?$/;
+
 const faultFiles = (dir: string): string[] => {
   try {
-    return readdirSync(dir);
+    return readdirSync(dir).filter((file) => OURS.test(file));
   } catch {
     return [];
   }
