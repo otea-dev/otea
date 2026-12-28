@@ -11,7 +11,7 @@ import type { Env } from './project.ts';
 
 // The deployed Worker (services/reports/README.md, «Set it up»). Empty, the feature reads as not
 // available and nothing of it is shown.
-const REPORTS_URL = 'https://otea-reports.otea-reports.workers.dev';
+const REPORTS_URL = 'https://comentarios.otea.lartweib.com';
 
 // OTEA_REPORTS_URL is for tests only: it takes a stand-in on this computer and nothing else, so it
 // can never send a code anywhere. Set to anything else there is no service, never the real one.

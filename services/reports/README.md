@@ -117,7 +117,10 @@ Needs Node 22.19 or newer. Run the commands in this folder.
    Get-Content -Raw the-key.pem | npx wrangler secret put GITHUB_PRIVATE_KEY
    ```
 
-8. `npx wrangler deploy` prints the Worker's address. That address is what Otea calls.
+8. `npx wrangler deploy` prints the Worker's address. Otea calls the one in `REPORTS_URL`
+   (`src/app/reports-service.ts`): `https://comentarios.otea.lartweib.com`. Otea 0.36 calls the
+   earlier deployment's `workers.dev` address, which stays up for it; an invitation of one deployment
+   is not valid at the other.
 
 ## Invitations
 
