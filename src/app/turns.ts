@@ -49,8 +49,11 @@ const SILENT_MS = 20_000;
 const GAP_MS = 30_000;
 // Where the system will not say when a process started, one that stopped beating is kept this long.
 const UNKNOWN_MS = 6 * 60 * 60_000;
-// How long what was measured of a turn stands: a little over two of the sampler's looks.
+// How long what was measured of a turn stands: a little over two of the sampler's looks, or, where
+// readings are slow, as long as the one it came from covers and a look more; never one really old.
 const USED_FRESH_MS = 12_000;
+const NEXT_READING_MS = 5_000;
+const USED_MOST_MS = 90_000;
 // How long a turn that ended is kept.
 const ENDED_KEPT_MS = 60 * 60_000;
 // How long a reading of the memory that can be committed stands, while the same turns run.
@@ -94,8 +97,9 @@ export type Ticket = TurnRequest & {
   asked: number;
   waited: number;
   commit?: { key: string; at: number; value: number | undefined };
-  // What its own last look said it waits for.
+  // What its own last look said it waits for, and in which mode.
   why?: Why;
+  mode?: TurnsSettings['mode'];
 };
 
 export type Look =
@@ -223,7 +227,8 @@ const measured = (row: RequestRow, now: number) =>
   row.used_cpu === null ||
   row.used_ram === null ||
   row.used_at === null ||
-  Math.abs(now - row.used_at) > USED_FRESH_MS
+  Math.abs(now - row.used_at) >
+    Math.min(USED_MOST_MS, Math.max(USED_FRESH_MS, (row.used_covers ?? 0) + NEXT_READING_MS))
     ? {}
     : { used: { cpu: row.used_cpu, ram: row.used_ram } };
 
@@ -249,6 +254,7 @@ function decide(
       cpu: row.cpu,
       ram: row.ram,
       gpu: row.gpu === 1,
+      ageMs: row.started === null ? 0 : now - row.started,
       ...measured(row, now),
     })),
     waiting: rows
@@ -361,6 +367,8 @@ export async function lookTurn(
     dead.length === 0 &&
     own?.admitted === false &&
     own.reason.why === ticket.why &&
+    // What is left is said for a mode: another one is another number.
+    settings.mode === ticket.mode &&
     Math.abs(system.now() - mine.beat) < BEAT_MS
   ) {
     return { kind: 'waiting', ...own.reason };
@@ -431,6 +439,7 @@ export async function lookTurn(
       return { kind: 'running' };
     }
     ticket.why = verdict.reason.why;
+    ticket.mode = current.mode;
     tell(db, live, verdicts);
     return { kind: 'waiting', ...verdict.reason };
   };

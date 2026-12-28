@@ -113,6 +113,7 @@ export type RequestRow = {
   used_cpu: number | null;
   used_ram: number | null;
   used_at: number | null;
+  used_covers?: number | null;
   reason_needs: number | null;
   reason_has: number | null;
   again: string | null;
@@ -179,9 +180,14 @@ export function updateSettings(db: DatabaseSync, settings: TurnsSettings): void 
 }
 
 // Those that wait or hold, in the order they asked.
+// With how long the reading each measure came from covers (the sample taken with it).
 export function selectLive(db: DatabaseSync): RequestRow[] {
   return db
-    .prepare("SELECT * FROM requests WHERE state != 'ended' ORDER BY id")
+    .prepare(
+      `SELECT requests.*, samples.covers AS used_covers FROM requests
+        LEFT JOIN samples ON samples.at = requests.used_at
+        WHERE state != 'ended' ORDER BY id`,
+    )
     .all() as RequestRow[];
 }
 
