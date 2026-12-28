@@ -648,7 +648,10 @@ export const surfaces = {
   'all.sum.oldest': 'lo más antiguo, {ago}',
   'all.list.title': 'Proyectos',
   'all.list.dek': 'Cómo está cada proyecto de este equipo y quién trabaja en él.',
-  'all.list.withAgents': '{count} con agentes',
+  'all.list.withAgents': {
+    one: '{count} le toca a un agente',
+    other: '{count} les tocan a agentes',
+  },
   'all.list.nobody': 'Nadie trabaja aquí ahora.',
   'all.back': 'Volver a «Te toca, en todos»',
   'all.back.aria': 'Vuelta a la lista de todos los proyectos',

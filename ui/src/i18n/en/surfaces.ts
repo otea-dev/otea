@@ -642,7 +642,11 @@ export const surfaces = {
   'all.sum.oldest': 'the oldest, {ago}',
   'all.list.title': 'Projects',
   'all.list.dek': 'How each project on this computer stands and who works in it.',
-  'all.list.withAgents': '{count} with agents',
+  // Items on an agent's turn, whether or not one is there to take them.
+  'all.list.withAgents': {
+    one: '{count} on an agent’s turn',
+    other: '{count} on the agents’ turn',
+  },
   'all.list.nobody': 'Nobody works here now.',
   'all.back': 'Back to “Your turn, everywhere”',
   'all.back.aria': 'Way back to the list of every project',
