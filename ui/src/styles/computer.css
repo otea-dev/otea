@@ -343,7 +343,8 @@
 
 /* who works and who waits */
 .pc-turns {
-  align-self: stretch;
+  /* the stack holds its lines at their own width; the list's hairlines run the whole body */
+  justify-self: stretch;
   margin: 0;
   padding: 0;
   list-style: none;
