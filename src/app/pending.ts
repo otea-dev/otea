@@ -850,7 +850,7 @@ function queueLine({
       if (state === 'changed')
         return ` ${id} was approved, but its request changed after: the approval is of the earlier request, not of the new one. Take it back to its step for the new request and hand it in for their review; do not land it as approved. It is not done.`;
       if (state === 'waits')
-        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is not done yet.`;
+        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is no conflict and no return, and it is not done yet.`;
       if (state === 'merging' && after !== undefined)
         return ` ${id} approved; ${after.join(', ')} landed first, so its agent merges main into it and the person reviews that merge once before it lands. It is not done yet.`;
       return ` ${id} approved, waiting to land (an agent merges it into main; it is not done yet).`;

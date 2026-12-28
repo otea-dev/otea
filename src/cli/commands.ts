@@ -329,6 +329,7 @@ import { POLL_INTERVAL_MS, type Watched, type WatchOptions, watch } from '../app
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import {
   agentPrompt,
+  greetingLine,
   isPromptKind,
   isRole,
   PROMPT_KINDS,
@@ -1722,6 +1723,12 @@ const create: Command = {
         assistantName(project.db) === actor.name
           ? styleHint(project, process.env, [item.id])
           : undefined;
+      // What the reply says about a request just made is said here, where it is written, so the
+      // assistant's text does not carry it at every turn (the program Otea holds is told below).
+      const reply =
+        message !== undefined && assistantName(project.db) === actor.name && !isDirect(project.db)
+          ? `\nOnce every item of this message is made, say it, alone: otea say "<text>" --reply-to ${message} --request --links <ids> --as ${actor.name}. Put the «How I check it» lines you wrote in it, one per line, as they would run or check them, so they correct them before the work is done, with no figure you did not compute.`
+          : '';
       // By the time the program Otea holds has made its items, its text is far behind: what comes
       // next is said here, last, where it reads it. What it writes between commands does not reach
       // the person whole, so the answer comes at the end. Where it starts agents on its own, the
@@ -1737,7 +1744,7 @@ const create: Command = {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}${next}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}${reply}${next}`,
       };
     });
   },
@@ -2121,7 +2128,24 @@ function draftFile(cwd: string, file: string, piped?: string): string {
   }
 }
 
-function handedInLines(id: string, submitted: Submitted): string[] {
+// What the assistant tells the person of the first board's draft, said where it hands it in, so its
+// text does not carry it at every turn (only while the project has no board of its own).
+function whereItWaits(project: Project, agent: string, id: string): string[] {
+  if (assistantName(project.db) !== agent || hasOwnBoards(project)) return [];
+  const say = isDirect(project.db)
+    ? `Write here what answers their yes, ending with @otea links ${id}`
+    : `Say it in one say that answers their yes and names the request (--reply-to <message id> --links ${id}): without both, Otea asks you for it again and they read it twice`;
+  return [
+    `Tell the person it waits in Your turn, on the computer or the phone: they open it and tap Publish (name Studio only if they ask to change it by hand; never paste its address as text). ${say}. Say that they publish it and the first item comes next (what they had asked for, or two or three ideas from the project as options), and offer to adjust it with a new draft if something does not fit.`,
+  ];
+}
+
+function handedInLines(
+  project: Project,
+  agent: string,
+  id: string,
+  submitted: Submitted,
+): string[] {
   return [
     `Handed in the board draft on ${id} (evidence ${submitted.evidence.id}); it is in Studio now, for the person to try and publish.`,
     ...(submitted.notes.length === 0
@@ -2130,6 +2154,7 @@ function handedInLines(id: string, submitted: Submitted): string[] {
     ...(submitted.problems.length === 0
       ? []
       : ['Still to fix, for it to be published:', ...submitted.problems.map((p) => `  ${p}`)]),
+    ...(submitted.problems.length === 0 ? whereItWaits(project, agent, id) : []),
   ];
 }
 
@@ -2189,7 +2214,7 @@ function proposeBoard(
     });
     const studio = studioLink(project, made.board.id);
     const lines = [
-      ...(made.submitted ? handedInLines(made.item, made.submitted) : []),
+      ...(made.submitted ? handedInLines(project, actor.name, made.item, made.submitted) : []),
       `The board "${name.trim()}" waits in Studio for the person to try and publish, on the Pedido ${made.item} you hold: ${studio}`,
       ...(made.others.length === 0
         ? []
@@ -2226,7 +2251,7 @@ function proposeChange(
     const name = made.board.draft?.definition.name ?? board;
     const studio = studioLink(project, made.board.id);
     const lines = [
-      ...(made.submitted ? handedInLines(made.item, made.submitted) : []),
+      ...(made.submitted ? handedInLines(project, actor.name, made.item, made.submitted) : []),
       `The change to the board "${name}" waits in Studio for the person to try and publish, on the Pedido ${made.item} you hold; the board works as it is until then: ${studio}`,
       ...(made.submitted ? [] : [handInText(made.item, actor.name)]),
     ];
@@ -2285,7 +2310,10 @@ const boardDraft: Command = {
       const text = draftFile(input.cwd, file, piped);
       const { actor, channel } = input;
       const submitted = submitAgentDraft(project, { id, text, actor, channel });
-      return { data: submitted, text: handedInLines(id, submitted).join('\n') };
+      return {
+        data: submitted,
+        text: handedInLines(project, actor.name, id, submitted).join('\n'),
+      };
     });
   },
 };
@@ -5750,9 +5778,13 @@ const update: Command = {
     const changes = { id, fields, actor, ...(title === undefined ? {} : { title }) };
     return withAgent(input, (project) => {
       refuseAttachedParts(project, id, Object.keys(fields), input);
-      if (tell !== undefined)
-        return itemResult(project, updateAndTell(project, { ...changes, tell }));
-      return itemResult(project, updateItem(project, changes));
+      if (tell === undefined) return itemResult(project, updateItem(project, changes));
+      const result = itemResult(project, updateAndTell(project, { ...changes, tell }));
+      // What to tell the person, said when it is true (the assistant's text does not carry it).
+      return {
+        ...result,
+        text: `${result.text}\nIts worker is told and answers before it hands off. Tell the person the item was edited and its worker told, never that the work itself changed before it is handed in; if they had approved it, say their approval was of the earlier request and it comes back to their review.`,
+      };
     });
   },
 };
@@ -7608,6 +7640,16 @@ const conversation: Command = {
           };
         }),
       }));
+      // The first session greets before anything is said (on a project with boards: without, its
+      // onboarding does). Said here, so the assistant's text does not carry it at every turn.
+      const greet =
+        !spoke &&
+        !isDirect(project.db) &&
+        since === undefined &&
+        topic === undefined &&
+        read.messages.length === 0 &&
+        assistantName(project.db) === actor.name &&
+        hasOwnBoards(project);
       return {
         data: { ...rest, messages },
         text: [
@@ -7615,6 +7657,7 @@ const conversation: Command = {
             howTo: !spoke,
             direct: isDirect(project.db),
           }),
+          ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
         // The messages are read for the person once their words are out, not before.
