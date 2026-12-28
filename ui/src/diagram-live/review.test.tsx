@@ -79,7 +79,7 @@ function itemOf(): ReviewItem {
 }
 
 type Server = {
-  changes: DiagramChange[];
+  changes?: DiagramChange[];
   was?: DiagramDoc;
   // Where the boxes were put before the diagram was opened.
   saved?: Record<string, { x: number; y: number }>;
@@ -560,6 +560,60 @@ describe('a box dropped into another zone', () => {
   });
 });
 
+describe('green and red, a colour of the person’s own drawing', () => {
+  const coloured: DiagramDoc = {
+    ...doc,
+    nodes: doc.nodes.map((n) => (n.id === 'db' ? { ...n, color: 'green' as const } : n)),
+  };
+
+  it('is drawn in a diagram that compares nothing', async () => {
+    const { root } = await open({}, {}, coloured);
+    expect(box(root, 'db').getAttribute('data-hue')).toBe('green');
+  });
+
+  it('is not drawn beside a previous version, where they mean added and removed', async () => {
+    const changes: DiagramChange[] = [{ change: 'added', what: 'box', id: 'api', name: 'API' }];
+    const { root } = await open({ changes }, {}, coloured);
+    expect(box(root, 'db').getAttribute('data-hue')).toBeNull();
+  });
+  // Comparing is having a previous version beside it, whatever it marks: a colour alone, or a
+  // zone's, leaves no mark at all.
+  it('is not drawn where the previous version differs in nothing that is marked', async () => {
+    const { root } = await open({ changes: [] }, {}, coloured);
+    expect(box(root, 'db').getAttribute('data-hue')).toBeNull();
+  });
+
+  const still = async (drawn: DiagramDoc, before: DiagramDoc | undefined) => {
+    page?.unmount();
+    page = mount(<Still item="APP-1" file="orders.diagram.json" doc={drawn} before={before} />);
+    for (let i = 0; i < 80 && !page.root.querySelector('.dl-box'); i++) await settle();
+    return page.root;
+  };
+
+  it('is not drawn in the still picture either', async () => {
+    expect((await still(coloured, undefined)).querySelector('[data-hue="green"]')).not.toBeNull();
+    expect((await still(coloured, doc)).querySelector('[data-hue="green"]')).toBeNull();
+  });
+
+  it.each(['timeline', 'compare'] as const)('is not drawn in the bands of a %s', async (view) => {
+    const banded: DiagramDoc = {
+      ...doc,
+      view,
+      nodes: doc.nodes.map((n, i) => ({ ...n, zone: i % 2 ? 'b' : 'a' })),
+      zones: [
+        { id: 'a', label: 'One', color: 'red' },
+        { id: 'b', label: 'Two', color: 'green' },
+      ],
+    };
+    const change = '[data-hue="red"], [data-hue="green"]';
+    expect((await still(banded, undefined)).querySelector(change)).not.toBeNull();
+    expect((await still(banded, banded)).querySelector(change)).toBeNull();
+    page?.unmount();
+    const { root } = await open({ changes: [] }, {}, banded);
+    expect(root.querySelector(change)).toBeNull();
+  });
+});
+
 describe('how the drawing looks, in the person’s hands', () => {
   afterEach(() => heardStyle(undefined));
 
@@ -641,5 +695,18 @@ describe('how the drawing looks, in the person’s hands', () => {
       timeline,
     );
     expect(styled.root.querySelector('[data-hue="rose"]')).toBeNull();
+  });
+});
+
+describe('«Rearrange»', () => {
+  const button = (root: HTMLElement) =>
+    [...root.querySelectorAll('.dl-zoom button')].find((b) => b.textContent === 'Rearrange');
+
+  it('is offered for a place the person gave a box, not for one kept for a box that is gone', async () => {
+    const placed = await open({ changes: [], saved: { db: { x: 900, y: 500 } } });
+    expect(button(placed.root)).toBeDefined();
+    page?.unmount();
+    const gone = await open({ changes: [], saved: { gone: { x: 900, y: 500 } } });
+    expect(button(gone.root)).toBeUndefined();
   });
 });

@@ -37,7 +37,7 @@ Use only these names. `kind` already gives a box its shape, colour and icon: set
 
 - `kind`: client, person, phone, service, worker, schedule, store, queue, files, external, ai, security
 - `shape`: rect, rounded, pill, diamond, ellipse, hexagon, drum, queue, document, note
-- `color`: amber, copper, rose, plum, violet, teal, olive, slate (not green, red or blue: on a diagram those mean added, removed and the person's)
+- `color`: amber, copper, rose, plum, violet, teal, olive, slate, green, red (green and red only in a drawing that compares nothing: beside a previous version they mean added and removed; not blue: that is the person's)
 - `line`: solid, dashed, dotted
 - `icon`: box, window, person, users, phone, service, sync, calendar, clock, database, queue, server, cloud, folder, file, external, link, globe, wifi, chip, terminal, code, gear, lock, key, shield, mail, chat, bell, card, coin, cart, package, truck, home, pin, camera, search, chart, upload, bolt, flag, star, check, warning
 

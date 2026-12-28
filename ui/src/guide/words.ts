@@ -75,6 +75,7 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'meter',
   'everywhere',
   'progress',
+  'rounds',
 ]);
 
 const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {

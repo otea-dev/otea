@@ -689,22 +689,19 @@
 .view.narrow .row .t {
   font-size: 16px;
   --lh: 21px;
-  white-space: nowrap;
+  /* Two lines and then an ellipsis: beside an open item one line cut most titles in the middle. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: clip;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
-}
-.view.narrow .row .t.short {
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 /* The row of a board no worker serves is a sentence, not a title: it wraps instead of fading out
    in the middle of «ningún agente de trabajo conectado». */
 .view.narrow .row .t.wk {
-  white-space: normal;
-  -webkit-mask-image: none;
-  mask-image: none;
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
 /* a table row keeps its own 40 px line: its node hangs on it (nodeOff) */
 .view.narrow .row:not(.trow) {

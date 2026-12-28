@@ -8,10 +8,11 @@ import type { Scene } from './scene.ts';
 import { sequenceScene } from './sequence.ts';
 import { timelineScene } from './timeline.ts';
 
-export function formScene(view: Drawn, narrow: boolean): Scene | undefined {
+// `tight`: a comparison whose columns have no room for the rows' names beside them.
+export function formScene(view: Drawn, narrow: boolean, tight = false): Scene | undefined {
   if (view.form === 'sequence') return sequenceScene(view, narrow);
   if (view.form === 'timeline') return timelineScene(view, narrow);
-  if (view.form === 'compare') return compareScene(view, narrow);
+  if (view.form === 'compare') return compareScene(view, narrow, tight);
   return undefined;
 }
 

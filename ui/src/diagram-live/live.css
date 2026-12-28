@@ -1247,6 +1247,8 @@
   border-radius: 999px;
 }
 .dl-zoom button {
+  flex: none;
+  white-space: nowrap;
   min-width: 30px;
   height: 28px;
   border-radius: 999px;
@@ -1775,6 +1777,8 @@
 }
 
 .dl-zoom .dl-more {
+  /* not the list's «more» of the same name (styles/live.css) */
+  width: auto;
   padding: 0 10px;
   font: 600 12.5px var(--sans);
   color: var(--you-ink);
@@ -1980,6 +1984,33 @@
   top: 62px;
   right: 10px;
   left: 10px;
+}
+
+/* A phone on its side: one row of controls, what was a sheet from below stands at the side, and the
+   pill to the changes sits in the free corner. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .dl-root[data-phone] .dl-top {
+    flex-wrap: nowrap;
+  }
+  .dl-root[data-phone] .dl-mode {
+    flex: none;
+  }
+  .dl-root[data-phone] .dl-panel-pill,
+  .dl-root[data-phone]:has(.dl-mode) .dl-panel-pill {
+    top: auto;
+    bottom: 10px;
+  }
+  .dl-root[data-phone] :is(.dl-card, .dl-panel) {
+    top: 0;
+    left: auto;
+    width: min(360px, 48%);
+    max-height: 100%;
+    border-width: 0 0 0 1px;
+    border-radius: 16px 0 0 16px;
+  }
+  .dl-root[data-phone][data-card] .dl-zoom {
+    display: none;
+  }
 }
 
 /* ---- motion ---- */

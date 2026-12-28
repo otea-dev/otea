@@ -219,6 +219,26 @@ describe('a comparison', () => {
   });
 });
 
+describe('three options in a narrow message', () => {
+  const three = {
+    format: 1,
+    view: 'compare',
+    zones: ['a', 'b', 'c'].map((id) => ({ id, label: `Plan ${id}` })),
+    nodes: ['a', 'b', 'c'].map((id) => ({ id, zone: id, row: 'Precio', label: '10' })),
+  };
+
+  it('stand side by side in less room than with the rows’ names beside them', () => {
+    const view = formBoxes(drawn(read(three), undefined, [], []), false);
+    const wide = formScene(view, false) as Scene;
+    const tight = formScene(view, false, true) as Scene;
+    const x = ['a', 'b', 'c'].map((id) => tight.positions[id]?.x as number);
+    expect(x).toEqual([...new Set(x)].sort((p, q) => p - q));
+    // The conversation's column on a desk, at the smallest size its words are read at.
+    expect(tight.bounds.w * 0.8).toBeLessThan(560);
+    expect(wide.bounds.w * 0.8).toBeGreaterThan(560);
+  });
+});
+
 describe('a form', () => {
   it('keeps what was taken out where it stood, and marks what moved in the order', () => {
     const was = read(history(5));

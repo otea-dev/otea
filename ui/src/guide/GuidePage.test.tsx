@@ -72,9 +72,10 @@ describe('the guide’s page', () => {
     const fresh = html.slice(html.indexOf('data-m="progress"')).split('</article>')[0] ?? '';
     expect(fresh).toContain('Nuevo en 0.38.0');
     expect(html.indexOf('Novedades')).toBeLessThan(html.indexOf('data-m="progress"'));
-    expect(html.indexOf('data-m="direct"')).toBeLessThan(html.indexOf('Novedades'));
     expect(html.indexOf('data-m="lanes"')).toBeLessThan(html.indexOf('Novedades'));
     expect(html.indexOf('data-m="editor"')).toBeLessThan(html.indexOf('Novedades'));
+    // 0.28.0 is the fourth version back.
+    expect(html.indexOf('data-m="direct"')).toBeLessThan(html.indexOf('Novedades'));
   });
 
   // The button is only an invited person's: neither is its guide, on any page.
@@ -85,7 +86,6 @@ describe('the guide’s page', () => {
       takeReports({ available: true, invited: true, name: 'Ana' });
       const html = page({ phone });
       const report = html.slice(html.indexOf('data-m="report"')).split('</article>')[0] ?? '';
-      expect(report).toContain('Nuevo en 0.36.0');
       expect(report).toContain('Mostrarme dónde');
     }
   });

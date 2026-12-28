@@ -1,9 +1,12 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { ago, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { mount, settle, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView, TypeView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
@@ -400,5 +403,155 @@ describe('the phone’s back link', () => {
     expect(render(stuck, true)).toContain('Your turn</button>');
     const waiting = { ...stuck, expiredLease: undefined } as unknown as ItemView;
     expect(render(waiting, true)).not.toContain('Your turn</button>');
+  });
+});
+
+describe('the rounds as tabs, on the desk', () => {
+  const sheet = (shown: ItemView) => (
+    <AppTestProvider value={app(false)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+  const tab = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.iv2-rounds [role=radio]')].find((b) =>
+      b.textContent?.startsWith(name),
+    );
+  const delivery = () => document.querySelector('.iv2-delivery')?.textContent ?? '';
+
+  it('show an earlier round with its own files and note, and compare the last two', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    expect(tab('Round 3')).toBeDefined();
+    expect(delivery()).toContain(SAID3);
+    act(() => tab('Round 2')?.click());
+    // Round 2's note and its two files, counted as the phone counts them, and none of round 3's.
+    expect(delivery()).toContain(SAID2);
+    expect(delivery()).not.toContain(SAID3);
+    expect(delivery()).toContain('shot-second.png');
+    expect(delivery()).not.toContain('shot-third.png');
+    expect(delivery()).toContain('2 files');
+    act(() => tab('Compare')?.click());
+    expect(delivery()).toContain(SAID2);
+    expect(delivery()).toContain(SAID3);
+    act(() => tab('Round 3')?.click());
+    expect(delivery()).not.toContain(SAID2);
+    m.unmount();
+  });
+
+  it('are not there with one round', async () => {
+    stubServer();
+    const m = mount(sheet(item(4)));
+    await settle();
+    expect(document.querySelector('.iv2-rounds')).toBeNull();
+    m.unmount();
+  });
+});
+
+const base = item;
+
+// A move is made on the hand-in of the newest round: with an older one in front there is none to
+// press, on the desk or the phone.
+describe.each([
+  ['the desk', false],
+  ['the phone', true],
+] as const)('a past round’s tab decides nothing, on %s', (_, phone) => {
+  // The same item with the two moves of its review.
+  const item = (upTo: number): ItemView => ({
+    ...base(upTo),
+    transitions: [
+      { to: 'done', by: 'human-ui', reasonRequired: false, turn: 'none', closes: 'done' },
+      { to: 'simpl', by: 'human', reasonRequired: true, turn: 'agent' },
+    ] as unknown as ItemView['transitions'],
+  });
+  const sheet = (shown: ItemView) => (
+    <AppTestProvider value={app(phone)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+  const tabs = phone ? '.p-rseg button' : '.iv2-rounds [role=radio]';
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('button')];
+  const tab = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(tabs)].find((b) =>
+      b.textContent?.startsWith(name),
+    );
+  const moves = () => document.querySelectorAll('[data-move]').length;
+  const page = () => document.body.textContent ?? '';
+
+  it('says which round is in front and offers the way to the one to decide', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    expect(moves()).toBeGreaterThan(0);
+    act(() => tab('Round 2')?.click());
+    expect(moves()).toBe(0);
+    expect(page()).toContain('You are looking at round 2');
+    // The send-back note stands once, at the top of the page or in the round, never both.
+    expect(times(page(), ASK2)).toBe(1);
+    act(() =>
+      buttons()
+        .find((b) => b.textContent === 'See round 3 to decide')
+        ?.click(),
+    );
+    expect(moves()).toBeGreaterThan(0);
+    expect(page()).not.toContain('You are looking at round');
+    m.unmount();
+  });
+
+  it.skipIf(phone)('opens a reader that approves nothing from a past round', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    act(() => tab('Round 2')?.click());
+    const before = buttons().length;
+    act(() => document.querySelector<HTMLButtonElement>('.iv2-delivery .iv2-review')?.click());
+    await settle();
+    // The reader is open, and nothing in the page or in it approves.
+    expect(buttons().length).toBeGreaterThan(before);
+    expect(buttons().some((b) => b.textContent?.startsWith('Approve'))).toBe(false);
+    m.unmount();
+  });
+
+  it('keeps the moves on Compare, says their round, and keeps what bears on them', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    act(() => tab('Compare')?.click());
+    expect(moves()).toBeGreaterThan(0);
+    expect(page()).toContain('These buttons act on round 3');
+    // The part the step requires and nobody attached is said here as on the newest round's tab.
+    expect(page()).toContain('Cambios de código');
+    m.unmount();
+  });
+
+  it('goes to the newest round when another is handed in, or it is sent back elsewhere', async () => {
+    stubServer();
+    const m = mount(sheet(item(6)));
+    await settle();
+    act(() => tab('Round 1')?.click());
+    expect(moves()).toBe(0);
+    act(() => m.render(sheet(item(8))));
+    await settle();
+    expect(page()).not.toContain('You are looking at round');
+    expect(moves()).toBeGreaterThan(0);
+    act(() => tab('Round 1')?.click());
+    act(() => m.render(sheet({ ...item(8), turn: 'agent', state: 'simpl' } as ItemView)));
+    await settle();
+    expect(page()).not.toContain('You are looking at round');
+    m.unmount();
   });
 });

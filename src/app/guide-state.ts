@@ -273,6 +273,10 @@ export function confirmMoment(
     const first =
       isDeviceMoment(id) ||
       insertGuideSeen(machine, seenKey(id, project), at, how === 'known' ? 'known' : 'told');
+    // Told of the returned item here, they met the round tabs with it: no news of them later. One
+    // known by their history learnt the rounds before there were tabs, and still gets it.
+    if (id === 'round2' && how !== 'known')
+      insertGuideSeen(machine, seenKey('rounds', project), at, 'known');
     const row = selectGuide(machine);
     if (first && how === 'told') updateGuideTold(machine, id, at);
     if (row.reservedId === id) updateGuideReserved(machine, null, null);

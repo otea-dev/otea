@@ -754,3 +754,21 @@ describe('the editor’s Try button', () => {
     expect(bar).toMatch(/data-guide="publish"/);
   });
 });
+
+describe('the news of the round tabs', () => {
+  const veteran = guideOf({ updated: true, seen: [{ id: 'round2', how: 'known' }] as never });
+
+  // The Rounds fold carries the name `compare` where the delivery has no tabs.
+  it('lights the tabs themselves, never the fold that stands for them', () => {
+    expect(MOMENTS.find(({ id }) => id === 'rounds')?.lights.desk).toEqual(['round-tabs']);
+  });
+
+  it('is for who knew rounds before the tabs, on an item with more than one', () => {
+    const roundsNews = (guide: ReturnType<typeof guideOf>, round: number) =>
+      facts({ guide, ...open('T-1'), all: [item({ id: 'T-1', round })] }).roundsNews;
+    expect(roundsNews(veteran, 2)).toBe(true);
+    expect(roundsNews(veteran, 1)).toBe(false);
+    expect(roundsNews(guideOf({ updated: true }), 2)).toBe(false);
+    expect(roundsNews(guideOf({ updated: false }), 2)).toBe(false);
+  });
+});

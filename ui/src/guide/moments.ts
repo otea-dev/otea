@@ -86,6 +86,9 @@ export type GuideFacts = {
   desktopApp: boolean;
   // The lanes of the conversation stand together on a device that never pressed the button.
   lanesNews: boolean;
+  // The open item has more than one round, on a computer that knew rounds before they had tabs
+  // (in use when the guide first looked, its moment of the second round already behind).
+  roundsNews: boolean;
   // The assistant is connected by hand, the person never chose how, and this computer holds an
   // agent Otea could open for them (`directCandidate`, and the harnesses read).
   directOffer: boolean;
@@ -456,6 +459,17 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.firstNoted === undefined ? null : at(f.firstNoted.id, f.firstNoted.board)),
     asks: true,
   },
+  {
+    id: 'rounds',
+    group: 'news',
+    desk: true,
+    lights: { desk: ['round-tabs'], phone: [] },
+    canBe: (p) => p.updated && withItem(p),
+    due: (f) => f.roundsNews,
+    where: (f) =>
+      f.firstReturned === undefined ? null : at(f.firstReturned.id, f.firstReturned.board),
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -605,6 +619,11 @@ export function factsOf(
     trayClosed: window.trayClosed,
     desktopApp: window.desktopApp,
     lanesNews: lanesNewsHere(app.guide?.updated === true),
+    roundsNews:
+      app.guide?.updated === true &&
+      app.guide.seen.some(({ id }) => id === 'round2') &&
+      open !== undefined &&
+      roundOf(open, app.feed) > 1,
     directOffer: openable && directCandidate(app),
     dataBig: app.guide?.big === true && app.session.canConfigure && !app.phone,
     languageTag: autoLanguageTag(),

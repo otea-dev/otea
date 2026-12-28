@@ -564,9 +564,10 @@
 .iv2-decision .actions.more {
   margin: 8px 0 0 -8px;
 }
-/* a text button that starts a line stands at the column's left edge, not its padding in */
-.iv2-decision .waitbar > .btn.text:first-child {
-  margin-left: -8px;
+/* one that is drawn with an edge stands on the column's edge itself */
+.iv2-decision
+  .actions.more:has(> .vr:first-child + .btn:not(.text), > .btn:first-child:not(.text)) {
+  margin-left: 0;
 }
 
 /* ───────── the notices (what to know before Aprobar), in the page, the bar's popover and the phone ─────────
@@ -887,4 +888,43 @@
   .d-grid.iv2 .note blockquote {
     max-width: none;
   }
+}
+
+/* The rounds of the step, one segment as on the phone: Ronda N · … · Comparar. */
+.iv2-rounds {
+  margin: 0 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.iv2-rounds .seg2 {
+  display: flex;
+  min-width: max-content;
+  border-radius: 14px;
+}
+.iv2-rounds .seg2 > button {
+  flex: 1 0 auto;
+  height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+}
+.iv2-rounds .seg2 > button small {
+  font: 400 11px var(--mono);
+  color: var(--ink-3);
+}
+.iv2-rounds .seg2 > button.on small {
+  color: var(--you-ink);
+}
+.iv2-rounds .seg2 .knob {
+  top: 3px;
+  bottom: 3px;
+  height: auto;
+  border-radius: 11px;
+}
+.iv2-round-note h3 {
+  margin: 16px 0 4px;
+  font: 400 12px var(--mono);
+  color: var(--ink-3);
 }

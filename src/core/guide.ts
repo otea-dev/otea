@@ -64,6 +64,8 @@ export const GUIDE_MOMENTS = [
   // The progress note an agent leaves on an item (app/progress.ts): told on the first item opened
   // that has one.
   { id: 'progress', group: 'news', version: '0.38.0', rests: 'later' },
+  // The rounds of an item as tabs on the computer's page, as on the phone: for who knew them before.
+  { id: 'rounds', group: 'news', version: '0.39.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

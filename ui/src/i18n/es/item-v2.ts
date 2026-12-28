@@ -124,6 +124,9 @@ export const itemV2 = {
   },
   'iv2.noticesAria': 'Lo que conviene saber antes de aprobar',
   'iv2.decision': 'Tu decisión',
+  'rounds.away': 'Estás viendo la ronda {n}',
+  'rounds.see': 'Ver la ronda {n} para decidir',
+  'rounds.actsOn': 'Estos botones actúan sobre la ronda {n}',
   'iv2.blockedBy': 'Lo frena',
   'iv2.blockedTail': {
     one: 'No se puede aprobar hasta que termine.',

@@ -70,6 +70,10 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
   const tall = useTall(evidence.id);
   const opener = useOpener(evidence);
   const marks = useContext(BoxMarks)?.get(evidence.id);
+  // A picture of an earlier round says which: alone it looks like the one under review.
+  const { roundOf } = useContext(ItemReview);
+  const round = roundOf?.get(evidence.id);
+  const old = round !== undefined && round < Math.max(...(roundOf?.values() ?? []));
   // The overlay takes the size of the picture as it loaded: the pixels its boxes are in are the
   // picture's own, whatever the report said before it was seen.
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
@@ -132,6 +136,7 @@ export function ImageSingle({ evidence }: { evidence: Evidence }) {
         ) : (
           content
         )}
+        {old ? <span className="ev-tag r">{t('evidence.roundTag', { n: round })}</span> : null}
       </div>
       <figcaption>
         <FileMeta evidence={evidence} />

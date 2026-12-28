@@ -37,8 +37,10 @@ const FADE_MS = 80;
 export function useOrbPlace(
   ref: RefObject<HTMLElement | null>,
   o: {
-    // The button must stay whole: it says something the person must see.
+    // The button must stay whole while the person reads down: it says something they must see.
     hold: boolean;
+    // What it must say is in its words, not only its count: it is whole even where it covers.
+    words: boolean;
     // It rests (the panel is open): nothing is read or moved.
     off: boolean;
     // What the page under it is: a different one is measured again.
@@ -47,16 +49,18 @@ export function useOrbPlace(
 ): void {
   const hold = useRef(o.hold);
   hold.current = o.hold;
+  const words = useRef(o.words);
+  words.current = o.words;
   const measure = useRef<(() => void) | null>(null);
   const makeWhole = useRef<(() => void) | null>(null);
 
-  // A page that came, or a reason to hold that came with it: look again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `page` is the trigger
+  // A page that came, a reason to hold, or words that have to be read came with it: look again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `page` and `words` are triggers
   useEffect(() => {
     if (o.hold) makeWhole.current?.();
     const timer = setTimeout(() => measure.current?.(), LAYOUT_MS);
     return () => clearTimeout(timer);
-  }, [o.page, o.hold]);
+  }, [o.page, o.hold, o.words]);
 
   useEffect(() => {
     const el = ref.current;
@@ -164,7 +168,9 @@ export function useOrbPlace(
       // that is one link; else where it covers least.
       let best: Stand | undefined;
       for (const rows of [true, false]) {
-        for (const f of hold.current ? forms.slice(0, 1) : forms) {
+        // The mark keeps the count of what waits to be read, so it may stand where the whole button
+        // would cover a row or a card; only words the person has to read keep it whole there.
+        for (const f of words.current ? forms.slice(0, 1) : forms) {
           const stand = standOf(f, rows);
           if (stand.n === 0) {
             best = stand;

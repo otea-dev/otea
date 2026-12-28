@@ -1,6 +1,6 @@
 import { asksForDiagram } from '../diagram-asked.ts';
 import { chooserLine } from '../diagram-guide.ts';
-import { HUES, ICONS, LINES, type Liking, SHAPES } from '../diagram-look.ts';
+import { CHANGE_HUES, HUES, ICONS, LINES, type Liking, SHAPES } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
 import { timeText } from '../time.ts';
@@ -794,9 +794,12 @@ const LIKED: Record<Liking | 'unsaid', Record<Lang, string>> = {
 };
 
 function looksLine(lang: Lang, liking: Liking | undefined): string {
+  // Offered with their one rule: beside a previous version they mean added and removed.
+  const only = lang === 'es' ? 'solo sin versión anterior' : 'only with no previous version';
+  const own = HUES.filter((hue) => !CHANGE_HUES.includes(hue));
   const lists = [
     `shape: ${SHAPES.join(' ')}`,
-    `color: ${HUES.join(' ')}`,
+    `color: ${own.join(' ')} ${CHANGE_HUES.join(' ')} (${only})`,
     `icon: ${ICONS.join(' ')}`,
     `line: ${LINES.join(' ')}`,
   ].join('; ');
