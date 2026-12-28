@@ -389,7 +389,7 @@ import {
   takeSignInLink,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
-import { notePickup } from '../store/assistant.ts';
+import { notePickup, selectRoles } from '../store/assistant.ts';
 import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
 import { transaction } from '../store/database.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
@@ -408,6 +408,7 @@ import {
   saveStartedOne,
   selectEvidence,
   selectHarnessRows,
+  selectLeases,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -2413,12 +2414,36 @@ function waitingDraftsText(
   ].join('');
 }
 
+// An agent that was already told how Otea works: the assistant, by its own text, and any agent that
+// declared its profile in this session, which the guide asks for and every role's text does first.
+function toldAlready(project: Project, name: string): boolean {
+  return (
+    selectRoles(project.db).get(name) === 'assistant' ||
+    findProfile(project.db, name)?.confirmed === true
+  );
+}
+
+// What otea board says to an agent told already, in place of the guide: what it holds now, and how to
+// read the guide again.
+function forItsReader(project: Project, name: string): string {
+  const now = Date.now();
+  const held = selectLeases(project.db)
+    .filter(({ lease }) => lease.holder === name && Date.parse(lease.expiresAt) > now)
+    .map(({ id }) => id);
+  return [
+    ...(held.length === 0
+      ? []
+      : [`You hold ${held.join(', ')}: go on with it (otea next --as ${name}).`]),
+    "Otea's guide is not repeated (you were told already): otea board --full prints it.",
+  ].join('\n');
+}
+
 const board: Command = {
   name: 'board',
   summary:
-    'Print what agents read about a board before acting: its own words for them and each step\'s instructions; without a name, the project\'s boards and how to read each. To propose a new board, otea board draft --new "<name>" --why "<what it is for>"; the person publishes it in Studio',
+    'What agents read about a board before acting: its words for them and each step; without a name, the project\'s boards. To propose one, otea board draft --new "<name>" --why "<what it is for>"; the person publishes it',
   args: ['name?'],
-  options: {},
+  options: { full: { flag: true, about: 'with the guide' } },
   execute: (input) => {
     const [name = ''] = input.args;
     return withReader(input, (project) => {
@@ -2429,7 +2454,7 @@ const board: Command = {
       const boards = guideIndex(project);
       const index =
         boards.length === 0
-          ? 'No boards yet: first agree how to work here with the person (rule 11), who may also make one in Studio.'
+          ? 'No boards yet: first agree how to work here with the person (otea board draft proposes one), who may also make one in Studio.'
           : [
               'Read the board you work in before acting:',
               indent(
@@ -2448,9 +2473,13 @@ const board: Command = {
           ? []
           : pendingOf(project, undefined, { blocks: false }).entries.map(({ ref }) => ref),
       );
+      const said = `${index}${waitingDraftsText(waiting, inYourTurn)}`;
+      const { reader } = input;
+      const brief =
+        !input.flag('full') && reader.kind === 'agent' && toldAlready(project, reader.name);
       return {
         data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting.map(draftLabel) }) },
-        text: withAgentGuide(`${index}${waitingDraftsText(waiting, inYourTurn)}`),
+        text: brief ? `${said}\n${forItsReader(project, reader.name)}` : withAgentGuide(said),
       };
     });
   },
