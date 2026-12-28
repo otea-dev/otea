@@ -1370,7 +1370,7 @@ function sizeText(bytes: number): string {
 // call of its own for it.
 const LONG_READ_BYTES = 32 * 1024;
 const LONG_READ =
-  "    long: if your harness has a cheap subagent, have it read this and give you only what answers the message";
+  '    long: if your harness has a cheap subagent, have it read this and give you only what answers the message';
 
 // A file of a message as the assistant reads it, with the path to open it by and, under it, what the
 // person marked on it: the same whether the assistant waits by hand or Otea holds it.
