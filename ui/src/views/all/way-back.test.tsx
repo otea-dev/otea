@@ -8,7 +8,7 @@ import { testApp } from '../../shell/test-app.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AllTocaView } from './AllTocaView.tsx';
 import { leaveFor, wayBack } from './prefs.ts';
-import { useWayBack } from './WayBackBar.tsx';
+import { useWayBack, WayBackBar } from './WayBackBar.tsx';
 
 // Back from another project (B69): the list has the order it had, though the projects are read only
 // after the page is up and what you did there changed which one is the most urgent.
@@ -57,6 +57,29 @@ describe('the way back', () => {
     act(() => react.render(<OnList here={here} />));
 
     expect(wayBack('game')).toBeUndefined();
+    act(() => react.unmount());
+  });
+});
+
+function Back({ projects }: { projects: ProjectOverview[] }) {
+  const { back, close } = useWayBack('game', { view: 'toca' }, projects);
+  return back ? <WayBackBar back={back} close={close} /> : null;
+}
+
+describe('a way back to a project that is gone', () => {
+  it('leads to this project’s list instead', () => {
+    sessionStorage.setItem(
+      'otea.all.back',
+      JSON.stringify({ from: '/p/shop/#/projects', to: 'game', at: Date.now() }),
+    );
+    const host = document.createElement('div');
+    const react = createRoot(host);
+    const to = (projects: ProjectOverview[]) => {
+      act(() => react.render(<Back projects={projects} />));
+      return host.querySelector('a')?.getAttribute('href');
+    };
+    expect(to([project('shop', 'review'), project('game', 'review')])).toBe('/p/shop/#/projects');
+    expect(to([project('game', 'review')])).toBe('#/projects');
     act(() => react.unmount());
   });
 });
