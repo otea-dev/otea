@@ -1,6 +1,6 @@
 import { constants, getPriority, setPriority } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
-import { projectAt, withRegistry } from '../app/home.ts';
+import { openProject } from '../app/project.ts';
 import {
   BEAT_MS,
   beatTurn,
@@ -59,12 +59,15 @@ const words = (given: string | undefined, most: number): string | null => {
   return `${head.trimEnd()}\u2026`;
 };
 
-// The project of the folder the command runs in; who asks is not noted, since nothing proves it.
+// The project of the folder the command runs in, one kept in its own folder too; who asks is not
+// noted, since nothing proves it.
 function projectOf(env: Env, cwd: string): string | null {
   try {
-    return withRegistry(env, (registry) => projectAt(registry, cwd)?.id) ?? null;
+    const project = openProject(cwd, env);
+    project.db.close();
+    return project.identity.id;
   } catch {
-    // A list of projects that cannot be read names none: the turn needs no project.
+    // No project here, or one that cannot be read: the turn needs none.
     return null;
   }
 }
