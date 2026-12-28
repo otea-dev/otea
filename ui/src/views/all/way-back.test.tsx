@@ -20,7 +20,16 @@ const project = (id: string, waitsAs: 'review' | 'stuck'): ProjectOverview => ({
   current: false,
   paths: [],
   waiting: [
-    { ...item({ id: 'PED-1' }), waitsAs, since: ago(30), onBoard: true, moves: [] },
+    {
+      ...item({ id: 'PED-1', state: 'do__review' }),
+      ...(waitsAs === 'stuck'
+        ? { turn: 'agent', state: 'do', expiredLease: { holder: 'quill', expiresAt: ago(30) } }
+        : {}),
+      waitsAs,
+      since: ago(30),
+      onBoard: true,
+      moves: [],
+    },
   ] as WaitingItem[],
   asking: [],
   withAgents: 0,
