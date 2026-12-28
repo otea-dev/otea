@@ -15,6 +15,22 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.34.1](https://github.com/otea-dev/otea/compare/v0.34.0...v0.34.1) (2026-12-28)
+
+
+### Bug fixes
+
+* at the maximum of agents, say the work waits for a free place ([50da23c](https://github.com/otea-dev/otea/commit/50da23c228c7cdb5f49d14bf85a3cde3e145aa4d))
+* at the maximum, nobody is asked to start an agent, and one judgement counts it ([9ec5be3](https://github.com/otea-dev/otea/commit/9ec5be3343266be9e83e976a5b1ad6f89166acf3))
+* Otea's own words in a permission request are in the project's language ([46a7130](https://github.com/otea-dev/otea/commit/46a7130d4069b195e5c99326c05cf86355b239d8))
+* say Claude Code's read, write, edit and web tools in Otea's words; plainer «En» and «En el entorno» ([5aa751c](https://github.com/otea-dev/otea/commit/5aa751ccf48a335e77ce5c144ff54422dc4fe7b1))
+* **server:** the clock look keeps the sorting line last ([b32d332](https://github.com/otea-dev/otea/commit/b32d3322a947b2efb2985b1d0b6f545a394f6326))
+* **ui:** another project's row says stuck or your step, never «para revisar» ([ac8cf2e](https://github.com/otea-dev/otea/commit/ac8cf2eab1931be800c8ab2cf9b4e438bd748ab0))
+* **ui:** one compact notice over Te toca, the others behind «y N más» ([aa22774](https://github.com/otea-dev/otea/commit/aa2277400605d351392be9eda3564bdaa1a4f10b))
+* **ui:** the board editor's practice dialog says «Ejemplo» instead of codes ([abc8e1d](https://github.com/otea-dev/otea/commit/abc8e1da18c40a8d616cb72108cec68cc19a4026))
+* **ui:** the board editor's preview says «Ejemplo» instead of a real-looking code ([2280272](https://github.com/otea-dev/otea/commit/2280272f24c7cdf6259dcd42aea90a912a90ac80))
+* **ui:** what is true now stands first over Te toca, and only what is drawn is counted ([4dc977e](https://github.com/otea-dev/otea/commit/4dc977e84282fa2ecb3f939453b44b9214444d91))
+
 ## [0.34.0](https://github.com/otea-dev/otea/compare/v0.33.3...v0.34.0) (2026-12-27)
 
 
