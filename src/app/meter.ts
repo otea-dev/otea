@@ -41,8 +41,10 @@ import type { Computer } from './turns-judge.ts';
 export const SAMPLE_MS = 5000;
 // How much is kept.
 export const KEPT_MS = 10 * 60_000;
-// More than this between two looks: what lies between was not measured.
+// More than this between the end of a look and the next one: what lies between was not measured.
 const GAP_MS = 12_000;
+// A look that took longer than this had the computer asleep inside it, or is of no one moment.
+const READ_MOST_MS = 60_000;
 // The pause before a reader that failed is made again, doubled each time it fails.
 const PAUSE_MS = 5000;
 const LONGEST_PAUSE_MS = 5 * 60_000;
@@ -148,6 +150,7 @@ export function createMeter({
   let retryAt = 0;
   let before: Snapshot | undefined;
   let times: CpuTimes | undefined;
+  // When the last look ended.
   let last: number | undefined;
   let db: DatabaseSync | undefined;
 
@@ -188,7 +191,10 @@ export function createMeter({
       const mine = generation;
       await tick();
       // Stopped meanwhile (and perhaps started again, with a timer of its own): this one ends here.
-      if (mine === generation && lock) schedule(Math.max(0, everyMs - (system.now() - began)));
+      // A slow look is still followed by a rest: the computer is busy enough.
+      if (mine === generation && lock) {
+        schedule(Math.max(everyMs / 2, everyMs - (system.now() - began)));
+      }
     }, ms);
     timer.unref();
   };
@@ -213,8 +219,9 @@ export function createMeter({
     }
   };
 
-  const record = (at: number, shares: Shares): SampleRow => ({
+  const record = (at: number, covers: number, shares: Shares): SampleRow => ({
     at,
+    covers,
     cpu: shares.cpu?.total ?? null,
     cpu_agents: shares.cpu?.agents ?? null,
     ram: shares.ram?.total ?? null,
@@ -228,25 +235,29 @@ export function createMeter({
     if (!enabled()) return stop();
     lock?.touch();
     if (!lock?.held()) return stop();
-    const now = system.now();
+    const began = system.now();
     // The computer slept, or its clock moved: what is compared would span what was not measured.
-    if (last !== undefined && (now - last > GAP_MS || now < last)) {
+    const idle = last === undefined ? 0 : began - last;
+    const broken = () => {
       before = undefined;
       times = undefined;
-    }
-    last = now;
+    };
+    if (idle > GAP_MS || idle < 0) broken();
     const snapshot = await read();
     const reading = system.cpuTimes();
     const free = await system.freeGb();
     if (mine !== generation) return;
+    const now = system.now();
+    if (now - began > READ_MOST_MS || now < began) broken();
     const { cores, ramGb } = system.computer;
     const cpuBusy = times ? busyCores(times, reading, cores) : undefined;
     const measured = snapshot ? usage(before, snapshot) : undefined;
-    const first = times === undefined;
+    const covers = times === undefined || last === undefined ? undefined : now - last;
     before = snapshot;
     times = reading;
+    last = now;
     // The first look only gives the next something to compare with.
-    if (first) return;
+    if (covers === undefined) return;
 
     db ??= openTurns(turnsPath(env));
     const running = selectLive(db).filter((row) => row.state === 'running');
@@ -267,7 +278,7 @@ export function createMeter({
     const writing = db;
     transaction(writing, () => {
       deleteStaleMembers(writing);
-      insertSample(writing, record(now, shares), KEPT_MS);
+      insertSample(writing, record(now, covers, shares), KEPT_MS);
       // Without the processes read nothing is known of what is under a turn: what was noted stands.
       if (!measured?.processes) return;
       for (const row of running) {
@@ -393,12 +404,15 @@ export function readMeter(env: Env = process.env, now: number = Date.now()): Met
   if (!newest) return view;
   let after = view.from;
   for (const row of rows) {
-    if (row.at - after > GAP_MS)
+    // What a row covers was measured, however long it took.
+    if (row.at - (row.covers ?? 0) - after > GAP_MS)
       view.series.push(hole(after === view.from ? after : after + SAMPLE_MS));
     view.series.push(readingOf(row));
     after = row.at;
   }
-  if (now - newest.at > GAP_MS) view.series.push(hole(newest.at + SAMPLE_MS));
+  // The next is as far off as this one was: a slow reader's newest is still of now until then.
+  const fresh = Math.max(GAP_MS, (newest.covers ?? 0) + SAMPLE_MS);
+  if (now - newest.at > fresh) view.series.push(hole(newest.at + SAMPLE_MS));
   else view.last = readingOf(newest);
   return view;
 }
