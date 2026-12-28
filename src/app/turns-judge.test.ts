@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { type Candidate, judge, keptFor, needOf, STARVED_MS, type Verdict } from './turns-judge.ts';
+import {
+  type Candidate,
+  judge,
+  keptFor,
+  needOf,
+  reasonText,
+  STARVED_MS,
+  type Verdict,
+} from './turns-judge.ts';
 
 // The rules of who goes next, with the computer and its load passed in: none needs a computer under
 // load to be told.
@@ -231,5 +239,12 @@ describe('who goes next', () => {
   it('does not wait for one that stopped looking', () => {
     const gone = ask(1, { gpu: true, silent: true });
     expect(admitted(judged([gone, ask(2, { gpu: true })]))).toEqual([2]);
+  });
+});
+
+describe('the reason a waiting command is given', () => {
+  it('says one core as one', () => {
+    expect(reasonText({ why: 'cpu', needs: 1, has: 0 })).toContain('needs 1 core and');
+    expect(reasonText({ why: 'cpu', needs: 4, has: 1 })).toContain('needs 4 cores and');
   });
 });
