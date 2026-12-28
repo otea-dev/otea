@@ -727,7 +727,8 @@ export function DiagramCanvas({
         // Where it may not open small (`floor`), a step is not framed smaller either, while it fits.
         const least = how.least ?? floor ?? sceneNow.current?.least ?? 0.8;
         const form = sceneNow.current;
-        const side = 14;
+        // Where it must go small to hold everything, the margins at the sides go thin too.
+        const side = how.least === undefined ? 14 : 6;
         // A sequence's heads stay at the top: what is under them is brought below them.
         const held =
           form?.heads.boxes.size && r.y > form.heads.foot ? form.heads.foot - form.heads.top : 0;
