@@ -51,6 +51,12 @@ export function awayFrom(
   return { n: seen.n, newest: newest.n };
 }
 
+// Which ends of the list have rows past them: the styles fade the rows out there.
+function markEnds(list: HTMLElement): void {
+  list.toggleAttribute('data-up', list.scrollTop > 1);
+  list.toggleAttribute('data-down', list.scrollHeight - list.clientHeight - list.scrollTop > 1);
+}
+
 // The list under its button, ending above the decision bar with a scroll of its own; over the
 // button where there is more room there.
 function placeList(button: HTMLElement): (el: HTMLElement) => void {
@@ -67,6 +73,7 @@ function placeList(button: HTMLElement): (el: HTMLElement) => void {
     if (list) list.style.maxHeight = `${Math.max(88, (up ? above : below) - edge)}px`;
     anchorBelow(button, true)(el);
     if (up) el.style.top = `${at.top - 6 - el.offsetHeight}px`;
+    if (list) markEnds(list);
   };
 }
 
@@ -200,7 +207,9 @@ export function RoundsBar({
           className="rbar-menu"
           onClose={() => setOpen(false)}
         >
-          <div className="rbar-list">{rows}</div>
+          <div className="rbar-list" onScroll={(e) => markEnds(e.currentTarget)}>
+            {rows}
+          </div>
         </Pop>
       )}
     </div>

@@ -939,20 +939,36 @@
 .rbar-menu {
   min-width: 260px;
 }
-/* A longer list scrolls, and says it goes on: a shade stays at the edge with more past it (the
-   two covers move with the rows and hide the shades at the ends). */
+/* A longer list scrolls, and says it goes on: its rows fade into the menu's own surface at the
+   end with more past it (Rounds.tsx says which). */
 .rbar-list {
+  --fade-up: 0px;
+  --fade-down: 0px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--rule-2) transparent;
-  background:
-    linear-gradient(var(--sheet) 40%, transparent) top / 100% 36px no-repeat local,
-    linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 36px no-repeat local,
-    linear-gradient(color-mix(in oklab, var(--ink) 16%, transparent), transparent) top / 100% 14px
-    no-repeat scroll,
-    linear-gradient(transparent, color-mix(in oklab, var(--ink) 16%, transparent)) bottom / 100%
-    14px no-repeat scroll;
+  /* The row the keys reach stands clear of the fade. */
+  scroll-padding-block: 40px;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--fade-up),
+    #000 calc(100% - var(--fade-down)),
+    transparent
+  );
+}
+.rbar-list[data-up] {
+  --fade-up: 40px;
+}
+.rbar-list[data-down] {
+  --fade-down: 40px;
+}
+/* The system's own colours: nothing is faded, its scroll bar says there is more. */
+@media (forced-colors: active) {
+  .rbar-list {
+    mask-image: none;
+    scrollbar-color: auto;
+  }
 }
 .rbar-menu .mi span,
 .rbar-sheet .mi span {
