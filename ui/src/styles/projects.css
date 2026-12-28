@@ -99,6 +99,11 @@
 .all-ask .hb-ask {
   margin: 0;
 }
+/* a row that also says its project has more to say than one line holds: whole parts go to a second */
+.all .row .m {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
 
 /* the way back from another project to that list, over the page */
 .app[data-back] {
