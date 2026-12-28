@@ -1,9 +1,10 @@
 // The turns for the computer (ui/src/computer): the line in the menu, the page and the switch.
 export const computer = {
-  'computer.title': 'Your computer',
+  'computer.title': 'Computer resources',
+  'computer.menu': 'Resources',
   'computer.kicker': 'Turns',
-  'computer.scope': 'the whole computer',
-  'computer.dek': 'What agents and everything else use, across all your projects.',
+  'computer.scope': 'all your projects',
+  'computer.dek': 'Otea runs heavy tasks in turns, based on what your computer has free.',
   'computer.waitingCount': { one: '{count} waiting', other: '{count} waiting' },
   'computer.cpu': 'CPU',
   'computer.ram': 'RAM',
@@ -60,9 +61,9 @@ export const computer = {
   'computer.left': 'Whoever asked for it is gone; its programs are still running.',
   'computer.free': 'Free the turn',
   'computer.freeNote': 'The programs keep running: Otea stops holding room for them.',
-  'computer.off': 'Turns for the computer are off.',
+  'computer.off': 'Turns for heavy tasks are off.',
   'computer.offDesk': 'You turn them on in Settings.',
-  'computer.offPhone': 'You turn them on in Settings, on the computer.',
+  'computer.offPhone': 'You turn them on in Settings, on your computer.',
   'computer.goSettings': 'Go to Settings',
   'computer.unreadable':
     'Otea cannot read its turns file (turns.db), so it does not know whether turns are on or who is waiting. If the file is damaged, delete it from the Otea folder: turns are then off.',
@@ -74,13 +75,13 @@ export const computer = {
   'computer.unreached': 'Could not read it. Otea tries again every few seconds.',
   'computer.refused.held':
     'Whoever asked for this turn is still there: it gives it back when it ends.',
-  'computer.refused.off': 'Turns for the computer are off.',
+  'computer.refused.off': 'Turns for heavy tasks are off.',
   'computer.refused.unreadable':
     'Otea cannot use its turns file (turns.db), so nothing was changed.',
-  'computer.setting.section': 'Your computer',
-  'computer.setting.sub': 'one for all your projects',
-  'computer.setting.switch': 'Turns for the computer',
+  'computer.setting.section': 'Computer resources',
+  'computer.setting.sub': 'for all your projects',
+  'computer.setting.switch': 'Turns for heavy tasks',
   'computer.setting.hint':
-    'Otea tells agents to ask for room before a heavy task, in all your projects.',
-  'computer.setting.see': 'See your computer',
+    'Otea tells agents to ask for a turn before a heavy task and orders them by what your computer has free.',
+  'computer.setting.see': 'See the resources',
 } as const;

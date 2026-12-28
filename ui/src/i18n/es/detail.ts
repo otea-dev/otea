@@ -1560,7 +1560,7 @@ export const detail = {
   'live.card.remove': 'Quitar',
   'live.card.keep': 'No quitar',
   'live.card.connect': 'Conectar con…',
-  'live.card.phone': 'Mover, conectar y cambiar cajas se hace en la computadora.',
+  'live.card.phone': 'Mover, conectar y cambiar cajas se hace en tu equipo.',
   'live.ask.label': 'Tu pregunta',
   'live.ask.placeholder': '¿Qué quieres saber de esto?',
   'live.ask.toAgent': 'Le llega ahora a {agent}, como una nota que responde.',

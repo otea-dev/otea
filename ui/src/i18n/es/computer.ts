@@ -1,9 +1,11 @@
-// Los turnos para la computadora (ui/src/computer): la línea del menú, la página y el interruptor.
+// Los turnos para tareas pesadas (ui/src/computer): la línea del menú, la página y el interruptor.
 export const computer = {
-  'computer.title': 'Tu computadora',
+  'computer.title': 'Recursos del equipo',
+  'computer.menu': 'Recursos',
   'computer.kicker': 'Turnos',
-  'computer.scope': 'toda la computadora',
-  'computer.dek': 'Cuánto usan los agentes y cuánto lo demás, en todos tus proyectos.',
+  'computer.scope': 'todos tus proyectos',
+  'computer.dek':
+    'Otea organiza las tareas pesadas por turnos, según los recursos libres de tu equipo.',
   'computer.waitingCount': { one: '{count} en espera', other: '{count} en espera' },
   'computer.cpu': 'CPU',
   'computer.ram': 'RAM',
@@ -25,7 +27,7 @@ export const computer = {
   'computer.sentenceKept': 'Los turnos dejan libre {kept}.',
   'computer.sentenceNone': '{name}: sin lectura.',
   'computer.mode': 'Cuánto pueden tomar los turnos',
-  'computer.mode.present': 'Estoy usando la PC',
+  'computer.mode.present': 'Estoy usando el equipo',
   'computer.mode.all': 'Usa todo',
   'computer.mode.presentNote':
     'Los turnos dejan libre una cuarta parte del procesador y de la memoria.',
@@ -61,9 +63,9 @@ export const computer = {
   'computer.left': 'Quien lo pidió ya no está; sus programas siguen.',
   'computer.free': 'Liberar el turno',
   'computer.freeNote': 'Los programas siguen corriendo: Otea deja de guardarles lugar.',
-  'computer.off': 'Los turnos para la computadora están apagados.',
+  'computer.off': 'Los turnos para tareas pesadas están apagados.',
   'computer.offDesk': 'Se prenden en Configuración.',
-  'computer.offPhone': 'Se prenden en Configuración, en la computadora.',
+  'computer.offPhone': 'Se prenden en Configuración, en tu equipo.',
   'computer.goSettings': 'Ir a Configuración',
   'computer.unreadable':
     'Otea no puede leer su archivo de turnos (turns.db), así que no sabe si están prendidos ni quién espera. Si el archivo está dañado, bórralo de la carpeta de Otea: los turnos quedan apagados.',
@@ -74,13 +76,13 @@ export const computer = {
   'computer.loading': 'Leyendo…',
   'computer.unreached': 'No se pudo leer. Otea vuelve a probar cada pocos segundos.',
   'computer.refused.held': 'Quien pidió este turno sigue ahí: lo devuelve cuando termina.',
-  'computer.refused.off': 'Los turnos para la computadora están apagados.',
+  'computer.refused.off': 'Los turnos para tareas pesadas están apagados.',
   'computer.refused.unreadable':
     'Otea no puede usar su archivo de turnos (turns.db), así que no se cambió nada.',
-  'computer.setting.section': 'Tu computadora',
-  'computer.setting.sub': 'una para todos tus proyectos',
-  'computer.setting.switch': 'Turnos para la computadora',
+  'computer.setting.section': 'Recursos del equipo',
+  'computer.setting.sub': 'para todos tus proyectos',
+  'computer.setting.switch': 'Turnos para tareas pesadas',
   'computer.setting.hint':
-    'Otea indica a los agentes que pidan lugar antes de una tarea pesada, en todos tus proyectos.',
-  'computer.setting.see': 'Ver tu computadora',
+    'Otea indica a los agentes que pidan turno antes de una tarea pesada y los organiza según los recursos libres de tu equipo.',
+  'computer.setting.see': 'Ver los recursos',
 } as const;

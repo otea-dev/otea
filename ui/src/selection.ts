@@ -59,7 +59,7 @@ export const PREFERENCES_HASH = `#${PREFERENCES}`;
 // The on-screen guide's page, reached from Preferences: every moment it tells, in the order they come.
 export const GUIDE_HASH = `#${GUIDE}`;
 
-// «Tu computadora»: who works, who waits for room, and what the agents use of the computer.
+// «Recursos del equipo»: who works, who waits for room, and what the agents use of the computer.
 export const COMPUTER_HASH = `#${COMPUTER}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
