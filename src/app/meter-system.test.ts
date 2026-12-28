@@ -50,7 +50,7 @@ describe.runIf(process.platform === 'win32')('the reader on Windows', () => {
     const parent = spawn(process.execPath, [script, ready, go, done], { stdio: 'ignore' });
     const reader = windowsCollector();
     const turns = [{ id: 7, roots: [{ pid: parent.pid as number, started: null }] }];
-    const ofTurn = (snapshot: Snapshot) => snapshot.jobs?.find((each) => each.turn === 7);
+    const ofTurn = (snapshot: Snapshot) => snapshot.jobs?.list.find((each) => each.turn === 7);
     try {
       await until(() => existsSync(ready), 30_000);
       const before = await reader.read(turns);
