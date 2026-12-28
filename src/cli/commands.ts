@@ -145,6 +145,7 @@ import {
   recordBranchDiff,
 } from '../app/evidence.ts';
 import { marksToTell, marksWaiting } from '../app/evidence-marks.ts';
+import { watchCrashes } from '../app/fault-log.ts';
 import { firewallKept, firewallLook } from '../app/firewall.ts';
 import {
   assertAgreedHowToWork,
@@ -5935,6 +5936,8 @@ async function serveUntil(
   // A key made now was never in a browser's cookie, so none is taken from one.
   if (fresh) closeKeyWindow(machine);
   const source = machineProjects(process.env, machine);
+  // What takes this server down is kept for a report; it ends as it did (app/fault-log.ts).
+  const unwatch = watchCrashes(home, OTEA_VERSION);
   // The web server's modules load only here, so every other command starts without them.
   const [{ createServer }, { listen, localNetwork }, { pairingUrl }, update, dictation, ui, meter] =
     await Promise.all([
@@ -6021,6 +6024,7 @@ async function serveUntil(
     const sync = setInterval(() => server.sync(), SYNC_EVERY_MS);
     sync.unref();
     const stop = () => {
+      unwatch();
       clearInterval(sync);
       removeServeFile(home, process.pid);
       return listening.close().finally(() => machine.close());
@@ -6051,6 +6055,7 @@ async function serveUntil(
       },
     };
   } catch (error) {
+    unwatch();
     source.close();
     machine.close();
     throw error;

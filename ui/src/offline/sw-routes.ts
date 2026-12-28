@@ -36,6 +36,8 @@ const LIVE_ONLY = [
   '/api/assistant/live',
   // Who works and what the computer is doing now: a kept answer would be said as now.
   '/api/computer',
+  // A report's preview is what would be sent now, never an older copy kept on the device.
+  '/api/report-data',
 ];
 
 export function swRoute(

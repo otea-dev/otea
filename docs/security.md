@@ -29,10 +29,13 @@ Everything is under the Otea home: `$OTEA_HOME`, which defaults to `~/.otea` (on
 | Single-use sign-in links | `<home>/signin-links/` | What `serve --no-open`, `serve start --no-open`, `start --no-open` and `open --no-open` print for the person, instead of the key (an agent is refused them): one file per link, named by the hash of its token, holding when it ends (10 minutes). Removed when used; the ones that ended go when the next link is made. A transcript that keeps a printed link holds nothing that signs in after one use or after 10 minutes. Redeeming a link gives the browser a session of its own (see [Reading from this computer](#reading-from-this-computer-needs-the-key-too)). |
 | What the background server prints | `<home>/serve.log` | Written by `otea serve start`. It holds no sign-in link, and is emptied at the next start once it passes 256 KB. |
 | The desktop app's preferences and recent projects | Electron's user data folder for `Otea` | `settings.json`, `recent-projects.json` and cached icons. |
+| Otea's own recent errors | `<home>/errors/` | See below. Delete the folder to empty it. |
 
 Otea restricts `ui-token`, `push-keys.json` and `serve.log` to your user (mode `0600`; on Windows, which ignores the mode, an ACL for your account alone). It does not change the permissions of the databases or the evidence files: they have the permissions of the folder they are in, which for a home folder is normally your user's alone. The databases are not encrypted. If your disk needs to be protected at rest, use your operating system's disk encryption.
 
 Otea moves nothing of this off the computer by itself. Backing up the Otea home (or a project's `data/<id>/`) is a plain copy of those files.
+
+So that a fault can be reported with what happened, Otea keeps a short log of its own errors in `<home>/errors/`: what its server, its pages (on the desk or a paired phone) and the desktop app's process did not expect, at most 200 of them and for 14 days. An entry holds the time, Otea's version, the error's class and code, a fixed sentence Otea chooses from the look of the message, the server route or the page's view by name, and line numbers in Otea's own code. The message itself, any other file path, a project's or item's name or text, an address and a token are not written. What can still tell something: the times say when you used Otea, and the class or code of an error is copied when it has the shape of one. Nothing reads it but the signed-in desk and a paired device; no command or tool of an agent does.
 
 ## What listens, and where
 

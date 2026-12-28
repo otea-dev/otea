@@ -52,6 +52,7 @@ import { COPY, type Copy, type Lang, langOf } from './copy.ts';
 import { createCut, listRuns } from './cut.ts';
 import { electronPort } from './electron-port.ts';
 import { fakeSource } from './fake-updates.ts';
+import { watchDesktopFaults } from './faults.ts';
 import { showNotice, whenAsked } from './front.ts';
 import { type Icons, loadIcons, type Theme } from './icons.ts';
 import { installing, untilInstalled } from './install-wait.ts';
@@ -135,6 +136,14 @@ const { values: options } = parseArgs({
 
 // This file runs bundled from desktop/dist (see build.mjs), in a checkout and in the app alike.
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
+// From the start: what the app's own process throws is kept for a report (faults.ts).
+watchDesktopFaults({
+  app,
+  process,
+  home: process.env.OTEA_HOME || join(homedir(), '.otea'),
+  version: app.getVersion(),
+  root: resolve(import.meta.dirname, '..'),
+});
 // The packaged app runs the CLI it carries, on its own Electron; a checkout runs its own source.
 const CLI: Cli = app.isPackaged
   ? bundledCli(process.resourcesPath, process.execPath)
