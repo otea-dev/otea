@@ -28,7 +28,14 @@ import {
 import { oteaHome } from './home.ts';
 import { identityOf } from './process-start.ts';
 import type { Env } from './project.ts';
-import { type Computer, judge, type Load, type Verdict, type Why } from './turns-judge.ts';
+import {
+  type Amount,
+  type Computer,
+  judge,
+  type Load,
+  type Verdict,
+  type Why,
+} from './turns-judge.ts';
 
 // The queue for the computer. There is no process that rules it: whoever waits looks, and each look
 // decides in one transaction, so two that look at once cannot both take what one of them may have.
@@ -86,6 +93,8 @@ export type TurnRequest = {
   cpu: number;
   ram: number;
   gpu: boolean;
+  // The smallest it may be cut to; without it `cpu` and `ram` are exact.
+  least?: Amount;
   // What makes it the same request when asked again (a hash), so that it keeps its place.
   again?: string;
 };
@@ -103,7 +112,8 @@ export type Ticket = TurnRequest & {
 };
 
 export type Look =
-  | { kind: 'running' }
+  // `given`: it entered just now with less than it asked for.
+  | { kind: 'running'; given?: Amount }
   | { kind: 'off' }
   | { kind: 'waiting'; why: Why; needs?: number; has?: number }
   // Nothing was decided: what runs changed during the look. The next one says.
@@ -264,6 +274,9 @@ function decide(
         cpu: row.cpu,
         ram: row.ram,
         gpu: row.gpu === 1,
+        ...(row.least_cpu === null || row.least_ram === null
+          ? {}
+          : { least: { cpu: row.least_cpu, ram: row.least_ram } }),
         waitedMs: row.waited,
         silent: row.token !== self && Math.abs(now - row.beat) > SILENT_MS,
       })),
@@ -314,6 +327,8 @@ const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   reason_needs: null,
   reason_has: null,
   again: ticket.again ?? null,
+  least_cpu: ticket.least?.cpu ?? null,
+  least_ram: ticket.least?.ram ?? null,
 });
 
 // One look of a request that waits: it enters if it may now. Throws what the database says (busy, or
@@ -399,6 +414,8 @@ export async function lookTurn(
         waited: place?.waited ?? ticket.waited,
         pid_start: ticket.start,
         again: ticket.again ?? null,
+        least_cpu: ticket.least?.cpu ?? null,
+        least_ram: ticket.least?.ram ?? null,
       });
       row = selectByToken(db, ticket.token) as RequestRow;
       updateBeat(db, row.id, now);
@@ -430,13 +447,14 @@ export async function lookTurn(
         });
         return { kind: 'unread', key: turns };
       }
-      updateStarted(db, row.id, waited, now);
+      const { given } = verdict;
+      updateStarted(db, row.id, waited, now, given);
       // Those still waiting have less left from this moment.
       const entered = live.map((each) =>
-        each.id === row.id ? { ...each, state: 'running' as const } : each,
+        each.id === row.id ? { ...each, ...given, state: 'running' as const } : each,
       );
       tell(db, entered, judgedNow(entered));
-      return { kind: 'running' };
+      return { kind: 'running', ...(given ? { given } : {}) };
     }
     ticket.why = verdict.reason.why;
     ticket.mode = current.mode;

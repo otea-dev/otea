@@ -142,6 +142,16 @@ export function whyText(turn: WaitingTurn, mode: Mode, holder: string | null): s
       return t(present ? 'computer.why.cpu' : 'computer.why.cpuAll', inCores);
     case 'ram':
       return t(present ? 'computer.why.cpu' : 'computer.why.cpuAll', inGb);
+    case 'cpu_others':
+      return t('computer.why.cpuOthers', {
+        needs: coresText(needs),
+        has: coresText(has),
+        count: has,
+      });
+    case 'ram_others':
+      return t('computer.why.ramOthers', inGb);
+    case 'behind':
+      return t('computer.why.behind');
     case 'mode': {
       const said = turn.unit === 'ram' ? inGb : { needs: coresText(needs), has: coresText(has) };
       return t(present ? 'computer.why.mode' : 'computer.why.modeAll', {

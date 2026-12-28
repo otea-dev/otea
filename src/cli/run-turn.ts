@@ -124,7 +124,15 @@ async function waitFor(
         unwatch ??= onWrites(opened.db, poke);
         const look = await lookTurn(opened.db, ticket, system);
         failed = 0;
-        if (look.kind === 'running') return true;
+        if (look.kind === 'running') {
+          const { given } = look;
+          if (given) {
+            input.warn(
+              `starting with ${coresSaid(given.cpu)}, ${given.ram} GB, which is what is free (it asked for ${asked})`,
+            );
+          }
+          return true;
+        }
         if (look.kind === 'off') {
           endTurn(opened.db, ticket, system.now());
           return false;
@@ -371,7 +379,7 @@ export const runCommand: Command = {
   details: [
     'For what is heavy: a full test run, a build, end-to-end tests, a render, a model, anything with the video card. Quick commands need none. Only what goes through otea run is counted and waits.',
     'The command and its arguments come after --, and are passed as they are, with no shell (in this folder, with this environment, input and output). For a line with && or pipes, give your shell: -- bash -c "a && b". Where the -- does not arrive (PowerShell takes it out of what it gives a .ps1 such as otea.ps1), the command starts at the first word that is not one of the options below.',
-    'With no estimate it asks for 4 cores and 4 GB, and never more than a quarter of the computer; small is 1 core and 1 GB, medium 4 and 4, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time. A request the computer can never give is refused at once (exit 2).',
+    'With no estimate it asks for 4 cores and 4 GB, and never more than a quarter of the computer; small is 1 core and 1 GB, medium 4 and 4, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time. A size is an estimate: with no turn running, it starts with what is really free, never below small, and says the numbers. A request the computer can never give is refused at once (exit 2).',
     'While it waits, which can take long, it says why on stderr. Run it in the background where your environment tells you when it ends (with its longest time limit, if it has one), else in the foreground. Stopped while it waits, it leaves the queue and runs nothing: run the same command again, and within 3 minutes it keeps its place.',
     'An agent gives its name (--as <name>, or OTEA_AGENT): while this waits or runs, what its session holds stays its own.',
     'It exits with the command\u2019s own code (127: not found, 126: could not start). A command already inside a turn starts at once, with no second turn (--gpu there needs the outer one to have the card). Stopped while it holds a turn, the command has 10 seconds to end by itself; after that it and all it started are ended. One that ends by itself sooner may leave running what it started.',

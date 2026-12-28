@@ -57,9 +57,17 @@ export const computer = {
     one: 'pide {needs}: queda {has} libre',
     other: 'pide {needs}: quedan {has} libres',
   },
+  'computer.why.cpuOthers': {
+    one: 'pide {needs} y ahora se puede dar {has}: espera a que otros programas liberen el procesador',
+    other:
+      'pide {needs} y ahora se pueden dar {has}: espera a que otros programas liberen el procesador',
+  },
+  'computer.why.ramOthers':
+    'pide {needs} y ahora se pueden dar {has}: espera a que otros programas liberen memoria',
   'computer.why.mode':
     'pide {needs} y en este modo los turnos llegan hasta {has}: espera a que elijas «Usa todo»',
   'computer.why.modeAll': 'pide {needs} y los turnos llegan hasta {has}',
+  'computer.why.behind': 'va después de una tarea que pidió antes',
   'computer.why.kept': 'se está guardando lugar para una tarea que espera hace más',
   'computer.left': 'Quien lo pidió ya no está; sus programas siguen.',
   'computer.free': 'Liberar el turno',

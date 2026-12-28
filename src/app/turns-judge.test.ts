@@ -50,26 +50,36 @@ describe('what each mode keeps for the person', () => {
 });
 
 describe('what a request asks for', () => {
+  const asks = (...given: Parameters<typeof needOf>) => {
+    const { least: _least, ...need } = needOf(...given);
+    return need;
+  };
+
   it('is medium with no estimate, small one core, large half the computer', () => {
-    expect(needOf(computer, {})).toEqual({ cpu: 4, ram: 4, gpu: false });
-    expect(needOf(computer, { size: 'small', gpu: true })).toEqual({ cpu: 1, ram: 1, gpu: true });
-    expect(needOf(computer, { size: 'large' })).toEqual({ cpu: 8, ram: 16, gpu: false });
+    expect(asks(computer, {})).toEqual({ cpu: 4, ram: 4, gpu: false });
+    expect(asks(computer, { size: 'small', gpu: true })).toEqual({ cpu: 1, ram: 1, gpu: true });
+    expect(asks(computer, { size: 'large' })).toEqual({ cpu: 8, ram: 16, gpu: false });
   });
 
   it('takes the numbers given over the size\u2019s', () => {
-    expect(needOf(computer, { size: 'small', cpu: 6 })).toEqual({ cpu: 6, ram: 1, gpu: false });
+    expect(asks(computer, { size: 'small', cpu: 6 })).toEqual({ cpu: 6, ram: 1, gpu: false });
+  });
+
+  it('lets a size be cut down to small, and a number given not at all', () => {
+    expect(needOf(computer, { size: 'large' }).least).toEqual({ cpu: 1, ram: 1 });
+    expect(needOf(computer, { size: 'large', cpu: 6 }).least).toEqual({ cpu: 6, ram: 1 });
   });
 
   it('takes at most a quarter of the computer with no size asked for', () => {
-    expect(needOf({ cores: 8, ramGb: 16 }, {})).toEqual({ cpu: 2, ram: 4, gpu: false });
-    expect(needOf({ cores: 4, ramGb: 8 }, {})).toEqual({ cpu: 1, ram: 2, gpu: false });
-    expect(needOf({ cores: 2, ramGb: 4 }, {})).toEqual({ cpu: 1, ram: 1, gpu: false });
+    expect(asks({ cores: 8, ramGb: 16 }, {})).toEqual({ cpu: 2, ram: 4, gpu: false });
+    expect(asks({ cores: 4, ramGb: 8 }, {})).toEqual({ cpu: 1, ram: 2, gpu: false });
+    expect(asks({ cores: 2, ramGb: 4 }, {})).toEqual({ cpu: 1, ram: 1, gpu: false });
     // The number not given is still a quarter at most.
-    expect(needOf({ cores: 8, ramGb: 16 }, { cpu: 6 })).toEqual({ cpu: 6, ram: 4, gpu: false });
+    expect(asks({ cores: 8, ramGb: 16 }, { cpu: 6 })).toEqual({ cpu: 6, ram: 4, gpu: false });
   });
 
   it('fits a size that was asked for to what the person\u2019s mode leaves', () => {
-    expect(needOf({ cores: 4, ramGb: 8 }, { size: 'medium' })).toEqual({
+    expect(asks({ cores: 4, ramGb: 8 }, { size: 'medium' })).toEqual({
       cpu: 3,
       ram: 4,
       gpu: false,
@@ -96,7 +106,7 @@ describe('who goes next', () => {
 
   it('needs the memory to be really free too, keeping the 2 GB headroom', () => {
     const verdicts = judged([ask(1, { ram: 4 })], { load: { cpuBusy: 0, ramFreeGb: 5 } });
-    expect(why(verdicts, 1)).toBe('ram');
+    expect(why(verdicts, 1)).toBe('ram_others');
     expect(admitted(judged([ask(1, { ram: 3 })], { load: { ramFreeGb: 5 } }))).toEqual([1]);
   });
 
@@ -118,7 +128,7 @@ describe('who goes next', () => {
 
   it('needs the cores to be really free too', () => {
     const verdicts = judged([ask(1, { cpu: 4 })], { load: { cpuBusy: 13, ramFreeGb: 32 } });
-    expect(why(verdicts, 1)).toBe('cpu');
+    expect(why(verdicts, 1)).toBe('cpu_others');
   });
 
   it('counts a reading it could not take as no limit of its own', () => {
@@ -198,7 +208,7 @@ describe('who goes next', () => {
     for (const id of [1, 3, 6]) expect(said(id)).toMatchObject({ why: 'cpu', has: 5 });
     for (const id of [4, 5]) expect(said(id)).toMatchObject({ why: 'ram', has: 18 });
     // It fits what is left, not what one that asked before is about to take.
-    expect(said(7)).toEqual({ why: 'kept' });
+    expect(said(7)).toEqual({ why: 'behind' });
     // The same number decides: what is said to be left is let in.
     expect(admitted(judged([ask(8, { cpu: 5, ram: 18 })], { running, load }))).toEqual([8]);
   });
@@ -281,12 +291,13 @@ describe('a size of ours, when the computer has less', () => {
 
   it('shrinks only the first of several, and the others wait behind it and then for it', () => {
     const load = { ramFreeGb: 13 };
-    const verdicts = judged([large(1), large(2), large(3)], { load });
+    const some = (id: number) => large(id, { cpu: 4 });
+    const verdicts = judged([some(1), some(2), some(3)], { load });
     expect(admitted(verdicts)).toEqual([1]);
     for (const id of [2, 3]) expect(reason(verdicts, id)).toEqual({ why: 'behind' });
     // Once it runs with what it was given, there is nothing left for the next.
-    const running = [{ cpu: 8, ram: 11, gpu: false, ageMs: 0 }];
-    const next = judged([large(2)], { running, load });
+    const running = [{ cpu: 4, ram: 11, gpu: false, ageMs: 0 }];
+    const next = judged([some(2)], { running, load });
     expect(reason(next, 2)).toEqual({ why: 'ram', needs: 16, has: 0 });
   });
 
