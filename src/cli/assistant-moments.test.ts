@@ -54,6 +54,15 @@ describe('what the assistant is told at its moment', () => {
     expect(await ok('conversation', '--as', 'sol')).not.toContain(greeting);
   });
 
+  it('says to offer a board when none fits, while a message of the person’s waits', async () => {
+    presetCollection(repo.dir, 'tasks');
+    person('book me a flight to Lisbon');
+
+    expect(await ok('conversation', '--as', 'sol')).toContain('offer a board that would');
+    await ok('say', 'Nothing here books flights.', '--reply-to', '1', '--as', 'sol');
+    expect(await ok('conversation', '--as', 'sol')).not.toContain('offer a board that would');
+  });
+
   it('says how to answer a request when its item is made, to the assistant only', async () => {
     presetCollection(repo.dir, 'tasks');
     const sent = person('add the login page');

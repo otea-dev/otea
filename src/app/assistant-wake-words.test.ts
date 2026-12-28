@@ -36,6 +36,15 @@ describe('what a wake tells the assistant', () => {
     });
   }
 
+  it('a message of the person’s says to offer a board when none fits, also to a held program', () => {
+    for (const talk of [undefined, 'direct'] as const) {
+      const text = wakeText({ kind: 'person_message', ref: '3', text: 'book a flight' }, talk);
+      expect(text).toContain('make no item');
+      expect(text).toContain('offer a board that would');
+      expect(text.includes('otea board draft --new')).toBe(talk === undefined);
+    }
+  });
+
   it('a note with no refiner is the assistant’s own, and a duplicate is closed', () => {
     const text = wakeText({ kind: 'note_item', ref: 'B-1', text: 'the points are wrong' });
     expect(text).toContain('no refiner session exists for');
