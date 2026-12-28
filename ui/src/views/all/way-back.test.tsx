@@ -52,6 +52,33 @@ describe('the way back', () => {
   });
 });
 
+describe('the order on entry', () => {
+  // What the desk holds may be half a minute old: an order taken from it would stay while you look.
+  it('is taken from a read made since the view opened', async () => {
+    const fresh = [project('game', 'review'), project('studio', 'stuck')];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(fresh)));
+    const host = document.createElement('div');
+    document.body.append(host);
+    const react = createRoot(host);
+    const draw = (projects: ProjectOverview[]) =>
+      act(async () => {
+        react.render(
+          <AppTestProvider value={testApp({ now: NOW, route: { view: 'projects' }, projects })}>
+            <AllTocaView />
+          </AppTestProvider>,
+        );
+      });
+    // Read before the studio's agent got stuck.
+    await draw([project('game', 'review'), { ...project('studio', 'stuck'), waiting: [] }]);
+    await draw(fresh);
+
+    const heads = [...host.querySelectorAll('button[data-project]')];
+    expect(heads.map((each) => each.getAttribute('data-project'))).toEqual(['studio', 'game']);
+    act(() => react.unmount());
+    host.remove();
+  });
+});
+
 describe('back from another project', () => {
   it('keeps the order you left, and its first project open', () => {
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }));
