@@ -1,7 +1,7 @@
 // What the worker stands on, in memory: D1 over node:sqlite with the real migration, the two
 // limiters, and a GitHub that keeps files and issues and checks the App's signature.
 
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Database, Env, Statement } from '../src/env.ts';
@@ -66,7 +66,17 @@ export interface FakeIssue {
 // `picture`, `second-picture`, `issue`: refused with nothing done. `issue-lost`: done, and the
 // answer never comes.
 export type Fault =
-  'token' | 'picture' | 'second-picture' | 'issue' | 'issue-lost' | 'states' | 'label';
+  | 'token'
+  | 'picture'
+  | 'second-picture'
+  | 'issue'
+  | 'issue-lost'
+  | 'states'
+  | 'label'
+  | 'comment'
+  | 'add-label'
+  | 'update'
+  | 'update-lost';
 
 export function fakeGitHub() {
   const files = new Map<string, Buffer>();
@@ -111,7 +121,12 @@ export function fakeGitHub() {
 
     const file = pathname.split(`/repos/${REPO}/contents/`)[1];
     if (file) {
-      if (method === 'GET') return reply(files.has(file) ? 200 : 404);
+      if (method === 'GET') {
+        const raw = new Headers(init.headers).get('accept') === 'application/vnd.github.raw+json';
+        const held = files.get(file);
+        if (raw && held) return new Response(new Uint8Array(held));
+        return reply(held ? 200 : 404);
+      }
       if (fault('picture')) return reply(502);
       if (/-2\.\w+$/.test(file) && fault('second-picture')) return reply(502);
       if (files.has(file)) return reply(422);
@@ -139,6 +154,48 @@ export function fakeGitHub() {
       const page = Number(searchParams.get('page'));
       return reply(200, page === 1 ? [...issues].reverse() : []);
     }
+    if (pathname === `/repos/${REPO}/labels`) {
+      const names = new Set([...colours.keys(), ...issues.flatMap((issue) => issue.labels)]);
+      return reply(
+        200,
+        [...names].map((name) => ({ name })),
+      );
+    }
+    const one = new RegExp(`^/repos/${REPO}/issues/(\\d+)(/comments|/labels(?:/(.+))?)?$`).exec(
+      pathname,
+    );
+    if (one) {
+      const [, number, under = '', named] = one;
+      const issue = issues.find((each) => each.number === Number(number));
+      if (!issue) return reply(404);
+      const given = init.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
+      if (under === '/comments') {
+        if (fault('comment')) return reply(502);
+        issue.comments.push(given.body as string);
+        return reply(201);
+      }
+      if (under === '/labels') {
+        if (fault('add-label')) return reply(502);
+        issue.labels.push(...(given.labels as string[]).filter((n) => !issue.labels.includes(n)));
+        return reply(200, []);
+      }
+      if (named !== undefined) {
+        const name = decodeURIComponent(named);
+        if (!issue.labels.includes(name)) return reply(404);
+        issue.labels = issue.labels.filter((each) => each !== name);
+        return reply(200, []);
+      }
+      if (fault('update')) return reply(502);
+      // As GitHub does: why it is closed changes only when the state does.
+      const state = (given.state as string | undefined)?.toUpperCase() as FakeIssue['state'];
+      if (state && state !== issue.state) {
+        issue.state = state;
+        issue.stateReason = (given.state_reason as string | undefined)?.toUpperCase() ?? null;
+      }
+      if (given.milestone === null) issue.milestone = null;
+      if (fault('update-lost')) throw new TypeError('connection reset');
+      return reply(200);
+    }
     const label = pathname.split(`/repos/${REPO}/labels/`)[1];
     if (label && method === 'PATCH') {
       if (fault('label')) return reply(502);
@@ -154,12 +211,13 @@ export function fakeGitHub() {
       }
       // Without the argument, a duplicate is told as if it had been completed.
       const duplicates = schema.argumentGone || query.includes('enableDuplicate: true');
-      const repository: Record<string, IssueState | null> = {};
+      const repository: Record<string, (IssueState & { body: string }) | null> = {};
       for (const [, number] of query.matchAll(/issue\(number: (\d+)\)/g)) {
         const issue = issues.find((each) => each.number === Number(number));
         repository[`i${number}`] = issue
           ? {
               number: issue.number,
+              body: issue.body,
               state: issue.state,
               stateReason:
                 issue.stateReason === 'DUPLICATE' && !duplicates ? 'COMPLETED' : issue.stateReason,
@@ -175,6 +233,48 @@ export function fakeGitHub() {
   }
 
   return { send, colours, files, issues, faults, calls, tokenRequests, schema };
+}
+
+// Cloudflare Access: the keys it publishes and the tokens it signs.
+export const ACCESS = {
+  team: 'a-team',
+  audience: 'the-application-tag',
+  email: 'owner@example.test',
+};
+
+export function fakeAccess(now: () => number = Date.now) {
+  const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const keys = new Map([['key-1', pair()]]);
+  const asked: string[] = [];
+  const certs = async (url: string): Promise<Response> => {
+    asked.push(url);
+    const published = [...keys].map(([kid, { publicKey }]) => ({
+      ...publicKey.export({ format: 'jwk' }),
+      kid,
+    }));
+    return new Response(JSON.stringify({ keys: published }));
+  };
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  // What is given replaces the claim or the field of the head; `undefined` takes it out.
+  const token = (
+    claims: Record<string, unknown> = {},
+    head: { kid?: string; alg?: string; by?: string } = {},
+  ) => {
+    const { kid = 'key-1', alg = 'RS256' } = head;
+    const by = head.by ?? kid;
+    const seconds = Math.floor(now() / 1000);
+    const signed = `${part({ alg, kid })}.${part({
+      iss: `https://${ACCESS.team}.cloudflareaccess.com`,
+      aud: [ACCESS.audience],
+      email: ACCESS.email,
+      nbf: seconds,
+      exp: seconds + 3600,
+      ...claims,
+    })}`;
+    const key = (keys.get(by) ?? pair()).privateKey;
+    return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
+  };
+  return { certs, token, asked, add: (kid: string) => void keys.set(kid, pair()) };
 }
 
 export function environment() {

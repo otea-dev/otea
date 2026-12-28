@@ -9,7 +9,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { newCode, readCode, sha256 } from './src/invitation.ts';
+import { mint, NAME } from './src/invitations.ts';
 
 export type Run = (sql: string) => Promise<Record<string, unknown>[]>;
 
@@ -21,12 +21,11 @@ const day = (ms: unknown) =>
 export async function admin(args: string[], run: Run, print: (line: string) => void) {
   const [command, value, ...more] = args;
   if (command === 'create' && value && !more.length) {
-    // The name goes into a label of an issue, and into the SQL below: no quotes, no commas, no @.
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u.test(value)) {
+    // The rule also keeps the name safe inside the SQL below.
+    if (!NAME.test(value)) {
       throw new Error('A name has 1 to 40 letters, numbers, spaces, dots, _ or -.');
     }
-    const code = newCode();
-    const hash = await sha256(readCode(code) as string);
+    const { code, hash } = await mint();
     const [made] = await run(
       'INSERT INTO invitations (name, code_hash, created_at) ' +
         `VALUES ('${value}', '${hash}', ${Date.now()}) RETURNING id`,

@@ -2,7 +2,8 @@
 
 A small Cloudflare Worker. An invited person's Otea sends it a report; it creates one issue in a
 private GitHub repository and later says how that report stands. It is not part of the npm package,
-the desktop app or the site. Only Otea's server calls it: it sends no CORS header.
+the desktop app or the site. Besides Otea's server, only its owner's browser calls it, on the
+[panel](#the-panel); it sends no CORS header.
 
 It holds the GitHub App's private key and, in D1, for each invitation its name, the SHA-256 of its
 code and its dates; for each report its key, a hash of what was sent, its first line (72
@@ -130,6 +131,70 @@ node admin.ts revoke 3
 A name has 1 to 40 letters, numbers, spaces, `.`, `_` or `-`; it becomes the label `de:Ana`.
 Revoking takes effect at the next request, on every computer of that person. «Last used» is
 written at most once an hour.
+
+## The panel
+
+A page for the owner, in Spanish, at `/admin` on a host of its own: the comments from every
+invitation (to answer, under way, closed), one comment with its text, pictures, state, version and
+answer, and the invitations (make, list, revoke).
+
+It keeps no state of its own. A state, a version or an answer saved there is written to the issue by
+the conventions of [Closing an issue](#closing-an-issue), and a change made in GitHub shows there.
+«Así lo verá» is computed by the code that answers Otea (`src/state.ts`). Saving:
+
+- is refused, with nothing written, when the issue changed since the page read it;
+- adds or takes off only `en curso`, `para:x.y.z` and `listo:x.y.z`, one at a time;
+- takes off a milestone titled with another version, since a milestone wins over a label;
+- posts a `Respuesta:` comment only when the answer changed; an answer emptied posts a bare
+  `Respuesta:`, which takes the earlier one from the person's sight;
+- if a step fails after another worked, says what was done and how it stands now. The writes are
+  several requests to GitHub, not one transaction.
+
+### Who gets in
+
+Cloudflare Access stands in front, and the Worker checks Access's token itself
+(`src/panel/access.ts`): signature, issuer, application, expiry and the owner's email. With any of
+these four settings missing, or on any other host than `ADMIN_HOST` (`workers.dev` included),
+`/admin` answers 404. A write must be a `POST` of JSON from the panel's own origin.
+
+| Setting | What it is |
+|---|---|
+| `ADMIN_HOST` | The host name of the panel, without `https://` |
+| `ACCESS_TEAM` | The team name: `<team>` in `<team>.cloudflareaccess.com` |
+| `ACCESS_AUD` | The Access application's «Application Audience (AUD) Tag» |
+| `ADMIN_EMAIL` | The owner's email. A secret: never in the repository |
+
+The files of the page are static assets with `run_worker_first`, so none is served before the check.
+
+### Set the panel up
+
+1. Give the Worker a host of your own: in `wrangler.jsonc` add
+   `"routes": [{ "pattern": "<the host>", "custom_domain": true }]`.
+2. In Cloudflare Zero Trust, Access, Applications, add a self-hosted application for that host with
+   the path `admin`, with a policy that allows your email alone. Copy its AUD tag.
+3. In `wrangler.jsonc`, under `vars`, set `ADMIN_HOST`, `ACCESS_TEAM` and `ACCESS_AUD`. Then give
+   the email as a secret and deploy:
+
+   ```sh
+   npx wrangler secret put ADMIN_EMAIL
+   npx wrangler deploy
+   ```
+
+The GitHub App needs no permission beyond those of [Set it up](#set-it-up). On that host `/` sends
+the browser to `https://otea.lartweib.com`.
+
+### Look at it on your computer
+
+```sh
+node dev/serve.ts        # http://127.0.0.1:8799/admin
+```
+
+It needs no Cloudflare account and no key: GitHub, the database and Access are stand-ins in memory
+with invented reports, and everything is gone when it stops. It runs the same Worker, checks
+included, and signs each request as Access would. `wrangler` does not build it.
+
+The fonts in `admin-ui/fonts` are the Latin files of the `@fontsource` packages Otea uses, each with
+its licence.
 
 ## Closing an issue
 

@@ -25,4 +25,10 @@ export interface Env {
   GITHUB_APP_ID: string;
   GITHUB_INSTALLATION_ID: string;
   GITHUB_PRIVATE_KEY: string;
+  // The panel (`/admin`): with any of these four missing there is none.
+  ACCESS_TEAM?: string;
+  ACCESS_AUD?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_HOST?: string;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 }

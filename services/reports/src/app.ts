@@ -9,10 +9,14 @@ import type { Env } from './env.ts';
 import { type Fetch, GitHub, GitHubFailure } from './github.ts';
 import { readCode, sha256 } from './invitation.ts';
 import { bodyOf, colourOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
+import { accessCheck } from './panel/access.ts';
+import { isPanel, panel, secured } from './panel/routes.ts';
 import { LIMITS, parseReport, readBody } from './report.ts';
 import { stateOf } from './state.ts';
 
 export const REPORTS_PER_DAY = 20;
+// Where the panel's host sends whoever opens its root.
+const SITE = 'https://otea.lartweib.com';
 // Longer than the slowest a report can be: eleven requests to GitHub (the token, each of three
 // pictures and the look for one already there, three pages of issues, the new issue) of at most
 // 15 s each.
@@ -223,30 +227,45 @@ async function route(request: Request, context: Context): Promise<Response> {
 export function createWorker({
   send: sendToGitHub = (url, init) => fetch(url, init),
   now = Date.now,
+  certs = (url, init) => fetch(url, init),
 }: {
   send?: Fetch;
   now?: () => number;
+  // Where the keys of Cloudflare Access are read from.
+  certs?: Fetch;
 } = {}) {
+  const check = accessCheck(certs, now);
+  const failure = (error: unknown) => {
+    if (error instanceof Refusal) {
+      return answer(
+        error.status,
+        { error: error.code },
+        error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {},
+      );
+    }
+    if (error instanceof GitHubFailure) {
+      log({ event: 'github_failed', step: error.step, status: error.status });
+      return answer(503, { error: 'unavailable' }, { 'retry-after': '60' });
+    }
+    // Only the kind of error: a message could carry what somebody sent.
+    log({ event: 'failed', kind: error instanceof Error ? error.name : 'unknown' });
+    return answer(500, { error: 'internal' });
+  };
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
+      const url = new URL(request.url);
+      const owners = isPanel(url.pathname);
+      let response: Response;
       try {
-        return await route(request, { env, github: new GitHub(env, sendToGitHub, now), now });
+        const context = { env, github: new GitHub(env, sendToGitHub, now), now };
+        if (owners) response = await panel(request, url, { ...context, check });
+        else if (url.pathname === '/' && url.hostname === env.ADMIN_HOST?.trim().toLowerCase()) {
+          response = Response.redirect(SITE, 302);
+        } else response = await route(request, context);
       } catch (error) {
-        if (error instanceof Refusal) {
-          return answer(
-            error.status,
-            { error: error.code },
-            error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {},
-          );
-        }
-        if (error instanceof GitHubFailure) {
-          log({ event: 'github_failed', step: error.step, status: error.status });
-          return answer(503, { error: 'unavailable' }, { 'retry-after': '60' });
-        }
-        // Only the kind of error: a message could carry what somebody sent.
-        log({ event: 'failed', kind: error instanceof Error ? error.name : 'unknown' });
-        return answer(500, { error: 'internal' });
+        response = failure(error);
       }
+      return owners ? secured(response) : response;
     },
   };
 }

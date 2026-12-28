@@ -6,7 +6,7 @@ import { cleanText } from './report.ts';
 
 export type ReportState = 'received' | 'in_progress' | 'done' | 'not_planned';
 
-const VERSION = /^v?(\d+\.\d+\.\d+)$/;
+export const VERSION = /^v?(\d+\.\d+\.\d+)$/;
 
 const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
@@ -14,8 +14,8 @@ const DONE = 'listo:';
 const PLANNED = 'para:';
 
 // What a comment of the owner's begins with to be the person's to read. Any other is internal.
-const REPLY = /^\s*respuesta:/i;
-const REPLY_LENGTH = 500;
+export const REPLY = /^\s*respuesta:/i;
+export const REPLY_LENGTH = 500;
 
 // The milestone's title, or a label with the version (`listo:` or `para:`); of several labels, the newest, so that
 // nothing is announced before it is surely there.
