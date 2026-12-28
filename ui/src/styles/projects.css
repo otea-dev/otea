@@ -20,6 +20,13 @@
 .inbox-foot a:hover {
   color: var(--ink);
 }
+/* Te toca of every project may end in two lines: clear of the lanes' tail, close to each other. */
+.all .inbox-foot {
+  margin: 0 0 8px;
+}
+.all .inbox-foot:last-of-type {
+  margin-bottom: 48px;
+}
 /* ───────── Te toca of every project (#/projects) ───────── */
 .all-bar {
   display: flex;
