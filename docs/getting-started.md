@@ -173,6 +173,7 @@ An agent can also work Otea as MCP tools instead of through the command line (th
 | `otea wait --turn agent --unclaimed` | blocks until there is work, then `otea next` again |
 | `otea wait --assistant` | the assistant listens for your messages, your notes and what reaches your review, and what it returns holds your messages whole; with `otea say` it answers |
 | `otea notes take --next --wait` | the refiner takes the next note from your Notes (`otea notes` lists them, `otea create --from-note` files one as an item, `otea notes close` closes one that needs no item) |
+| `otea run -- <command>` | runs a heavy command when the computer has room; with [turns for heavy tasks](turns.md) off it just runs it |
 
 `otea help` lists every command, and `otea <command> --help` its options; the [docs](#docs) go into each part.
 
@@ -213,6 +214,7 @@ When not to use it: you pair live with one agent and never step away (the chat a
 - [The desk](desk.md): `otea serve`, the web UI, what only the desk does, and its API.
 - [Several projects and a phone](phone.md): one server for every project, the phone on the local network or Tailscale, and notifications.
 - [Dictation](dictation.md): speaking instead of typing on the desk or the phone, the models and where each one runs.
+- [Turns for heavy tasks](turns.md): one queue for the whole computer so projects do not fight over it, what is in use, and `otea run`.
 - [Projects](projects.md): where a project lives, the files Otea writes in the repo, linking several repos, and moving a local project to common storage.
 - [Boards](boards.md): templates, the Matrix, boards that divide into others, an agent drafting a board, archiving, and the moves and git gates of agents.
 - [Evidence](evidence.md): attaching files as proof, and how the item page draws them.

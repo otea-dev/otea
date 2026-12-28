@@ -1,4 +1,4 @@
-<!-- otea-es source=5ef1917eca2f sections=6dd715,6461b3,ece6c4,090cd8,c6efd9,73144c,bd2de4,a72ee9,d32547,2ed71b,1de8c6,79cc5a,cb0bc9,6e7634 -->
+<!-- otea-es source=19274fde756d sections=6dd715,6461b3,ece6c4,090cd8,c6efd9,73144c,bd2de4,a72ee9,d32547,27fa64,1de8c6,79cc5a,cb0bc9,60707f -->
 # Inicio rápido
 
 **Otea es un tablero local donde tus agentes de IA te entregan su trabajo y tú les devuelves decisiones, sin mantener abiertas sus sesiones.**
@@ -176,6 +176,7 @@ Un agente también puede trabajar con Otea como herramientas MCP, en lugar de la
 | `otea wait --turn agent --unclaimed` | espera hasta que haya trabajo; luego otra vez `otea next` |
 | `otea wait --assistant` | el asistente escucha tus mensajes, tus notas y lo que llega a tu revisión, y lo que devuelve trae tus mensajes completos; con `otea say` te responde |
 | `otea notes take --next --wait` | el refinador toma la siguiente nota de tus Notas (`otea notes` las lista, `otea create --from-note` archiva una como ítem y `otea notes close` cierra una que no necesita ítem) |
+| `otea run -- <command>` | ejecuta un comando pesado cuando el equipo tiene lugar; con los [turnos para tareas pesadas](turns.md) apagados, solo lo ejecuta |
 
 `otea help` lista todos los comandos, y `otea <comando> --help` sus opciones; los [documentos](#más-información) explican cada parte.
 
@@ -218,6 +219,7 @@ Las demás páginas están en español, salvo *Desarrollo* y la definición del 
 - [El escritorio](desk.md): `otea serve`, la interfaz web, lo que solo hace el escritorio y su API.
 - [Varios proyectos y un teléfono](phone.md): un servidor para todos los proyectos, el teléfono en la red local o por Tailscale, y los avisos.
 - [Dictado](dictation.md): hablar en lugar de escribir en el escritorio o el teléfono, los modelos y dónde se ejecuta cada uno.
+- [Turnos para tareas pesadas](turns.md): una sola cola para todo el equipo, para que los proyectos no se lo disputen; lo que está en uso y `otea run`.
 - [Proyectos](projects.md): dónde vive un proyecto, los archivos que Otea escribe en el repo, cómo conectar varios repositorios y cómo mover un proyecto local al almacenamiento común.
 - [Tableros](boards.md): plantillas, la Matriz, tableros que se dividen en otros, un agente que redacta un tablero, archivar, y los movimientos y puertas de git de los agentes.
 - [Evidencia](evidence.md): adjuntar archivos como prueba y cómo los dibuja la página del ítem.
