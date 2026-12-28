@@ -1,5 +1,7 @@
 // What the three views share. Text from anyone goes in as text nodes: nothing here reads HTML.
 
+import { call, signIn, whyNot } from './passkey.js';
+
 export function h(tag, props = {}, ...children) {
   const element = document.createElement(tag);
   for (const [name, value] of Object.entries(props)) {
@@ -12,42 +14,64 @@ export function h(tag, props = {}, ...children) {
   return element;
 }
 
-export class Failed extends Error {
-  constructor(status, body) {
-    super(body?.error ?? 'network');
-    this.status = status;
-    this.body = body ?? {};
+let entering;
+
+// A session that ended while the page is open: asked to get in again over what is on screen, so
+// nothing typed is lost. Resolves to whether it was done.
+function enterAgain() {
+  entering ??= new Promise((done) => {
+    const problem = h('p', { class: 'problem', role: 'alert' });
+    const enter = h('button', { type: 'button', class: 'button primary' }, 'Entrar con passkey');
+    const dialog = h(
+      'dialog',
+      { class: 'again', 'aria-labelledby': 'again' },
+      h('h2', { id: 'again' }, 'Tu sesión terminó'),
+      h('p', {}, 'Vuelve a entrar para seguir. Lo que escribiste sigue aquí.'),
+      problem,
+      h(
+        'div',
+        { class: 'pair' },
+        enter,
+        h('button', { type: 'button', class: 'button', onclick: () => dialog.close() }, 'Ahora no'),
+      ),
+    );
+    enter.addEventListener('click', async () => {
+      enter.disabled = true;
+      problem.textContent = '';
+      try {
+        await signIn();
+        dialog.close('in');
+      } catch (error) {
+        problem.textContent = whyNot(error);
+        enter.disabled = false;
+      }
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      entering = undefined;
+      done(dialog.returnValue === 'in');
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  return entering;
+}
+
+// What is asked again once the owner is back in: refused for lack of a session, it did nothing.
+export async function withSession(ask) {
+  try {
+    return await ask();
+  } catch (error) {
+    if (error.message !== 'signed_out' || !(await enterAgain())) throw error;
+    return ask();
   }
 }
 
-export async function api(path, body) {
-  let response;
-  try {
-    response = await fetch(`/admin/api/${path}`, {
-      redirect: 'manual',
-      ...(body === undefined
-        ? {}
-        : {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(body),
-          }),
-    });
-  } catch {
-    throw new Failed(0);
-  }
-  // Access answers a session that ran out by sending the request to its login.
-  if (response.type === 'opaqueredirect') throw new Failed(401);
-  const given = await response.json().catch(() => undefined);
-  if (!response.ok || given === undefined) throw new Failed(response.status, given);
-  return given;
-}
+export const api = (path, body) => withSession(() => call(`/admin/api/${path}`, body));
 
 export function why(error) {
   if (error.status === 0) return 'No hay conexión con el servicio.';
-  if (error.status === 401 || error.status === 403) {
-    return 'Tu sesión caducó. Recarga la página para volver a entrar.';
-  }
+  if (error.status === 401) return 'Tu sesión terminó. Vuelve a entrar para seguir.';
   if (error.status === 404) return 'Eso no existe o ya no está.';
   if (error.message === 'unavailable') return 'GitHub no respondió. Prueba de nuevo en un momento.';
   return 'Algo falló en el servicio. Prueba de nuevo.';

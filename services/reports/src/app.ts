@@ -9,7 +9,6 @@ import type { Env } from './env.ts';
 import { type Fetch, GitHub, GitHubFailure } from './github.ts';
 import { readCode, sha256 } from './invitation.ts';
 import { bodyOf, colourOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
-import { accessCheck } from './panel/access.ts';
 import { isPanel, panel, secured } from './panel/routes.ts';
 import { LIMITS, parseReport, readBody } from './report.ts';
 import { stateOf } from './state.ts';
@@ -230,14 +229,13 @@ async function route(request: Request, context: Context): Promise<Response> {
 export function createWorker({
   send: sendToGitHub = (url, init) => fetch(url, init),
   now = Date.now,
-  certs = (url, init) => fetch(url, init),
+  panelOrigin,
 }: {
   send?: Fetch;
   now?: () => number;
-  // Where the keys of Cloudflare Access are read from.
-  certs?: Fetch;
+  // The address the panel is opened at, when it is not `https://` and its host.
+  panelOrigin?: string;
 } = {}) {
-  const check = accessCheck(certs, now);
   const failure = (error: unknown) => {
     if (error instanceof Refusal) {
       return answer(
@@ -261,7 +259,7 @@ export function createWorker({
       let response: Response;
       try {
         const context = { env, github: new GitHub(env, sendToGitHub, now), now };
-        if (owners) response = await panel(request, url, { ...context, check });
+        if (owners) response = await panel(request, url, { ...context, origin: panelOrigin });
         else if (url.pathname === '/' && url.hostname === env.ADMIN_HOST?.trim().toLowerCase()) {
           response = Response.redirect(SITE, 302);
         } else response = await route(request, context);

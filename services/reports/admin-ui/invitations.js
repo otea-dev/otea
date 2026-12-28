@@ -1,6 +1,7 @@
 // «Invitaciones»: who may send comments. A code is shown once, and stays on the page until the
 // owner says it is kept.
 
+import { access } from './access.js';
 import { api, date, h, loading, many, unread, why } from './dom.js';
 import { unknownWrite } from './logic.js';
 
@@ -211,7 +212,7 @@ export async function showInvitations(view) {
   view.main.append(
     h('h1', {}, 'Invitaciones'),
     h('p', { class: 'lead' }, 'Quién puede enviarte comentarios desde Otea.'),
-    h('div', { class: 'enter' }, card, form, list),
+    h('div', { class: 'enter' }, card, form, list, access(view)),
   );
   drawCard();
   await read();

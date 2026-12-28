@@ -1,19 +1,22 @@
-// The owner's commands over the invitations. They go to the database through wrangler, with the
-// owner's own Cloudflare login: the service has no route that makes or revokes a code.
+// The owner's commands over the invitations and the way in to the panel. They go to the database
+// through wrangler, with the owner's own Cloudflare login: the service has no route that makes a
+// setup code.
 //
 //   node admin.ts create "<name>"
 //   node admin.ts list
 //   node admin.ts revoke <id>
+//   node admin.ts access-code
 //
 // `--local` acts on the database of `wrangler dev` instead of the deployed one.
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ACCESS_CODE_MS, mintAccessCode } from './src/access-code.ts';
 import { mint, NAME } from './src/invitations.ts';
 
 export type Run = (sql: string) => Promise<Record<string, unknown>[]>;
 
-const USAGE = 'Usage: node admin.ts create "<name>" | list | revoke <id>   [--local]';
+const USAGE = 'Usage: node admin.ts create "<name>" | list | revoke <id> | access-code   [--local]';
 
 const day = (ms: unknown) =>
   typeof ms === 'number' ? new Date(ms).toISOString().slice(0, 10) : '-';
@@ -47,6 +50,17 @@ export async function admin(args: string[], run: Run, print: (line: string) => v
         `WHERE id = ${value} AND revoked_at IS NULL RETURNING name`,
     );
     print(rows[0] ? `Revoked ${value} (${rows[0].name}).` : `No active invitation ${value}.`);
+  } else if (command === 'access-code' && !value) {
+    const { code, hash } = await mintAccessCode();
+    const expires = Date.now() + ACCESS_CODE_MS;
+    await run(
+      'INSERT INTO access_code (one, code_hash, expires_at) ' +
+        `VALUES (1, '${hash}', ${expires}) ON CONFLICT (one) ` +
+        'DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at',
+    );
+    print('This code registers one passkey, for 30 minutes, and replaces any earlier one.');
+    print('It is shown only now:');
+    print(code);
   } else {
     throw new Error(USAGE);
   }

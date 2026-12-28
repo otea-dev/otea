@@ -1,7 +1,7 @@
 // What the worker stands on, in memory: D1 over node:sqlite with the real migration, the two
 // limiters, and a GitHub that keeps files and issues and checks the App's signature.
 
-import { generateKeyPairSync, sign, verify } from 'node:crypto';
+import { generateKeyPairSync, verify } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Database, Env, Statement } from '../src/env.ts';
@@ -24,18 +24,27 @@ export function database() {
   }
   // Statements that fail once when their text holds this.
   const failing: string[] = [];
+  // A statement takes a turn of the loop, as one that goes to a database does: requests at once
+  // interleave between their statements.
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  const failIfTold = (sql: string) => {
+    const at = failing.findIndex((part) => sql.includes(part));
+    if (at >= 0) {
+      failing.splice(at, 1);
+      throw new Error('D1_ERROR');
+    }
+  };
+  // What each statement does, with no turn: a batch runs them one after another.
+  const writes = new WeakMap<Statement, () => { meta: { changes: number } }>();
   const statement = (sql: string, values: (string | number | null)[]): Statement => {
-    // A statement takes a turn of the loop, as one that goes to a database does: requests at once
-    // interleave between their statements.
     const guard = async () => {
-      await new Promise((resolve) => setImmediate(resolve));
-      const at = failing.findIndex((part) => sql.includes(part));
-      if (at >= 0) {
-        failing.splice(at, 1);
-        throw new Error('D1_ERROR');
-      }
+      await turn();
+      failIfTold(sql);
     };
-    return {
+    const write = () => ({
+      meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) },
+    });
+    const made: Statement = {
       bind: (...more) => statement(sql, more),
       first: async <T>() => {
         await guard();
@@ -47,11 +56,30 @@ export function database() {
       },
       run: async () => {
         await guard();
-        return { meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } };
+        return write();
       },
     };
+    writes.set(made, () => {
+      failIfTold(sql);
+      return write();
+    });
+    return made;
   };
-  const db: Database = { prepare: (sql) => statement(sql, []) };
+  const db: Database = {
+    prepare: (sql) => statement(sql, []),
+    batch: async (statements) => {
+      await turn();
+      sqlite.exec('BEGIN');
+      try {
+        const done = statements.map((each) => writes.get(each)?.() ?? { meta: { changes: 0 } });
+        sqlite.exec('COMMIT');
+        return done;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
   return { db, sqlite, failing };
 }
 
@@ -249,52 +277,14 @@ export function fakeGitHub() {
   return { send, colours, files, issues, faults, calls, tokenRequests, schema, broken, queries };
 }
 
-// Cloudflare Access: the keys it publishes and the tokens it signs.
-export const ACCESS = {
-  team: 'a-team',
-  audience: 'the-application-tag',
-  email: 'owner@example.test',
-};
-
-export function fakeAccess(now: () => number = Date.now) {
-  const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const keys = new Map([['key-1', pair()]]);
-  const asked: string[] = [];
-  const certs = async (url: string): Promise<Response> => {
-    asked.push(url);
-    const published = [...keys].map(([kid, { publicKey }]) => ({
-      ...publicKey.export({ format: 'jwk' }),
-      kid,
-    }));
-    return new Response(JSON.stringify({ keys: published }));
-  };
-  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  // What is given replaces the claim or the field of the head; `undefined` takes it out.
-  const token = (
-    claims: Record<string, unknown> = {},
-    head: { kid?: string; alg?: string; by?: string } = {},
-  ) => {
-    const { kid = 'key-1', alg = 'RS256' } = head;
-    const by = head.by ?? kid;
-    const seconds = Math.floor(now() / 1000);
-    const signed = `${part({ alg, kid })}.${part({
-      iss: `https://${ACCESS.team}.cloudflareaccess.com`,
-      aud: [ACCESS.audience],
-      email: ACCESS.email,
-      nbf: seconds,
-      exp: seconds + 3600,
-      ...claims,
-    })}`;
-    const key = (keys.get(by) ?? pair()).privateKey;
-    return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
-  };
-  return { certs, token, asked, add: (kid: string) => void keys.set(kid, pair()) };
-}
-
 export function environment() {
   const { db, sqlite, failing } = database();
   // How many requests each key of a limiter is let through.
-  const quota = { address: Number.POSITIVE_INFINITY, invitation: Number.POSITIVE_INFINITY };
+  const quota = {
+    address: Number.POSITIVE_INFINITY,
+    invitation: Number.POSITIVE_INFINITY,
+    signIn: Number.POSITIVE_INFINITY,
+  };
   const limiter = (which: keyof typeof quota) => {
     const seen = new Map<string, number>();
     return {
@@ -308,6 +298,7 @@ export function environment() {
     DB: db,
     LIMIT_ADDRESS: limiter('address'),
     LIMIT_INVITATION: limiter('invitation'),
+    LIMIT_SIGN_IN: limiter('signIn'),
     GITHUB_REPO: REPO,
     GITHUB_BRANCH: 'main',
     GITHUB_APP_ID: '1',

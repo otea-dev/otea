@@ -10,6 +10,8 @@ export interface Statement {
 
 export interface Database {
   prepare(sql: string): Statement;
+  // All in one transaction.
+  batch(statements: Statement[]): Promise<{ meta: { changes: number } }[]>;
 }
 
 export interface Limiter {
@@ -25,10 +27,8 @@ export interface Env {
   GITHUB_APP_ID: string;
   GITHUB_INSTALLATION_ID: string;
   GITHUB_PRIVATE_KEY: string;
-  // The panel (`/admin`): with any of these four missing there is none.
-  ACCESS_TEAM?: string;
-  ACCESS_AUD?: string;
-  ADMIN_EMAIL?: string;
+  // The panel (`/admin`): without its host there is none.
   ADMIN_HOST?: string;
+  LIMIT_SIGN_IN: Limiter;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }

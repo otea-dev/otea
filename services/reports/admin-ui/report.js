@@ -3,6 +3,7 @@
 
 import { age, api, h, KINDS, loading, SYSTEMS, said, unread, why } from './dom.js';
 import { halfSaid, merge, restore, same, savedOf, takesVersion, unknownWrite } from './logic.js';
+import { call } from './passkey.js';
 
 const STATES = [
   ['received', 'Recibido'],
@@ -240,7 +241,8 @@ function page(view, first, versions) {
     preview.setAttribute('aria-busy', 'true');
     timer = setTimeout(async () => {
       try {
-        const given = await api('preview', { facts: report.facts, draft });
+        // Nobody asked for this one: a session that ended is said here, and Guardar asks to get in.
+        const given = await call('/admin/api/preview', { facts: report.facts, draft });
         if (mine !== asked || !view.alive) return;
         if (given.standing) show(given.standing);
         else {

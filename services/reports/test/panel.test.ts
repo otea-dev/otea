@@ -1,67 +1,16 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createWorker } from '../src/app.ts';
-import { ACCESS, environment, fakeAccess, fakeGitHub } from './stand-ins.ts';
+import { HOST, service } from './owner.ts';
 
-const HOST = 'panel.example';
-const ORIGIN = `https://${HOST}`;
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40, 7)]);
 
 type Json = Record<string, never>;
 
+// The panel with its owner signed in.
 async function panel() {
-  const world = environment();
-  const github = fakeGitHub();
-  let now = Date.now();
-  const access = fakeAccess(() => now);
-  const served: string[] = [];
-  Object.assign(world.env, {
-    ACCESS_TEAM: ACCESS.team,
-    ACCESS_AUD: ACCESS.audience,
-    ADMIN_EMAIL: ACCESS.email,
-    ADMIN_HOST: HOST,
-    ASSETS: {
-      fetch: async (request: Request) => {
-        const name = new URL(request.url).pathname;
-        served.push(name);
-        return new Response(readFileSync(new URL(`../admin-ui${name}`, import.meta.url)));
-      },
-    },
-  });
-  const worker = createWorker({ send: github.send, now: () => now, certs: access.certs });
-
-  // A request as Access lets it through, unless told otherwise.
-  const raw = (
-    path: string,
-    {
-      body,
-      token = access.token(),
-      headers = {},
-      host = HOST,
-      method,
-    }: {
-      body?: unknown;
-      token?: string | null;
-      headers?: Record<string, string>;
-      host?: string;
-      method?: string;
-    } = {},
-  ) => {
-    const given = new Headers(
-      body === undefined
-        ? headers
-        : { 'content-type': 'application/json', origin: ORIGIN, ...headers },
-    );
-    if (token !== null) given.set('cf-access-jwt-assertion', token);
-    return worker.fetch(
-      new Request(`https://${host}${path}`, {
-        method: method ?? (body === undefined ? 'GET' : 'POST'),
-        headers: given,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-      world.env,
-    );
-  };
+  const world = service();
+  await world.enter();
+  const { github, worker, raw } = world;
   const call = async (path: string, body?: unknown) => {
     const response = await raw(`/admin/api/${path}`, { body });
     return { status: response.status, body: (await response.json()) as Json };
@@ -106,108 +55,10 @@ async function panel() {
   const save = async (state: string, version = '', reply = '', seen?: string) =>
     call('reports/1', { state, version, reply, seen: seen ?? (await open()).report.seen });
 
-  return {
-    ...world,
-    github,
-    access,
-    served,
-    worker,
-    raw,
-    call,
-    invite,
-    person,
-    seenBy,
-    reported,
-    open,
-    save,
-    later: (ms: number) => {
-      now += ms;
-    },
-    seconds: () => Math.floor(now / 1000),
-  };
+  return { ...world, call, invite, person, seenBy, reported, open, save };
 }
 
-describe('who may see the panel', () => {
-  const PATHS = [
-    '/admin',
-    '/admin/comentarios/1',
-    '/admin/app.js',
-    '/admin/fonts/newsreader.woff2',
-    '/admin/api/reports',
-    '/admin/api/invitations',
-    '/admin/api/pictures/2026/x.png',
-  ];
-
-  it('refuses every token that is not the one of Access for its owner, and serves nothing', async () => {
-    const { raw, access, served, github, seconds } = await panel();
-    const good = access.token();
-    const [head, claims] = good.split('.');
-    const refused = {
-      missing: null,
-      garbled: 'a.b.c',
-      unsigned: `${head}.${claims}.`,
-      'signed by another key': access.token({}, { by: 'nobody' }),
-      'claims changed': good.replace(`.${claims}.`, `.${access.token({ x: 1 }).split('.')[1]}.`),
-      'no algorithm': access.token({}, { alg: 'none' }),
-      'another algorithm': access.token({}, { alg: 'HS256' }),
-      'another application': access.token({ aud: ['another'] }),
-      'no audience': access.token({ aud: undefined }),
-      'another issuer': access.token({ iss: 'https://other.cloudflareaccess.com' }),
-      'another person': access.token({ email: 'someone@example.test' }),
-      'no email': access.token({ email: undefined }),
-      expired: access.token({ exp: seconds() - 1 }),
-      'no expiry': access.token({ exp: undefined }),
-      'not yet': access.token({ nbf: seconds() + 600 }),
-      'unknown key': access.token({}, { kid: 'key-9' }),
-    };
-    for (const [why, token] of Object.entries(refused)) {
-      for (const path of PATHS) {
-        const response = await raw(path, { token });
-        expect([why, path, response.status]).toEqual([why, path, 403]);
-        expect(await response.json()).toEqual({ error: 'forbidden' });
-      }
-      const write = await raw('/admin/api/invitations', { body: { name: 'Eva' }, token });
-      expect([why, write.status]).toEqual([why, 403]);
-    }
-    expect(served).toEqual([]);
-    expect(github.calls).toEqual([]);
-    expect((await raw('/admin')).status).toBe(200);
-  });
-
-  it('is not there with any setting missing, or on another host', async () => {
-    const { raw, env, served } = await panel();
-    for (const name of ['ACCESS_TEAM', 'ACCESS_AUD', 'ADMIN_EMAIL', 'ADMIN_HOST'] as const) {
-      const value = env[name];
-      for (const missing of [undefined, '']) {
-        Object.assign(env, { [name]: missing });
-        for (const path of PATHS) expect((await raw(path)).status).toBe(404);
-      }
-      Object.assign(env, { [name]: value });
-    }
-    for (const path of PATHS) {
-      expect((await raw(path, { host: 'otea-reports.someone.workers.dev' })).status).toBe(404);
-    }
-    expect(served).toEqual([]);
-  });
-
-  it('reads the keys again for a new one, and only so often', async () => {
-    const { raw, access, later } = await panel();
-    expect((await raw('/admin')).status).toBe(200);
-    expect((await raw('/admin')).status).toBe(200);
-    expect(access.asked).toEqual([
-      `https://${ACCESS.team}.cloudflareaccess.com/cdn-cgi/access/certs`,
-    ]);
-
-    for (let n = 0; n < 50; n++) {
-      await raw('/admin', { token: access.token({}, { kid: `made-up-${n}` }) });
-    }
-    expect(access.asked.length).toBeLessThanOrEqual(10);
-
-    access.add('key-2');
-    later(61_000);
-    expect((await raw('/admin', { token: access.token({}, { kid: 'key-2' }) })).status).toBe(200);
-  });
-
+describe('what the panel answers', () => {
   it('writes only from its own page, as JSON, by POST', async () => {
     const { raw, sqlite, github } = await panel();
     const body = { name: 'Eva' };
@@ -222,15 +73,13 @@ describe('who may see the panel', () => {
       [{ method: 'OPTIONS' }, 405],
     ];
     for (const [how, status] of tries) {
-      // Refused before the token is looked at: the same without one.
-      for (const token of [undefined, null]) {
-        const response = await raw('/admin/api/invitations', {
-          body,
-          ...how,
-          ...(token === null ? { token } : {}),
-        });
-        expect([how, response.status]).toEqual([how, status]);
-        expect(response.headers.get('access-control-allow-origin')).toBeNull();
+      // Refused before the session is looked at: the same without one, and on the auth routes.
+      for (const path of ['/admin/api/invitations', '/admin/auth/sign-in/options']) {
+        for (const without of [{}, { cookie: null }]) {
+          const response = await raw(path, { body, ...how, ...without });
+          expect([path, how, response.status]).toEqual([path, how, status]);
+          expect(response.headers.get('access-control-allow-origin')).toBeNull();
+        }
       }
     }
     // No origin at all.
@@ -246,8 +95,8 @@ describe('who may see the panel', () => {
   it('sends its headers with the page, the files, the API and the refusals', async () => {
     const { raw } = await panel();
     for (const path of ['/admin', '/admin/app.css', '/admin/api/invitations', '/admin/nothing']) {
-      for (const token of [undefined, null]) {
-        const response = await raw(path, token === null ? { token } : {});
+      for (const without of [{}, { cookie: null }]) {
+        const response = await raw(path, without);
         const csp = response.headers.get('content-security-policy') ?? '';
         expect(csp).toContain("frame-ancestors 'none'");
         expect(csp).toContain("default-src 'none'");
@@ -258,9 +107,11 @@ describe('who may see the panel', () => {
     }
   });
 
-  it('serves a page that loads only its own files, each of which is there', async () => {
+  it('serves pages that load only their own files, each of which is there', async () => {
     const { raw } = await panel();
-    const page = await (await raw('/admin/comentarios/7')).text();
+    const page =
+      (await (await raw('/admin/comentarios/7')).text()) +
+      (await (await raw('/admin', { cookie: null })).text());
     expect(page).not.toMatch(/<script(?![^>]*src=)|<style|\son\w+=|\sstyle=/);
     const css = await (await raw('/admin/app.css')).text();
     // Every module, and what each one brings in.
@@ -282,19 +133,20 @@ describe('who may see the panel', () => {
 
   it('sends the root of its host to the site, and of no other', async () => {
     const { raw } = await panel();
-    const response = await raw('/', { token: null });
+    const response = await raw('/', { cookie: null });
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('https://otea.lartweib.com/');
-    expect((await raw('/', { token: null, host: 'reports.example' })).status).toBe(404);
+    expect((await raw('/', { cookie: null, host: 'reports.example' })).status).toBe(404);
   });
 
   it('logs a failure by its kind, never with what its message carries', async () => {
-    const { reported, call, raw, access, sqlite, github, env } = await panel();
+    const { reported, call, sqlite, github, env, owner } = await panel();
     const code = await reported();
     const hash = (
       sqlite.prepare('SELECT code_hash FROM invitations').get() as { code_hash: string }
     ).code_hash;
-    const message = `MARKER ${code} ${hash} ${ACCESS.email}`;
+    const token = owner.cookie?.split('=')[1] as string;
+    const message = `MARKER ${code} ${hash} ${token}`;
     const spies = (['log', 'error', 'warn', 'info'] as const).map((name) =>
       vi.spyOn(console, name).mockImplementation(() => {}),
     );
@@ -310,11 +162,10 @@ describe('who may see the panel', () => {
     expect((await call('reports')).status).toBe(500);
     expect((await call('invitations', { name: 'Eva' })).status).toBe(500);
     expect(said()).toContain('"event":"failed"');
-    await raw('/admin', { token: access.token({ email: 'someone@example.test' }) });
 
     const all = said();
     for (const spy of spies) spy.mockRestore();
-    for (const secret of ['MARKER', code, code.replaceAll('-', ''), hash, 'example.test']) {
+    for (const secret of ['MARKER', code, code.replaceAll('-', ''), hash, token, HOST]) {
       expect(all).not.toContain(secret);
     }
   });

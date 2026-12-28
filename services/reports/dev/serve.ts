@@ -1,15 +1,19 @@
-// The panel on this computer, to look at it: `node dev/serve.ts [port]`. GitHub, the database and
-// Cloudflare Access are stand-ins in memory, and what it shows is invented. It is the deployed
-// Worker unchanged, checks and all: this file plays Access by signing each request itself. It is
-// not part of the Worker (wrangler builds src/index.ts alone), and listens on this computer only.
+// The panel on this computer, to look at it: `node dev/serve.ts [port]`. GitHub and the database
+// are stand-ins in memory, and what it shows is invented. It is the deployed Worker, checks and
+// all, told that its passkeys are for `localhost`: it prints a setup code, and the browser's own
+// passkeys do the rest. It is not part of the Worker (wrangler builds src/index.ts alone), and
+// listens on this computer only.
 
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { deflateSync } from 'node:zlib';
+import { admin } from '../admin.ts';
 import { createWorker } from '../src/app.ts';
-import { ACCESS, environment, fakeAccess, fakeGitHub } from '../test/stand-ins.ts';
+import { createInvitation, revokeInvitation } from '../src/panel/invitations.ts';
+import { environment, fakeGitHub } from '../test/stand-ins.ts';
 
 const port = Number(process.argv[2] ?? 8799);
+const ORIGIN = `http://localhost:${port}`;
 const DAY = 24 * 60;
 
 // Time is set back while the invented reports are made.
@@ -18,13 +22,9 @@ const now = () => Date.now() - back * 60_000;
 
 const world = environment();
 const github = fakeGitHub();
-const access = fakeAccess();
-const worker = createWorker({ send: github.send, now, certs: access.certs });
+const worker = createWorker({ send: github.send, now, panelOrigin: ORIGIN });
 Object.assign(world.env, {
-  ACCESS_TEAM: ACCESS.team,
-  ACCESS_AUD: ACCESS.audience,
-  ADMIN_EMAIL: ACCESS.email,
-  ADMIN_HOST: '127.0.0.1',
+  ADMIN_HOST: 'localhost',
   ASSETS: {
     fetch: async (request: Request) => {
       const file = new URL(`../admin-ui${new URL(request.url).pathname}`, import.meta.url);
@@ -78,25 +78,13 @@ async function send(path: string, init: RequestInit, headers: Record<string, str
   return worker.fetch(request, world.env);
 }
 
-async function asOwner(path: string, body: unknown) {
-  const response = await send(
-    path,
-    { method: 'POST', body: JSON.stringify(body) },
-    {
-      origin: `http://127.0.0.1:${port}`,
-      'content-type': 'application/json',
-      'cf-access-jwt-assertion': access.token(),
-    },
-  );
-  return (await response.json()) as { id: number; code: string };
-}
-
 async function invent() {
   const people: Record<string, { id: number; code: string }> = {};
   for (const name of ['Ana', 'Bruno', 'Carla', 'Dario', 'Elías']) {
-    people[name] = await asOwner('/admin/api/invitations', { name });
+    const made = await createInvitation(world.env, { name }, now());
+    people[name] = (await made.json()) as { id: number; code: string };
   }
-  await asOwner(`/admin/api/invitations/${people.Elías?.id}/revoke`, {});
+  await revokeInvitation(world.env, people.Elías?.id as number, now());
   const shots = (count: number, note?: string) =>
     Array.from({ length: count }, (_, at) => ({
       data: drawing(),
@@ -186,10 +174,18 @@ async function invent() {
 
 await invent();
 
+// `node admin.ts access-code`, over this database.
+const setupCode = () =>
+  admin(
+    ['access-code'],
+    async (sql) => world.sqlite.prepare(sql).all() as Record<string, unknown>[],
+    (line) => console.log(line),
+  );
+
 createServer(async (incoming, outgoing) => {
   const pieces: Buffer[] = [];
   for await (const piece of incoming) pieces.push(piece as Buffer);
-  const headers: Record<string, string> = { 'cf-access-jwt-assertion': access.token() };
+  const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(incoming.headers)) {
     if (typeof value === 'string') headers[name] = value;
   }
@@ -205,6 +201,7 @@ createServer(async (incoming, outgoing) => {
   );
   outgoing.writeHead(response.status, Object.fromEntries(response.headers));
   outgoing.end(Buffer.from(await response.arrayBuffer()));
-}).listen(port, '127.0.0.1', () => {
-  console.log(`http://127.0.0.1:${port}/admin`);
+}).listen(port, '127.0.0.1', async () => {
+  console.log(`${ORIGIN}/admin`);
+  await setupCode();
 });

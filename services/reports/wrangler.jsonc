@@ -35,6 +35,12 @@
       "name": "LIMIT_INVITATION",
       "namespace_id": "1002",
       "simple": { "limit": 10, "period": 60 }
+    },
+    // Signing in to the panel, by address.
+    {
+      "name": "LIMIT_SIGN_IN",
+      "namespace_id": "1003",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
   "vars": {
