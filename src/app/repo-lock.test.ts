@@ -102,7 +102,13 @@ describe('the repository lock', () => {
   it('a holder that beats stays held, however old the lock', async () => {
     const holder = await alive();
     write({ pid: holder.pid, start: holder.start, at: Date.now() - 3 * LOCK_STALE_MS, token: 'b' });
-    expect((await takeRepoLock(dir, env())).kind).toBe('busy');
+    const taken = await takeRepoLock(dir, env());
+    // It read «held» once on a busy Windows runner: what the system says of the holder, if it does again.
+    const seen =
+      taken.kind === 'busy'
+        ? ''
+        : `noted ${holder.start}, now ${await processStartAsync(holder.pid)}, runs ${processAlive(holder.pid)}`;
+    expect(taken.kind, seen).toBe('busy');
   });
 
   it('several processes taking over one dead lock at once never hold it together', async () => {
