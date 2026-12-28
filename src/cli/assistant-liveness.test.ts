@@ -9,7 +9,12 @@ import { postPersonMessage } from '../app/conversation.ts';
 import { listAgents, processAlive } from '../app/presence.ts';
 import { useStartProbe as forgetStarts, processStart } from '../app/process-start.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { findItem, forgetHarness, selectListenerProcesses } from '../store/queries.ts';
+import {
+  findItem,
+  forgetHarness,
+  selectHarnessRows,
+  selectListenerProcesses,
+} from '../store/queries.ts';
 import {
   type Cli,
   cliAt,
@@ -198,7 +203,7 @@ describe('the assistant seen offline once its process is gone', () => {
         'const args = process.argv.slice(2);',
         "const run = (n) => { const c = spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true }); console.log(c.pid); if (n > 1) c.on('exit', () => run(n - 1)); };",
         `run(${waits});`,
-        'setTimeout(() => {}, 120_000);',
+        'setTimeout(() => {}, 240_000);',
       ].join('\n');
       const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
       const script = join(dir, named ? 'claude-code.js' : 'launcher.js');
@@ -393,7 +398,7 @@ describe('the assistant seen offline once its process is gone', () => {
         "const run = (args) => { const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', main, ...args], { detached: true, stdio: 'ignore', windowsHide: true }); console.log(c.pid); return c; };",
         'const one = run(first);',
         "one.on('exit', () => { run(second); });",
-        'setTimeout(() => {}, 120_000);',
+        'setTimeout(() => {}, 240_000);',
       ].join('\n');
       const dir = mkdtempSync(join(tmpdir(), 'otea-harness-'));
       const script = join(dir, named ? 'claude-code.js' : 'launcher.js');
@@ -443,8 +448,16 @@ describe('the assistant seen offline once its process is gone', () => {
         const workerBeats = () =>
           lookAt((project) => selectListenerProcesses(project.db).get('sol-worker')?.waiter);
         await until(() => workerBeats() === pids[1], 30_000);
-        // Let the worker's wait read the process table (it does so after five seconds).
-        await new Promise((resolve) => setTimeout(resolve, 7_000));
+        // The worker's wait reads the process table after five seconds, and on a busy machine the
+        // listing itself takes seconds more. A session that dies before it was noted is one Otea
+        // cannot tell the end of, so the kill waits for the note (negative while a candidate) and
+        // not for a fixed time.
+        const workerHarness = () =>
+          lookAt(
+            (project) =>
+              selectHarnessRows(project.db).find(({ agent }) => agent === 'sol-worker')?.harness,
+          );
+        await until(() => Math.abs(workerHarness() ?? 0) === harness.pid, 60_000);
         expect(stateNow()).toBe('connected');
 
         const killedAt = Date.now();
@@ -456,13 +469,13 @@ describe('the assistant seen offline once its process is gone', () => {
           lookAt(
             (project) => listAgents(project.db).find(({ name }) => name === 'sol-worker')?.live,
           );
-        await until(() => workerLive() === false, 12_000);
+        await until(() => workerLive() === false, 30_000);
       } finally {
         for (const pid of pids) endProcess(pid);
         rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
     },
-    120_000,
+    240_000,
   );
 });
 
