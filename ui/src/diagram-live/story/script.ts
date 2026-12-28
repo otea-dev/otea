@@ -16,7 +16,37 @@ export type Geometry = {
   rest?: 'corner' | 'below';
   // Whether the arrow has words written on it.
   worded?: (edge: string) => boolean;
+  // What no label may cover when it rests by a box: the words of the arrows and the other boxes.
+  taken?: (box: string) => readonly Rect[];
 };
+
+const meets = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// The place a label would rest, or, where it would cover something there, the nearest one by its
+// box that covers nothing: beside the words, beside the box, under it.
+function clearOf(
+  first: Point,
+  r: Rect,
+  size: { w: number; h: number },
+  taken: readonly Rect[],
+): Point {
+  const rect = (p: Point) => ({ x: p.x - size.w / 2, y: p.y - size.h / 2, ...size });
+  const hits = (p: Point) => taken.filter((t) => meets(rect(p), t));
+  const over = hits(first);
+  if (!over.length) return first;
+  const left = Math.min(...over.map((t) => t.x)) - GAP - size.w / 2;
+  const right = Math.max(...over.map((t) => t.x + t.w)) + GAP + size.w / 2;
+  const middle = r.y + r.h / 2;
+  const free = [
+    { x: right, y: first.y },
+    { x: left, y: first.y },
+    { x: r.x + r.w + GAP + size.w / 2, y: middle },
+    { x: r.x - GAP - size.w / 2, y: middle },
+    { x: r.x + r.w / 2, y: r.y + r.h - BITE + size.h / 2 },
+  ].find((p) => !hits(p).length);
+  return free ?? first;
+}
 
 // How far before the box's right corner a label there starts.
 const TUCK = 30;
@@ -121,7 +151,8 @@ export function restAt(
   // An arrow that comes down on the box with words of its own has them just over it: a label of one
   // line sits lower, astride the edge, clear of them and of the box's name.
   const low = geo.rest !== 'corner' && via && geo.worded?.(via.edge) && fromAbove(geo, via);
-  return { x, y: low && size.h <= LINE_TALL ? r.y + ASTRIDE : r.y + BITE - size.h / 2 };
+  const first = { x, y: low && size.h <= LINE_TALL ? r.y + ASTRIDE : r.y + BITE - size.h / 2 };
+  return clearOf(first, r, size, geo.taken?.(box) ?? []);
 }
 
 export function storyScript(

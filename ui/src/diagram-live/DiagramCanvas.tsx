@@ -103,7 +103,8 @@ export type CanvasHandle = {
   // Brings a part of the drawing into view, over `bottom` px of the window, only as far as it needs
   // to: nothing moves while it is in sight at a size that reads, or while the person holds the
   // drawing. False when it cannot all be read at once (`try`: then nothing moves either).
-  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean }) => boolean;
+  // `least`: how small it may go so that all of `r` is in view, where the usual would not fit it.
+  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean; least?: number | undefined }) => boolean;
   // All that is drawn.
   whole: () => Rect;
   // Remembers the view; the answer goes back to it, unless the person moved the drawing since.
@@ -716,7 +717,7 @@ export function DiagramCanvas({
         if (gesture.current) return true;
         const v = view.current;
         // Where it may not open small (`floor`), a step is not framed smaller either, while it fits.
-        const least = floor ?? sceneNow.current?.least ?? 0.8;
+        const least = how.least ?? floor ?? sceneNow.current?.least ?? 0.8;
         const form = sceneNow.current;
         const side = 14;
         // A sequence's heads stay at the top: what is under them is brought below them.
