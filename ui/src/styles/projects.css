@@ -25,6 +25,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  text-decoration: none;
 }
 /* a project's own heading, over its sections: its name folds it, then how many, and either where it
    lives or, folded, what it holds */
@@ -131,6 +132,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  text-decoration: none;
 }
 @media (max-width: 720px) {
   .app[data-back] {
