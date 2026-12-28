@@ -104,6 +104,19 @@
   flex-wrap: wrap;
   row-gap: 1px;
 }
+/* a long name is cut, never sent to a line of its own: the board after it has no dot, and a wrapped
+   line's first 14 px are the dot's */
+.all .row .m .mpt[data-project] {
+  max-width: min(16em, 55%);
+}
+.all .row .m .mpt[data-project] .pid {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.all .row .m .bd .bdc {
+  max-width: 11em;
+}
 
 /* the way back from another project to that list, over the page */
 .app[data-back] {

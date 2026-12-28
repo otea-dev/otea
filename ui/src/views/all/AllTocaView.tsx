@@ -105,7 +105,7 @@ function AnswerInRow({ project, item }: { project: ProjectOverview; item: Waitin
 }
 
 const tagOf = (name: string): ReactNode => (
-  <span className="mpt" data-project="">
+  <span className="mpt" data-project="" data-tip={name}>
     <span className="sep">·</span>
     <span className="pid">{name}</span>
   </span>
