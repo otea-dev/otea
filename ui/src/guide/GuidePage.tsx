@@ -7,6 +7,7 @@ import { useComputerSeen } from '../computer/store.ts';
 import { forgetLanguageTold, languageSettled, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
+import { useInvited } from '../report/ReportEntry.tsx';
 import { guideBus, guideReturn } from './bus.ts';
 import { GuideMark } from './GuideMark.tsx';
 import { GuideSwitch } from './GuideSwitch.tsx';
@@ -50,13 +51,14 @@ export function GuidePage() {
     useWindowFacts(),
     useOpenableAgent(app, true),
     useComputerSeen(),
+    useInvited(),
   );
   const root = useRef<HTMLDivElement>(null);
   const [rearmed, setRearmed] = useState(false);
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));
   // The language is each device's: what this one knows, it says itself.
   if (languageSettled()) seen.set('language', { id: 'language', at: '', how: 'known' });
-  const shown = listed(phone);
+  const shown = listed(phone, facts.invited);
   const hasDeskOnly = GUIDE_MOMENTS.some((m) => 'desk' in m);
   const canSay = guide !== undefined && app.session.canWrite;
 

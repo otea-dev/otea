@@ -102,6 +102,8 @@ export type GuideFacts = {
   meterHere: boolean;
   // ... and it reads, with what the agents use told apart from the rest.
   meterReads: boolean;
+  // This computer has an invitation to send reports: the button is there.
+  invited: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -110,6 +112,8 @@ export type Moment = {
   id: GuideId;
   group: GuideGroup;
   desk?: true;
+  // Only for who has an invitation to send reports: nobody else is told it or finds it on the page.
+  invited?: true;
   // The `data-guide` names it lights, on a computer and on a phone.
   lights: { desk: readonly string[]; phone: readonly string[] };
   // What «Mostrarme dónde» lights, where that is not what lights when it is told by itself.
@@ -142,6 +146,7 @@ export type DuePlace = {
   desktopApp: boolean;
   // This computer had projects in use when the guide first looked.
   updated: boolean;
+  invited?: boolean;
 };
 
 const onView =
@@ -410,6 +415,19 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.meterHere ? { here: true } : null),
     asks: true,
   },
+  {
+    id: 'report',
+    group: 'news',
+    invited: true,
+    // The rail's button. On a phone it is a row of the Panel's sheet, over which nothing is told:
+    // the Panel button, which holds it.
+    lights: { desk: ['report'], phone: ['prefs'] },
+    // Only after the start, as the language's: that box comes first where there is no assistant.
+    due: (f) => f.invited && f.startDone,
+    where: (f) => (f.invited ? { here: true } : null),
+    // The assistant is told nothing of reports, so it is not asked about them.
+    asks: false,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -443,8 +461,10 @@ export function momentOf(id: GuideId): Moment {
 
 export const GROUPS: readonly GuideGroup[] = ['start', 'first', 'later', 'news'];
 
-export const listed = (phone: boolean) =>
-  GUIDE_MOMENTS.filter((m) => !(phone && 'desk' in m)).map((m) => momentOf(m.id));
+export const listed = (phone: boolean, invited = false) =>
+  GUIDE_MOMENTS.filter((m) => !(phone && 'desk' in m))
+    .map((m) => momentOf(m.id))
+    .filter((m) => invited || !m.invited);
 
 // The group the page lists a moment in (the news of old versions rest in their own).
 export const groupFor = (id: GuideId): GuideGroup => {
@@ -473,6 +493,8 @@ export function factsOf(
   openable = false,
   // The computer's turns as the menu's line last read them.
   computer?: ComputerView,
+  // This computer has an invitation to send reports (report/ReportEntry.tsx, the button's reading).
+  invited = false,
 ): GuideFacts {
   const open =
     app.route.item === undefined ? undefined : app.all.find((i) => i.id === app.route.item);
@@ -560,13 +582,14 @@ export function factsOf(
     turnsWanted: computer?.state === 'off' && severalAtWork(app.projects),
     meterHere: computer?.state === 'on',
     meterReads: tellsApart(computer),
+    invited,
   };
 }
 
 // Whether a moment can be due at all on this page and device. Nothing of the guide is worked out for
 // one that cannot (the desk's cost), and a moment the guide draws itself needs no element.
 export const canBeDue = (m: Moment, p: DuePlace): boolean =>
-  !(p.phone && m.desk) && (m.canBe?.(p) ?? true);
+  !(p.phone && m.desk) && !(m.invited && !p.invited) && (m.canBe?.(p) ?? true);
 
 // The drafts their assistant made (a Pedido it made, handed in as a board nobody has published):
 // each waits for them to read, in its row of Studio's list or of Te toca.

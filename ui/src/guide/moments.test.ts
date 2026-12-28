@@ -678,6 +678,29 @@ describe('the moments of the list', () => {
   });
 });
 
+describe('sending a comment', () => {
+  const report = momentOf('report');
+  const started = { assistant: { name: 'quill', state: 'listening' } as never };
+  const of = (invited: boolean, over: Parameters<typeof testApp>[0] = started) =>
+    factsOf(testApp({ now: NOW, ...over }), [], undefined, false, undefined, invited);
+
+  it('is due, shown and worked out only with an invitation', () => {
+    expect(report.due(of(true))).toBe(true);
+    expect(report.where(of(true))).toEqual({ here: true });
+    expect(report.due(of(false))).toBe(false);
+    expect(report.where(of(false))).toBeNull();
+    const place = { route: { view: 'toca' as const }, desktopApp: false, updated: false };
+    for (const phone of [false, true]) {
+      expect(canBeDue(report, { ...place, phone, invited: true })).toBe(true);
+      expect(canBeDue(report, { ...place, phone, invited: false })).toBe(false);
+    }
+  });
+
+  it('comes after the start, never over it', () => {
+    expect(report.due(of(true, { assistant: null }))).toBe(false);
+  });
+});
+
 // The editor's Try button says it has changes by `data-edited`; the moment reads it from the page.
 describe('the editor’s Try button', () => {
   it('carries the name and the mark the moment reads, from the editor’s own code', () => {

@@ -56,10 +56,11 @@ const ALL = [
   'direct',
   'turns',
   'meter',
+  'report',
 ];
 // Listed on the guide's page, with no scene of their own here: the fixture has no view of the
-// computer's turns, so they are looked at on a real desk.
-const NO_SCENE = ['turns', 'meter'];
+// computer's turns nor an invitation, so they are looked at on a real desk.
+const NO_SCENE = ['turns', 'meter', 'report'];
 const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only

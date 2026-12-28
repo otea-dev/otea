@@ -9,6 +9,7 @@ import {
 import type { BoardSummary } from '../board-studio/api.ts';
 import { ago, item, moved, NOW, you } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { resetReports, takeReports } from '../report/flow.ts';
 import { PreferencesView } from '../shell/PreferencesView.tsx';
 import { renderIn, testApp } from '../shell/test-app.ts';
 import { GuidePage } from './GuidePage.tsx';
@@ -36,6 +37,7 @@ const ownBoard = {
 afterEach(() => {
   setLanguage('en');
   store.boards = [];
+  resetReports();
 });
 
 const guide = (seen: GuideSeen[] = [], on = true): GuideView => ({
@@ -53,6 +55,7 @@ const page = (over: Parameters<typeof testApp>[0] = {}, lang: 'es' | 'en' = 'es'
 
 describe('the guide’s page', () => {
   it('lists every moment that is built and no other, in the order they come, in their groups', () => {
+    takeReports({ available: true, invited: true, name: 'Ana' });
     const html = page();
     const order = GUIDE_IDS.map((id) => html.indexOf(`data-m="${id}"`));
     expect(order.every((at) => at >= 0)).toBe(true);
@@ -66,10 +69,24 @@ describe('the guide’s page', () => {
   // three versions rests in its own group.
   it('lists the news of a version with its version', () => {
     const html = page();
-    const lanes = html.slice(html.indexOf('data-m="lanes"')).split('</article>')[0] ?? '';
-    expect(lanes).toContain('Nuevo en 0.17.0');
-    expect(html.indexOf('Novedades')).toBeLessThan(html.indexOf('data-m="lanes"'));
+    const direct = html.slice(html.indexOf('data-m="direct"')).split('</article>')[0] ?? '';
+    expect(direct).toContain('Nuevo en 0.28.0');
+    expect(html.indexOf('Novedades')).toBeLessThan(html.indexOf('data-m="direct"'));
+    expect(html.indexOf('data-m="lanes"')).toBeLessThan(html.indexOf('Novedades'));
     expect(html.indexOf('data-m="editor"')).toBeLessThan(html.indexOf('Novedades'));
+  });
+
+  // The button is only an invited person's: neither is its guide, on any page.
+  it('lists the reports’ moment only where there is an invitation', () => {
+    for (const phone of [false, true]) {
+      takeReports({ available: true, invited: false });
+      expect(page({ phone })).not.toContain('data-m="report"');
+      takeReports({ available: true, invited: true, name: 'Ana' });
+      const html = page({ phone });
+      const report = html.slice(html.indexOf('data-m="report"')).split('</article>')[0] ?? '';
+      expect(report).toContain('Nuevo en 0.36.0');
+      expect(report).toContain('Mostrarme dónde');
+    }
   });
 
   it('reads each moment in the words its box says', () => {
@@ -215,7 +232,8 @@ describe('the guide’s page', () => {
   it('is the same page on a phone, and in English', () => {
     const phone = page({ phone: true });
     // What a phone does not have is not listed there.
-    const forPhone = GUIDE_MOMENTS.filter((m) => !('desk' in m)).length;
+    // Nor is the reports' one, with no invitation.
+    const forPhone = GUIDE_MOMENTS.filter((m) => !('desk' in m)).length - 1;
     expect((phone.match(/<article/g) ?? []).length).toBe(forPhone);
     expect(phone).not.toContain('data-m="tray"');
     expect(phone).toContain('Las guías que son solo del escritorio no se listan aquí');

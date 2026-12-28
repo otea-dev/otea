@@ -46,6 +46,7 @@ const quiet: GuideFacts = {
   turnsWanted: false,
   meterHere: false,
   meterReads: false,
+  invited: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({

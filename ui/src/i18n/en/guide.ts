@@ -220,6 +220,16 @@ export const guide = {
   'guide.meter.ask': 'How do I read the computer resources, and why is a task waiting?',
   'guide.meter.when': 'Appears the first time you see the meter, with turns on.',
 
+  'guide.report.title': 'Tell us what fails',
+  'guide.report.body':
+    'With “Send feedback” you tell us what fails or what you would like, with a capture you can mark.',
+  'guide.report.bodyPhone':
+    'In Panel, with “Send feedback”, you tell us what fails or what you would like, with a picture you can mark.',
+  'guide.report.tip': 'You see everything that leaves before you send it.',
+  'guide.report.points': 'the Send feedback button',
+  'guide.report.pointsPhone': 'the Panel button, where Send feedback is',
+  'guide.report.when': 'Appears when you have an invitation to send feedback.',
+
   'guide.language.title': 'Otea’s language',
   'guide.language.body':
     'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',

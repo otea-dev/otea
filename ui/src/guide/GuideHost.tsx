@@ -10,6 +10,8 @@ import { chooseLanguageSetting, keepLanguageTold, t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
 import { usePhoneNoteAway } from '../phone-offer.ts';
+import { useFlow, useMine } from '../report/flow.ts';
+import { useInvited } from '../report/ReportEntry.tsx';
 import { writeQuestion } from './ask.ts';
 import { guideBus, guideReturn } from './bus.ts';
 import { blockedBy, watchHands } from './calm.ts';
@@ -114,8 +116,9 @@ export function GuideHost() {
   );
   const away = usePhoneNoteAway().first;
   const computer = useComputerSeen();
-  const ctx = useRef({ boards, win, away, openable, computer });
-  ctx.current = { boards, win, away, openable, computer };
+  const invited = useInvited();
+  const ctx = useRef({ boards, win, away, openable, computer, invited });
+  ctx.current = { boards, win, away, openable, computer, invited };
   const [shown, setShown] = useState<Shown | null>(null);
   const shownRef = useRef<Shown | null>(null);
   shownRef.current = shown;
@@ -135,7 +138,14 @@ export function GuideHost() {
 
   const facts = useCallback(
     (a: App): GuideFacts =>
-      factsOf(a, ctx.current.boards, ctx.current.win, ctx.current.openable, ctx.current.computer),
+      factsOf(
+        a,
+        ctx.current.boards,
+        ctx.current.win,
+        ctx.current.openable,
+        ctx.current.computer,
+        ctx.current.invited,
+      ),
     [],
   );
 
@@ -184,16 +194,29 @@ export function GuideHost() {
     phone: app.phone,
     desktopApp: win.desktopApp,
     updated: guide?.updated === true,
+    invited,
   };
   const open =
     guide?.on === true &&
     GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id) && canBeDue(momentOf(id), place));
   // And then once for what the page has now, not at each render of its own.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards`, `win`, `openable` and `computer` are read through `facts`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards`, `win`, `openable`, `computer` and `invited` are read through `facts`
   const current = useMemo(
     () => (open ? facts(app) : undefined),
-    [open, app, facts, boards, win, openable, computer],
+    [open, app, facts, boards, win, openable, computer, invited],
   );
+  // Who already sent a report knows how: it is not explained after. «Mis reportes» is read when
+  // the person opens the window and again after a send.
+  const mine = useMine();
+  const justSent = useFlow().step === 'sent';
+  const knowsReport =
+    (justSent || (mine !== undefined && 'reports' in mine && mine.reports.length > 0)) &&
+    app.session.canWrite &&
+    guide !== undefined &&
+    !guide.seen.some((s) => s.id === 'report');
+  useEffect(() => {
+    if (knowsReport) void postGuideSeen('report', 'known').catch(() => undefined);
+  }, [knowsReport]);
   // Opening the resources page is knowing how to read the meter: it is not explained after.
   const knowsMeter =
     computer?.state === 'on' &&

@@ -221,6 +221,16 @@ export const guide = {
   'guide.meter.ask': '¿Cómo leo los recursos del equipo y por qué espera una tarea?',
   'guide.meter.when': 'Aparece la primera vez que veas el medidor, con los turnos prendidos.',
 
+  'guide.report.title': 'Cuéntanos qué falla',
+  'guide.report.body':
+    'Con «Enviar comentario» nos cuentas qué falla o qué te gustaría, con una captura que puedes marcar.',
+  'guide.report.bodyPhone':
+    'En Panel, con «Enviar comentario», nos cuentas qué falla o qué te gustaría, con una imagen que puedes marcar.',
+  'guide.report.tip': 'Antes de enviar ves todo lo que sale.',
+  'guide.report.points': 'el botón Enviar comentario',
+  'guide.report.pointsPhone': 'el botón Panel, donde está Enviar comentario',
+  'guide.report.when': 'Aparece cuando tienes una invitación para enviar comentarios.',
+
   'guide.language.title': 'El idioma de Otea',
   'guide.language.body':
     'Otea habla el idioma de tu navegador hasta que elijas uno. Solo cambia la interfaz: tableros, pedidos y lo que escriben los agentes quedan en su idioma.',
