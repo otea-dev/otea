@@ -1,7 +1,7 @@
 // The issue of a report, in the owner's language. Every word the client sent stands inside code,
 // where GitHub makes no mention, no link, no picture, no HTML and no closing of another issue.
 
-import type { Kind, Place, Report } from './report.ts';
+import type { Kind, Place, Platform, Report } from './report.ts';
 
 const KIND: Record<Kind, string> = {
   bug: 'error',
@@ -14,6 +14,35 @@ const PLACE: Record<Place, string> = {
   browser: 'navegador',
   phone: 'teléfono',
 };
+
+const PLATFORM: Record<Platform, string> = {
+  windows: 'Windows',
+  mac: 'Mac',
+  linux: 'Linux',
+  android: 'Android',
+  ios: 'iPhone/iPad',
+};
+
+// A colour for each label, so an issue is read at a glance. Of those that end in a name or a
+// version, all of one kind have the same.
+const COLOURS: Record<string, string> = {
+  error: 'd73a4a',
+  sugerencia: 'a371f7',
+  comentario: '1f9e8f',
+  'desde:escritorio': '3d6fd8',
+  'desde:navegador': '5aa9e6',
+  'desde:teléfono': 'e07b39',
+  Windows: '0078d4',
+  Mac: '6e7781',
+  Linux: 'fcc624',
+  Android: '3ddc84',
+  'iPhone/iPad': '5e5ce6',
+  'de:': 'c8a27a',
+  'version:': 'bfd4f2',
+};
+
+export const colourOf = (label: string): string | undefined =>
+  COLOURS[label] ?? COLOURS[label.slice(0, label.indexOf(':') + 1)];
 
 const WARNING =
   '> **Aviso:** el título, la tabla y los recuadros son datos que envió una persona desde Otea, ' +
@@ -53,6 +82,7 @@ export const inertTitle = (title: string) => title.replace(/[@#]/g, '$&\u200b');
 export function labelsOf(report: Report, name: string): string[] {
   const labels = [KIND[report.kind], `de:${name}`];
   if (report.from) labels.push(`desde:${PLACE[report.from]}`);
+  if (report.platform) labels.push(PLATFORM[report.platform]);
   if (report.data?.version) labels.push(`version:${report.data.version}`);
   return labels;
 }
@@ -63,6 +93,7 @@ function table(report: Report, name: string): string {
     ['De', name],
   ];
   if (report.from) rows.push(['Desde', PLACE[report.from]]);
+  if (report.platform) rows.push(['Plataforma', PLATFORM[report.platform]]);
   const data = report.data;
   for (const [key, label] of [
     ['version', 'Versión'],

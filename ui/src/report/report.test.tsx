@@ -7,7 +7,7 @@ import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage, t } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
-import { resetReports } from './flow.ts';
+import { refreshReports, resetReports } from './flow.ts';
 import { ReportEntry } from './ReportEntry.tsx';
 import { ReportHost } from './ReportHost.tsx';
 
@@ -35,6 +35,7 @@ let madeBy: WeakMap<Blob, number>;
 let invitedAs: string;
 // Where it says this page is open.
 let sentFrom: string;
+let platform: string | undefined;
 
 const DATA = {
   version: '1.2.3',
@@ -58,7 +59,7 @@ function stub() {
     if (path === '/api/reports')
       return json(
         server.invited
-          ? { available: true, invited: true, name: invitedAs, from: sentFrom }
+          ? { available: true, invited: true, name: invitedAs, from: sentFrom, platform }
           : { available: true, invited: false },
       );
     if (path === '/api/report-data') return json(DATA);
@@ -101,6 +102,7 @@ beforeEach(() => {
   madeBy = new WeakMap();
   invitedAs = 'Ana';
   sentFrom = 'app';
+  platform = 'windows';
   stub();
   vi.stubGlobal('oteaDesktopCapture', {
     window: async () => {
@@ -270,7 +272,7 @@ describe('sending a comment', () => {
     await open();
     await writeStep('Una idea');
     await chooseKind('comment');
-    expect(dialog()?.textContent).toContain(t('report.from', { from: 'teléfono' }));
+    expect(dialog()?.textContent).toContain(t('report.from', { from: 'teléfono, Windows' }));
     await button(t('report.submit'));
     expect(server.saved.at(-1)).toEqual(
       expect.objectContaining({ kind: 'comment', from: 'phone' }),
@@ -284,6 +286,28 @@ describe('sending a comment', () => {
     expect(dialog()?.textContent).toContain(t('report.from', { from: 'app de escritorio' }));
     await button(t('report.submit'));
     expect(server.sends.at(-1)).toBe('key-kept');
+  });
+
+  it('asks for the system only where Otea cannot tell it, and sends what was chosen', async () => {
+    server.answers = [{ outcome: 'sent', number: 12 }];
+    sentFrom = 'phone';
+    platform = undefined;
+    await open();
+    await writeStep('Una idea');
+    const select = dialog()?.querySelectorAll('select')[1] as HTMLSelectElement;
+    await act(async () => {
+      select.value = 'ios';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(dialog()?.textContent).toContain('teléfono, iPhone o iPad');
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).toMatchObject({ from: 'phone', platform: 'ios' });
+
+    await button(t('common.close'));
+    platform = 'android';
+    await refreshReports();
+    await writeStep('Otra');
+    expect(dialog()?.querySelectorAll('select')).toHaveLength(1);
   });
 
   it('keeps everything when it is not sent, and tries again under the same key', async () => {

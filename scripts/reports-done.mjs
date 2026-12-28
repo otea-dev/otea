@@ -82,7 +82,7 @@ export function reportsDone({ args, run, print }) {
       gh('label', 'list', '--search', 'listo:', '--limit', '500', '--json', 'name'),
     );
     if (!found.some(({ name }) => name === label))
-      gh('label', 'create', label, '--description', 'Llega en esta versión');
+      gh('label', 'create', label, '--color', '2da44e', '--description', 'Llega en esta versión');
     labelled = true;
   };
 

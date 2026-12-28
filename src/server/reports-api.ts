@@ -6,7 +6,7 @@ import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from '../app/project.ts';
-import { sentFrom } from '../app/report-data.ts';
+import { originOf } from '../app/report-data.ts';
 import {
   discardDraft,
   myReports,
@@ -20,7 +20,7 @@ import {
   toldNews,
 } from '../app/reports.ts';
 import { OTEA_VERSION } from '../cli/version.ts';
-import { REPORT_KINDS, REPORT_LIMITS, REPORT_PLACES } from '../core/reports.ts';
+import { REPORT_KINDS, REPORT_LIMITS, REPORT_PLACES, REPORT_PLATFORMS } from '../core/reports.ts';
 import { RejectedRequest } from './errors.ts';
 import { clientOf, type OteaEnv, type Session } from './session.ts';
 import { assertConfigurable, assertWritable } from './writes.ts';
@@ -47,6 +47,7 @@ const Content = z
     kind: z.enum(REPORT_KINDS),
     text: z.string().max(REPORT_LIMITS.text).regex(/\S/),
     from: z.enum(REPORT_PLACES).optional(),
+    platform: z.enum(REPORT_PLATFORMS).optional(),
     pictures: z
       .array(
         z.strictObject({
@@ -80,8 +81,8 @@ const Content = z
   )
   .refine((content) => Buffer.byteLength(JSON.stringify(content)) <= REPORT_LIMITS.body);
 
-const placeOf = (c: Context) =>
-  sentFrom(clientOf(c).kind === 'device', c.req.header('user-agent') ?? '');
+const origin = (c: Context) =>
+  originOf(clientOf(c).kind === 'device', c.req.header('user-agent') ?? '');
 
 const CodeBody = z.strictObject({ code: z.string().max(200) });
 const SendBody = z.strictObject({ key: z.string().max(64) });
@@ -101,7 +102,7 @@ export function reportsApi(env: Env, auth: Session, changed: () => void): Hono<O
   };
   const limit = bodyLimit({ maxSize: REPORT_LIMITS.body + 4096, onError: tooLarge });
   return new Hono<OteaEnv>()
-    .get('/reports', (c) => c.json(reportsState(env, placeOf(c))))
+    .get('/reports', (c) => c.json(reportsState(env, origin(c))))
     .post('/reports/invitation', limit, async (c) => {
       assertConfigurable(c, auth);
       const { code } = await bodyAs(c, CodeBody);
@@ -113,7 +114,7 @@ export function reportsApi(env: Env, auth: Session, changed: () => void): Hono<O
       assertConfigurable(c, auth);
       removeInvitation(env);
       changed();
-      return c.json(reportsState(env, placeOf(c)));
+      return c.json(reportsState(env, origin(c)));
     })
     .get('/reports/mine', async (c) => {
       const mine = await myReports(env, OTEA_VERSION);

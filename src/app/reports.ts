@@ -18,7 +18,7 @@ import type {
   ReportContent,
   ReportDraft,
   ReportNews,
-  ReportPlace,
+  ReportOrigin,
   ReportsState,
   SendResult,
 } from '../core/reports.ts';
@@ -93,12 +93,12 @@ function write(env: Env, file: string, value: unknown, secret = false): void {
 
 const erase = (env: Env, file: string) => rmSync(join(oteaHome(env), file), { force: true });
 
-export function reportsState(env: Env, from: ReportPlace): ReportsState {
+export function reportsState(env: Env, origin: ReportOrigin): ReportsState {
   if (!reportsUrl(env)) return { available: false };
   const kept = read<Invitation>(env, INVITATION_FILE);
   if (!kept) return { available: true, invited: false };
   if (!kept.code) return { available: true, invited: false, revoked: true };
-  return { available: true, invited: true, name: kept.name, from };
+  return { available: true, invited: true, name: kept.name, ...origin };
 }
 
 // Kept only once the service says it works. What could not be a code is never sent: a header takes

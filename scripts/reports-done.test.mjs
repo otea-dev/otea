@@ -84,14 +84,14 @@ describe('closing the reports a release fixes', () => {
       '#50: not done: no issue found',
     ]);
     expect(writes).toEqual([
-      'label create listo:0.37.0 --description Llega en esta versión',
+      'label create listo:0.37.0 --color 2da44e --description Llega en esta versión',
       'issue edit 7 --add-label listo:0.37.0 --remove-label en curso',
       'issue close 7 --reason completed',
       'issue edit 12 --add-label listo:0.37.0',
       'issue close 12 --reason completed',
     ]);
     // What the service tells the person of the closed issue.
-    const read = { ...all[0], labels: { nodes: all[0].labels } };
+    const read = { ...all[0], labels: { nodes: all[0].labels }, comments: { nodes: [] } };
     expect(stateOf(read)).toEqual({ state: 'done', version: '0.37.0' });
 
     writes.length = 0;
