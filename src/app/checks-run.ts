@@ -601,7 +601,7 @@ function queued(
   const done = results.filter(passes).map(({ name }) => name);
   const left = runnable.filter(({ name }) => !done.includes(name)).map(({ name }) => name);
   const text = [
-    `Not handed in yet: turns for this computer are on and there was no room to run the checks in time (${why}). It is no failure.`,
+    `Not handed in yet: turns for heavy tasks are on and there was no room to run the checks in time (${why}). It is no failure.`,
     done.length > 0 ? `Passed on ${input.tip.slice(0, 7)} and kept: ${done.join(', ')}.` : '',
     `Left: ${left.join(', ')}.`,
     'Run the same command again: asked again within 3 minutes, it keeps its place in the line. If your environment lets a command run longer, a longer --budget waits longer.',
