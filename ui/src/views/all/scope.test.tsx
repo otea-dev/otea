@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+// «Te toca» is one entry: its view switches between this project and all of them, and the project
+// selector is the other way in.
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { momentOf } from '../../guide/moments.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import { navOn } from '../../phone/NavSheet.tsx';
+import { tabOn } from '../../phone/TabBar.tsx';
+import { Rail } from '../../shell/Rail.tsx';
+import { railKey } from '../../shell/rail-model.ts';
+import { renderIn, testApp } from '../../shell/test-app.ts';
+import { ProjectMenuBody } from '../../shell/Topbar.tsx';
+import { projectRows } from '../../shell/topbar-model.ts';
+import type { ProjectOverview, WaitingItem } from '../../types.ts';
+import { TocaView } from '../toca/TocaView.tsx';
+import { AllTocaView } from './AllTocaView.tsx';
+
+beforeEach(() => {
+  setLanguage('es');
+  vi.stubGlobal('fetch', async () => new Response('[]', { status: 200 }));
+});
+afterEach(() => {
+  setLanguage('en');
+  vi.unstubAllGlobals();
+});
+
+const project = (id: string, over: Partial<ProjectOverview> = {}): ProjectOverview => ({
+  id,
+  name: id,
+  storage: 'common',
+  current: false,
+  paths: [],
+  waiting: [],
+  asking: [],
+  withAgents: 0,
+  open: 0,
+  ...over,
+});
+const waits = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `PED-${i}` }) as WaitingItem);
+const two = [project('shop', { current: true }), project('game', { asking: [] })];
+const withNote = [
+  two[0] as ProjectOverview,
+  project('game', {
+    asking: [{ kind: 'note', ref: 'B-1', title: 'x', since: '2026-01-01T00:00:00Z', by: 'r' }],
+  }),
+];
+
+const switchOf = (html: string) => {
+  const page = document.createElement('div');
+  page.innerHTML = html;
+  const box = page.querySelector('[data-guide="everywhere"]');
+  return [...(box?.querySelectorAll('[role="radio"]') ?? [])].map((b) => ({
+    said: b.textContent,
+    on: b.getAttribute('aria-checked') === 'true',
+  }));
+};
+
+describe('the switch at the top of Te toca', () => {
+  it('stands on this project’s page and on every one’s, each saying its number', () => {
+    const here = renderIn(testApp({ projects: withNote }), <TocaView />);
+    expect(switchOf(here)).toEqual([
+      { said: 'Este proyecto 0', on: true },
+      { said: 'Todos 1', on: false },
+    ]);
+    const all = renderIn(
+      testApp({ projects: withNote, route: { view: 'projects' } }),
+      <AllTocaView />,
+    );
+    expect(switchOf(all)).toEqual([
+      { said: 'Este proyecto 0', on: false },
+      { said: 'Todos 1', on: true },
+    ]);
+    // One title, and no second page with a second name.
+    expect(all).toMatch(/<h1[^>]*>Te toca<\/h1>/);
+    expect(all).not.toContain('Te toca, en todos');
+  });
+
+  it('is not there with one project', () => {
+    const html = renderIn(testApp({ projects: [two[0] as ProjectOverview] }), <TocaView />);
+    expect(switchOf(html)).toEqual([]);
+  });
+});
+
+describe('the menu', () => {
+  it('has one Te toca, lit on every project’s list too', () => {
+    const html = renderIn(testApp({ projects: two }), createElement(Rail));
+    expect(html).not.toContain('Te toca, en todos');
+    expect(railKey({ view: 'projects' })).toBe('toca');
+    expect(tabOn({ view: 'projects' })).toBe('toca');
+    expect(navOn({ view: 'projects' })).toBe('toca');
+  });
+
+  it('opens every project from the selector, with its number and what it leaves out', () => {
+    const projects = [
+      two[0] as ProjectOverview,
+      project('game', { waiting: waits(2) }),
+      project('gone', { unavailable: 'missing' }),
+    ];
+    const app = testApp({ projects });
+    const { rows, total } = projectRows(app.project as never, projects, 3);
+    const html = renderIn(
+      app,
+      <ProjectMenuBody project="shop" rows={rows} total={total} onClose={() => {}} />,
+    );
+    const page = document.createElement('div');
+    page.innerHTML = html;
+    const row = page.querySelector('.prow');
+    expect(row?.querySelector('.pn')?.textContent).toBe('Todos los proyectos');
+    expect(row?.querySelector('.pw')?.textContent).toBe('5');
+    expect(row?.querySelector('.unread-mark')).not.toBeNull();
+    expect(row?.textContent).toContain('No se pudo leer gone.');
+  });
+});
+
+describe('the guide', () => {
+  it('lights the switch, on the desk and on the phone', () => {
+    expect(momentOf('everywhere').lights).toEqual({ desk: ['everywhere'], phone: ['everywhere'] });
+  });
+});
