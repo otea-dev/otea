@@ -19,7 +19,7 @@ While turns are on, the menu has **Resources** just above Preferences: how many 
 - **Working**: the tasks that hold a turn, each with its project, what it asked for and how long ago it started.
 - **Waiting for room**: the tasks in the queue, in the order they asked, each with why it waits.
 
-A value Otea cannot read says «no reading», never zero, and a moment nobody measured is a gap in the curve. Measuring is done by the desk's server, every 5 seconds: with no server running the queue still works, from the computer's totals. «Agents» means what runs under a turn or under an agent session Otea knows; anything else is «everything else». A program that begins and ends between two readings is in none of them: on Windows, those a turn starts are counted all the same (Otea puts the turn's programs in a Windows job, which limits nothing); elsewhere, or outside a turn, they are in «everything else».
+A value Otea cannot read says «no reading», never zero, and a moment nobody measured is a gap in the curve. Measuring is done by the desk's server, every 5 seconds: with no server running the queue still works, from the computer's totals. «Agents» means what runs under a turn or under an agent session Otea knows; anything else is «everything else». A program that begins and ends between two readings is in none of them, so its use falls in «everything else» even when a turn started it: a test run that opens many short programs shows less for the agents than they really used. The total is always right.
 
 ## The two modes
 
