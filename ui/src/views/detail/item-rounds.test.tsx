@@ -1,9 +1,12 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { ago, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { mount, settle, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView, TypeView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
@@ -400,5 +403,54 @@ describe('the phone’s back link', () => {
     expect(render(stuck, true)).toContain('Your turn</button>');
     const waiting = { ...stuck, expiredLease: undefined } as unknown as ItemView;
     expect(render(waiting, true)).not.toContain('Your turn</button>');
+  });
+});
+
+describe('the rounds as tabs, on the desk', () => {
+  const sheet = (shown: ItemView) => (
+    <AppTestProvider value={app(false)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+  const tab = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.iv2-rounds [role=radio]')].find((b) =>
+      b.textContent?.startsWith(name),
+    );
+  const delivery = () => document.querySelector('.iv2-delivery')?.textContent ?? '';
+
+  it('show an earlier round with its own files and note, and compare the last two', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    expect(tab('Round 3')).toBeDefined();
+    expect(delivery()).toContain(SAID3);
+    act(() => tab('Round 2')?.click());
+    // Round 2's note and its two files, counted as the phone counts them, and none of round 3's.
+    expect(delivery()).toContain(SAID2);
+    expect(delivery()).not.toContain(SAID3);
+    expect(delivery()).toContain('shot-second.png');
+    expect(delivery()).not.toContain('shot-third.png');
+    expect(delivery()).toContain('2 files');
+    act(() => tab('Compare')?.click());
+    expect(delivery()).toContain(SAID2);
+    expect(delivery()).toContain(SAID3);
+    act(() => tab('Round 3')?.click());
+    expect(delivery()).not.toContain(SAID2);
+    m.unmount();
+  });
+
+  it('are not there with one round', async () => {
+    stubServer();
+    const m = mount(sheet(item(4)));
+    await settle();
+    expect(document.querySelector('.iv2-rounds')).toBeNull();
+    m.unmount();
   });
 });

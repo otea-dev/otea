@@ -491,7 +491,7 @@ function Files({
   );
 }
 
-function Quote({ text }: { text: string }) {
+export function Quote({ text }: { text: string }) {
   return (
     <div className="p-asked">
       <q>{text}</q>
@@ -795,14 +795,17 @@ export function ComparePictures({
   );
 }
 
-function CompareView({
+export function CompareView({
   older,
   newer,
   onRead,
+  headed = false,
 }: {
   older: PhoneRound;
   newer: PhoneRound;
   onRead: (id: number) => void;
+  // The page already says «What was delivered» over it (the computer's).
+  headed?: boolean;
 }) {
   const changes = compareFiles(older.evidence, newer.evidence);
   // The comparison ends at the newest round: its files are the card's while the card is current.
@@ -816,7 +819,9 @@ function CompareView({
   return (
     <>
       <section className="p-part" data-c>
-        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>{t('iv2.delivery')}</Lab>
+        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>
+          {headed ? t('phone.r.said') : t('iv2.delivery')}
+        </Lab>
         <div className="p-cmp was">
           <span className="k">{t('bi.rounds.round', { n: older.n })}</span>
           {note(older)}

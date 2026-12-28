@@ -95,6 +95,7 @@ export const phone = {
   'phone.r.relayed': 'relayed by an agent',
   'phone.r.closed': 'closed',
   'phone.r.newIn': 'new in round {n}',
+  'phone.r.said': 'What was said',
   'phone.r.noNote': 'It left no note.',
   'phone.r.noEvidence': 'No files in this round.',
   'phone.r.pictures': 'Pictures',

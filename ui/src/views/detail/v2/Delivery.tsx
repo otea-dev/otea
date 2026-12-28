@@ -505,7 +505,10 @@ export function DeliverySection({
   past,
   written = false,
   holder,
+  tabs,
 }: {
+  // The rounds as one segment, when there is more than one.
+  tabs?: ReactNode;
   // The agent that has the item: with only the person's own files, named as who has not delivered.
   holder?: string | undefined;
   // The delivery holds text as well (the step's fields): no files is then no «no evidence».
@@ -584,6 +587,7 @@ export function DeliverySection({
           ) : null}
         </span>
       </header>
+      {tabs}
       <YourFiles files={delivery.yours}>{yours}</YourFiles>
       {lead ? <div className="iv2-lead">{lead}</div> : null}
       {merge ? (

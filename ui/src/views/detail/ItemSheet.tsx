@@ -120,7 +120,7 @@ import {
 } from './notes.ts';
 import { useOpened } from './opened.ts';
 import { useOverlaps } from './overlaps.ts';
-import { PhoneItem, type WorkedSec } from './PhoneItem.tsx';
+import { CompareView, PhoneItem, Quote, type WorkedSec } from './PhoneItem.tsx';
 import { ProofChecklist } from './ProofChecklist.tsx';
 import {
   deliveredOf,
@@ -141,6 +141,7 @@ import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
+import { type RoundPick, RoundTabs } from './v2/Rounds.tsx';
 
 // The item's sheet content (SPEC §10.3): the bar, the headline and standfirst, the route, the moves,
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
@@ -788,6 +789,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const movedAt = item.events.flatMap((e) => (e.type === 'transitioned' ? [e.at] : []));
   const review = { note: reviewing ? readerNote : undefined, roundOf, movedAt };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
+  // The round the person looks at, when it is not the newest one (the desk's tabs).
+  const [roundPick, setRoundPick] = useState<{ item: string; pick: RoundPick } | null>(null);
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
   const readAt = reading?.item === item.id ? reading : null;
@@ -1738,8 +1741,102 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           earlierNodes.push(
             <EvidenceList key="loose-before" evidence={delivery.looseBefore} canWrite={canWrite} />,
           );
+        const [newest, before] = readerRounds;
+        const pick = roundPick?.item === item.id ? roundPick.pick : null;
+        const past = readerRounds.find((r) => r.n === pick && r !== newest);
+        const tabs =
+          newest && before ? (
+            <RoundTabs
+              rounds={readerRounds}
+              pick={past ? past.n : pick === 'compare' ? 'compare' : newest.n}
+              onPick={(next) =>
+                setRoundPick(next === newest.n ? null : { item: item.id, pick: next })
+              }
+            />
+          ) : null;
+        if (newest && before && pick === 'compare')
+          return (
+            <section className="iv2-delivery" aria-label={t('iv2.delivery')}>
+              <header className="iv2-sec-head">
+                <h2>{t('iv2.delivery')}</h2>
+              </header>
+              {tabs}
+              <CompareView older={before} newer={newest} onRead={onRead} headed />
+            </section>
+          );
+        // An earlier round, as the phone shows it: what was handed in then, its files and your note.
+        if (past) {
+          const all = deliveryOf({ item: { ...item, evidence: past.evidence }, type });
+          // Only the parts that round brought something to.
+          const then = { ...all, parts: all.parts.filter((part) => part.here.length > 0) };
+          return (
+            <DeliverySection
+              id={item.id}
+              tabs={tabs}
+              delivery={then}
+              marks={NO_MARKS}
+              past={past.n}
+              round={past.n}
+              total={distinctFiles(past.evidence)}
+              fresh={distinctFiles(past.evidence)}
+              inRound={false}
+              gaps={undefined}
+              folded={[]}
+              canWrite={canWrite}
+              onRead={canRead ? (id?: number) => onRead(id ?? past.evidence[0]?.id) : undefined}
+              noted={noted}
+              lead={
+                past.note ? (
+                  <Note
+                    k="say"
+                    label={t('sheet.says', { agent: past.by })}
+                    aside={agoText(past.at, now)}
+                    text={past.note}
+                  />
+                ) : undefined
+              }
+              canAttach={false}
+              others={0}
+              loose={
+                then.loose.length ? (
+                  <EvidenceList evidence={then.loose} canWrite={canWrite} />
+                ) : null
+              }
+              yours={null}
+              earlier={null}
+              extra={
+                <>
+                  {past.asked ? (
+                    <div className="iv2-round-note">
+                      <h3>{t('phone.r.asked', { n: past.asked.n })}</h3>
+                      <Quote text={past.asked.text} />
+                    </div>
+                  ) : null}
+                  {past.reason ? (
+                    <div className="iv2-round-note">
+                      <h3>{t('phone.r.yourNote')}</h3>
+                      <Quote text={past.reason} />
+                    </div>
+                  ) : null}
+                  {stepId ? (
+                    <div className="bi-rounds">
+                      <RoundNotesLine
+                        notes={roundNotesOf(thread, stepId, past.n, reachedOf)}
+                        at={{ step: stepId, round: past.n }}
+                        live={false}
+                        evidence={item.evidence}
+                        now={now}
+                      />
+                    </div>
+                  ) : null}
+                </>
+              }
+            />
+          );
+        }
         return (
           <DeliverySection
+            tabs={tabs}
             id={item.id}
             delivery={delivery}
             marks={split?.reviewing ? handed.marks : NO_MARKS}
@@ -1873,8 +1970,6 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'rounds',
             title: t('iv2.f.rounds'),
             summary: round > 0 ? t('sheet.round', { n: round }) : undefined,
-            // The on-screen guide lights a second round on the fold while it is closed.
-            guide: journey.some(({ rounds }) => rounds.length > 1) ? 'compare' : undefined,
             node: (
               <>
                 {roundSecs.map(({ key, node }) => (
