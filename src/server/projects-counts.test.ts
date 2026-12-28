@@ -3,6 +3,7 @@ import { declareAssistant } from '../app/assistant.ts';
 import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { sayAsAssistant } from '../app/conversation.ts';
+import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { pendingOf } from '../app/pending.ts';
@@ -150,6 +151,28 @@ describe('what a row of another project says of an item that waits', () => {
       actor: bot,
     });
     expect(row(review)?.enteredAt).toBe('2026-01-01T11:01:00.000Z');
+  });
+});
+
+// What an agent nobody started said is in no count, but a project holding only that is not one with
+// nothing: how many travels apart.
+describe('what agents you did not start said', () => {
+  it('is counted apart and is in no number', () => {
+    const project = memoryProject();
+    addCollection(project, { name: 'tasks' });
+    const past = () => '2026-01-01T09:00:00.000Z';
+    declareAssistant(project.db, 'sol', past);
+    const { id } = createItem(
+      project,
+      { collection: 'tasks', title: 'Work', fields: { description: 'x' }, actor: bot },
+      past,
+    );
+    escalateToAssistant(project, { agent: 'intruder', about: id, text: 'a problem' }, past);
+
+    const counts = countsOf(project);
+    expect(counts.strangers).toBe(1);
+    expect(counts.asking).toEqual([]);
+    expect(counts.waiting).toEqual([]);
   });
 });
 

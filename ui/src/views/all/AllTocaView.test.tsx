@@ -205,6 +205,14 @@ describe('the view', () => {
     expect(theirs).not.toContain('<small>es tu turno</small>');
   });
 
+  it('says how many notices of agents you did not start a project holds, in no number', () => {
+    setLanguage('es');
+    const html = render([project('game'), project('blog', { strangers: 2 })]);
+    expect(html).toContain('href="/p/blog/#/"');
+    expect(html).toContain('Blog: 2 avisos de agentes que no lanzaste');
+    expect(html).toContain('Nada te toca en ningún proyecto.');
+  });
+
   it('lists what is no item with its project’s words, never another project’s command', () => {
     setLanguage('es');
     const html = render([

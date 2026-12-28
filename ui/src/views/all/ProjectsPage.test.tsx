@@ -28,6 +28,15 @@ const render = (projects: ProjectOverview[]) =>
     <ProjectsPage />,
   );
 
+describe('a project with only notices of agents you did not start', () => {
+  it('does not read as one with nothing', () => {
+    setLanguage('es');
+    const html = render([project({ strangers: 1 })]);
+    expect(html).toContain('1 aviso de un agente que no lanzaste');
+    expect(html).toContain('href="/p/shop/#/"');
+  });
+});
+
 describe('the agents of each project', () => {
   it('says a quiet one is without news, as its stuck row does, never «ausente»', () => {
     setLanguage('es');
