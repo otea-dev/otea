@@ -5,6 +5,7 @@ import {
   REPORT_LIMITS,
   type ReportKind,
   type ReportPicture,
+  type ReportPlace,
 } from '../../../src/core/reports.ts';
 import { useApp } from '../app/context.tsx';
 import { MarkEditor } from '../components/mark/MarkEditor.tsx';
@@ -28,6 +29,7 @@ import {
   readData,
   removePicture,
   resume,
+  sendsFrom,
   setAttach,
   setKind,
   setText,
@@ -42,7 +44,7 @@ import {
 } from './flow.ts';
 import { Mine } from './Mine.tsx';
 import { numberedUpTo, pictureUrl } from './pictures.ts';
-import { dataSaid } from './said.ts';
+import { dataSaid, placeSaid } from './said.ts';
 
 // The window of «Enviar comentario»: the pictures, then everything that is sent as it will be
 // sent, then what came of it. Its state is flow.ts's, so closing it loses nothing.
@@ -259,7 +261,15 @@ function Data({ data }: { data: ReportData }) {
   );
 }
 
-function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
+function Write({
+  flow,
+  name,
+  from,
+}: {
+  flow: Flow;
+  name: string | undefined;
+  from: ReportPlace | undefined;
+}) {
   const id = useId();
   const bug = flow.kind === 'bug';
   const attach = flow.attach;
@@ -354,7 +364,12 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
           )}
         </div>
       ) : null}
-      {name ? <p className="rep-as">{t('report.as', { name })}</p> : null}
+      {name ? (
+        <p className="rep-as">
+          {t('report.as', { name })}
+          {from ? ` ${t('report.from', { from: placeSaid(from) })}` : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -476,7 +491,7 @@ export function ReportWindow({ version, phone }: { version: number; phone: boole
             ) : step === 'pictures' ? (
               <Pictures flow={shown} phone={phone} onEdit={setEditing} onPick={pick} />
             ) : step === 'write' ? (
-              <Write flow={shown} name={name} />
+              <Write flow={shown} name={name} from={sendsFrom(shown, state)} />
             ) : step === 'mine' ? (
               <Mine mine={mine} />
             ) : (

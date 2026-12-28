@@ -10,6 +10,7 @@ import {
   type ReportDraft,
   type ReportKind,
   type ReportPicture,
+  type ReportPlace,
   type ReportsState,
   type SendResult,
 } from '../../../src/core/reports.ts';
@@ -65,6 +66,8 @@ export type Flow = {
   ready: readonly ReportPicture[] | undefined;
   kind: ReportKind;
   text: string;
+  // Of a kept draft, which leaves as it was kept; else of whoever is here (sendsFrom).
+  from: ReportPlace | undefined;
   attach: boolean;
   data: ReportData | 'reading' | 'failed' | undefined;
   where: Where | undefined;
@@ -80,6 +83,7 @@ const FRESH: Flow = {
   ready: [],
   kind: 'bug',
   text: '',
+  from: undefined,
   attach: true,
   data: undefined,
   where: undefined,
@@ -180,6 +184,7 @@ function restore(draft: ReportDraft, where: Where): void {
     step: 'kept',
     kind: content.kind,
     text: content.text,
+    from: content.from,
     attach: content.kind !== 'bug' || content.data !== undefined,
     data: content.data as ReportData | undefined,
     pictures: made.map((each) => ({ key: nextKey(), made: each })),
@@ -218,12 +223,18 @@ export async function discard(): Promise<void> {
   if (pressed) fresh(pressed.shot, pressed.where);
 }
 
+// Where the report says it was sent from: what the window shows and what leaves.
+export const sendsFrom = (now: Flow, state: ReportsState | undefined): ReportPlace | undefined =>
+  now.from ?? (state?.available && state.invited ? state.from : undefined);
+
 function content(): ReportContent {
+  const from = sendsFrom(flow, reports);
   const { kind, text, ready = [], attach, data } = flow;
   const sent = kind === 'bug' && attach && typeof data === 'object' ? data : undefined;
   return {
     kind,
     text,
+    ...(from ? { from } : {}),
     ...(ready.length ? { pictures: [...ready] } : {}),
     ...(sent ? { data: sent } : {}),
   };

@@ -33,6 +33,8 @@ let made: { from: unknown; black: boolean }[];
 let madeBy: WeakMap<Blob, number>;
 // Who the server says this computer is invited as.
 let invitedAs: string;
+// Where it says this page is open.
+let sentFrom: string;
 
 const DATA = {
   version: '1.2.3',
@@ -56,7 +58,7 @@ function stub() {
     if (path === '/api/reports')
       return json(
         server.invited
-          ? { available: true, invited: true, name: invitedAs }
+          ? { available: true, invited: true, name: invitedAs, from: sentFrom }
           : { available: true, invited: false },
       );
     if (path === '/api/report-data') return json(DATA);
@@ -98,6 +100,7 @@ beforeEach(() => {
   made = [];
   madeBy = new WeakMap();
   invitedAs = 'Ana';
+  sentFrom = 'app';
   stub();
   vi.stubGlobal('oteaDesktopCapture', {
     window: async () => {
@@ -256,6 +259,31 @@ describe('sending a comment', () => {
     expect(dialog()?.querySelector('.rep-data')).toBeNull();
     await button(t('report.submit'));
     expect(server.saved.at(-1)).not.toHaveProperty('data');
+  });
+
+  it('says where any kind is sent from, shows it, and a kept one keeps its own', async () => {
+    sentFrom = 'phone';
+    server.answers = [
+      { outcome: 'sent', number: 12 },
+      { outcome: 'sent', number: 13 },
+    ];
+    await open();
+    await writeStep('Una idea');
+    await chooseKind('comment');
+    expect(dialog()?.textContent).toContain(t('report.from', { from: 'teléfono' }));
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).toEqual(
+      expect.objectContaining({ kind: 'comment', from: 'phone' }),
+    );
+    await button(t('common.close'));
+
+    // Written on the computer and sent from the phone: the same bytes, under the same key.
+    server.draft = { kind: 'comment', text: 'Del equipo', from: 'app', key: 'key-kept' };
+    await pressEntry();
+    await button(t('report.kept.resume'));
+    expect(dialog()?.textContent).toContain(t('report.from', { from: 'app de escritorio' }));
+    await button(t('report.submit'));
+    expect(server.sends.at(-1)).toBe('key-kept');
   });
 
   it('keeps everything when it is not sent, and tries again under the same key', async () => {
