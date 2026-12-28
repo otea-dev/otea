@@ -65,11 +65,17 @@
 .inbox.all .dek {
   line-height: 1.4;
 }
-/* A question is answered inside its row: where the column is short, the call to act gives the title
-   and its answers their room. */
-@container list (max-width: 759px) {
-  .panel.all .row .a {
+/* Te toca in a short column (a window of about 1000 px): the call to act gives the title, and the
+   answers under it, their room. Under 600 px the list's own rule does the same (toca.css). */
+@container list (min-width: 600px) and (max-width: 759px) {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .a {
     width: 148px;
+  }
+}
+/* The projects' state keeps its title on one line in a short window. */
+@media (min-width: 721px) and (max-width: 1076px) {
+  .all-list .head .display {
+    font-size: clamp(36px, 5.2vw, 56px);
   }
 }
 .seg2.quiet .knob {
@@ -174,6 +180,8 @@
   max-width: min(16em, 55%);
 }
 .all .row .m .mpt[data-project] .pid {
+  /* the line's own height, or the cut below takes the tails of j, g and p with it */
+  line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
