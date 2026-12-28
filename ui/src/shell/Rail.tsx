@@ -24,6 +24,7 @@ import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount, waitingRead } from '../pending.ts';
 import { phoneDoor } from '../phone-offer.ts';
+import { waitingElsewhere } from '../projects.ts';
 import { ReportEntry } from '../report/ReportEntry.tsx';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
@@ -377,6 +378,10 @@ export function Rail() {
   const { canWrite, canConfigure } = app.session;
   const yours = waitingRead(app) ? waitingCount(app) : 0;
   const boards = boardEntries(app.collections, app.all, app.now);
+  // With more than one project, Te toca of them all: this one's number as its own row says it, plus
+  // the others'.
+  const many = (app.projects?.length ?? 0) > 1;
+  const everywhere = yours + waitingElsewhere(app.projects ?? []).count;
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
   const foldLabel = folded ? t('nav.show') : t('nav.hide');
@@ -475,6 +480,18 @@ export function Rail() {
             badge={{ n: yours }}
             say={yours > 0 ? t('nav.pending', { count: yours }) : undefined}
           />
+          {many ? (
+            <Row
+              k="all"
+              on={key === 'all'}
+              icon={<Icon name="inbox" />}
+              label={t('rail.everywhere')}
+              to={{ view: 'projects' }}
+              pair={waitingRead(app) ? <Count value={everywhere} tone="you" hold /> : undefined}
+              badge={{ n: waitingRead(app) ? everywhere : 0 }}
+              say={everywhere > 0 ? t('nav.pending', { count: everywhere }) : undefined}
+            />
+          ) : null}
         </nav>
         <div className="rail-label">{t('nav.boards')}</div>
         <nav className="nav boards">

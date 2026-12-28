@@ -42,34 +42,6 @@ export function agentsAcross(projects: readonly ProjectOverview[]): AcrossAgent[
 export const waitingIn = (project: Pick<ProjectOverview, 'waiting' | 'asking'>): number =>
   project.waiting.length + (project.asking?.length ?? 0);
 
-// What the projects inbox shows: the projects with something waiting for you, in the registry's
-// order, and what stays out of it (items with agents, projects with nothing open).
-export type Inbox = {
-  waiting: number;
-  groups: ProjectOverview[];
-  withAgents: number;
-  // The projects that hold the items with agents.
-  agentProjects: string[];
-  // The projects with nothing open at all.
-  idle: string[];
-  // The projects whose items could not be read.
-  unavailable: ProjectOverview[];
-};
-
-export function inboxOf(projects: readonly ProjectOverview[]): Inbox {
-  const readable = projects.filter((project) => project.unavailable === undefined);
-  const groups = readable.filter((project) => waitingIn(project) > 0);
-  const agents = readable.filter((project) => project.withAgents > 0);
-  return {
-    waiting: groups.reduce((sum, project) => sum + waitingIn(project), 0),
-    groups,
-    withAgents: agents.reduce((sum, project) => sum + project.withAgents, 0),
-    agentProjects: agents.map((project) => project.name),
-    idle: readable.filter((project) => project.open === 0).map((project) => project.name),
-    unavailable: projects.filter((project) => project.unavailable !== undefined),
-  };
-}
-
 // What waits for you outside the project this server serves: for a line beside the switcher.
 export function waitingElsewhere(projects: readonly ProjectOverview[]): {
   count: number;

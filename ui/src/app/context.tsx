@@ -199,13 +199,15 @@ export type AppActions = {
   openAgent(name: string): void;
   closeAgent(): void;
   studioChanged(): void;
+  // Every project read again now (the answer given to a question of another one).
+  reloadProjects(): void;
 };
 
 export type App = AppData & AppActions;
 
 const AppContext = createContext<App | null>(null);
 
-const LISTS = new Set(['toca', 'atasco', 'board']);
+const LISTS = new Set(['toca', 'atasco', 'board', 'projects']);
 
 // The type an item follows, from its board.
 export function typeOfItem(
@@ -447,6 +449,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       closeAgent: () => workspace.set({ agent: null }),
       studioChanged: () => ref.current.data.studioChanged(),
+      reloadProjects: () => ref.current.data.reloadProjects(),
     }),
     [heard],
   );

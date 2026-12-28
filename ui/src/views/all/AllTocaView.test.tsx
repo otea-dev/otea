@@ -1,0 +1,171 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { ago, item, NOW } from '../../derive/fixtures.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import type { PendingEntry } from '../../pending.ts';
+import { renderIn, testApp } from '../../shell/test-app.ts';
+import type { ProjectOverview, WaitingItem } from '../../types.ts';
+import { AllTocaView } from './AllTocaView.tsx';
+import { listed, quietNames, totalWaiting, turnOf } from './model.ts';
+
+// Te toca of every project (B69): the sections, words and number of each project's own Te toca.
+
+afterEach(() => setLanguage('en'));
+
+const waiting = (
+  id: string,
+  waitsAs: NonNullable<WaitingItem['waitsAs']>,
+  since: string,
+  over: Partial<WaitingItem> = {},
+): WaitingItem => ({
+  ...item({ id, title: `Title of ${id}`, turn: waitsAs === 'stuck' ? 'agent' : 'human' }),
+  waitsAs,
+  since,
+  onBoard: true,
+  moves: [],
+  ...over,
+});
+
+const project = (id: string, over: Partial<ProjectOverview> = {}): ProjectOverview => ({
+  id,
+  name: id[0]?.toUpperCase() + id.slice(1),
+  storage: 'common',
+  current: false,
+  paths: [],
+  waiting: [],
+  asking: [],
+  withAgents: 0,
+  open: 0,
+  ...over,
+});
+
+const note: PendingEntry = {
+  kind: 'note',
+  ref: 'B-1',
+  title: 'Which colour?',
+  since: ago(10),
+  by: 'refiner',
+};
+
+describe('the order and number of the projects', () => {
+  const shop = project('shop', { waiting: [waiting('PED-1', 'review', ago(500))] });
+  const game = project('game', {
+    waiting: [waiting('PED-1', 'review', ago(5)), waiting('PED-2', 'question', ago(20))],
+    asking: [note],
+  });
+  const blog = project('blog');
+  const gone = project('gone', { unavailable: 'no data' });
+  const turns = [shop, game, blog, gone].map(turnOf);
+
+  it('counts what Te toca counts and orders its sections as it does', () => {
+    expect(totalWaiting(turns)).toBe(4);
+    expect(turnOf(game).sections.map((s) => [s.section, s.rows.length])).toEqual([
+      ['preguntas', 2],
+      ['revisiones', 1],
+    ]);
+    // The same id in two projects is two rows.
+    const keys = turns.flatMap((t) => t.sections.flatMap((s) => s.rows.map((r) => r.key)));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('lists first the project that holds an agent up, keeps that order while you look', () => {
+    const shown = listed(turns, []);
+    expect(shown.map((t) => t.project.id)).toEqual(['game', 'shop', 'gone']);
+    expect(quietNames(turns, shown)).toEqual(['Blog']);
+    // The question answered, the game now waits less than the shop: it does not move under the eye.
+    const after = [shop, project('game', { waiting: [waiting('PED-1', 'review', ago(5))] }), blog];
+    expect(
+      listed(
+        after.map(turnOf),
+        shown.map((t) => t.project.id),
+      ).map((t) => t.project.id),
+    ).toEqual(['game', 'shop']);
+  });
+});
+
+describe('the view', () => {
+  const render = (projects: ProjectOverview[], over: Parameters<typeof testApp>[0] = {}) =>
+    renderIn(
+      testApp({ projects, route: { view: 'projects' }, now: NOW, ...over }),
+      <AllTocaView />,
+    );
+
+  it('opens the first project with Te toca’s words and folds the others to their counts', () => {
+    setLanguage('es');
+    const html = render([
+      project('shop', {
+        waiting: [waiting('PED-7', 'review', ago(30)), waiting('PED-8', 'step', ago(90))],
+      }),
+      project('game', {
+        waiting: [
+          waiting('PED-1', 'question', ago(3), {
+            asks: { question: 1, by: 'quill', text: '¿Verde o azul?', at: ago(3) },
+          }),
+        ],
+      }),
+      project('blog', { withAgents: 1, open: 1 }),
+    ]);
+    expect(html).toContain('Te toca, en todos los proyectos');
+    expect(html).toContain('3 cosas en 2 proyectos.');
+    // The game holds an agent up: it is first, and open, with its question in the row.
+    expect(html).toContain('Preguntas para ti');
+    expect(html).toContain('¿Verde o azul?');
+    expect(html).toContain('pregunta <b>quill</b>');
+    expect(html).toContain('class="all-ask"');
+    // The shop is folded: how many of each and since when the oldest waits, no rows.
+    expect(html).toContain('1 para revisar · 1 paso tuyo · lo más antiguo, hace 2 h');
+    expect(html).not.toContain('Title of PED-7');
+    expect(html).toContain('Sin nada que te toque: Blog.');
+  });
+
+  it('says a stuck one is stuck and a project that cannot be read, never as nothing', () => {
+    setLanguage('es');
+    const html = render([
+      project('shop', {
+        waiting: [
+          waiting('PED-7', 'stuck', ago(30), {
+            expiredLease: { holder: 'quill', expiresAt: ago(30), gone: true },
+          }),
+        ],
+      }),
+      project('gone', { unavailable: 'The data is missing' }),
+    ]);
+    expect(html).toContain('Retomar o reasignar');
+    expect(html).toContain('no lo tiene nadie');
+    expect(html).toContain('Gone: no se pudieron leer sus ítems. The data is missing');
+    expect(html).toContain('No se pudo leer Gone.');
+    expect(html).not.toContain('Sin nada que te toque');
+  });
+
+  it('lists what is no item with its project’s words, never another project’s command', () => {
+    setLanguage('es');
+    const html = render([
+      project('game', {
+        asking: [
+          {
+            kind: 'permission',
+            ref: '4',
+            title: 'rm -rf build',
+            since: ago(2),
+            text: 'rm -rf build',
+          },
+          {
+            kind: 'assistant',
+            ref: '23',
+            about: 'CAM-3',
+            title: 'Shall I?',
+            since: ago(30),
+            by: 'claude-a',
+            text: 'Shall I hand them on?\n\nYour answers were saved.',
+            aboutClosed: 'done',
+          },
+        ],
+      }),
+    ]);
+    expect(html).toContain('Tu asistente te pide permiso');
+    expect(html).not.toContain('rm -rf');
+    expect(html.indexOf('Shall I hand them on?')).toBeLessThan(
+      html.indexOf('Your answers were saved'),
+    );
+    expect(html).toContain('CAM-3 ya está hecho');
+  });
+});

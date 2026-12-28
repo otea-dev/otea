@@ -11,6 +11,7 @@ import { Buddy } from '../kit/Marks.tsx';
 import { assistantUnknown } from '../listening.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
+import { waitingElsewhere } from '../projects.ts';
 import { openReport } from '../report/flow.ts';
 import { useInvited, useWhere } from '../report/ReportEntry.tsx';
 import type { Route, ViewRoute } from '../selection.ts';
@@ -41,6 +42,8 @@ export function navOn(route: Route): string | null {
       return 'hablar';
     case 'computer':
       return 'computer';
+    case 'projects':
+      return route.list ? null : 'all';
     default:
       return null;
   }
@@ -49,6 +52,8 @@ export function navOn(route: Route): string | null {
 export type NavBodyProps = {
   route: Route;
   toca: number;
+  // Te toca of every project: its number, there only with more than one.
+  everywhere?: number | undefined;
   // The assistant's state, for the dot on Hablar's row.
   assistant?: AssistantStatus | null | undefined;
   boards: BoardEntry[];
@@ -92,7 +97,8 @@ function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps)
 }
 
 export function NavBody(props: NavBodyProps) {
-  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota, computer, report } = props;
+  const { route, toca, everywhere, assistant, boards, onGo, onPrefs, onNew, quota } = props;
+  const { computer, report } = props;
   const on = navOn(route);
   let i = 0;
   return (
@@ -114,6 +120,16 @@ export function NavBody(props: NavBodyProps) {
           pair={<Count value={toca} tone="you" hold />}
           onPress={() => onGo({ view: 'toca' })}
         />
+        {everywhere === undefined ? null : (
+          <Row
+            i={i++}
+            on={on === 'all'}
+            icon={<Icon name="inbox" />}
+            label={t('rail.everywhere')}
+            pair={<Count value={everywhere} tone="you" hold />}
+            onPress={() => onGo({ view: 'projects' })}
+          />
+        )}
         {onNew ? (
           <Row
             i={i++}
@@ -257,6 +273,11 @@ export function NavSheet() {
         )}
         route={app.route}
         toca={waitingCount(app)}
+        everywhere={
+          (app.projects?.length ?? 0) > 1
+            ? waitingCount(app) + waitingElsewhere(app.projects ?? []).count
+            : undefined
+        }
         assistant={assistant}
         boards={boardEntries(app.collections, app.all, app.now)}
         onGo={(to) => {

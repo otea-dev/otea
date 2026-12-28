@@ -5,10 +5,8 @@ import { ago } from '../derive/fixtures.ts';
 import type { PendingEntry } from '../pending.ts';
 import { renderIn, testApp } from '../shell/test-app.ts';
 import { buttonNamed, mount, press, settle, stubServer } from '../test-dom.tsx';
-import type { ProjectOverview } from '../types.ts';
 import { TeEspera } from '../views/hablar/TeEspera.tsx';
 import { AskedAbout, PutAway } from './Asked.tsx';
-import { elsewhereBlocks } from './ProjectsInbox.tsx';
 
 const asked: PendingEntry = {
   kind: 'assistant',
@@ -79,27 +77,5 @@ describe('a question of the assistant’s where it is listed', () => {
     expect(own).toContain('Shall I hand them on?');
     expect(own).toContain('href="#/');
     expect(renderIn(app, <AskedAbout item="CAM-4" />)).toBe('');
-  });
-});
-
-// In «all the projects», another project's question is listed with no button of its own.
-describe('another project’s question of the assistant’s', () => {
-  it('leads with what is asked and says the item is closed', () => {
-    const blocks = elsewhereBlocks({
-      id: 'other',
-      name: 'Other',
-      waiting: [],
-      asking: [asked],
-      paths: [],
-    } as unknown as ProjectOverview);
-    const html = renderIn(
-      testApp(),
-      <>{blocks.map((b) => (b.kind === 'row' ? <div key={b.key}>{b.content}</div> : null))}</>,
-    );
-
-    expect(html.indexOf('Shall I hand them on?')).toBeLessThan(
-      html.indexOf('Your answers were saved'),
-    );
-    expect(html).toContain('CAM-3 is already done');
   });
 });
