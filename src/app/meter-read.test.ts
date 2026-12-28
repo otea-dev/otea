@@ -85,6 +85,19 @@ describe('what Windows says', () => {
     expect(process(measured, 777)?.cores).toBeCloseTo(1500 / 3102.9651, 4);
   });
 
+  it('counts the cores a turn\u2019s job kept busy, programs that already ended included', () => {
+    const with_ = (lines: string[], total: number) =>
+      parseWindows([...lines, `J\t3\t${total}`, 'J\t4\t10000']);
+    const before = with_(WINDOWS_FIRST, 20_000_000);
+    const after = with_(WINDOWS_SECOND, 50_000_000);
+    const passed = (after.processes?.at ?? 0) - (before.processes?.at ?? 0);
+    // 3 s of processor between the two.
+    expect(usage(before, after).jobs?.get(3)).toBeCloseTo(3000 / passed, 5);
+    expect(usage(before, after).jobs?.get(4)).toBe(0);
+    // Nothing to compare a job with that was not there before.
+    expect(usage(first, after).jobs?.size ?? 0).toBe(0);
+  });
+
   it('takes an id handed out again for another process', () => {
     const list = first.processes?.list.map((each) =>
       each.pid === 44252 ? { ...each, started: (each.started as number) - 60_000 } : each,

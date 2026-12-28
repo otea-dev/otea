@@ -28,6 +28,8 @@ let pid: number;
 // How long the reader takes, and when each of its reads began and ended.
 let slow: number;
 let reads: Array<{ began: number; ended?: number }>;
+// The turns each reading was asked about.
+let asked: unknown[];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -42,6 +44,7 @@ beforeEach(() => {
   pid = 9000;
   slow = 0;
   reads = [];
+  asked = [];
 });
 
 afterEach(() => {
@@ -87,8 +90,9 @@ function system(): MeterSystem {
     collector: () => {
       made++;
       return {
-        read: async () => {
+        read: async (turns?: unknown) => {
           if (broken) throw new Error('gone');
+          asked.push(turns);
           const read: (typeof reads)[number] = { began: Date.now() };
           reads.push(read);
           if (slow) await new Promise((resolve) => setTimeout(resolve, slow));
@@ -338,6 +342,8 @@ describe('what it notes of a running turn', () => {
     expect(row?.used_ram).toBeCloseTo(3, 5);
     expect(row?.used_at).toBe(Date.now());
     expect(selectMembers(db, row?.id ?? 0)).toEqual([{ pid: 502, start: born, seen: Date.now() }]);
+    // The reader is told whose programs to count for the turn: what the turn started, not otea run.
+    expect(asked.at(0)).toEqual([{ id: row?.id, roots: [{ pid: 501, started: born }] }]);
     // The holder and its command die: what was seen under them is what holds the turn.
     table = [process(502, 501, 4, 2)];
     await passes(5000);
