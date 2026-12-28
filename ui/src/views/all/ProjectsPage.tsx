@@ -44,6 +44,13 @@ export function ProjectLine({ project }: { project: ProjectOverview }) {
             {project.withAgents > 0 ? (
               <span> · {t('all.list.withAgents', { count: project.withAgents })}</span>
             ) : null}
+            {/* In no count, yet not nothing: its Te toca lists them apart. */}
+            {project.strangers ? (
+              <span>
+                {' · '}
+                <a href={toca}>{t('projects.strangers', { count: project.strangers })}</a>
+              </span>
+            ) : null}
           </>
         )}
       </p>

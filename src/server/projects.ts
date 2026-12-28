@@ -25,7 +25,7 @@ import type { Launcher } from '../app/launcher.ts';
 import { boardRoundOf, liveBoards, rowFactsOf } from '../app/next.ts';
 import { type NotesSummary, notesSummary } from '../app/notes.ts';
 import { type PaperworkView, paperworkView } from '../app/paperwork.ts';
-import { itemEntriesOf, offItemsOf } from '../app/pending.ts';
+import { itemEntriesOf, offItemsOf, unverifiedOf } from '../app/pending.ts';
 import { listAgents } from '../app/presence.ts';
 import { type Priority, priorityOf } from '../app/priority.ts';
 import { addPathToProject, databasePath, type Env, type Project } from '../app/project.ts';
@@ -72,6 +72,9 @@ export type ProjectOverview = {
   asking?: AskedEntry[];
   // Only with a board that has no worker among what waits.
   starting?: ProjectStarting;
+  // How many notices of agents the person did not start wait apart in its Te toca (app/pending.ts
+  // `unverifiedOf`): in no count.
+  strangers?: number;
   // Open items on an agent's turn.
   withAgents: number;
   // The agents there that are not away, and the away ones that left an item stuck, each with the
@@ -141,7 +144,10 @@ export type WaitsAs = 'question' | 'review' | 'step' | 'stuck';
 
 const MOVES: ReadonlySet<string> = new Set(['claimed', 'released', 'transitioned']);
 
-type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open' | 'starting'> & {
+type Counts = Pick<
+  ProjectOverview,
+  'waiting' | 'withAgents' | 'agents' | 'open' | 'starting' | 'strangers'
+> & {
   asking: AskedEntry[];
 };
 
@@ -236,8 +242,11 @@ export function countsOf(project: Project, link?: ReturnType<LinkOf>): Counts {
         },
       }
     : {};
+  const apart = unverifiedOf(project, now);
+  const strangers = apart.listed.length + apart.more;
   return {
     ...starting,
+    ...(strangers > 0 ? { strangers } : {}),
     waiting: waitingItemsOf(project, open, entries, cards),
     // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
     asking: countedOff(off, ids).map((entry) => {

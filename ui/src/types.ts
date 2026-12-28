@@ -506,6 +506,8 @@ export type ProjectOverview = {
   asking?: AskedEntry[];
   // With a board with no worker: what says who starts its workers there.
   starting?: ProjectStarting;
+  // Notices of agents you did not start, apart in its Te toca: in no count.
+  strangers?: number;
   withAgents: number;
   // The agents there that are not away, with the server's status for each (absent from an older
   // server).

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   type ReactNode,
   type SyntheticEvent,
   useEffect,
@@ -484,6 +485,7 @@ export function AllTocaView() {
     .filter((turn) => turn.project.unavailable !== undefined)
     .map((turn) => turn.project.name);
   const quiet = quietNames(turns, shown);
+  const strangers = (app.projects ?? []).filter((project) => project.strangers);
   return (
     <div className="panel inbox all" ref={root}>
       <section className="listcol">
@@ -537,6 +539,21 @@ export function AllTocaView() {
           drawInOnMount
           onRow={onRow}
         />
+        {/* In no count, yet not nothing: each project's Te toca lists them apart. */}
+        {strangers.length > 0 ? (
+          <p className="inbox-foot" data-leaf="">
+            {strangers.map((project, i) => (
+              <Fragment key={project.id}>
+                {i > 0 ? ' · ' : null}
+                <a
+                  href={project.current ? hashOf({ view: 'toca' }) : projectPage(project.id, '#/')}
+                >
+                  {`${project.name}: ${t('projects.strangers', { count: project.strangers ?? 0 })}`}
+                </a>
+              </Fragment>
+            ))}
+          </p>
+        ) : null}
         {quiet.length > 0 && total > 0 ? (
           <p className="inbox-foot" data-leaf="">
             {t('all.quiet', { projects: listOf(quiet) })}

@@ -184,6 +184,10 @@ export const surfaces = {
   'projects.here': 'here',
   'projects.agents.holding': { one: 'with {count} item', other: 'with {count} items' },
   'projects.agents.silent': 'quiet',
+  'projects.strangers': {
+    one: '{count} notice from an agent you did not start',
+    other: '{count} notices from agents you did not start',
+  },
   'projects.nothing': 'Nothing is your turn in any project.',
   'projects.unavailable': '{name}: its items could not be read. {reason}',
   'projects.none':
