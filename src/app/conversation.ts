@@ -1509,7 +1509,10 @@ export function conversationText(
           `${read.problems.size} file(s) could not be made available at a path; they are still on the desk, and the person can send them again.`,
         ]),
     ...more,
-    ...(fresh.size > 0 || owedNow.length > 0 ? [noBoardFitsLine(!look.direct)] : []),
+    // Once a session, as the rest of how to answer: the wake says it with each message.
+    ...(look.howTo !== false && (fresh.size > 0 || owedNow.length > 0)
+      ? [noBoardFitsLine(!look.direct)]
+      : []),
     // The messages' times are UTC, as every text's: what the person reads is their own clock.
     ...(read.messages.length === 0
       ? []

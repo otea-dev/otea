@@ -39,9 +39,9 @@ describe('what a wake tells the assistant', () => {
   it('a message of the person’s says to offer a board when none fits, also to a held program', () => {
     for (const talk of [undefined, 'direct'] as const) {
       const text = wakeText({ kind: 'person_message', ref: '3', text: 'book a flight' }, talk);
-      expect(text).toContain('make no item');
+      expect(text).toContain('Make no item');
       expect(text).toContain('offer a board that would');
-      expect(text.includes('otea board draft --new')).toBe(talk === undefined);
+      expect(text.includes('otea board draft')).toBe(talk === undefined);
     }
   });
 
