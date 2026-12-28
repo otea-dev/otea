@@ -191,6 +191,30 @@ describe('the conversation from the assistant', () => {
       ]);
     });
 
+    it('says the question of its own that the person may have answered by typing', async () => {
+      await otea(
+        'say',
+        'Highlight the matches?',
+        '--option',
+        'Highlight them',
+        '--option',
+        'Just filter',
+        '--as',
+        'sol',
+      );
+      const question = conversation()[0]?.id;
+      const typed = person('highlight them, in yellow');
+
+      const said = await otea('say', 'Noted.', '--reply-to', String(typed.id), '--as', 'sol');
+
+      expect(said.out).toContain(`otea say --withdraw ${question} --as sol`);
+
+      // Later talk about something else does not bring it up again.
+      const other = person('and what time is it there?');
+      const later = await otea('say', 'Noon.', '--reply-to', String(other.id), '--as', 'sol');
+      expect(later.out).not.toContain('--withdraw');
+    });
+
     it('does not mark the messages read for anyone but the assistant', async () => {
       person('hello');
 
