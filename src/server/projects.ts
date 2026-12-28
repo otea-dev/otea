@@ -64,8 +64,10 @@ export type ProjectOverview = {
   asking?: PendingEntry[];
   // Open items on an agent's turn.
   withAgents: number;
-  // The agents there that are not away, and the away ones that left an item stuck, each with the server's own word for what it is doing now
-  // (core/agent-status.ts): the switcher and «Todos los proyectos» say it as it is, never derive it.
+  // The agents there that are not away, and the away ones that left an item stuck, each with the
+  // server's own word for what it is doing now (core/agent-status.ts): the switcher and «Todos los
+  // proyectos» say it as it is, never derive it. One whose session is not known to have ended is
+  // «silent», never «away».
   agents: AgentGlimpse[];
   open: number;
   // Why its items could not be read (its data is missing, say).
@@ -161,11 +163,14 @@ export function countsOf(project: Project): Counts {
   const at = new Date().toISOString();
   const now = () => at;
   const open = listItems(project, {}, now).filter((item) => item.turn !== 'none');
-  // Whoever let a lease run out on an open item (the item is stuck): the agent is away, and the
-  // project's own menu lists it, so every view does, in the same word.
-  const leftStuck = new Set(
-    open
-      .filter((item) => item.turn === 'agent' && item.expiredLease)
+  // Whoever let a lease run out on an open item (the item is stuck): the project's own menu lists
+  // it, so every view does, in the same word.
+  const lapsed = open.filter((item) => item.turn === 'agent' && item.expiredLease);
+  const leftStuck = new Set(lapsed.map((item) => item.expiredLease?.holder));
+  // «Ausente» is only of a session known to have ended; with no word of it, it is «sin noticias».
+  const ended = new Set(
+    lapsed
+      .filter((item) => item.expiredLease?.gone || item.expiredLease?.session === 'closed')
       .map((item) => item.expiredLease?.holder),
   );
   // What waits for you is what `otea pending` and Te toca list, by the one rule (core/waiting.ts):
@@ -191,7 +196,11 @@ export function countsOf(project: Project): Counts {
     agents: listAgents(project.db)
       .filter((agent) => agent.role !== 'assistant' && agent.role !== 'refiner')
       .filter((agent) => agent.status !== 'away' || leftStuck.has(agent.name))
-      .map((agent) => ({ name: agent.name, status: agent.status, holding: agent.holding.length })),
+      .map((agent) => ({
+        name: agent.name,
+        status: agent.status === 'away' && !ended.has(agent.name) ? 'silent' : agent.status,
+        holding: agent.holding.length,
+      })),
     open: open.length,
   };
 }
