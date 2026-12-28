@@ -310,6 +310,16 @@ const GREETING = {
 
 export const greetingLine = (lang: Lang, as: string): string => GREETING[lang](as);
 
+// Said where a message of the person's reaches the assistant (the wake and `otea conversation`): the
+// clause in its text («offer a board that does») was not enough, it made no item and offered nothing.
+// `commands: false` for the program Otea holds, which answers by writing.
+export const noBoardFitsLine = (commands = true): string =>
+  `If it asks for something no board here fits, make no item: in the same answer offer a board that would, as options to tap${
+    commands
+      ? ' (once they say yes: `otea board draft --new "<name>" --why "<what for>" --template <key>`; `otea board draft --help` lists them)'
+      : ''
+  }.`;
+
 const ROLE_WORDS = {
   en: {
     assistant: (name: string | undefined, onboarding: boolean) => {

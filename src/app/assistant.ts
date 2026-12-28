@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { noBoardFitsLine } from '../core/agent-prompts.ts';
 import {
   ASSISTANT_SIGNALS,
   type AssistantSignalKind,
@@ -443,7 +444,8 @@ export function addAssistantSource(source: AssistantSource): () => void {
 function directWakeText({ kind, ref, text }: AssistantPending): string | undefined {
   const about = ref ? ` (${ref})` : '';
   const said = text ? `: ${text}` : '';
-  if (kind === 'person_message') return `The person wrote to you${about}.`;
+  if (kind === 'person_message')
+    return `The person wrote to you${about}. ${noBoardFitsLine(false)}`;
   if (kind === 'kind_changed')
     return `The person changed how you sorted their message${about}${said}. Act on it: a request becomes items (otea create ... --from-message ${ref ?? '<id>'}, then write here what you made), a consultation is answered by writing; do not ask again what they just decided.`;
   if (kind === 'ready_for_review')
@@ -464,7 +466,7 @@ export const wakeText = (pending: AssistantPending, talk?: 'direct'): string => 
   if (kind === 'person_message') {
     // What follows the first line is the list of topics that rides with the message.
     const [head = '', ...rest] = (text ?? '').split('\n');
-    return `The person wrote to you${about}${head ? `: ${head}` : ''}. Read the conversation and answer.${rest.length === 0 ? '' : `\n${rest.join('\n')}`}`;
+    return `The person wrote to you${about}${head ? `: ${head}` : ''}. Read the conversation and answer. ${noBoardFitsLine()}${rest.length === 0 ? '' : `\n${rest.join('\n')}`}`;
   }
   if (kind === 'note_item')
     return `The person captured a note in Notes${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea notes take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is yours only when you cannot launch a refiner: launch one if you can, else take it under your own name (otea notes take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea notes${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea notes close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;

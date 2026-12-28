@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { noBoardFitsLine } from '../core/agent-prompts.ts';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import type { Performer } from '../core/authority.ts';
 import { bandejaRef } from '../core/bandeja.ts';
@@ -1508,6 +1509,7 @@ export function conversationText(
           `${read.problems.size} file(s) could not be made available at a path; they are still on the desk, and the person can send them again.`,
         ]),
     ...more,
+    ...(fresh.size > 0 || owedNow.length > 0 ? [noBoardFitsLine(!look.direct)] : []),
     // The messages' times are UTC, as every text's: what the person reads is their own clock.
     ...(read.messages.length === 0
       ? []
