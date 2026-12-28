@@ -59,6 +59,8 @@ export const AGENT_COMMANDS = [
 ] as const;
 
 export const CLI_ONLY_COMMANDS = [
+  // It runs a program in the agent's own terminal, for as long as that takes.
+  'run',
   'init',
   // The person's first minutes in one command: it starts the desk, which an agent never does.
   'start',
