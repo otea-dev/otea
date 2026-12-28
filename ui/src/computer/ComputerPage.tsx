@@ -215,11 +215,8 @@ function On({ view, read }: { view: ComputerOn; read: ComputerRead }) {
           <ul className="pc-legend">
             <li data-key="agents">{t('computer.legend.agents')}</li>
             <li data-key="rest">{t('computer.legend.rest')}</li>
-            {/* The dashed line: above it is what is kept for the person, or just what agents never
-                take in the mode that keeps nothing. */}
-            <li data-key="limit">
-              {t(view.kept.cpu > 0 ? 'computer.legend.kept' : 'computer.legend.limit')}
-            </li>
+            {/* The dashed line is the limit, not the room kept above it. */}
+            <li data-key="limit">{t('computer.legend.limit')}</li>
           </ul>
           {view.kept.cpu > 0 ? (
             <p className="visually-hidden">

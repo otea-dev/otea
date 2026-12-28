@@ -218,10 +218,38 @@ describe('the queue', () => {
     load = { cpuBusy: 9, ramFreeGb: 32 };
     const second = await asker(2, { cpu: 6 });
     // Not measured, what it reserved is taken as still to come.
-    expect(await second.look()).toBe('waiting: busy_cpu');
+    expect(await second.look()).toBe('waiting: cpu');
     const id = selectByToken(first.db, first.ticket.token)?.id ?? 0;
     updateMeasured(first.db, id, now, { cpu: 8, ram: 1 }, []);
     expect(await second.look()).toBe('running');
+  });
+
+  // Each waiter looks with a load of its own: what the person reads must still come from one look.
+  it('writes what every one waits for from one look, so no two say a different amount left', async () => {
+    const left = async (system: TurnsSystem) =>
+      (await readTurns(env, system)).waiting.map(({ has }) => has);
+    const first = await asker(1, { cpu: 9 });
+    await first.look();
+    const second = await asker(2, { cpu: 8 });
+    const third = await asker(3, { cpu: 12 });
+    await second.look();
+    expect(await left(first.system)).toEqual([6]);
+    // Less is really free when the third looks (the running 9 are still to come): the second's row
+    // says so too.
+    load = { cpuBusy: 2, ramFreeGb: 32 };
+    await third.look();
+    expect(await left(first.system)).toEqual([5, 5]);
+    // A look whose own reason is the same writes nothing, so they do not wake each other in turns.
+    load = { cpuBusy: 0, ramFreeGb: 32 };
+    await second.look();
+    expect(await left(first.system)).toEqual([5, 5]);
+    now += 6000;
+    await second.look();
+    expect(await left(first.system)).toEqual([6, 6]);
+    // One that enters leaves less for those that wait, and they say it at once.
+    const fourth = await asker(4, { cpu: 4 });
+    expect(await fourth.look()).toBe('running');
+    expect(await left(first.system)).toEqual([2, 2]);
   });
 
   it('takes a process id handed out again for another program, not for the holder', async () => {
@@ -357,7 +385,7 @@ describe('the queue', () => {
     expect(commitReads).toBe(1);
     endTurn(first.db, first.ticket, now);
     commit = 2;
-    expect(await second.look()).toBe('waiting: busy_ram');
+    expect(await second.look()).toBe('waiting: ram');
     commit = 30;
     now += 30_000;
     expect(await second.look()).toBe('running');

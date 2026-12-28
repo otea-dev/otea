@@ -88,16 +88,16 @@ describe('who goes next', () => {
 
   it('needs the memory to be really free too, keeping the 2 GB headroom', () => {
     const verdicts = judged([ask(1, { ram: 4 })], { load: { cpuBusy: 0, ramFreeGb: 5 } });
-    expect(why(verdicts, 1)).toBe('busy_ram');
+    expect(why(verdicts, 1)).toBe('ram');
     expect(admitted(judged([ask(1, { ram: 3 })], { load: { ramFreeGb: 5 } }))).toEqual([1]);
   });
 
   it('counts what a running turn reserved as still to come while nothing measures it', () => {
     const running = [{ cpu: 8, ram: 8, gpu: false }];
     const memory = judged([ask(1, { ram: 8 })], { running, load: { ramFreeGb: 12 } });
-    expect(why(memory, 1)).toBe('busy_ram');
+    expect(why(memory, 1)).toBe('ram');
     const cores = judged([ask(2, { cpu: 6 })], { running, load: { cpuBusy: 4 } });
-    expect(why(cores, 2)).toBe('busy_cpu');
+    expect(why(cores, 2)).toBe('cpu');
   });
 
   it('keeps no cores or memory for one that waits for another turn\u2019s card', () => {
@@ -110,7 +110,7 @@ describe('who goes next', () => {
 
   it('needs the cores to be really free too', () => {
     const verdicts = judged([ask(1, { cpu: 4 })], { load: { cpuBusy: 13, ramFreeGb: 32 } });
-    expect(why(verdicts, 1)).toBe('busy_cpu');
+    expect(why(verdicts, 1)).toBe('cpu');
   });
 
   it('counts a reading it could not take as no limit of its own', () => {
@@ -145,7 +145,38 @@ describe('who goes next', () => {
     // They use 6: that is what is kept, and 6 are free.
     const more = { cpuBusy: 10, ramFreeGb: 26 };
     const verdicts = judged([ask(1, { cpu: 8 })], { mode: 'present', running, load: more });
-    expect(why(verdicts, 1)).toBe('busy_cpu');
+    expect(why(verdicts, 1)).toBe('cpu');
+  });
+
+  // Every surface says these numbers: two rows that told a different amount left of one resource at
+  // one moment would leave the person not knowing which is true.
+  it('says one amount left for each resource to every one that waits for it', () => {
+    // Of 16 cores and 32 GB the turns left 6 and 26; really free are 5.4 and 18.
+    const running = [{ cpu: 9, ram: 4, gpu: false, used: { cpu: 9, ram: 4 } }];
+    const load = { cpuBusy: 10.6, ramFreeGb: 20 };
+    const verdicts = judged(
+      [
+        ask(1, { cpu: 8 }),
+        ask(2, { cpu: 3 }),
+        ask(3, { cpu: 6 }),
+        ask(4, { ram: 20 }),
+        ask(5, { ram: 30 }),
+        ask(6, { cpu: 12 }),
+        ask(7, { cpu: 4 }),
+      ],
+      { running, load },
+    );
+    const said = (id: number) => {
+      const verdict = verdicts.get(id);
+      return verdict?.admitted === false ? verdict.reason : undefined;
+    };
+    expect(admitted(verdicts)).toEqual([2]);
+    for (const id of [1, 3, 6]) expect(said(id)).toMatchObject({ why: 'cpu', has: 5 });
+    for (const id of [4, 5]) expect(said(id)).toMatchObject({ why: 'ram', has: 18 });
+    // It fits what is left, not what one that asked before is about to take.
+    expect(said(7)).toEqual({ why: 'kept' });
+    // The same number decides: what is said to be left is let in.
+    expect(admitted(judged([ask(8, { cpu: 5, ram: 18 })], { running, load }))).toEqual([8]);
   });
 
   it('keeps the person\u2019s quarter in their mode, and says it waits for the mode', () => {

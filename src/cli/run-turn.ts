@@ -47,11 +47,15 @@ const amount = (input: Input, name: 'cpu' | 'ram'): number | undefined => {
   return value;
 };
 
-const words = (given: string | undefined, most: number): string | null =>
-  given
-    ?.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
-    .trim()
-    .slice(0, most) || null;
+// One cut to fit `most` says so with «…», inside that length, and never splits the pair that makes
+// one character.
+const words = (given: string | undefined, most: number): string | null => {
+  const clean = given?.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+  if (!clean) return null;
+  if (clean.length <= most) return clean;
+  const head = clean.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '');
+  return `${head.trimEnd()}\u2026`;
+};
 
 // The project of the folder the command runs in; who asks is not noted, since nothing proves it.
 function projectOf(env: Env, cwd: string): string | null {

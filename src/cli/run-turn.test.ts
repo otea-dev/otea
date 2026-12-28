@@ -283,6 +283,15 @@ describe('with the switch on', () => {
     expect(files.map((file) => readFileSync(file).includes('hunter2'))).not.toContain(true);
   });
 
+  it('ends a label it had to cut with \u2026, within 80 and never through a character', async () => {
+    const whole = 'b'.repeat(80);
+    // The 80th place falls in the middle of the face's pair.
+    const long = `${'a'.repeat(78)}\u{1F600} and more`;
+    await otea(['run', '--label', whole, '--', node, '-e', '']).ended;
+    await otea(['run', '--label', long, '--', node, '-e', '']).ended;
+    expect(rows().map(({ label }) => label)).toEqual([whole, `${'a'.repeat(78)}\u2026`]);
+  });
+
   it('gives the card to one of 20 at a time, and to all of them in the end', async () => {
     const log = join(dir, 'card.log');
     const asked = Array.from({ length: 20 }, () =>

@@ -93,6 +93,14 @@ describe('the page', () => {
     expect(body(read(turns))).toContain(t('computer.why.card', { who: 'faro' }));
   });
 
+  // The line is drawn where agents' use may go up to; what is kept for the person is above it.
+  it('names the dashed line as the limit it is, in both modes', () => {
+    for (const mode of ['present', 'all'] as const) {
+      const html = body(read(on({ mode })));
+      expect(html).toContain(`<li data-key="limit">${t('computer.legend.limit')}</li>`);
+    }
+  });
+
   it('offers to free only a turn left behind, and only to who may write', () => {
     const html = body(read(turns));
     expect(html.split(t('computer.free'))).toHaveLength(2);

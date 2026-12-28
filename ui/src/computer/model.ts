@@ -126,10 +126,9 @@ export function askedText(turn: ComputerTurn): string {
 // Why one waits, in plain words. `holder`: the project whose turn has the card, when known.
 export function whyText(turn: WaitingTurn, mode: Mode, holder: string | null): string {
   const needs = turn.needs ?? 0;
+  // What is left is the judge's number, the same for every one that waits: nothing is worked out here.
   const has = turn.has ?? 0;
-  // What is measured free comes in parts of a core: only the whole ones are said.
-  const whole = Math.floor(has);
-  const inCores = { needs: coresText(needs), has: amount(whole), count: whole };
+  const inCores = { needs: coresText(needs), has: amount(has), count: has };
   const inGb = { needs: gbText(needs), has: gbText(has), count: has };
   const present = mode === 'present';
   switch (turn.why) {
@@ -143,10 +142,6 @@ export function whyText(turn: WaitingTurn, mode: Mode, holder: string | null): s
       return t(present ? 'computer.why.cpu' : 'computer.why.cpuAll', inCores);
     case 'ram':
       return t(present ? 'computer.why.cpu' : 'computer.why.cpuAll', inGb);
-    case 'busy_cpu':
-      return t('computer.why.busyCpu', inCores);
-    case 'busy_ram':
-      return t('computer.why.busyRam', { needs: gbText(needs), has: gbText(has) });
     case 'mode': {
       const said = turn.unit === 'ram' ? inGb : { needs: coresText(needs), has: coresText(has) };
       return t(present ? 'computer.why.mode' : 'computer.why.modeAll', {
