@@ -130,6 +130,19 @@ describe('the split of each thing', () => {
     expect(used.get(7)).toEqual({ cpu: 4.75, ram: 3.75 });
   });
 
+  it('adds to the agents what a turn\u2019s job saw and the list of processes did not', () => {
+    const roots = [{ id: 7, roots: [at(340)] }];
+    const known = [session({ harness: 310, harnessStarted: 1_000_310 })];
+    // 4.75 of the 6 cores under the session are the turn's; its job says 6 were.
+    const more = split({ ...measured, jobs: new Map([[7, 6]]) }, TOTALS, roots, known, none);
+    expect(more.used.get(7)).toEqual({ cpu: 6, ram: 3.75 });
+    expect(more.shares.cpu).toEqual({ total: 60, agents: 45, you: 15 });
+    // A job that saw less, as one that joined late does, takes nothing away.
+    const less = split({ ...measured, jobs: new Map([[7, 1]]) }, TOTALS, roots, known, none);
+    expect(less.used.get(7)).toEqual({ cpu: 4.75, ram: 3.75 });
+    expect(less.shares.cpu).toEqual({ total: 60, agents: 38, you: 22 });
+  });
+
   it('says nothing of whose it is where the processes were not read, and no number for what was not', () => {
     const { shares, used } = split(undefined, TOTALS, [{ id: 7, roots: [at(340)] }], [], none);
     expect(shares.cpu).toEqual({ total: 60, agents: null, you: null });
