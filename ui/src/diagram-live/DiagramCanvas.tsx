@@ -104,7 +104,10 @@ export type CanvasHandle = {
   // to: nothing moves while it is in sight at a size that reads, or while the person holds the
   // drawing. False when it cannot all be read at once (`try`: then nothing moves either).
   // `least`: how small it may go so that all of `r` is in view, where the usual would not fit it.
-  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean; least?: number | undefined }) => boolean;
+  show: (
+    r: Rect,
+    how: { bottom: number; ms?: number; try?: boolean; least?: number | undefined },
+  ) => boolean;
   // All that is drawn.
   whole: () => Rect;
   // Remembers the view; the answer goes back to it, unless the person moved the drawing since.
