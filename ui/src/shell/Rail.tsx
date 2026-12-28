@@ -10,7 +10,7 @@ import { openNewBoard } from '../board-studio/home/studio-dialogs.ts';
 import { QuotaLine } from '../components/Quota.tsx';
 import { RailComputer } from '../computer/RailComputer.tsx';
 import type { AssistantStatus } from '../conversation.ts';
-import { t } from '../i18n/i18n.ts';
+import { listOf, t } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { IconButton } from '../kit/Button.tsx';
 import { Count } from '../kit/Count.tsx';
@@ -382,6 +382,11 @@ export function Rail() {
   // the others'.
   const many = (app.projects?.length ?? 0) > 1;
   const everywhere = yours + waitingElsewhere(app.projects ?? []).count;
+  // A project that cannot be read is in no number: the row says which, with a mark and no count.
+  const unread = (app.projects ?? []).filter((p) => p.unavailable !== undefined);
+  const leftOut = unread.length
+    ? t('all.unread', { count: unread.length, projects: listOf(unread.map((p) => p.name)) })
+    : undefined;
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
   const foldLabel = folded ? t('nav.show') : t('nav.hide');
@@ -484,12 +489,22 @@ export function Rail() {
             <Row
               k="all"
               on={key === 'all'}
-              icon={<Icon name="inbox" />}
+              icon={
+                <>
+                  <Icon name="inbox" />
+                  {leftOut ? <i className="unread-mark" /> : null}
+                </>
+              }
               label={t('rail.everywhere')}
               to={{ view: 'projects' }}
               pair={waitingRead(app) ? <Count value={everywhere} tone="you" hold /> : undefined}
+              pairTip={leftOut}
               badge={{ n: waitingRead(app) ? everywhere : 0 }}
-              say={everywhere > 0 ? t('nav.pending', { count: everywhere }) : undefined}
+              say={
+                [everywhere > 0 ? t('nav.pending', { count: everywhere }) : '', leftOut ?? '']
+                  .filter(Boolean)
+                  .join(', ') || undefined
+              }
             />
           ) : null}
         </nav>
