@@ -7,7 +7,8 @@ import { ago, item, NOW } from '../../derive/fixtures.ts';
 import { testApp } from '../../shell/test-app.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AllTocaView } from './AllTocaView.tsx';
-import { leaveFor } from './prefs.ts';
+import { leaveFor, wayBack } from './prefs.ts';
+import { useWayBack } from './WayBackBar.tsx';
 
 // Back from another project (B69): the list has the order it had, though the projects are read only
 // after the page is up and what you did there changed which one is the most urgent.
@@ -30,6 +31,23 @@ afterEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   vi.unstubAllGlobals();
+});
+
+describe('the way back', () => {
+  // By any road: the back link, the rail or the switcher lead to the list of this project or of
+  // another, and a way back left standing would show again on the next visit there.
+  it.each(['shop', 'studio'])('is forgotten once the list of %s is reached', (here) => {
+    leaveFor('game', { order: [], scroll: 0, row: '' });
+    function List() {
+      useWayBack(here, { view: 'projects' });
+      return null;
+    }
+    const react = createRoot(document.createElement('div'));
+    act(() => react.render(<List />));
+
+    expect(wayBack('game')).toBeUndefined();
+    act(() => react.unmount());
+  });
 });
 
 describe('back from another project', () => {
