@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import type { AskedEntry, ProjectStarting } from '../../../../src/server/projects.ts';
-import { postAnswer, postUnanswer, reopenDropped } from '../../api.ts';
+import { fetchProjects, postAnswer, postUnanswer, reopenDropped } from '../../api.ts';
 import { type App, useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
 import { projectPage } from '../../base.ts';
@@ -394,11 +394,28 @@ export function AllTocaView() {
   const [prefs, setPrefs] = useState(readPrefs);
   const [place] = useState(() => takePlace());
   const turns = (app.projects ?? []).map((project) => turnOf(project, app.now));
+  // What the desk already holds may be half a minute old, so the order you come in with is taken
+  // from a read made now. Coming back, it is the one you left.
+  const [entered, setEntered] = useState<ProjectOverview[] | null>();
+  useEffect(() => {
+    if (place) return;
+    const abort = new AbortController();
+    // Nothing answering leaves the order to what there is.
+    fetchProjects(abort.signal).then(setEntered, () => setEntered(null));
+    return () => abort.abort();
+  }, [place]);
   // The order you came in with stays while you look.
   const order = useRef<string[]>(place?.order ?? []);
+  if (entered && order.current.length === 0)
+    order.current = listed(
+      entered.map((project) => turnOf(project, app.now)),
+      [],
+    ).map((turn) => turn.project.id);
   const shown = listed(turns, order.current);
-  // Not before the projects are read: that would forget the order you came back to.
-  if (app.projects) order.current = shown.map((turn) => turn.project.id);
+  // Not fixed before that read answers, nor before the projects are read: that would forget the
+  // order you came back to.
+  if (app.projects && (place || entered !== undefined))
+    order.current = shown.map((turn) => turn.project.id);
 
   const beat = useBeat(READ_MS);
   const changed = useThrottled(app.version, 1_000);
@@ -447,7 +464,7 @@ export function AllTocaView() {
       return;
     }
     leaveFor(project.id, {
-      order: order.current,
+      order: shown.map((turn) => turn.project.id),
       scroll: root.current?.closest<HTMLElement>('.view')?.scrollTop ?? 0,
       row: key,
     });

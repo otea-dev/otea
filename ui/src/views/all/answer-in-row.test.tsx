@@ -49,7 +49,9 @@ describe('a question of another project, answered in its row', () => {
     const sent: string[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: { method?: string }) => {
       if (init?.method && init.method !== 'GET') sent.push(url);
-      return new Response('{}', { headers: { 'content-type': 'application/json' } });
+      // The view reads the projects as it opens.
+      const body = url.endsWith('/api/projects') ? '[]' : '{}';
+      return new Response(body, { headers: { 'content-type': 'application/json' } });
     });
     localStorage.setItem('otea.all', JSON.stringify({ mode: 'all', open: {} }));
     const host = document.createElement('div');
