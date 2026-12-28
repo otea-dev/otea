@@ -39,6 +39,7 @@ const quiet: GuideFacts = {
   trayClosed: false,
   desktopApp: false,
   lanesNews: false,
+  roundsNews: false,
   dataBig: false,
   languageTag: undefined,
   startDone: false,

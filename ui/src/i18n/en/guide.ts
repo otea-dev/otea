@@ -97,12 +97,20 @@ export const guide = {
     'Compare this round with the one before: side by side, overlaid or by difference.',
   'guide.round2.tip': 'What is new comes marked.',
   'guide.round2.points': 'the round picker and Compare',
-  // On a computer the rounds are listed with their notes and what each brought, not a picker.
+  // On a computer the rounds are tabs over the delivery, with Compare beside them.
   'guide.round2.bodyDesk':
-    'Each round keeps its own notes and files: compare this one with the one before there.',
-  'guide.round2.pointsDesk': 'the rounds, with their notes',
+    'Each round has its tab, and Compare shows side by side what changed since the one before.',
+  'guide.round2.pointsDesk': 'the round tabs and Compare',
   'guide.round2.ask': 'How do I compare this round with the previous one?',
   'guide.round2.when': 'Appears when what you sent back returns.',
+
+  'guide.rounds.title': 'Rounds have tabs',
+  'guide.rounds.body':
+    'Tap a round to see only what it handed in, or Compare to see the last two side by side.',
+  'guide.rounds.tip': 'The same you already had on the phone.',
+  'guide.rounds.points': 'the round tabs and Compare',
+  'guide.rounds.ask': 'How do I compare this round with the previous one?',
+  'guide.rounds.when': 'Appears when you open an item with more than one round.',
 
   'guide.quiet.title': 'An item with no news',
   'guide.quiet.body': 'No news does not say whether the agent still works.',

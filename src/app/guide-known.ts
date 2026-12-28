@@ -162,6 +162,8 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   editor: editedABoard,
   // Nothing in the records says whether they pressed the lanes' button: that is the device's.
   lanes: () => false,
+  // The tabs are new: nothing in the records says the person saw them.
+  rounds: () => false,
   // They have chosen how the assistant connects (either way), or had it connected directly: there
   // is nothing to tell them of the choice.
   direct: (project) => exists(project, 'SELECT 1 FROM assistant_link LIMIT 1'),

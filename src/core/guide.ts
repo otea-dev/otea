@@ -58,6 +58,8 @@ export const GUIDE_MOMENTS = [
   // «Enviar comentario» (app/reports.ts), for who has an invitation only: nobody else is told it
   // or finds it on the guide's page (ui/src/guide).
   { id: 'report', group: 'news', version: '0.36.0', rests: 'later' },
+  // The rounds of an item as tabs on the computer's page, as on the phone: for who knew them before.
+  { id: 'rounds', group: 'news', version: '0.39.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.
