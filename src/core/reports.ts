@@ -2,7 +2,7 @@
 // The limits are the reports service's (services/reports/src/report.ts), which is no part of the
 // package; src/server/reports.test.ts holds the two together.
 
-export const REPORT_KINDS = ['bug', 'suggestion', 'comment'] as const;
+export const REPORT_KINDS = ['bug', 'suggestion', 'question', 'comment'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 // Where the person sends it from, as this computer's server tells it (app/report-data.ts).

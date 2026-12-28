@@ -26,7 +26,7 @@ A comment can carry up to three pictures, or none.
 
 Before **Send**, the window shows **This is what gets sent**, and only what is there is sent:
 
-- what it is: a bug, a suggestion or a comment;
+- what it is: a bug, a suggestion, a question (something that is not clear to you) or a comment;
 - your message;
 - your pictures, as they will leave, and the notes of your marks as text;
 - the name your invitation is for;

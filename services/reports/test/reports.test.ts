@@ -380,9 +380,11 @@ describe('the issue', () => {
     const { invite, report, github } = await service();
     const code = await invite('Ana');
     await report(code, { kind: 'suggestion', text: 'a' });
+    await report(code, { kind: 'question', text: 'q' });
     await report(code, comment('b'));
     expect(github.issues.map((issue) => issue.labels)).toEqual([
       ['sugerencia', 'de:Ana'],
+      ['duda', 'de:Ana'],
       ['comentario', 'de:Ana'],
     ]);
   });

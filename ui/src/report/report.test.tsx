@@ -307,6 +307,8 @@ describe('sending a comment', () => {
     platform = 'android';
     await refreshReports();
     await writeStep('Otra');
+    await chooseKind('question');
+    expect(dialog()?.querySelector('textarea')?.placeholder).toBe(t('report.text.question'));
     expect(dialog()?.querySelectorAll('select')).toHaveLength(1);
   });
 

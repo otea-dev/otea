@@ -46,7 +46,7 @@ body. Any other field is refused.
 
 | Field | Rule |
 |---|---|
-| `kind` | `bug`, `suggestion` or `comment` |
+| `kind` | `bug`, `suggestion`, `question` or `comment` |
 | `text` | required, 1 to 8000 characters |
 | `from` | optional: `app`, `browser` or `phone`; a label of the issue |
 | `platform` | optional: `windows`, `mac`, `linux`, `android` or `ios`; a label of the issue |
@@ -157,7 +157,7 @@ What the person reads comes from these facts of the issue, and from nothing else
 
 ## In the issue
 
-The issue is written in Spanish. Its labels are `error`, `sugerencia` or `comentario`, `de:<name>`,
+The issue is written in Spanish. Its labels are `error`, `sugerencia`, `duda` or `comentario`, `de:<name>`,
 `desde:escritorio`, `desde:navegador` or `desde:teléfono`, `Windows`, `Mac`, `Linux`, `Android` or
 `iPhone/iPad`,
 and, for an error that says it, `version:x.y.z`. It opens with a warning that the title and what
