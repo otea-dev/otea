@@ -81,6 +81,21 @@ describe('a holder known only through its parent’s process', () => {
     expect(pendingText(pending)).toContain('no sign since');
   });
 
+  it('knows nothing of a session: the holder is at work, then without signal, never gone', () => {
+    const other = createItem(
+      ctx,
+      { collection: 'Cambios', title: 'B', fields: { fwhat: 'B' }, actor: you, channel: 'ui' },
+      at(0),
+    ).id;
+    seeAgent(ctx.db, { agent: bea.name, channel: 'cli', call: true }, at(0));
+    claimItem(ctx, { id: other, actor: bea }, at(0));
+    const status = (ms: number) =>
+      listAgents(ctx.db, at(ms)).find(({ name }) => name === bea.name)?.status;
+
+    expect(status(4 * MIN)).toBe('working');
+    expect(status(10 * MIN)).toBe('silent');
+  });
+
   it('goes with its next command', () => {
     expect(item(8 * MIN).quiet).toBeDefined();
     seeAgent(ctx.db, { agent: ana.name, channel: 'cli', call: true }, at(9 * MIN));

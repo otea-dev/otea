@@ -1259,8 +1259,10 @@ export function listAgents(
       Date.parse(at) - Math.max(Date.parse(lastSeen), Date.parse(record.actedAt ?? lastSeen));
     // The session it runs under runs now (its harness noted by the commands it ran, or a listener
     // of it) and it gave a sign lately: a long step with no otea call is no silence.
+    // `ended`, never `sessionEnded`, is what says it is over here and in its status: the judgement
+    // an item is shown by (leftAt). A wait its harness killed leaves a dead process noted while the
+    // agent goes on: read as «away», the desk said «ana is doing it. No agent connected».
     const there =
-      !sessionEnded &&
       !ended &&
       quietMs < THERE_FOR_MS &&
       (listenerRuns(listeners.get(name), alive) || harnessThere(name));
@@ -1272,7 +1274,7 @@ export function listAgents(
       holding: role === 'assistant' ? 0 : held.length,
       waiting,
       asking: askers.has(name) && holdsOnlyWhatItAsked(name, held),
-      sessionEnded: sessionEnded || ended,
+      sessionEnded: ended,
       quietMs,
       there,
       noticed: noticed.has(name),
