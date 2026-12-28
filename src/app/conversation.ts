@@ -1365,6 +1365,13 @@ function sizeText(bytes: number): string {
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+// A text this long (about 8,000 tokens) stays in the assistant's context for the rest of its
+// session: a helper of its harness reads it cheaper, where the harness has one. Otea makes no model
+// call of its own for it.
+const LONG_READ_BYTES = 32 * 1024;
+const LONG_READ =
+  "    long: if your harness has a cheap subagent, have it read this and give you only what answers the message";
+
 // A file of a message as the assistant reads it, with the path to open it by and, under it, what the
 // person marked on it: the same whether the assistant waits by hand or Otea holds it.
 export function fileLine(
@@ -1375,8 +1382,10 @@ export function fileLine(
   const path = paths.get(file.id);
   const where =
     path === undefined ? ` (no path: ${problems.get(file.id) ?? 'not available'})` : `: ${path}`;
+  const seen = file.kind === 'image' || file.kind === 'video';
   return [
     `  attached: ${file.name} (${file.kind}, ${sizeText(file.size)})${where}`,
+    ...(path !== undefined && !seen && file.size > LONG_READ_BYTES ? [LONG_READ] : []),
     ...(file.marks ? markLines(file.marks, '    ') : []),
   ].join('\n');
 }
