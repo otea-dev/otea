@@ -18,6 +18,8 @@ type Server = {
   draft: unknown;
   saved: unknown[];
   sends: string[];
+  // «Mis reportes» as the server answers it.
+  mine: unknown;
 };
 
 let server: Server;
@@ -53,6 +55,7 @@ function stub() {
           : { available: true, invited: false },
       );
     if (path === '/api/report-data') return json(DATA);
+    if (path === '/api/reports/mine') return json(server.mine);
     if (path === '/api/reports/draft/discard') {
       server.draft = null;
       return json({ draft: null });
@@ -76,7 +79,14 @@ function stub() {
 beforeEach(() => {
   setLanguage('es');
   resetReports();
-  server = { invited: true, answers: [], draft: null, saved: [], sends: [] };
+  server = {
+    invited: true,
+    answers: [],
+    draft: null,
+    saved: [],
+    sends: [],
+    mine: { outcome: 'off' },
+  };
   dialogsAtCapture = [];
   fills = [];
   keys = 0;
@@ -194,8 +204,15 @@ describe('sending a comment', () => {
     ];
     await open();
     await writeStep('No abre');
+    // The same facts, in words for the person; what is sent keeps its form (below).
     const listed = dialog()?.querySelector('.rep-data')?.textContent ?? '';
-    for (const line of [DATA.version, DATA.system, DATA.window, DATA.errors[0] as string])
+    for (const line of [
+      DATA.version,
+      DATA.system,
+      'app de escritorio, 1440 × 900',
+      '«Tablero»',
+      DATA.errors[0] as string,
+    ])
       expect(listed).toContain(line);
     await button(t('report.submit'));
     expect(server.saved.at(-1)).toMatchObject({ kind: 'bug', text: 'No abre', data: DATA });
@@ -272,5 +289,58 @@ describe('sending a comment', () => {
     expect(sent.pictures.map((p) => atob(p.data))).toEqual(['drawn again']);
     expect(JSON.stringify(sent)).not.toContain(btoa(String.fromCharCode(1, 2, 3)));
     expect(sent).not.toHaveProperty('covers');
+  });
+
+  it('shows «Mis reportes» only when there are some, with each one as it stands', async () => {
+    server.mine = { outcome: 'ok', reports: [], at: 0 };
+    await open();
+    await pressEntry();
+    expect(dialog()?.textContent).not.toContain(t('report.mine'));
+    await press(dialog()?.querySelector('.rep-x'));
+    await later();
+
+    const report = (number: number, state: string, version?: string) => ({
+      number,
+      title: `Falla ${number}`,
+      state,
+      version,
+    });
+    server.mine = {
+      outcome: 'ok',
+      at: 0,
+      reports: [
+        report(5, 'received'),
+        report(4, 'in_progress'),
+        report(3, 'done', '0.37.0'),
+        report(2, 'done'),
+        report(1, 'not_planned'),
+      ],
+    };
+    await pressEntry();
+    await button(t('report.mine'));
+    expect([...(dialog()?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      'Falla 5Recibido',
+      'Falla 4En curso',
+      'Falla 3Listo en 0.37.0',
+      'Falla 2Listo',
+      'Falla 1No se hará',
+    ]);
+    expect(dialog()?.querySelector('.rep-stale')).toBeNull();
+    await button(t('report.back'));
+    expect(dialog()?.textContent).toContain(t('report.without'));
+  });
+
+  it('says what could not be read now as what was last known, with when', async () => {
+    server.mine = {
+      outcome: 'offline',
+      at: new Date(2026, 11, 20, 14, 32).getTime(),
+      reports: [{ number: 1, title: 'Falla', state: 'received' }],
+    };
+    await open();
+    await pressEntry();
+    await button(t('report.mine'));
+    const said = dialog()?.querySelector('.rep-stale')?.textContent ?? '';
+    expect(said).toContain('Sin conexión');
+    expect(said).toContain('20 de diciembre');
   });
 });

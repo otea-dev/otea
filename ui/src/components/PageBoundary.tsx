@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react';
 import { reportFault } from '../faults.ts';
 import { t } from '../i18n/i18n.ts';
+import { CrashReport } from '../report/CrashReport.tsx';
 
 // The last net, round the whole page: a part that throws with no net of its own would take the
 // page with it and leave it blank. It touches nothing the device keeps, so what was typed and kept
@@ -25,6 +26,7 @@ export class PageBoundary extends Component<{ children: ReactNode }, { failed: b
         <button type="button" className="btn primary" onClick={() => window.location.reload()}>
           {t('crash.reload')}
         </button>
+        <CrashReport />
       </main>
     );
   }

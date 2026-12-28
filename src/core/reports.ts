@@ -53,6 +53,29 @@ export type InvitationResult =
   | { outcome: 'mistyped' | 'refused' | 'offline' | 'unavailable' }
   | { outcome: 'too_many' | 'service'; retryAfter?: number };
 
+// How a report the person sent stands, as the service reads it from its issue. `version` comes with
+// `done` only, and not always.
+export const REPORT_STANDINGS = ['received', 'in_progress', 'done', 'not_planned'] as const;
+export type ReportStanding = (typeof REPORT_STANDINGS)[number];
+export type MyReport = {
+  number: number;
+  title: string;
+  state: ReportStanding;
+  version?: string | undefined;
+};
+
+// «Mis reportes». `ok`: as the service says it now. `offline` and `service`: it could not be read,
+// so `reports` is what was last read, at `at` (null: never), and it is never said as current. `off`:
+// no invitation that works, so nothing is shown.
+export type MyReports =
+  | { outcome: 'ok'; reports: MyReport[]; at: number }
+  | { outcome: 'offline' | 'service'; reports: MyReport[]; at: number | null }
+  | { outcome: 'off' };
+
+// «Esta versión incluye algo que reportaste»: what to say, or nothing to say. `version` is the one
+// that runs; every report in it was closed as done in that version or an earlier one.
+export type ReportNews = { version: string; reports: { number: number; title: string }[] } | null;
+
 export type SendResult =
   | { outcome: 'sent'; number: number }
   // `changed`: the kept draft is not the one the page shows. `refused`: the service will not take

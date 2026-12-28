@@ -5,23 +5,43 @@
 // Both are files in the Otea home, not rows of machine.db: the code is a secret and is kept as the
 // home's other secrets are (an owner-only file, as ui-token and push-keys.json), and a new machine.db
 // version would make an older `otea` on the PATH refuse the whole file.
-import { randomUUID } from 'node:crypto';
+//
+// The way back is here too: the person's own reports as the service last told them («Mis reportes»)
+// and what of them was already told them in a new version, in two more files.
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   InvitationResult,
+  MyReport,
+  MyReports,
   ReportContent,
   ReportDraft,
+  ReportNews,
   ReportsState,
   SendResult,
 } from '../core/reports.ts';
+import { olderThan } from '../core/whats-new.ts';
 import { oteaHome } from './home.ts';
 import { restrictToOwner } from './owner-only.ts';
 import type { Env } from './project.ts';
-import { checkInvitation, postReport, reportsUrl } from './reports-service.ts';
+import {
+  checkInvitation,
+  type Listed,
+  listReports,
+  postReport,
+  reportsUrl,
+} from './reports-service.ts';
 
 export const INVITATION_FILE = 'reports-invitation.json';
 export const DRAFT_FILE = 'reports-draft.json';
+export const MINE_FILE = 'reports-mine.json';
+export const TOLD_FILE = 'reports-told.json';
+
+// How long a list just read answers «Mis reportes» again.
+const FRESH_MS = 2 * 60_000;
+// Between looks for what became of the reports, on one version: three a day at most.
+export const LOOK_EVERY_MS = 8 * 60 * 60_000;
 
 type Invitation = { name: string; code?: string };
 // The draft is kept here and not on the device because this server sends it: a retry, from the desk
@@ -32,6 +52,12 @@ type Kept = {
   bytes: string;
   wait?: { outcome: 'too_many' | 'service'; until: number };
 };
+// The list last read, and of whom: `who` is a hash of the code, so another invitation's list is never
+// shown as this one's. `at` is when it was last read (absent: never, or something was sent since);
+// `tried` and `ran` are when and at which version it was last asked.
+type Mine = { who: string; at?: number; tried: number; ran: string; reports: MyReport[] };
+// The reports already told in a new version, and the last version that told some.
+type Told = { numbers: number[]; version: string };
 
 function read<T>(env: Env, file: string): T | undefined {
   try {
@@ -85,6 +111,119 @@ export async function saveInvitation(env: Env, typed: string): Promise<Invitatio
 
 export function removeInvitation(env: Env): void {
   erase(env, INVITATION_FILE);
+  erase(env, MINE_FILE);
+}
+
+// The service says the invitation no longer works: its code and its list go.
+function revoke(env: Env, code: string): void {
+  const now = read<Invitation>(env, INVITATION_FILE);
+  if (now?.code !== code) return;
+  write(env, INVITATION_FILE, { name: now.name } satisfies Invitation);
+  erase(env, MINE_FILE);
+}
+
+const whoOf = (code: string) => createHash('sha256').update(code).digest('hex').slice(0, 16);
+
+// What was last read for the invitation this computer has now.
+function mineOf(env: Env, code: string): Mine | undefined {
+  const kept = read<Mine>(env, MINE_FILE);
+  return kept?.who === whoOf(code) && Array.isArray(kept.reports) ? kept : undefined;
+}
+
+const codeOf = (env: Env): string | undefined => read<Invitation>(env, INVITATION_FILE)?.code;
+
+const looking = new Map<string, Promise<Listed['outcome']>>();
+
+// Asks the service for the person's reports, once however many ask at once. That it was asked is
+// kept before the answer, so a service that fails is not asked again at every page.
+function look(env: Env, url: string, code: string, version: string): Promise<Listed['outcome']> {
+  const which = `${oteaHome(env)}|${whoOf(code)}`;
+  const running = looking.get(which);
+  if (running) return running;
+  const before = mineOf(env, code);
+  const asked: Mine = {
+    ...(before ?? { who: whoOf(code), reports: [] }),
+    tried: Date.now(),
+    ran: version,
+  };
+  write(env, MINE_FILE, asked, true);
+  const made = listReports(url, code)
+    .then((listed) => {
+      // The invitation may be another by now, or gone: nothing of this answer is kept then.
+      if (codeOf(env) !== code) return listed.outcome;
+      if (listed.outcome === 'revoked') revoke(env, code);
+      else if (listed.outcome === 'ok')
+        write(env, MINE_FILE, { ...asked, at: Date.now(), reports: listed.reports }, true);
+      return listed.outcome;
+    })
+    .finally(() => looking.delete(which));
+  looking.set(which, made);
+  return made;
+}
+
+export async function myReports(env: Env, version: string): Promise<MyReports> {
+  const url = reportsUrl(env);
+  const code = url ? codeOf(env) : undefined;
+  if (!url || !code) return { outcome: 'off' };
+  const kept = mineOf(env, code);
+  if (kept?.at !== undefined && Date.now() - kept.at < FRESH_MS)
+    return { outcome: 'ok', reports: kept.reports, at: kept.at };
+  const outcome = await look(env, url, code, version);
+  if (outcome === 'revoked' || codeOf(env) !== code) return { outcome: 'off' };
+  const now = mineOf(env, code);
+  const reports = now?.reports ?? [];
+  if (outcome === 'ok') return { outcome, reports, at: now?.at ?? Date.now() };
+  return { outcome, reports, at: now?.at ?? null };
+}
+
+function newsOf(env: Env, code: string, version: string): ReportNews {
+  const told = read<Told>(env, TOLD_FILE);
+  // Once for a version: what is closed later waits for the next one.
+  if (told?.version === version) return null;
+  const known = new Set(Array.isArray(told?.numbers) ? told.numbers : []);
+  const reports = (mineOf(env, code)?.reports ?? [])
+    .filter(
+      (each) =>
+        each.state === 'done' &&
+        each.version !== undefined &&
+        !olderThan(version, each.version) &&
+        !known.has(each.number),
+    )
+    .map(({ number, title }) => ({ number, title }));
+  return reports.length ? { version, reports } : null;
+}
+
+const inCI = (env: Env) => !!env.CI && env.CI !== '0' && env.CI !== 'false';
+
+// What the version that runs brings of what the person reported. The service is asked rarely: the
+// first time a version runs (waited for, so a page does not say «updated» and then this), then at
+// most every few hours, behind the answer. Never with no invitation, never in CI, and a failure says
+// nothing. `found` is called when a look behind the answer changed it.
+export async function reportNews(
+  env: Env,
+  version: string,
+  found: () => void,
+): Promise<ReportNews> {
+  const url = reportsUrl(env);
+  const code = url ? codeOf(env) : undefined;
+  if (!url || !code || inCI(env)) return null;
+  const kept = mineOf(env, code);
+  const newVersion = kept?.ran !== version;
+  if (newVersion) await look(env, url, code, version);
+  else if (Date.now() - kept.tried >= LOOK_EVERY_MS) {
+    const before = JSON.stringify(newsOf(env, code, version));
+    void look(env, url, code, version).then(() => {
+      if (JSON.stringify(newsOf(env, code, version)) !== before) found();
+    });
+  }
+  return codeOf(env) === code ? newsOf(env, code, version) : null;
+}
+
+// The person saw these: they are not told again, and this version tells no more.
+export function toldNews(env: Env, version: string, numbers: readonly number[]): void {
+  const told = read<Told>(env, TOLD_FILE);
+  const all = new Set([...(Array.isArray(told?.numbers) ? told.numbers : []), ...numbers]);
+  write(env, TOLD_FILE, { numbers: [...all].slice(-500), version } satisfies Told);
 }
 
 export function reportDraft(env: Env): ReportDraft | null {
@@ -131,11 +270,14 @@ async function send(env: Env, key: string): Promise<SendResult> {
   const still = read<Kept>(env, DRAFT_FILE)?.key === key;
   if (result.outcome === 'sent') {
     if (still) erase(env, DRAFT_FILE);
-  } else if (result.outcome === 'revoked') {
-    const now = read<Invitation>(env, INVITATION_FILE);
-    if (now?.code === code) {
-      write(env, INVITATION_FILE, { name: now.name } satisfies Invitation);
+    // The list lacks this one now: the next «Mis reportes» reads it again.
+    const mine = mineOf(env, code);
+    if (mine) {
+      const { at: _, ...stale } = mine;
+      write(env, MINE_FILE, stale, true);
     }
+  } else if (result.outcome === 'revoked') {
+    revoke(env, code);
   } else if (still && 'retryAfter' in result && result.retryAfter) {
     const wait = { outcome: result.outcome, until: Date.now() + result.retryAfter * 1000 };
     write(env, DRAFT_FILE, { key: kept.key, bytes: kept.bytes, wait } satisfies Kept);

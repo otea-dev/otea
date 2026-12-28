@@ -121,6 +121,8 @@ const QUIET: Readonly<Record<string, unknown>> = {
   'local-behind': { behind: null },
   'diff-tip': { off: null },
   boards: { boards: [] },
+  // Nothing the person reported comes with this version (the update waits to know before it says).
+  news: { news: null },
 };
 
 // A hand-in read with nothing left to see: what a surface that asks while it does not know needs.

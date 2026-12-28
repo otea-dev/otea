@@ -6,11 +6,20 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS, parseReport } from '../../services/reports/src/report.ts';
 import { pairDevice } from '../app/devices.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { DRAFT_FILE, INVITATION_FILE } from '../app/reports.ts';
+import {
+  DRAFT_FILE,
+  INVITATION_FILE,
+  LOOK_EVERY_MS,
+  MINE_FILE,
+  reportNews,
+  TOLD_FILE,
+  toldNews,
+} from '../app/reports.ts';
+import { OTEA_VERSION } from '../cli/version.ts';
 import { REPORT_LIMITS } from '../core/reports.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { anonymous, LOCAL_HOST, memoryProject, request, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -21,6 +30,7 @@ type Seen = { path: string; key: string | undefined; authorization: string; body
 type Say = { status: number; body?: unknown; headers?: Record<string, string> };
 
 const seen: Seen[] = [];
+let listed: unknown[] = [];
 let next: Say | 'drop' | undefined;
 
 const read = async (incoming: IncomingMessage) => {
@@ -47,7 +57,10 @@ const service = createHttp(async (incoming, response) => {
   next = undefined;
   if (!say) {
     if (path === '/v1/invitation') say = { status: 200, body: { active: true, name: 'Ana' } };
-    else {
+    else if (incoming.method === 'GET') {
+      const whose = incoming.headers.authorization === `Bearer ${CODE}` ? listed : [];
+      say = { status: 200, body: { reports: whose } };
+    } else {
       parseReport(body);
       say = { status: 201, body: { number: 12 } };
     }
@@ -87,6 +100,13 @@ beforeEach(() => {
   next = undefined;
   rmSync(join(home, INVITATION_FILE), { force: true });
   rmSync(join(home, DRAFT_FILE), { force: true });
+  rmSync(join(home, MINE_FILE), { force: true });
+  rmSync(join(home, TOLD_FILE), { force: true });
+  listed = [];
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const base = '/api/reports';
@@ -267,6 +287,154 @@ describe('sending', () => {
     ];
     for (const body of refused) expect((await post('/draft', body)).status).toBe(400);
     expect(await draft()).toBeNull();
+  });
+});
+
+const report = (number: number, state: string, version?: string) => ({
+  number,
+  title: `Report ${number}`,
+  state,
+  ...(version ? { version } : {}),
+});
+
+const get = async (path: string, who: 'desk' | 'phone' = 'desk') => {
+  const host = who === 'phone' ? '192.168.1.24:4400' : LOCAL_HOST;
+  const response = await server.app.request(
+    `${base}${path}`,
+    { headers: { host, cookie: who === 'phone' ? phoneCookie : SESSION_COOKIE } },
+    { incoming: { socket: { remoteAddress: who === 'phone' ? '192.168.1.50' : '127.0.0.1' } } },
+  );
+  return (await response.json()) as Record<string, unknown>;
+};
+
+const asked = () => seen.filter((each) => each.path === '/v1/reports').length;
+
+// A second service that is not there: a port that was free a moment ago.
+async function unreachable(): Promise<() => void> {
+  const url = env.OTEA_REPORTS_URL as string;
+  const closed = createHttp();
+  await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
+  env.OTEA_REPORTS_URL = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
+  await new Promise((done) => closed.close(done));
+  return () => {
+    env.OTEA_REPORTS_URL = url;
+  };
+}
+
+describe('the way back', () => {
+  it("lists the caller's own reports, and offline says what was last known and when", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_800_000_000_000);
+    listed = [report(3, 'received'), report(2, 'done', '0.30.0'), { number: 1, title: 'x' }];
+    expect(await get('/mine')).toEqual({ outcome: 'off' });
+    await invite();
+    seen.length = 0;
+    const mine = {
+      outcome: 'ok',
+      at: 1_800_000_000_000,
+      reports: [report(3, 'received'), report(2, 'done', '0.30.0')],
+    };
+    expect(await get('/mine', 'phone')).toEqual(mine);
+    expect(await get('/mine')).toEqual(mine);
+    expect(asked()).toBe(1);
+
+    const back = await unreachable();
+    vi.setSystemTime(1_800_000_000_000 + 60 * 60_000);
+    expect(await get('/mine')).toEqual({ ...mine, outcome: 'offline' });
+    back();
+
+    // Another invitation on this computer has another list, never this one.
+    await post('/invitation', { code: 'ZZZZ1234EFGH5678JKMN9PQRSTVW' });
+    expect(await get('/mine')).toMatchObject({ outcome: 'ok', reports: [] });
+  });
+
+  it('hides everything once the service says the invitation was revoked', async () => {
+    await invite();
+    listed = [report(2, 'done', '0.30.0')];
+    expect((await get('/news')).news).not.toBeNull();
+    next = { status: 401, body: { error: 'code_revoked' } };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+
+    expect(await get('/mine')).toEqual({ outcome: 'off' });
+    expect(await state()).toEqual({ available: true, invited: false, revoked: true });
+    expect(await get('/news')).toEqual({ news: null });
+  });
+
+  it('tells what the running version brings once, to desk and phone alike, after a restart too', async () => {
+    await invite();
+    listed = [
+      report(5, 'done', '99.0.0'),
+      report(4, 'done', OTEA_VERSION),
+      report(3, 'done'),
+      report(2, 'done', '0.1.0'),
+      report(1, 'in_progress'),
+    ];
+    const news = {
+      version: OTEA_VERSION,
+      reports: [
+        { number: 4, title: 'Report 4' },
+        { number: 2, title: 'Report 2' },
+      ],
+    };
+    expect(await get('/news')).toEqual({ news });
+    expect(await get('/news', 'phone')).toEqual({ news });
+    expect((await post('/news/told', { numbers: [4, 2] }, 'phone')).status).toBe(200);
+    expect(await get('/news')).toEqual({ news: null });
+
+    // A new server over the same home, as after a restart.
+    const again = createServer(project, { token: TOKEN, env, machine });
+    expect(await (await request(again, `${base}/news`)).json()).toEqual({ news: null });
+    again.close();
+  });
+
+  it('says a version only once the running one reaches it, and once for each version', async () => {
+    await invite();
+    listed = [report(7, 'done', '0.40.0'), report(6, 'done', '0.41.0')];
+    const found = vi.fn();
+    expect(await reportNews(env, '0.39.0', found)).toBeNull();
+    expect(await reportNews(env, '0.40.0', found)).toEqual({
+      version: '0.40.0',
+      reports: [{ number: 7, title: 'Report 7' }],
+    });
+    toldNews(env, '0.40.0', [7]);
+    // Closed later, with a version already running: it waits for the next one.
+    listed = [report(8, 'done', '0.40.0'), ...listed];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + LOOK_EVERY_MS);
+    expect(await reportNews(env, '0.40.0', found)).toBeNull();
+    expect(await reportNews(env, '0.41.0', found)).toEqual({
+      version: '0.41.0',
+      reports: [
+        { number: 8, title: 'Report 8' },
+        { number: 6, title: 'Report 6' },
+      ],
+    });
+  });
+
+  it('looks rarely, never with no invitation or in CI, and a failure says nothing', async () => {
+    const found = vi.fn();
+    listed = [report(2, 'done', '0.1.0')];
+    expect(await reportNews(env, '1.0.0', found)).toBeNull();
+    await invite();
+    seen.length = 0;
+    expect(await reportNews({ ...env, CI: 'true' }, '1.0.0', found)).toBeNull();
+    expect(asked()).toBe(0);
+
+    const back = await unreachable();
+    expect(await reportNews(env, '1.0.0', found)).toBeNull();
+    back();
+    // It failed a moment ago: not asked again yet.
+    expect(await reportNews(env, '1.0.0', found)).toBeNull();
+    expect(asked()).toBe(0);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + LOOK_EVERY_MS);
+    // The daily look is behind the answer, and says so when it found something.
+    expect(await reportNews(env, '1.0.0', found)).toBeNull();
+    await vi.waitFor(() => expect(found).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 3; i++) await reportNews(env, '1.0.0', found);
+    expect(asked()).toBe(1);
   });
 });
 

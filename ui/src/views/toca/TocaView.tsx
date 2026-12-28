@@ -44,6 +44,7 @@ import {
   rowKeyOf,
   waitingRead,
 } from '../../pending.ts';
+import { useReportNote } from '../../report/news.tsx';
 import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
@@ -206,6 +207,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
   const waits = off.size > 0 || app.all.some((it) => waitsForPerson(it, app.now));
   const paperwork = usePaperworkNote(!loading);
   const phoneNote = usePhoneNote();
+  const reportNote = useReportNote();
   const update = useUpdate();
   // The phone's first open in a browser: a quiet note in the header, never over the page.
   const install = useInstallBanner(waits);
@@ -238,6 +240,8 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           </Fold>
         ),
     },
+    // What this version brings of what they reported: it stands until they say they saw it.
+    { key: 'reported', due: !loading && !atasco && reportNote !== null, node: reportNote },
     { key: 'paperwork', due: !!paperwork, node: paperwork },
     // Quiet and short, gone by itself. Not before the first note is read: one stands, then the other.
     ...(listed && !atasco && paperwork !== undefined

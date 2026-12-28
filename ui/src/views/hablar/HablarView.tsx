@@ -52,6 +52,7 @@ import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
 import { entryRoute, type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
 import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
+import { useReportNote } from '../../report/news.tsx';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
 import { useMedia } from '../../shell/use-media.ts';
 import {
@@ -249,10 +250,12 @@ export function HablarView({
   const notable = topic === undefined && !compact;
   const firstNote = usePaperworkNote(notable);
   const phoneNote = usePhoneNote();
-  const note = notable && firstNote !== undefined ? (firstNote ?? phoneNote) : null;
+  const reportNote = useReportNote();
+  const later = reportNote ?? phoneNote;
+  const note = notable && firstNote !== undefined ? (firstNote ?? later) : null;
   // While the first is being read the phone's already says that one of the two comes, so what waits
   // for you starts folded and never opens for an instant.
-  const noted = notable && Boolean(firstNote ?? phoneNote);
+  const noted = notable && Boolean(firstNote ?? later);
   // A short phone page: the top is one block over the thread and folds while the thread is read.
   const room = useRoom();
   useFoldOnRead(tab === 'out' ? side : scroller, top, app.phone && room && !compact, tab);
