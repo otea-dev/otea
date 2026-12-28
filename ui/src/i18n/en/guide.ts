@@ -230,6 +230,14 @@ export const guide = {
   'guide.report.pointsPhone': 'the Panel button, where Send feedback is',
   'guide.report.when': 'Appears when you have an invitation to send feedback.',
 
+  'guide.progress.title': 'Where an agent left it',
+  'guide.progress.body':
+    'An agent can write here what it tried and what is left. Whoever takes the item next reads it.',
+  'guide.progress.tip': 'These are the agent’s words: Otea does not check them.',
+  'guide.progress.points': 'the progress note',
+  'guide.progress.ask': 'What is the progress note an agent leaves on an item?',
+  'guide.progress.when': 'Appears the first time you open an item with a progress note.',
+
   'guide.language.title': 'Otea’s language',
   'guide.language.body':
     'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',

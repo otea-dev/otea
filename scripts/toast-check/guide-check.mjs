@@ -57,6 +57,7 @@ const ALL = [
   'turns',
   'meter',
   'report',
+  'progress',
 ];
 // Listed on the guide's page, with no scene of their own here: the fixture has no view of the
 // computer's turns nor an invitation, so they are looked at on a real desk.

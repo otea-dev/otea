@@ -34,6 +34,7 @@ import {
 import { type BaseTips, takeItem } from './lease-take.ts';
 import { assertMayClaim, liveBoardOf, setAsideRefusal, wantedNowRefusal } from './next.ts';
 import { sessionOpen } from './presence.ts';
+import { appendProgress, progressWords } from './progress.ts';
 
 // `later`: on a release, the agent sets the item aside for later (P3C-R2-4): next and wait leave it
 // out for every agent, as the person's wish (P7-R3-6), until it moves, an agent claims it, or the
@@ -45,6 +46,8 @@ export type LeaseInput = {
   ttlMs?: number;
   // heartbeat: what the holder says it is doing at a long step (with the --ttl it says it lasts).
   doing?: string;
+  // heartbeat and release: the holder's progress note (app/progress.ts).
+  note?: string;
   later?: boolean;
   quote?: string;
 };
@@ -103,6 +106,7 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
     const at = now();
     const current = activeLease(item.lease, at);
     if (current?.holder !== input.actor.name) throw notHolder(item, input.actor, at);
+    const note = input.note === undefined ? undefined : progressWords(input.note);
     const doing = input.doing?.trim();
     if (doing) {
       if (input.ttlMs === undefined) {
@@ -140,8 +144,11 @@ export function heartbeatItem(ctx: Context, input: LeaseInput, now = systemClock
     const lease = { holder: current.holder, expiresAt: keep ? current.expiresAt : extended };
     takeLease(db, item.id, lease, at);
     // What it says it is doing holds as long as the lease it asked for; a beat that says nothing is
-    // the end of the long step, and any earlier notice goes with it.
-    setNotice(db, item.id, doing ? { doing, at, until: lease.expiresAt } : null);
+    // the end of the long step, and any earlier notice goes with it. A note left beside one keeps it.
+    if (doing || note === undefined)
+      setNotice(db, item.id, doing ? { doing, at, until: lease.expiresAt } : null);
+    if (note !== undefined)
+      appendProgress(db, { itemId: item.id, actor: input.actor, at, text: note });
     return present(requireItem(db, item.id), workflowOf(ctx, item), at);
   });
 }
@@ -191,6 +198,10 @@ export function releaseItem(ctx: Context, input: LeaseInput, now = systemClock):
     const quote = input.later ? input.quote?.trim() : undefined;
     const wanted = input.later ? wantedNowRefusal(ctx, item, quote) : undefined;
     if (wanted) throw wanted;
+    if (input.note !== undefined) {
+      const text = progressWords(input.note);
+      appendProgress(db, { itemId: item.id, actor: input.actor, at, text });
+    }
     clearLease(db, item.id);
     const holder = current?.holder ?? input.actor.name;
     const data = { holder, cause: input.later ? 'later' : 'release', ...(quote ? { quote } : {}) };

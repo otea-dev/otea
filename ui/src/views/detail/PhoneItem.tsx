@@ -1287,6 +1287,14 @@ export function PhoneItem(p: PhoneItemProps) {
           </Fold>
         ) : null}
         {p.checks}
+        {item.progress ? (
+          <section className="p-part" data-c data-key="progress" data-guide="progress">
+            <Lab x={agoText(item.progress.at, now)}>
+              {t('sheet.progress', { agent: item.progress.by })}
+            </Lab>
+            <Quote text={item.progress.text} />
+          </section>
+        ) : null}
         {leave && roundNotes.length ? (
           <section className="p-part p-notes" data-c>
             <Lab x={<span className="you">{`${noteWords.count} · ${noteWords.state}`}</span>}>

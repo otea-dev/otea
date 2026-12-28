@@ -701,6 +701,28 @@ describe('sending a comment', () => {
   });
 });
 
+describe('the progress note', () => {
+  const note = momentOf('progress');
+  const event = (id: number, type: string) => ({
+    id,
+    itemId: 'CAM-1',
+    type,
+    actor: { kind: 'agent' as const, name: 'quill' },
+    at: new Date(NOW).toISOString(),
+    data: { text: 'what is left' },
+  });
+  const item = { id: 'CAM-1', collection: 'Changes', lease: null, turn: 'agent' } as never;
+  const on = (feed: unknown[]) =>
+    facts({ all: [item], feed: feed as never, route: { view: 'toca', item: 'CAM-1' } });
+
+  it('is due on an open item whose note stands, and not once the item is handed on', () => {
+    expect(note.due(on([event(1, 'progress')]))).toBe(true);
+    expect(note.where(on([event(1, 'progress')]))).not.toBeNull();
+    expect(note.due(on([event(1, 'progress'), event(2, 'transitioned')]))).toBe(false);
+    expect(note.due(on([]))).toBe(false);
+  });
+});
+
 // The editor's Try button says it has changes by `data-edited`; the moment reads it from the page.
 describe('the editor’s Try button', () => {
   it('carries the name and the mark the moment reads, from the editor’s own code', () => {

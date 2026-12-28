@@ -279,6 +279,7 @@ import {
   profileReminder,
   requireProfile,
 } from '../app/profile.ts';
+import { progressLine, progressOf } from '../app/progress.ts';
 import {
   addPathToProject,
   excludeFromGit,
@@ -1985,6 +1986,7 @@ const show: Command = {
       const held = assistant ? undefined : handoverOf(project, shown.id, self);
       const heads = [
         ...(held ? [held.line] : []),
+        ...(shown.progress ? [progressLine(shown.progress)] : []),
         ...found.origin,
         ...found.warnings,
         ...(review ? [review.text] : []),
@@ -2018,7 +2020,11 @@ ${text}`;
           ...(mergeOnly ? { mergeOnly } : {}),
         },
         text: said,
-        theirs: [...found.printed, ...(held?.printed ?? [])],
+        theirs: [
+          ...found.printed,
+          ...(held?.printed ?? []),
+          ...(shown.progress ? [shown.progress.text] : []),
+        ],
       };
     });
   },
@@ -2552,6 +2558,9 @@ const next: Command = {
         claim && answer.item !== null
           ? handoverOf(project, answer.item, actor.name, { since })
           : undefined;
+      // What the last holder left of what it tried and what is left, in its words.
+      const progress =
+        claim && answer.item !== null ? progressOf(project.db, answer.item) : undefined;
       // What the person marked on the item's pictures, with a path to open each.
       const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
         if (!entry.marks) return [];
@@ -2567,6 +2576,7 @@ const next: Command = {
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
         ...(held ? [held.line] : []),
+        ...(progress ? [progressLine(progress)] : []),
         ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
@@ -2590,10 +2600,15 @@ const next: Command = {
           profile: profileView(profile),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
           ...(held ? { handover: held.handover } : {}),
+          ...(progress ? { progress } : {}),
           ...(marked.length === 0 ? {} : { marked }),
         },
         text,
-        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
+        theirs: [
+          ...(asked?.printed ?? []),
+          ...(held?.printed ?? []),
+          ...(progress ? [progress.text] : []),
+        ],
       };
     });
     // What it claims, it does in a session whose process Otea notes (H2).
@@ -4933,28 +4948,35 @@ const claim: Command = {
       const shared = sharedCheckoutLine(project, input, id);
       const remote = remoteAddedNotice(project, input.cwd, { item: item.id, as: actor.name });
       const held = handoverOf(project, item.id, actor.name, { since });
+      const progress = progressOf(project.db, item.id);
       // What the person asked, in their words, for the agent that now holds it (as next says).
       const askedAs = askedFor(project, actor, item, input.channel);
       const asked =
         typeof askedAs === 'object'
           ? askedLine(project, item.id, turnsOfItem(project, item.id), askedAs)
           : undefined;
-      const lines = [claimed.text, over, held?.line, asked?.line, shared, remote].filter(
+      const left = progress === undefined ? undefined : progressLine(progress);
+      const lines = [claimed.text, over, held?.line, left, asked?.line, shared, remote].filter(
         (line) => line !== undefined,
       );
       const text = lines.join('\n');
       // The notices ride in data.text, as next's do, so they survive --json (a program reads data).
-      const noticed = over || held || asked?.line || shared || remote ? { text } : {};
+      const noticed = over || held || left || asked?.line || shared || remote ? { text } : {};
       return {
         data: {
           ...(claimed.data as object),
           ...(item.tookOver ? { tookOver: item.tookOver } : {}),
           ...(held ? { handover: held.handover } : {}),
+          ...(progress ? { progress } : {}),
           ...(asked?.line ? { fromMessages: asked.turns } : {}),
           ...noticed,
         },
         text,
-        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
+        theirs: [
+          ...(asked?.printed ?? []),
+          ...(held?.printed ?? []),
+          ...(progress ? [progress.text] : []),
+        ],
       };
     });
     // A worker that asks for a short lease asks for it to run out: its session is not noted as the
@@ -5243,22 +5265,29 @@ function profileText(
     : `${line}; not confirmed in this session: declare it again with ${profileCommand(agent, channel)}`;
 }
 
+// What heartbeat and release take: the holder's progress note (app/progress.ts).
+const PROGRESS_NOTE = {
+  note: { placeholder: 'tried; left' },
+} as const;
+
 const heartbeat: Command = {
   name: 'heartbeat',
   summary:
-    'Extend the lease you hold on an item (default --ttl 15m from now); --ttl 45m --doing "<what>" says a long step goes on',
+    'Extend the lease you hold on an item (default --ttl 15m from now); --ttl 45m --doing "<what>" says a long step goes on; --note for who takes over',
   args: ['id'],
-  options: { ...TTL, doing: { placeholder: 'what you do' } },
+  options: { ...TTL, doing: { placeholder: 'what you do' }, ...PROGRESS_NOTE },
   execute: (input) => {
     const [id = ''] = input.args;
     const { actor, option } = input;
     const ttl = ttlFrom(option('ttl'));
     const doing = option('doing');
+    const note = option('note');
     const lease = {
       id,
       actor,
       ...(ttl === undefined ? {} : { ttlMs: ttl }),
       ...(doing === undefined ? {} : { doing }),
+      ...(note === undefined ? {} : { note }),
     };
     const done = withAgent(input, (project) => {
       const item = heartbeatItem(project, lease);
@@ -5610,6 +5639,7 @@ const release: Command = {
     later: { flag: true },
     quote: { placeholder: "the person's words" },
     'from-message': { placeholder: 'id' },
+    ...PROGRESS_NOTE,
   },
   execute: (input) => {
     const [id = ''] = input.args;
@@ -5617,6 +5647,7 @@ const release: Command = {
     const later = input.flag('later');
     const quote = input.option('quote');
     const fromMessage = input.option('from-message');
+    const note = input.option('note');
     if (quote !== undefined && !later) throw new UsageError('--quote goes with --later');
     if (fromMessage !== undefined && !later) {
       throw new UsageError('--from-message goes with --later');
@@ -5636,6 +5667,7 @@ const release: Command = {
         actor,
         later,
         ...(quote === undefined ? {} : { quote }),
+        ...(note === undefined ? {} : { note }),
       });
       const released = itemResult(project, item);
       if (!later) return released;
