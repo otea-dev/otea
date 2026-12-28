@@ -10,6 +10,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { Seg } from '../kit/Seg.tsx';
 import { NotifyGroup } from '../notify/NotifyGroup.tsx';
 import { InstallHint, wantsInstallLine } from '../offline/InstallHint.tsx';
+import { Invitation } from '../report/Invitation.tsx';
 import { type ReviewDetail, reviewDetail, setReviewDetail } from '../review-detail.ts';
 import { isMac } from '../version.ts';
 import { QuickPrefs } from './Preferences.tsx';
@@ -143,6 +144,7 @@ export function PreferencesView({
             </dl>
           </PageSection>
         )}
+        <Invitation />
         <PageSection name={t('prefs.sec.about')} stack>
           <dl className="about">
             <dt>{t('prefs.server')}</dt>

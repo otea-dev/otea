@@ -93,6 +93,7 @@ import './styles/link.css';
 import './styles/computer.css';
 import './styles/live.css';
 import './styles/mark.css';
+import './styles/report.css';
 import { watchProjectSwitch } from './projects/switch-cord.ts';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 

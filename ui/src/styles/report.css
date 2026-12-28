@@ -1,0 +1,643 @@
+/* «Enviar comentario» (ui/src/report): the rail's button, the window and the invitation's row. */
+
+/* ---- the button over Preferencias ---- */
+.rep-btn {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  width: 100%;
+  height: 36px;
+  margin-bottom: 4px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: 500 14px / 1 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+  text-align: left;
+  transition:
+    background-color 120ms var(--ease),
+    color 120ms var(--ease);
+}
+.rep-btn:hover {
+  background: var(--hov);
+  color: var(--ink);
+}
+.rep-btn .ic {
+  justify-self: center;
+}
+/* The plane lifts a little under the pointer: one small flourish. */
+.rep-btn .ic {
+  transition: translate 420ms var(--o-glide);
+}
+.rep-btn:hover .ic {
+  translate: 2px -2px;
+}
+.rep-btn .lb {
+  white-space: nowrap;
+  transition: opacity 360ms var(--o-drift);
+}
+/* A line of its own over Preferencias and the two buttons beside it. */
+.rail-foot:has(.rep-btn) {
+  flex-wrap: wrap;
+}
+.rail-foot:has(.rep-btn) .prefs-btn {
+  flex: 1 1 0;
+}
+.rail-foot .rep-btn {
+  flex: 0 0 100%;
+}
+/* Folded, the foot is a column: the strip's width, its icon on the strip's axis. */
+.app[data-folded] .rail-foot .rep-btn {
+  flex: none;
+  width: 44px;
+  margin: 0;
+  padding: 0 12px;
+}
+.app[data-folded] .rep-btn .lb {
+  opacity: 0;
+}
+
+/* ---- the window ---- */
+.dialog.rep-dialog .pin {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+/* While the pictures are marked the editor lies over the window, which waits unseen. */
+.dialog.rep-dialog.rep-under {
+  visibility: hidden;
+}
+/* A frame of the tab for a capture: none of Otea's own windows in it. */
+:root[data-report-shot] .layer {
+  visibility: hidden;
+}
+.rep {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(100dvh - var(--dlg-top) - var(--dlg-foot));
+}
+.rep-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 16px 12px 22px;
+}
+.rep-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 450 23px / 1.2 var(--serif);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.rep-head h2:focus {
+  outline: none;
+}
+.rep-x {
+  flex: none;
+}
+.rep-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px 22px 18px;
+  animation: rep-in 360ms var(--o-glide) both;
+}
+@keyframes rep-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.rep-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--rule);
+}
+.rep-foot > :only-child {
+  margin-left: auto;
+}
+.rep-problem {
+  margin: 0;
+  padding: 10px 22px;
+  border-top: 1px solid var(--rule);
+  background: color-mix(in oklab, var(--warn) 8%, transparent);
+  color: var(--ink);
+}
+.dialog p.rep-problem {
+  font: 400 14.5px / 1.45 var(--serif);
+  font-style: normal;
+  color: var(--ink);
+}
+.rep-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ---- the pictures ---- */
+.rep-pictures {
+  border-radius: 14px;
+}
+.rep-pictures[data-over] {
+  background: var(--you-wash);
+  box-shadow: 0 0 0 2px var(--you);
+}
+.rep-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 36px 16px 26px;
+  border: 1px dashed var(--fig-line);
+  border-radius: 14px;
+  background: var(--fig);
+  text-align: center;
+}
+.rep-empty > .ic {
+  width: 30px;
+  height: 30px;
+  color: var(--ink-3);
+}
+.dialog .rep-empty p {
+  margin: 0;
+  font: 450 18px / 1.35 var(--serif);
+  font-style: normal;
+  color: var(--ink);
+}
+.rep-empty small {
+  font: 400 12px / 1.3 var(--mono);
+  color: var(--ink-3);
+}
+.rep-grid,
+.rep-sending {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rep-grid {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.rep-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.rep-shot {
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  width: 100%;
+  height: 180px;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--fig);
+  overflow: hidden;
+}
+button.rep-shot {
+  cursor: pointer;
+  transition: border-color 120ms var(--ease);
+}
+button.rep-shot:hover {
+  border-color: var(--you);
+}
+.rep-grid[data-count="1"] .rep-shot {
+  height: min(46dvh, 340px);
+}
+.rep-shot img,
+.rep-sending img {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+/* The box has its own height: the picture takes all of it and is never cut. */
+.rep-shot img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.rep-waiting {
+  font: 400 italic 14px var(--serif);
+  color: var(--ink-3);
+}
+.rep-remove {
+  color: var(--ink-3);
+}
+.rep-more {
+  margin-top: 10px;
+}
+
+/* ---- everything that leaves ---- */
+.rep-write {
+  display: flex;
+  flex-direction: column;
+}
+.rep-label {
+  margin: 16px 0 6px;
+  font: 400 11.5px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.rep-label:first-child {
+  margin-top: 0;
+}
+.rep-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.rep-select select {
+  appearance: none;
+  width: 100%;
+  height: 40px;
+  padding: 0 36px 0 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 9px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 500 15px var(--sans);
+  cursor: pointer;
+}
+.rep-select select option {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.rep-select .chev {
+  position: absolute;
+  right: 13px;
+  pointer-events: none;
+}
+.rep-write textarea {
+  width: 100%;
+  min-height: 104px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 9px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 16px / 1.5 var(--serif);
+}
+.rep-write textarea::placeholder {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.rep-write textarea:focus,
+.rep-select select:focus-visible {
+  outline: none;
+  border-color: var(--you);
+}
+.dialog .rep p.rep-none,
+.dialog .rep p.rep-as {
+  margin: 0;
+  font: 400 italic 14px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.dialog .rep p.rep-as {
+  margin-top: 16px;
+}
+.rep-sending {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: start;
+}
+.rep-sending li {
+  min-width: 0;
+}
+.rep-sending img {
+  width: 100%;
+  max-height: none;
+  border: 1px solid var(--rule);
+}
+.rep-sending[data-count="1"] img {
+  width: auto;
+  max-width: 100%;
+  max-height: 320px;
+}
+.rep-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rep-notes li {
+  display: flex;
+  gap: 8px;
+  font: 400 14.5px / 1.4 var(--serif);
+  color: var(--ink);
+}
+.rep-notes i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--you);
+  color: var(--on-you);
+  font: 600 11px var(--mono);
+  font-style: normal;
+}
+.rep-notes span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.rep-internal {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.rep-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font: 500 14px / 1.3 var(--sans);
+  color: var(--ink);
+  cursor: pointer;
+}
+/* The kit's box, not the dialog's text field. */
+.dialog .rep-check input.ck {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+}
+.dialog .rep-check input.ck:not(:checked) {
+  box-shadow: inset 0 0 0 1.3px var(--rule-2);
+}
+.dialog .rep-check input.ck:checked {
+  background: var(--ink);
+}
+.dialog .rep-data {
+  display: block;
+  margin: 8px 0 0 27px;
+}
+.rep-data > div {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+}
+.dialog .rep-data dd {
+  margin: 0;
+  font: 400 12px / 1.5 var(--mono);
+  color: var(--ink);
+}
+.rep-data dd span {
+  display: block;
+}
+
+/* ---- what came of it ---- */
+.rep-kept {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rep-kept blockquote {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--you);
+  font: 400 italic 17px / 1.45 var(--serif);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rep-kept .rep-sending {
+  grid-template-columns: repeat(3, minmax(0, 120px));
+}
+.rep-kept .rep-sending img {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+}
+.rep-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 0 18px;
+  text-align: center;
+}
+.rep-sent svg {
+  width: 56px;
+  height: 56px;
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rep-sent circle,
+.rep-sent path {
+  stroke-dasharray: 1;
+  animation: rep-draw 900ms var(--o-glide) both;
+}
+.rep-sent path {
+  animation-delay: 420ms;
+  animation-duration: 600ms;
+}
+@keyframes rep-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+.dialog .rep-sent p {
+  margin: 0;
+  font: 450 19px / 1.4 var(--serif);
+  font-style: normal;
+  color: var(--ink);
+  text-wrap: balance;
+}
+:root[data-motion="reduced"] .rep-body,
+:root[data-motion="reduced"] .rep-sent circle,
+:root[data-motion="reduced"] .rep-sent path {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .rep-body,
+  :root:not([data-motion="full"]) .rep-sent circle,
+  :root:not([data-motion="full"]) .rep-sent path {
+    animation: none;
+  }
+}
+
+/* ---- cover a part, in the mark editor ---- */
+.zm-cover i,
+.zm-covers i {
+  flex: none;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+/* In the list it is the box as it will be sent, black in both themes. */
+.zm-covers i {
+  background: #000;
+  box-shadow: 0 0 0 1px var(--rule-2);
+}
+.zm-covers {
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+.zm-covers li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px;
+  font: 400 15px var(--serif);
+  color: var(--ink);
+}
+.zm-covers li span {
+  flex: 1;
+  min-width: 0;
+}
+.vw-pin[data-bare="cover"],
+.vw-pin[data-bare="cover"][data-hand] {
+  border-color: #000;
+  border-radius: 0;
+  background: #000;
+  cursor: pointer;
+}
+.vw-pin[data-bare="cover"]::after {
+  content: "×";
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: calc(18px * var(--inv, 1));
+  height: calc(18px * var(--inv, 1));
+  color: #fff;
+  font: 500 calc(16px * var(--inv, 1)) / 1 var(--sans);
+}
+
+/* ---- the invitation in Preferences ---- */
+.rep-invited {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 13.5px;
+}
+.rep-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+}
+.rep-code input {
+  flex: 1;
+  min-width: 190px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--rule-2);
+  border-radius: 7px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 13.5px var(--mono);
+}
+.rep-code input:focus {
+  outline: none;
+  border-color: var(--you);
+}
+.rep-said,
+.rep-gone {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--warn);
+}
+
+/* ---- the phone, and a finger ---- */
+@media (max-width: 720px) {
+  .rep {
+    height: calc(100dvh - var(--dlg-top) - var(--dlg-foot));
+  }
+  .rep-head {
+    padding: 14px 10px 10px 16px;
+  }
+  .rep-body {
+    flex: 1;
+    padding-inline: 16px;
+  }
+  .rep-problem {
+    padding-inline: 16px;
+  }
+  /* With no picture yet, and once sent, what there is stands in the middle of the screen. */
+  .rep-body:has(.rep-empty),
+  .rep-body:has(.rep-sent),
+  .rep-pictures:has(.rep-empty) {
+    display: flex;
+    flex-direction: column;
+  }
+  .rep-pictures:has(.rep-empty),
+  .rep-empty,
+  .rep-sent {
+    flex: 1;
+    justify-content: center;
+  }
+  .rep-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rep-grid .rep-shot {
+    height: 200px;
+  }
+  .rep-select select {
+    height: 48px;
+    font-size: 16px;
+  }
+  .rep-code input {
+    font-size: 16px;
+  }
+  .rep-data > div {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .dialog .rep-data {
+    margin-left: 0;
+  }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .rep .btn,
+  .rep-code .btn,
+  .rep-invited .btn,
+  .rep-check {
+    min-height: 44px;
+  }
+  .rep .btn.icon,
+  .rep .rep-remove {
+    min-width: 44px;
+  }
+  .rep-code input {
+    min-height: 44px;
+  }
+  .zm-covers li > .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

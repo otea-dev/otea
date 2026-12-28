@@ -12,8 +12,8 @@ export type Pin = {
   // What a screen reader is told of it (the note's words).
   label?: string;
   // Draws no number: 'hit' is a place to tap over a number the picture already has, 'lit' only
-  // lights a place up.
-  bare?: 'hit' | 'lit';
+  // lights a place up, 'cover' is a part painted over (a press takes it off).
+  bare?: 'hit' | 'lit' | 'cover';
 };
 
 // Where a pin that can be moved is taken from: its body, or a corner of a zone.

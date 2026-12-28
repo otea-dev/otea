@@ -53,6 +53,16 @@ const touch = () =>
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
+// Parts of a picture painted over, for a host that offers it (a report): in percent, as marks are.
+export type Covering = {
+  of: (key: string) => readonly Spot[];
+  set: (key: string, covers: readonly Spot[]) => void;
+};
+// What a host that takes fewer marks, or shorter notes, than the editor does says when full.
+export type Limits = { marks: number; chars: number; full: string };
+
+const NONE: readonly Spot[] = [];
+
 export function MarkEditor({
   drafts,
   at,
@@ -60,6 +70,10 @@ export function MarkEditor({
   onMarks,
   onClose,
   note,
+  title,
+  covering,
+  limits,
+  base = 0,
 }: {
   drafts: readonly FileDraft[];
   // The draft being marked; null: closed.
@@ -69,6 +83,12 @@ export function MarkEditor({
   onClose: () => void;
   // Something the person has to know about the marks shown.
   note?: string | undefined;
+  // The heading, when the file's name says nothing to the person.
+  title?: string | undefined;
+  covering?: Covering | undefined;
+  limits?: Limits | undefined;
+  // The numbers already taken by pictures that are not among these drafts.
+  base?: number;
 }) {
   const images = drafts.filter((draft) => canMark(draft.file.name) && !tooLarge(draft.file));
   // The last one shown stays drawn while the dialog leaves.
@@ -83,7 +103,8 @@ export function MarkEditor({
   const close = () => finish.current(onClose);
   // The button of the picture's walk that was pressed, to stand on in the picture it leads to.
   const walked = useRef<-1 | 1 | null>(null);
-  const name = current ? shownFileName(current.file.name, current.file.lastModified) : '';
+  const name =
+    title ?? (current ? shownFileName(current.file.name, current.file.lastModified) : '');
   // What holds the editor (a sheet that keeps Tab in itself, pictures the arrows step through) gets
   // none of its keys, though React hands them to it from the dialog drawn apart.
   const own = (event: KeyboardEvent) => {
@@ -94,7 +115,7 @@ export function MarkEditor({
     <div className="zm-keys" onKeyDown={own}>
       <Dialog
         open={open}
-        label={t('markup.title', { name })}
+        label={title ?? t('markup.title', { name })}
         onClose={close}
         size="lg"
         className="zm-dialog"
@@ -109,7 +130,9 @@ export function MarkEditor({
               key={current.key}
               draft={current}
               name={name}
-              before={numberBefore(drafts, current.key)}
+              before={base + numberBefore(drafts, current.key)}
+              covering={covering}
+              limits={limits}
               index={index}
               images={images}
               finish={finish}
@@ -147,9 +170,10 @@ function usePicture(file: File): (Size & { src: string }) | 'failed' | null {
   return picture;
 }
 
-// The marks as they were before each change, per draft, for as long as the draft is there: closing
-// the editor and coming back keeps what can be undone.
-const histories = new WeakMap<File, (readonly Mark[])[]>();
+// The marks and covers as they were before each change, per draft, for as long as the draft is
+// there: closing the editor and coming back keeps what can be undone.
+type Was = { marks: readonly Mark[]; covers: readonly Spot[] };
+const histories = new WeakMap<File, Was[]>();
 
 function Board({
   draft,
@@ -163,7 +187,11 @@ function Board({
   onAt,
   onMarks,
   onDone,
+  covering,
+  limits,
 }: {
+  covering?: Covering | undefined;
+  limits?: Limits | undefined;
   draft: FileDraft;
   name: string;
   before: number;
@@ -187,20 +215,37 @@ function Board({
   const root = useRef<HTMLDivElement>(null);
   const keysId = useId();
   const marks = marksOf(draft);
-  const [marking, setMarking] = useState(true);
+  const [tool, setTool] = useState<'mark' | 'cover' | 'none'>('mark');
+  const marking = tool !== 'none';
+  const covers = covering?.of(draft.key) ?? NONE;
+  const coverIds = useRef<number[]>([]);
+  while (coverIds.current.length < covers.length) coverIds.current.push(newId());
+  const coverAt = (id: number) => coverIds.current.slice(0, covers.length).indexOf(id);
   const [writing, setWriting] = useState<Writing | null>(null);
   const [dragging, setDragging] = useState<{ id: number; spot: Spot } | null>(null);
   const dragged = useRef(false);
   const [said, setSaid] = useState('');
   const keyboard = useKeyboardInset(writing !== null && touch());
   if (!histories.has(draft.file)) histories.set(draft.file, []);
-  const history = histories.get(draft.file) as (readonly Mark[])[];
+  const history = histories.get(draft.file) as Was[];
 
   const keep = (next: readonly Mark[]) => onMarks(draft.key, { ...size, marks: next });
   const change = (next: readonly Mark[]) => {
-    history.push(marks);
+    history.push({ marks, covers });
     keep(next);
   };
+  const changeCovers = (next: readonly Spot[]) => {
+    history.push({ marks, covers });
+    covering?.set(draft.key, next);
+  };
+  const uncover = (at: number) => {
+    coverIds.current.splice(at, 1);
+    changeCovers(covers.filter((_, i) => i !== at));
+    setSaid(t('markup.uncovered', { n: at + 1 }));
+    focusTool();
+  };
+  const full = limits !== undefined && marks.length >= limits.marks;
+  const [hitFull, setHitFull] = useState(false);
   const numberOf = (id: number | null) => {
     const i = marks.findIndex((mark) => mark.id === id);
     return before + (i < 0 ? marks.length : i) + 1;
@@ -240,6 +285,27 @@ function Board({
     // A press on the ground beside the picture marks nothing.
     if (rect.x > size.w || rect.y > size.h || rect.x + rect.w < 0 || rect.y + rect.h < 0) return;
     const sliver = rect.w * camera.scale < TAP && rect.h * camera.scale < TAP;
+    if (tool === 'cover') {
+      // A tap covers a small box round it; a drag covers what it drew, inside the picture.
+      const wide = sliver ? 96 / camera.scale : rect.w;
+      const tall = sliver ? 32 / camera.scale : rect.h;
+      const left = sliver ? rect.x + rect.w / 2 - wide / 2 : rect.x;
+      const top = sliver ? rect.y + rect.h / 2 - tall / 2 : rect.y;
+      const x = Math.max(0, left);
+      const y = Math.max(0, top);
+      const box = {
+        x,
+        y,
+        w: Math.min(size.w, left + wide) - x,
+        h: Math.min(size.h, top + tall) - y,
+      };
+      settle(() => changeCovers([...covers, inPercent(box, size)]));
+      return;
+    }
+    if (full) {
+      setHitFull(true);
+      return;
+    }
     const spot = inPercent(
       sliver ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: 0, h: 0 } : rect,
       size,
@@ -282,7 +348,8 @@ function Board({
     const was = history.pop();
     if (!was) return;
     setWriting(null);
-    keep(was);
+    keep(was.marks);
+    covering?.set(draft.key, was.covers);
     setSaid(t('markup.undone'));
     // With nothing left to undo its button goes off, and would take the focus out of the editor.
     if (history.length === 0 && document.activeElement?.classList.contains('zm-undo'))
@@ -355,6 +422,15 @@ function Board({
   };
 
   const onKey = (id: number, event: KeyboardEvent<HTMLButtonElement>) => {
+    const covered = coverAt(id);
+    if (covered >= 0) {
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        event.stopPropagation();
+        uncover(covered);
+      }
+      return;
+    }
     const spot = spotOf(id);
     if (!spot) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -396,6 +472,13 @@ function Board({
   const shown = (id: number, spot: Spot): Rect =>
     inPixels(dragging?.id === id ? dragging.spot : spot, size);
   const pins: Pin[] = [
+    ...covers.map((spot, i) => ({
+      id: coverIds.current[i] as number,
+      n: 0,
+      rect: inPixels(spot, size),
+      label: t('markup.uncover', { n: i + 1 }),
+      bare: 'cover' as const,
+    })),
     ...marks.map((mark, i) => ({
       id: mark.id,
       n: before + i + 1,
@@ -536,9 +619,9 @@ function Board({
           {t('markup.done')}
         </button>
       </header>
-      {note ? (
+      {note || (hitFull && full) ? (
         <p className="zm-notice" role="status">
-          {note}
+          {hitFull && full ? limits?.full : note}
         </p>
       ) : null}
       <div className="zm-body">
@@ -565,7 +648,9 @@ function Board({
                 marking={marking}
                 onMark={({ rect }) => place(rect)}
                 onPin={(id) => {
-                  if (!dragged.current) openNote(id);
+                  const covered = coverAt(id);
+                  if (covered >= 0) uncover(covered);
+                  else if (!dragged.current) openNote(id);
                   dragged.current = false;
                 }}
                 handling={handling}
@@ -592,7 +677,7 @@ function Board({
                   where={<b>{t('markup.note', { n })}</b>}
                   existing={editing?.text}
                   name={`mark:${draft.key}:${writing.id ?? 'new'}`}
-                  maxLength={MAX_MARK_CHARS}
+                  maxLength={limits?.chars ?? MAX_MARK_CHARS}
                   keeps
                   leaveRef={leaveBox}
                   onKeep={(text) => {
@@ -617,18 +702,37 @@ function Board({
             <button
               type="button"
               className="btn quiet zm-mark"
-              aria-pressed={marking}
-              onClick={() => setMarking((m) => !m)}
+              aria-pressed={tool === 'mark'}
+              onClick={() => setTool((was) => (was === 'mark' ? 'none' : 'mark'))}
             >
               <Icon name="pen" />
               {t('markup.tool')}
             </button>
+            {covering ? (
+              <button
+                type="button"
+                className="btn quiet zm-mark zm-cover"
+                aria-pressed={tool === 'cover'}
+                onClick={() => setTool((was) => (was === 'cover' ? 'mark' : 'cover'))}
+              >
+                <i aria-hidden="true" />
+                {t('markup.cover')}
+              </button>
+            ) : null}
             <button type="button" className="btn quiet" disabled={!ready} onClick={addZone}>
               <Icon name="plus" />
               {t('markup.add')}
             </button>
             <p className="zm-hint">
-              {t(!marking ? 'markup.hintOff' : touch() ? 'markup.hintTouch' : 'markup.hint')}
+              {t(
+                tool === 'cover'
+                  ? 'markup.coverHint'
+                  : tool === 'none'
+                    ? 'markup.hintOff'
+                    : touch()
+                      ? 'markup.hintTouch'
+                      : 'markup.hint',
+              )}
             </p>
             <fieldset className="zm-zoom" aria-label={t('markup.zoom')}>
               <button
@@ -677,6 +781,24 @@ function Board({
               ))}
             </ol>
           )}
+          {covers.length > 0 ? (
+            <ul className="zm-covers" aria-label={t('markup.covers')}>
+              {covers.map((spot, i) => (
+                <li key={`${spot.x}:${spot.y}:${spot.w}:${spot.h}`}>
+                  <i aria-hidden="true" />
+                  <span>{t('markup.covered', { n: i + 1 })}</span>
+                  <button
+                    type="button"
+                    className="btn quiet icon sm"
+                    aria-label={t('markup.uncover', { n: i + 1 })}
+                    onClick={() => uncover(i)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       </div>
       <p id={keysId} className="visually-hidden">

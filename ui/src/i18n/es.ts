@@ -13,6 +13,7 @@ import { link } from './es/link.ts';
 import { live } from './es/live.ts';
 import { phone } from './es/phone.ts';
 import { projects } from './es/projects.ts';
+import { reports } from './es/reports.ts';
 import { shell } from './es/shell.ts';
 import { studioEditor } from './es/studio-editor.ts';
 import { studioHome } from './es/studio-home.ts';
@@ -99,4 +100,5 @@ export const es: Catalog = {
   ...link,
   ...live,
   ...computer,
+  ...reports,
 };

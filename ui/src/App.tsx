@@ -44,6 +44,7 @@ import { SearchSheet } from './phone/SearchSheet.tsx';
 import { TabBar } from './phone/TabBar.tsx';
 import { ProjectDialogs } from './projects/ProjectDialogs.tsx';
 import { ProjectGone } from './projects/ProjectGone.tsx';
+import { ReportHost } from './report/ReportHost.tsx';
 import type { Route } from './selection.ts';
 import { PreferencesView } from './shell/PreferencesView.tsx';
 import { Rail } from './shell/Rail.tsx';
@@ -231,6 +232,7 @@ export function Shell() {
       <SearchSheet />
       <ToastHost />
       <StoredMarkHost />
+      <ReportHost />
       <UpdateHost />
       <GuideHost />
       <VoiceShell />
