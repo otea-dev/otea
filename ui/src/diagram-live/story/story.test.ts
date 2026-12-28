@@ -79,6 +79,17 @@ describe('the motion of a step', () => {
     });
   });
 
+  it('rests lower where the arrow that came down has words of its own', () => {
+    const came = { edge: 'e1', end: 'to' } as const;
+    const chip = { w: 120, h: 30 };
+    const top = places.server?.y as number;
+    // The words stand just over the box, on the arrow: the label starts under their foot.
+    expect(restAt({ ...geo, worded: () => true }, 'server', came, chip).y).toBeGreaterThan(
+      top - chip.h / 2,
+    );
+    expect(restAt(geo, 'server', came, chip).y).toBeLessThan(top - chip.h / 4);
+  });
+
   it('keeps clear of what is written over a box', () => {
     const box = places.db as { x: number; y: number; w: number; h: number };
     const top = restAt(geo, 'db', undefined, size());

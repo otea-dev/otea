@@ -105,6 +105,7 @@ export function StoryLayer({
       sequence,
       ...(form === 'timeline' ? { rest: 'below' } : titled ? { rest: 'corner' } : {}),
       box: (id) => canvas.current?.boxRect(id),
+      worded: (id) => !!world.querySelector(`.dl-edge[data-id="${CSS.escape(id)}"] .dl-label`),
       stroke: (id) => {
         if (!strokes.has(id)) strokes.set(id, strokeOf(world, id));
         return strokes.get(id);

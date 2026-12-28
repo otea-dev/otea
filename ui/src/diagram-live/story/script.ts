@@ -14,6 +14,8 @@ export type Geometry = {
   // Where a label rests by its box when something is written over it: on its right corner (a
   // map's or a comparison's titles), or on its bottom edge (a timeline's dates).
   rest?: 'corner' | 'below';
+  // Whether the arrow has words written on it.
+  worded?: (edge: string) => boolean;
 };
 
 // How far before the box's right corner a label there starts.
@@ -53,6 +55,9 @@ const SAMPLES = 24;
 const GAP = 6;
 // How far down into a box its label sits.
 const BITE = 4;
+// A label of one line (chipSize), and how far under the box's top edge its middle then sits.
+const LINE_TALL = 30;
+const ASTRIDE = -1;
 // In a sequence the label rides a little under the line, never over the message's words.
 const UNDER = 8;
 
@@ -81,6 +86,13 @@ export function pointAt(points: readonly Point[], share: number): Point {
   return points.at(-1) ?? { x: 0, y: 0 };
 }
 
+function fromAbove(geo: Geometry, via: Via): boolean {
+  const stroke = geo.stroke(via.edge);
+  if (!stroke?.length) return false;
+  const [end, next] = via.end === 'to' ? [stroke.at(-1), stroke.at(-2)] : [stroke[0], stroke[1]];
+  return !!end && !!next && next.y < end.y - 1;
+}
+
 // Where a label rests by a box: on its top edge, clear of its words and of the arrow's; in a
 // sequence past the end of the message that brought it, or under the head.
 export function restAt(
@@ -106,7 +118,10 @@ export function restAt(
   if (geo.sequence) return { x: middle, y: r.y + r.h + GAP + size.h / 2 };
   if (geo.rest === 'below') return { x: middle, y: r.y + r.h - BITE + size.h / 2 };
   const x = geo.rest === 'corner' ? Math.max(middle, r.x + r.w - TUCK + size.w / 2) : middle;
-  return { x, y: r.y + BITE - size.h / 2 };
+  // An arrow that comes down on the box with words of its own has them just over it: a label of one
+  // line sits lower, astride the edge, clear of them and of the box's name.
+  const low = geo.rest !== 'corner' && via && geo.worded?.(via.edge) && fromAbove(geo, via);
+  return { x, y: low && size.h <= LINE_TALL ? r.y + ASTRIDE : r.y + BITE - size.h / 2 };
 }
 
 export function storyScript(
