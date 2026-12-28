@@ -67,6 +67,7 @@ function AskButton({ away, state }: { away: boolean; state: OrbState }) {
   const told = useConnectTold();
   useOrbPlace(button, {
     hold: mustSee({ asked, connect, connectTold: told }),
+    words: connect && !told,
     off: away,
     page: hashOf(app.route),
   });

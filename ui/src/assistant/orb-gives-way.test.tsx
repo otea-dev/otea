@@ -314,7 +314,7 @@ describe('out of the way', () => {
     expect(btn.hasAttribute('data-small')).toBe(true);
   });
 
-  it('is whole there when it holds something the person must see', async () => {
+  it('is its mark there, count kept, when what must be seen is a question to read', async () => {
     wide();
     const asks = {
       kind: 'assistant' as const,
@@ -326,8 +326,15 @@ describe('out of the way', () => {
     };
     const btn = await draw({ pending: { ...testApp().pending, entries: [asks] } as never });
     await wait(10);
+    expect(btn.hasAttribute('data-small')).toBe(true);
+    expect(btn.querySelector('.ask-badge')?.textContent).toBe('1');
+  });
+
+  it('is whole there when it says to connect and was never pressed', async () => {
+    wide();
+    const btn = await draw({ assistant: null });
+    await wait(10);
     expect(btn.hasAttribute('data-small')).toBe(false);
-    expect(btn.hasAttribute('data-tucked')).toBe(false);
   });
 });
 
