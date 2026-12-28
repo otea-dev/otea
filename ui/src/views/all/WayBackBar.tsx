@@ -14,9 +14,10 @@ export function useWayBack(
 ): { back: WayBack | undefined; close: () => void } {
   const [closed, setClosed] = useState(false);
   const onList = route.view === 'projects' && !route.list;
+  // Whichever project's list it is: the way back names the project you left for, not this one.
   useEffect(() => {
-    if (onList && wayBack(project)) forgetWayBack();
-  }, [onList, project]);
+    if (onList) forgetWayBack();
+  }, [onList]);
   const close = () => {
     forgetWayBack();
     setClosed(true);

@@ -33,17 +33,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The list of every project, reached in project `here`.
+function OnList({ here }: { here: string }) {
+  useWayBack(here, { view: 'projects' });
+  return null;
+}
+
 describe('the way back', () => {
   // By any road: the back link, the rail or the switcher lead to the list of this project or of
   // another, and a way back left standing would show again on the next visit there.
   it.each(['shop', 'studio'])('is forgotten once the list of %s is reached', (here) => {
     leaveFor('game', { order: [], scroll: 0, row: '' });
-    function List() {
-      useWayBack(here, { view: 'projects' });
-      return null;
-    }
     const react = createRoot(document.createElement('div'));
-    act(() => react.render(<List />));
+    act(() => react.render(<OnList here={here} />));
 
     expect(wayBack('game')).toBeUndefined();
     act(() => react.unmount());
