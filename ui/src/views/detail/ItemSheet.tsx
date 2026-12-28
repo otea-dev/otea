@@ -11,6 +11,7 @@ import { AskedAbout } from '../../components/Asked.tsx';
 import { Decisions } from '../../components/Decisions.tsx';
 import { EvidenceList } from '../../components/EvidenceList.tsx';
 import { DeskReader } from '../../components/evidence/DeskReader.tsx';
+import { EvidenceGaps } from '../../components/evidence/EvidenceGaps.tsx';
 import { EvidenceModule } from '../../components/evidence/EvidenceModule.tsx';
 import { EvidenceViewer, type ReaderNote } from '../../components/evidence/EvidenceViewer.tsx';
 import {
@@ -141,7 +142,7 @@ import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
-import { type RoundPick, RoundTabs } from './v2/Rounds.tsx';
+import { AwayMoves, awayFrom, RoundTabs, useRoundPick } from './v2/Rounds.tsx';
 
 // The item's sheet content (SPEC §10.3): the bar, the headline and standfirst, the route, the moves,
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
@@ -789,8 +790,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const movedAt = item.events.flatMap((e) => (e.type === 'transitioned' ? [e.at] : []));
   const review = { note: reviewing ? readerNote : undefined, roundOf, movedAt };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
-  // The round the person looks at, when it is not the newest one (the desk's tabs).
-  const [roundPick, setRoundPick] = useState<{ item: string; pick: RoundPick } | null>(null);
+  // The round the person looks at, when it is not the newest one (the tabs, desk and phone).
+  const [pick, setPick] = useRoundPick(item, readerRounds[0]?.n);
+  const away = awayFrom(readerRounds, pick, item.turn);
+  const actingOn =
+    pick === 'compare' && item.turn === 'human' && readerRounds[0]
+      ? t('rounds.actsOn', { n: readerRounds[0].n })
+      : undefined;
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
   const readAt = reading?.item === item.id ? reading : null;
@@ -971,13 +977,16 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     mode === 'moves' && app.session.canWrite && !approveChoice
       ? choices.find((c) => c.kind === 'approve' && c.blocked)
       : undefined;
-  const reviewDecide = heldBack
-    ? {
-        ...decide,
-        // Its button is off: there is nothing to confirm.
-        approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
-      }
-    : decide;
+  // With an earlier round in front the reader decides nothing either.
+  const reviewDecide = away
+    ? undefined
+    : heldBack
+      ? {
+          ...decide,
+          // Its button is off: there is nothing to confirm.
+          approve: { label: heldBack.label, blocked: heldBack.blocked, confirm: () => undefined },
+        }
+      : decide;
   // What Aprobar says in one line under the moves, never holding it: the review comments that would
   // stay as notes of this round. What was not seen is the bar's alone to say.
   const stayingLine =
@@ -1333,6 +1342,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   <DraftLine request={draft} turn={item.turn} canConfigure={false} onPhone />
                 ) : null
               }
+              inFront={pick}
+              onInFront={setPick}
               bar={{
                 gone: block?.draftGone,
                 unseen: barUnseen,
@@ -1448,7 +1459,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 at={readAt?.at ?? 0}
                 onAt={(at) => setReading({ item: item.id, at, open: true })}
                 decide={reviewDecide}
-                judges={app.sync?.offline === true && reviewStep}
+                judges={!away && app.sync?.offline === true && reviewStep}
                 note={readerNote}
                 canNote={app.canCapture && noteStep}
                 offline={app.sync?.offline === true}
@@ -1466,44 +1477,50 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   }
 
   // The pieces the desk draws: the moves, the reader, the note forms, the branch and the draft's line.
-  const actsEl = (
-    <Acts
-      onDrop={live && dropChoices.length ? openDrop : undefined}
-      refuse={live ? refuse : undefined}
-      ask={live ? careful.press : undefined}
-      warning={careful.line}
-      back={live ? (to: string) => backOf(live, item, to) : undefined}
-      item={item}
-      type={type}
-      facts={facts}
-      didIt={
-        stand.key === 'sheet.stand.doneByYou'
-          ? null
-          : stand.key === 'sheet.stand.doneBy'
-            ? stand.agent
-            : undefined
-      }
-      look={look}
-      plan={actsPlan}
-      mode={actsMode}
-      pick={picking}
-      word={word}
-      notesOpen={notes?.open ? notes.choice : null}
-      onNotes={openNotes}
-      note={leave}
-      staying={stayingLine}
-      notices={notices}
-      unseen={barUnseen}
-      barExtra={mergeNode}
-      barNotes={reviewComments.length}
-      required={barRequired}
-      askingLine={askingLine}
-      settle={careful.clear}
-      reviewDraft={reviewDraft}
-      gone={block?.draftGone}
-      dock={dock}
-    />
-  );
+  // An earlier round in front: in place of the moves, which round that is and the way back.
+  const awayEl = away ? <AwayMoves away={away} dock={dock} onSee={() => setPick(null)} /> : null;
+  const actsEl =
+    awayEl && (actsMode === 'moves' || actsMode === 'pick') ? (
+      awayEl
+    ) : (
+      <Acts
+        acting={actingOn}
+        onDrop={live && dropChoices.length ? openDrop : undefined}
+        refuse={live ? refuse : undefined}
+        ask={live ? careful.press : undefined}
+        warning={careful.line}
+        back={live ? (to: string) => backOf(live, item, to) : undefined}
+        item={item}
+        type={type}
+        facts={facts}
+        didIt={
+          stand.key === 'sheet.stand.doneByYou'
+            ? null
+            : stand.key === 'sheet.stand.doneBy'
+              ? stand.agent
+              : undefined
+        }
+        look={look}
+        plan={actsPlan}
+        mode={actsMode}
+        pick={picking}
+        word={word}
+        notesOpen={notes?.open ? notes.choice : null}
+        onNotes={openNotes}
+        note={leave}
+        staying={stayingLine}
+        notices={notices}
+        unseen={barUnseen}
+        barExtra={mergeNode}
+        barNotes={reviewComments.length}
+        required={barRequired}
+        askingLine={askingLine}
+        settle={careful.clear}
+        reviewDraft={reviewDraft}
+        gone={block?.draftGone}
+        dock={dock}
+      />
+    );
   const readerEl = canRead ? (
     <DeskReader
       open={!!readAt?.open}
@@ -1742,16 +1759,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             <EvidenceList key="loose-before" evidence={delivery.looseBefore} canWrite={canWrite} />,
           );
         const [newest, before] = readerRounds;
-        const pick = roundPick?.item === item.id ? roundPick.pick : null;
         const past = readerRounds.find((r) => r.n === pick && r !== newest);
         const tabs =
           newest && before ? (
             <RoundTabs
               rounds={readerRounds}
               pick={past ? past.n : pick === 'compare' ? 'compare' : newest.n}
-              onPick={(next) =>
-                setRoundPick(next === newest.n ? null : { item: item.id, pick: next })
-              }
+              onPick={(next) => setPick(next === newest.n ? null : next)}
             />
           ) : null;
         if (newest && before && pick === 'compare')
@@ -1761,7 +1775,21 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 <h2>{t('iv2.delivery')}</h2>
               </header>
               {tabs}
+              {/* What bears on approving stays where it can be approved. */}
+              {mergeNode ? (
+                <div className="iv2-merge bstrip drift merge" role="status">
+                  {mergeNode}
+                </div>
+              ) : null}
               <CompareView older={before} newer={newest} onRead={onRead} headed />
+              {proofSections.map(({ key, node }) => (
+                <div key={key}>{node}</div>
+              ))}
+              {item.responsive ? (
+                <ResponsiveCard item={item.id} responsive={item.responsive} />
+              ) : null}
+              {/* No card of a part is drawn here: the required ones still empty are said too. */}
+              {live ? <EvidenceGaps gaps={evidenceGaps(live, item)} required /> : null}
             </section>
           );
         // An earlier round, as the phone shows it: what was handed in then, its files and your note.
@@ -1812,7 +1840,8 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       <Quote text={past.asked.text} />
                     </div>
                   ) : null}
-                  {past.reason ? (
+                  {/* Said once: not again where the top of the page says it already. */}
+                  {past.reason && !above.includes(past.reason.trim()) ? (
                     <div className="iv2-round-note">
                       <h3>{t('phone.r.yourNote')}</h3>
                       <Quote text={past.reason} />

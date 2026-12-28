@@ -113,6 +113,8 @@ type ActsProps = {
   // note that stands with the notices (a round that only merges main in).
   unseen?: { n: number; total: number; unshown?: number } | undefined;
   barExtra?: ReactNode;
+  // With the rounds compared: which of them the moves act on.
+  acting?: string | undefined;
   // The notes left while reviewing, which go with no send-back.
   barNotes?: number | undefined;
   // Parts the step requires that nothing was attached to, counted in the bar's status.
@@ -259,6 +261,7 @@ export function Acts({
   notices,
   unseen,
   barExtra,
+  acting,
   barNotes,
   required,
   askingLine,
@@ -516,6 +519,7 @@ export function Acts({
     body = (
       <>
         {mayTryAgain(item) ? <TryAgain item={item} /> : null}
+        {acting && !dock ? <p className="said">{acting}</p> : null}
         {/* The decision is the bar's alone where there is one (the desk): Devolver and Aprobar stand
             once, at the pane's foot. What stays in the page is the other ways (closing as, drop). */}
         {!dock ? (
@@ -559,6 +563,7 @@ export function Acts({
                     notices={notices ?? []}
                     extra={barExtra}
                   />
+                  {acting ? <p className="iv2-b-acting">{acting}</p> : null}
                   <div className="iv2-bar-btns">
                     {plan.quiet.map((c) => btn(c, 'quiet'))}
                     {plan.primary ? (

@@ -101,6 +101,9 @@ export const itemV2 = {
   },
   'iv2.noticesAria': 'What to know before approving',
   'iv2.decision': 'Your decision',
+  'rounds.away': 'You are looking at round {n}',
+  'rounds.see': 'See round {n} to decide',
+  'rounds.actsOn': 'These buttons act on round {n}',
   'iv2.blockedBy': 'Held back by',
   'iv2.blockedTail': {
     one: 'It cannot be approved until it is done.',
