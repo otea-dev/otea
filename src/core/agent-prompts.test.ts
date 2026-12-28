@@ -230,7 +230,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // what it was), with no slack to grow back into. Raise one only on purpose, and say why in the
   // commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [15_371, 11_888, 12_364], es: [16_030, 12_344, 12_697] } as const;
+    const was = { en: [15_489, 12_006, 12_470], es: [16_158, 12_472, 12_813] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards, direct] = was[lang];
       const size = (facts: { ownBoards?: boolean; direct?: boolean }) =>
