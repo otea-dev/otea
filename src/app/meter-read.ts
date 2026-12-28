@@ -31,17 +31,12 @@ export type Snapshot = {
   engines?: { at: number; list: Engine[] };
   // Percentages as read (nvidia-smi).
   cards?: Card[];
-  // The processor time the programs of each running turn have used (ms) since they were put in its
-  // job, those that ended since included (Windows).
-  jobs?: { turn: number; cpuMs: number }[];
 };
 
 export type Measured = {
   // `cores`: how many it kept busy since the snapshot before; absent without one.
   processes?: Array<Omit<Proc, 'cpuMs'> & { cores?: number }>;
   cards?: Card[];
-  // The cores each running turn's job kept busy since the snapshot before.
-  jobs?: ReadonlyMap<number, number>;
 };
 
 // The lines the reader kept open on Windows prints for one sample (app/meter-system.ts).
@@ -50,14 +45,12 @@ export function parseWindows(lines: readonly string[]): Snapshot {
   let engineAt: number | undefined;
   const list: Proc[] = [];
   const engines: Engine[] = [];
-  const jobs: { turn: number; cpuMs: number }[] = [];
   // Windows says times from 1601; here all of them are epoch ms, so that they can be compared.
   const epoch = (filetime: string | undefined) => Number(filetime) / PER_MS - FILETIME_EPOCH_MS;
   for (const line of lines) {
     const [kind, ...rest] = line.split('\t');
     if (kind === 'T') at = epoch(rest[0]);
     else if (kind === 'U') engineAt = epoch(rest[0]);
-    else if (kind === 'J') jobs.push({ turn: Number(rest[0]), cpuMs: Number(rest[1]) / PER_MS });
     else if (kind === 'P') {
       const [pid, parent, cpu, memory, born, name] = rest;
       // Two of one program are `node` and `node#1`.
@@ -89,7 +82,6 @@ export function parseWindows(lines: readonly string[]): Snapshot {
     ...(engineAt !== undefined && engines.length > 0
       ? { engines: { at: engineAt, list: engines } }
       : {}),
-    ...(jobs.length > 0 ? { jobs } : {}),
   };
 }
 
@@ -229,16 +221,6 @@ export function usage(before: Snapshot | undefined, after: Snapshot): Measured {
       if (!same && !born) return each;
       return { ...each, cores: Math.max(0, cpuMs - (same ? old.cpuMs : 0)) / passed };
     });
-    // Read with the processes, so the same time passed for both.
-    if (after.jobs && passed > 0) {
-      const had = new Map(before?.jobs?.map((each) => [each.turn, each.cpuMs]));
-      measured.jobs = new Map(
-        after.jobs.flatMap(({ turn, cpuMs }) => {
-          const old = had.get(turn);
-          return old === undefined ? [] : [[turn, Math.max(0, cpuMs - old) / passed] as const];
-        }),
-      );
-    }
   }
   if (after.cards) measured.cards = after.cards;
   else if (after.engines && before?.engines) {

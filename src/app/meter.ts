@@ -199,18 +199,6 @@ export function createMeter({
     timer.unref();
   };
 
-  // The running turns with what each started: otea run itself only waits for it.
-  const startedByTurns = (): TurnRoots[] => {
-    db ??= openTurns(turnsPath(env));
-    const writing = db;
-    return selectLive(writing)
-      .filter((row) => row.state === 'running')
-      .map((row) => {
-        const { id, roots } = rootsOf(writing, row);
-        return { id, roots: roots.filter((root) => root.pid !== row.pid) };
-      });
-  };
-
   // The processes and the cards; nothing while the reader failed and its pause runs.
   const read = async (): Promise<Snapshot | undefined> => {
     const mine = generation;
@@ -219,7 +207,7 @@ export function createMeter({
         if (system.now() < retryAt) return undefined;
         collector = system.collector();
       }
-      const snapshot = await collector.read(startedByTurns());
+      const snapshot = await collector.read();
       if (mine !== generation) return undefined;
       if (++good >= HEALED) failures = 0;
       return snapshot;
