@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
@@ -190,9 +189,8 @@ describe('the agents of a project, as the switcher says them', () => {
     seeAgent(project.db, { agent: 'ghost', channel: 'cli', call: true }, past);
     claimItem(project, { id, actor: bot, ttlMs: 1 }, past);
     if (session === 'closed') {
-      // Its harness is a process that already exited.
-      const { pid } = spawnSync(process.execPath, ['-e', '']);
-      noteHarness(project.db, 'claude', pid, past, true, Date.parse(past()));
+      // Its harness is a process that no longer runs (an id the system never hands out).
+      noteHarness(project.db, 'claude', 999_999_999, past, true, Date.parse(past()));
     }
 
     // Only the one that left something stuck is listed.
