@@ -321,17 +321,25 @@ function unknownCommand(positionals: readonly string[]): string {
 }
 
 // The words Otea reads and those it passes on: for a command that runs another program, everything
-// after `--` is that program's, `--json`, `--help` and all.
+// after `--` is that program's, `--json`, `--help` and all. With no `--` before it (PowerShell takes
+// the first one out of what it gives a .ps1, which is how npm installs otea there) the program is
+// the first word after the command that is no option of Otea's, nor its value: nothing from there
+// on is read.
 function split(argv: string[]): { own: string[]; rest?: string[] } {
-  const at = argv.indexOf('--');
-  if (at < 0) return { own: argv };
-  const head = argv.slice(0, at);
-  try {
-    if (findCommand(parse(head).positionals)?.passthrough) {
-      return { own: head, rest: argv.slice(at + 1) };
+  let command: Command | undefined;
+  for (let at = 0; at < argv.length; at++) {
+    const token = argv[at] as string;
+    if (token === '--') {
+      return command ? { own: argv.slice(0, at), rest: argv.slice(at + 1) } : { own: argv };
     }
-  } catch {
-    // Read whole, which says what is wrong with it.
+    if (token.startsWith('-')) {
+      // Its value is the next word.
+      if (PARSE_OPTIONS[token.slice(2)]?.type === 'string') at++;
+      continue;
+    }
+    if (command) return { own: argv.slice(0, at), rest: argv.slice(at) };
+    command = findCommand([token]);
+    if (!command?.passthrough) break;
   }
   return { own: argv };
 }
@@ -374,9 +382,6 @@ async function dispatch(
     return EXIT_CODES.ok;
   }
   const args = positionals.slice(command.name.split(' ').length);
-  if (command.passthrough && args.length > 0) {
-    throw new UsageError(`Put -- before the command: otea ${command.name} -- ${args.join(' ')}`);
-  }
   validate(command, values, args);
   const input = inputFor(command, values, args, io, json);
   if (command.passthrough) input.passthrough = { argv: rest ?? [], env: io.env };
