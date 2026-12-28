@@ -11,11 +11,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addCollection } from '../app/collections.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { initProject, openProject, type Project } from '../app/project.ts';
+import { databasePath, initProject, openProject, type Project } from '../app/project.ts';
 import { addRepo } from '../app/repos.ts';
 import { tempGitRepo } from '../cli/testing.ts';
 import type { Actor } from '../core/item.ts';
@@ -181,7 +181,7 @@ describe('the projects api', () => {
       server = serveAll();
       const projects = await get<ProjectOverview[]>('/api/projects');
       const gone = projects.find((project) => !project.current);
-      expect(gone?.unavailable).toMatch(/missing/);
+      expect(gone?.unavailable).toBe('missing');
       expect(gone?.waiting).toEqual([]);
       // Rendimiento over every project still answers, without the one that cannot be read.
       const across = await server.app.request(
@@ -193,6 +193,27 @@ describe('the projects api', () => {
       expect(view.rows).toEqual([]);
       expect(view.boards.length).toBeGreaterThan(0);
       expect(view.boards.every((board) => board.startsWith(`${here.identity.name} / `))).toBe(true);
+    });
+
+    it('says a damaged database in Otea’s words, its own only in the log', async () => {
+      const other = (await get<ProjectOverview[]>('/api/projects')).find((p) => !p.current);
+      server.close();
+      const database = databasePath(join(home, 'data', other?.id ?? ''));
+      for (const file of [`${database}-wal`, `${database}-shm`]) rmSync(file, { force: true });
+      writeFileSync(database, 'this is no database. '.repeat(400));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      server = serveAll();
+      try {
+        const projects = await get<ProjectOverview[]>('/api/projects');
+        await get<ProjectOverview[]>('/api/projects');
+        expect(projects.find((project) => !project.current)?.unavailable).toBe('damaged');
+        expect(JSON.stringify(projects)).not.toContain('not a database');
+        // Once, however often the projects are read again.
+        const said = logged.mock.calls.filter((call) => String(call).includes('not a database'));
+        expect(said).toHaveLength(1);
+      } finally {
+        logged.mockRestore();
+      }
     });
 
     it('names each repo as the project does, not by its folder', async () => {

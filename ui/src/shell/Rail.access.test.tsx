@@ -120,7 +120,7 @@ describe('the rail for a screen reader', () => {
           route: { view: 'toca' },
           projects: [
             project('shop', { current: true }),
-            project('Gone', { unavailable: 'The data is missing' }),
+            project('Gone', { unavailable: 'missing' }),
           ],
         })}
       >

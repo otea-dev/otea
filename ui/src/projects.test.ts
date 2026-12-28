@@ -78,7 +78,7 @@ describe('the projects inbox', () => {
       withAgents: 3,
     }),
     project('dotfiles'),
-    project('gone', { unavailable: 'The data is missing' }),
+    project('gone', { unavailable: 'missing' }),
   ];
 
   it('counts what waits outside the project served here', () => {

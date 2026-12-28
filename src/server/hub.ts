@@ -26,7 +26,7 @@ export type ServedProject = {
   paths: ServedPath[];
   // Open, or why it could not be opened (its data is missing, say).
   project?: Project;
-  unavailable?: string;
+  unavailable?: Unread;
   // It could not be opened because a newer Otea changed its data: this Otea is the old one.
   newerDatabase?: true;
 };
@@ -57,7 +57,27 @@ export function openProjects(...projects: Project[]): ProjectSource {
   };
 }
 
-const failure = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// Why a project cannot be read, as the page says it in the person's words.
+export type Unread = 'missing' | 'newer' | 'damaged' | 'unreadable';
+
+// SQLite's «not a database» and «database disk image is malformed» (the low byte of the code).
+const DAMAGED = new Set([11, 26]);
+
+const logged = new Set<string>();
+
+// The error's own words go to the server's log, once for each, and nowhere else: a database's words
+// say nothing to the person.
+export function unreadOf(id: string, error: unknown): Unread {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!logged.has(`${id} ${message}`)) {
+    logged.add(`${id} ${message}`);
+    console.error(`otea: the project ${id} could not be read:`, message);
+  }
+  if (error instanceof NewerDatabaseError) return 'newer';
+  const code = (error as { errcode?: unknown } | undefined)?.errcode;
+  return typeof code === 'number' && DAMAGED.has(code & 0xff) ? 'damaged' : 'unreadable';
+}
+
 const newer = (error: unknown): { newerDatabase: true } | Record<string, never> =>
   error instanceof NewerDatabaseError ? { newerDatabase: true } : {};
 
@@ -81,13 +101,14 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
     const { id, name, storage, paths } = listed;
     const base = { id, name, storage, paths };
     if (storage === 'common' && !existsSync(databasePath(listed.dataDir))) {
-      return { ...base, unavailable: `The data of ${name} is missing (${listed.dataDir})` };
+      unreadOf(id, new Error(`the data of ${name} is missing (${listed.dataDir})`));
+      return { ...base, unavailable: 'missing' };
     }
     const root = paths.find((path) => !path.missing)?.path ?? paths[0]?.path ?? listed.dataDir;
     try {
       return { ...base, project: keep(id, () => openRegistered(listed, root)) };
     } catch (error) {
-      return { ...base, unavailable: failure(error), ...newer(error) };
+      return { ...base, unavailable: unreadOf(id, error), ...newer(error) };
     }
   };
 
@@ -114,7 +135,7 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
         name: id,
         storage: 'local',
         paths: [{ path: root, kind: 'folder', missing: true }],
-        unavailable: failure(error),
+        unavailable: unreadOf(id, error),
         ...newer(error),
       };
     }

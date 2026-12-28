@@ -190,6 +190,13 @@ export const surfaces = {
   },
   'projects.nothing': 'Nothing is your turn in any project.',
   'projects.unavailable': '{name}: its items could not be read. {reason}',
+  'projects.why.missing':
+    'Its data was not found. If it is on a disk that is not connected, connect it; if you have a copy, put it back.',
+  'projects.why.newer': 'A newer Otea changed its data. Update Otea to see it.',
+  'projects.why.damaged':
+    'Its data file is damaged. If you have a copy, put it back and open Otea again.',
+  'projects.why.unreadable':
+    'Otea could not open its data and keeps trying. If this stays, close Otea and open it again.',
   'projects.none':
     'No other project is registered on this machine. A project starts in a repo: {command}.',
 

@@ -263,7 +263,7 @@ describe('the project menu', () => {
       name: 'Mirefall',
       waiting: waiting(2),
     }),
-    overview({ id: 'quiet', name: 'Quiet', unavailable: 'The data is missing' }),
+    overview({ id: 'quiet', name: 'Quiet', unavailable: 'missing' }),
   ];
   const menu = (phone = false) => {
     setLanguage('es');

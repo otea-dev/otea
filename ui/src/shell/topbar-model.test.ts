@@ -144,7 +144,7 @@ describe('the project menu’s rows', () => {
 
   it('keeps a project it cannot read inert, saying so', () => {
     setLanguage('es');
-    const { rows } = projectRows(here, [overview({ id: 'quiet', unavailable: 'gone' })], 0);
+    const { rows } = projectRows(here, [overview({ id: 'quiet', unavailable: 'missing' })], 0);
     expect(rows.find((r) => r.id === 'quiet')).toMatchObject({
       inert: true,
       line: 'no se puede leer ahora',

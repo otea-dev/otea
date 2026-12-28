@@ -26,7 +26,7 @@ import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { shownAssistant, whoStarts } from '../../listening.ts';
 import { entryHash } from '../../pending.ts';
-import { placeOf, whereOf } from '../../projects.ts';
+import { placeOf, unreadLine, whereOf } from '../../projects.ts';
 import { hashFor, hashOf, PROJECT_LIST_HASH } from '../../selection.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AskBody } from '../hablar/Branch.tsx';
@@ -296,7 +296,7 @@ function rowBlock(app: App, row: AllRow, secKey: string, tagged: boolean): LaneB
 const unreadBlock = (project: ProjectOverview): LaneBlock => ({
   kind: 'empty',
   key: `unread:${project.id}`,
-  content: t('projects.unavailable', { name: project.name, reason: project.unavailable ?? '' }),
+  content: unreadLine(project),
 });
 
 // One section per project, each foldable.

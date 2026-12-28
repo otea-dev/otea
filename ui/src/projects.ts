@@ -58,6 +58,12 @@ export function leftOutOf(projects: readonly ProjectOverview[]): string | undefi
   return t('all.unread', { count: unread.length, projects: names });
 }
 
+// What the row of a project that could not be read says.
+export function unreadLine(project: Pick<ProjectOverview, 'name' | 'unavailable'>): string {
+  const reason = t(`projects.why.${project.unavailable ?? 'unreadable'}`);
+  return t('projects.unavailable', { name: project.name, reason });
+}
+
 // Where a row of the inbox leads: the item, here or on its project's page of this same server.
 export function itemHref(project: ProjectOverview, item: WaitingItem): string {
   if (project.current) return hashFor(item.id);

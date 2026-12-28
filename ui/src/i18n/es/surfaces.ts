@@ -197,6 +197,13 @@ export const surfaces = {
   },
   'projects.nothing': 'Nada te toca en ningún proyecto.',
   'projects.unavailable': '{name}: no se pudieron leer sus ítems. {reason}',
+  'projects.why.missing':
+    'No se encontraron sus datos. Si están en un disco desconectado, conéctalo; si tienes una copia, vuelve a ponerla en su lugar.',
+  'projects.why.newer': 'Un Otea más nuevo cambió sus datos. Actualiza Otea para verlos.',
+  'projects.why.damaged':
+    'El archivo de sus datos está dañado. Si tienes una copia, ponla en su lugar y vuelve a abrir Otea.',
+  'projects.why.unreadable':
+    'Otea no pudo abrir sus datos y lo sigue intentando. Si no se arregla, cierra Otea y vuelve a abrirlo.',
   'projects.none':
     'No hay otro proyecto registrado en este equipo. Un proyecto empieza en un repositorio: {command}.',
 

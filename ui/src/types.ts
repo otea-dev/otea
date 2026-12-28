@@ -17,6 +17,7 @@ import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
 import type { FieldRequirement, Labels } from '../../src/core/preset.ts';
 import type { ChildrenSummary, RelationRef, RelationView } from '../../src/core/relations.ts';
+import type { Unread } from '../../src/server/hub.ts';
 import type { AskedEntry, ProjectStarting } from '../../src/server/projects.ts';
 import type { FeedEvent } from './activity.ts';
 import type { AgentProfile } from './presence.ts';
@@ -513,7 +514,7 @@ export type ProjectOverview = {
   // server).
   agents?: ProjectAgent[];
   open: number;
-  unavailable?: string;
+  unavailable?: Unread;
 };
 
 export type ProjectAgent = {

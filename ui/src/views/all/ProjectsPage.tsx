@@ -5,7 +5,14 @@ import { Button } from '../../kit/Button.tsx';
 import { Icon } from '../../kit/Icon.tsx';
 import { AgentMark } from '../../kit/Marks.tsx';
 import { addProject } from '../../projects/dialogs.ts';
-import { agentsAcross, placeOf, projectHref, waitingIn, whereOf } from '../../projects.ts';
+import {
+  agentsAcross,
+  placeOf,
+  projectHref,
+  unreadLine,
+  waitingIn,
+  whereOf,
+} from '../../projects.ts';
 import { COMPUTER_HASH, hashOf, PROJECTS_HASH } from '../../selection.ts';
 import type { ProjectOverview } from '../../types.ts';
 import { dayLine } from '../toca/blocks.tsx';
@@ -33,7 +40,7 @@ export function ProjectLine({ project }: { project: ProjectOverview }) {
       </div>
       <p className="all-state">
         {unread ? (
-          t('projects.unavailable', { name: project.name, reason: project.unavailable ?? '' })
+          unreadLine(project)
         ) : (
           <>
             {waiting > 0 ? (
