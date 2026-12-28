@@ -37,6 +37,8 @@
 }
 /* Te toca's two scopes, over its title, and inside every project's the quieter way to read it */
 .toca-scope {
+  /* as wide as the switch: the guide lights this box */
+  width: fit-content;
   margin: 12px 0 10px;
 }
 .seg2.quiet {
