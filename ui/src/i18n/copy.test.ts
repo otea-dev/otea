@@ -101,7 +101,7 @@ describe('the computer, by one name', () => {
       Object.values(catalog).flatMap((value) =>
         typeof value === 'string' ? [value] : Object.values(value as object),
       );
-    expect(words(es).filter((text) => /\b(tu|el|del) PC\b/.test(text))).toEqual([]);
+    expect(words(es).filter((text) => /\b(tu|el|la|del) PC\b|computadora/.test(text))).toEqual([]);
     expect(words(en).filter((text) => /\b(your|the) PC\b/.test(text))).toEqual([]);
   });
 });

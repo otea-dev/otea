@@ -27,7 +27,7 @@ import {
 } from './model.ts';
 import { type ComputerRead, takeComputer, useComputer } from './store.ts';
 
-// «Tu computadora» (#/computer): the mode, each resource with what agents and the rest use of it and
+// «Recursos del equipo» (#/computer): the mode, each resource with what agents and the rest use of it and
 // its last 10 minutes, who works and who waits for room, and why. Read on the computer and on a
 // paired phone, which may change the mode and free a turn left behind.
 

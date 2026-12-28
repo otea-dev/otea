@@ -57,7 +57,7 @@ export type NavBodyProps = {
   onNew?: (() => void) | undefined;
   // The plan's quota, over the foot.
   quota?: ReactNode;
-  // «Tu computadora», while the turns are on: a row under the boards, by its place in the list.
+  // «Recursos del equipo», while the turns are on: a row under the boards, by its place in the list.
   computer?: ((i: number) => ReactNode) | undefined;
 };
 
@@ -162,7 +162,7 @@ export function NavBody(props: NavBodyProps) {
 
 type ComputerRowProps = { i: number; on?: boolean; onPress?: () => void };
 
-// The way to «Tu computadora», over what was read: there only while the turns are on.
+// The way to «Recursos del equipo», over what was read: there only while the turns are on.
 export function ComputerNavRow({
   read,
   i,

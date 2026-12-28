@@ -60,7 +60,7 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
         onClick={open}
       >
         <span className="pc-head">
-          <span className="pc-name">{title}</span>
+          <span className="pc-name">{t('computer.menu')}</span>
           <span className="pc-wait">{t('computer.unreadableShort')}</span>
         </span>
         <span className="pc-folded" aria-hidden="true">
@@ -93,7 +93,7 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
       onClick={open}
     >
       <span className="pc-head">
-        <span className="pc-name">{title}</span>
+        <span className="pc-name">{t('computer.menu')}</span>
         {said ? <span className="pc-wait">{said}</span> : null}
       </span>
       <span className="visually-hidden">{sentences}</span>
