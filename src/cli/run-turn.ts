@@ -371,7 +371,7 @@ export const runCommand: Command = {
     'With no estimate it asks for 4 cores and 4 GB, and never more than a quarter of the computer; small is 1 core and 1 GB, medium 4 and 4, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time. A request the computer can never give is refused at once (exit 2).',
     'While it waits, which can take long, it says why on stderr. Run it in the background where your environment tells you when it ends (with its longest time limit, if it has one), else in the foreground. Stopped while it waits, it leaves the queue and runs nothing: run the same command again, and within 3 minutes it keeps its place.',
     'An agent gives its name (--as <name>, or OTEA_AGENT): while this waits or runs, what its session holds stays its own.',
-    'It exits with the command\u2019s own code (127: not found, 126: could not start). A command already inside a turn starts at once, with no second turn (--gpu there needs the outer one to have the card). Stopped while it holds a turn, the command has 10 seconds to end before it and all it started are ended.',
+    'It exits with the command\u2019s own code (127: not found, 126: could not start). A command already inside a turn starts at once, with no second turn (--gpu there needs the outer one to have the card). Stopped while it holds a turn, the command has 10 seconds to end by itself; after that it and all it started are ended. One that ends by itself sooner may leave running what it started.',
   ].join('\n'),
   usage:
     'otea run [--cpu <cores>] [--ram <GB>] [--gpu] [--size <small|medium|large>] [--label <what>] -- <command> [args...]',
