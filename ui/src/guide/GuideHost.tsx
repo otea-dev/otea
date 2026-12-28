@@ -5,6 +5,7 @@ import { type App, useApp } from '../app/context.tsx';
 import { assistantPanel } from '../assistant/panel.ts';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
 import { focusSettings } from '../components/settings-focus.ts';
+import { useComputerSeen } from '../computer/store.ts';
 import { chooseLanguageSetting, keepLanguageTold, t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { assistantHere } from '../listening.ts';
@@ -59,6 +60,18 @@ export function litOf(m: Pick<Moment, 'lights'>, phone: boolean): HTMLElement[] 
   return out;
 }
 
+// A moment as it is told: what «Mostrarme dónde» lights where the moment names its own.
+const momentAs = (id: GuideId, asked: boolean | undefined): Moment => {
+  const m = momentOf(id);
+  return asked && m.shows ? { ...m, lights: m.shows } : m;
+};
+
+// The menu's meter draws no dots in a short window (computer.css): its box says no colour then.
+const noDots = (): boolean => {
+  const dots = document.querySelector('[data-guide="meter"] .pc-dots');
+  return dots !== null && getComputedStyle(dots).display === 'none';
+};
+
 // The question about the guides lights Preferences, where the switch is.
 const ASK_LIGHTS: Pick<Moment, 'lights'> = { lights: { desk: ['prefs'], phone: ['prefs'] } };
 
@@ -100,8 +113,9 @@ export function GuideHost() {
     app.guide?.on === true && !app.guide.seen.some((s) => s.id === 'direct'),
   );
   const away = usePhoneNoteAway().first;
-  const ctx = useRef({ boards, win, away, openable });
-  ctx.current = { boards, win, away, openable };
+  const computer = useComputerSeen();
+  const ctx = useRef({ boards, win, away, openable, computer });
+  ctx.current = { boards, win, away, openable, computer };
   const [shown, setShown] = useState<Shown | null>(null);
   const shownRef = useRef<Shown | null>(null);
   shownRef.current = shown;
@@ -120,7 +134,8 @@ export function GuideHost() {
   );
 
   const facts = useCallback(
-    (a: App): GuideFacts => factsOf(a, ctx.current.boards, ctx.current.win, ctx.current.openable),
+    (a: App): GuideFacts =>
+      factsOf(a, ctx.current.boards, ctx.current.win, ctx.current.openable, ctx.current.computer),
     [],
   );
 
@@ -130,7 +145,7 @@ export function GuideHost() {
     busy.current = true;
     try {
       const a = appRef.current;
-      const m = momentOf(id);
+      const m = momentAs(id, how.asked);
       if (!inSight(m, a.phone)) return;
       const claim = await postGuideClaim(id, how).catch(() => undefined);
       if (!claim?.claimed) {
@@ -174,11 +189,21 @@ export function GuideHost() {
     guide?.on === true &&
     GUIDE_IDS.some((id) => !guide.seen.some((s) => s.id === id) && canBeDue(momentOf(id), place));
   // And then once for what the page has now, not at each render of its own.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards`, `win` and `openable` are read through `facts`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `boards`, `win`, `openable` and `computer` are read through `facts`
   const current = useMemo(
     () => (open ? facts(app) : undefined),
-    [open, app, facts, boards, win, openable],
+    [open, app, facts, boards, win, openable, computer],
   );
+  // Opening the resources page is knowing how to read the meter: it is not explained after.
+  const knowsMeter =
+    computer?.state === 'on' &&
+    app.route.view === 'computer' &&
+    app.session.canWrite &&
+    guide !== undefined &&
+    !guide.seen.some((s) => s.id === 'meter');
+  useEffect(() => {
+    if (knowsMeter) void postGuideSeen('meter', 'known').catch(() => undefined);
+  }, [knowsMeter]);
   // Whether to keep looking at the page. What only the page itself says (the editor's changes are
   // read from its button) may appear after this render, so in the editor the page is looked at; the
   // look itself reads the page as it is.
@@ -231,10 +256,11 @@ export function GuideHost() {
         const ask = guideBus.take();
         if (!ask) return;
         const a = appRef.current;
-        const m = momentOf(ask.id);
+        const m = momentAs(ask.id, true);
         const place = m.where(facts(a));
         if (!place) return;
         if (ask.id === 'tray') setAskedTray(true);
+        if (ask.id === 'turns') focusSettings('turns');
         if ('route' in place) a.go(place.route);
         const started = Date.now();
         const wait = setInterval(() => {
@@ -319,6 +345,9 @@ export function GuideHost() {
     else if (why === 'space' || why === 'direct') {
       focusSettings(why === 'space' ? 'disk' : 'assistant');
       a.go({ view: 'settings' });
+    } else if (why === 'turns') {
+      focusSettings('turns');
+      a.go({ view: 'settings' });
     } else if (why === 'see' || why === 'back') a.go({ view: 'guide' });
     if (why === 'back' && guideReturn.peek() === undefined)
       guideReturn.keep({ id: was.id, scroll: 0 });
@@ -342,7 +371,7 @@ export function GuideHost() {
         />
       </>
     );
-  const m = momentOf(shown.id);
+  const m = momentAs(shown.id, shown.fromPage);
   const pairs = shown.id === 'task' && shown.phoneSaid === 'offer' && shown.facts.canPair;
   return (
     <>
@@ -357,6 +386,8 @@ export function GuideHost() {
           quiet: shown.facts.quietGone ? 'gone' : 'unknown',
           name: app.project?.name,
           tag: shown.facts.languageTag,
+          shown: shown.fromPage,
+          noDots: shown.id === 'meter' && noDots(),
         })}
         phone={app.phone}
         fromPage={shown.fromPage}

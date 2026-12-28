@@ -23,6 +23,8 @@ describe('the moments and their words', () => {
       { phone: true },
       ...(['offer', 'paired', 'none'] as const).map((phoneSaid) => ({ phone: false, phoneSaid })),
       ...(['none', 'board', 'here'] as const).map((agents) => ({ phone: false, agents })),
+      { phone: false, shown: true },
+      { phone: false, noDots: true },
     ];
     for (const lang of ['es', 'en'] as const) {
       setLanguage(lang);
@@ -145,6 +147,30 @@ describe('the moments and their words', () => {
     expect(wordsOf('board', { phone: true }).points).toBe(
       wordsOf('board', { phone: false }).points,
     );
+  });
+
+  // A short window draws the meter's percentages alone: no colour is spoken of then.
+  it('speaks of the meter’s blue and grey only where its dots are drawn', () => {
+    for (const lang of ['es', 'en'] as const) {
+      setLanguage(lang);
+      const colours = lang === 'es' ? /azul|gris/i : /blue|grey/i;
+      expect(wordsOf('meter', { phone: false }).body).toMatch(colours);
+      expect(wordsOf('meter', { phone: false, noDots: true }).body).not.toMatch(colours);
+    }
+  });
+
+  // What the turns hold is what asks for one: the words promise nothing of the rest.
+  it('says the turns order what asks for one, and come off for the person to turn on', () => {
+    setLanguage('es');
+    const es1 = wordsOf('turns', { phone: false });
+    expect(es1.body).toContain('piden turno');
+    // Also read with the turns on (the guide's page): never «they are off».
+    expect(es1.tip).toContain('Vienen apagados');
+    setLanguage('en');
+    const en1 = wordsOf('turns', { phone: false });
+    expect(en1.body).toContain('agents ask for one');
+    expect(en1.tip).toContain('come turned off');
+    expect(wordsOf('turns', { phone: false, shown: true }).points).not.toBe(en1.points);
   });
 
   // The guide is Otea speaking, for any agent: no harness is named as the way, and nothing is promised

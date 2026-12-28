@@ -45,6 +45,10 @@ export type Place = {
   name?: string | undefined;
   // The browser's tag Otea took its language from, for the moment about the language.
   tag?: string | undefined;
+  // The person asked to be shown where it is: the turns' box then points at the switch itself.
+  shown?: boolean | undefined;
+  // The menu's meter draws its percentages alone (a short window): there is no blue nor grey there.
+  noDots?: boolean | undefined;
 };
 
 const ASKS: ReadonlySet<GuideId> = new Set([
@@ -67,6 +71,8 @@ const ASKS: ReadonlySet<GuideId> = new Set([
   'editor',
   'lanes',
   'direct',
+  'turns',
+  'meter',
 ]);
 
 const PARAMS: Partial<Record<GuideId, Record<string, string | number>>> = {
@@ -90,7 +96,9 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
             ? key(id, 'bodyGone')
             : id === 'round2' && !place.phone
               ? key(id, 'bodyDesk')
-              : key(id, 'body');
+              : id === 'meter' && place.noDots
+                ? key(id, 'bodyShort')
+                : key(id, 'body');
   const tip =
     id === 'agents' && place.agents === 'here'
       ? key(id, 'tipHere')
@@ -104,7 +112,9 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
       ? key(id, 'pointsPhone')
       : id === 'round2' && !place.phone
         ? key(id, 'pointsDesk')
-        : key(id, 'points');
+        : id === 'turns' && place.shown
+          ? key(id, 'pointsShown')
+          : key(id, 'points');
   return {
     title: say(key(id, 'title'), id === 'space' ? { name: place.name ?? '' } : params),
     body: say(body, params),

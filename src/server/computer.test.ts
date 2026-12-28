@@ -17,6 +17,7 @@ import {
   turnsSettings,
 } from '../app/turns.ts';
 import { tempGitRepo, until } from '../cli/testing.ts';
+import type { GuideView } from '../core/guide.ts';
 import { markListening, saveHarness } from '../store/queries.ts';
 import { insertSample, openTurns } from '../store/turns.ts';
 import { createServer, type OteaServer } from './server.ts';
@@ -161,6 +162,21 @@ async function ask(pid: number, over: Partial<TurnRequest> = {}) {
   await lookTurn(db, ticket, system);
   return { db, ticket };
 }
+
+describe('the guide', () => {
+  const seenTurns = async () => {
+    const view = (await (await request('/api/guide', 'desk')).json()) as GuideView;
+    return view.seen.find(({ id }) => id === 'turns')?.how;
+  };
+
+  // Who has used the switch needs no telling that it exists, off again included.
+  it('takes the switch as known once the person has used it', async () => {
+    expect(await seenTurns()).toBeUndefined();
+    await turnOn();
+    expect((await request('/api/computer/switch', 'desk', { on: false })).status).toBe(200);
+    expect(await seenTurns()).toBe('known');
+  });
+});
 
 describe('with turns off', () => {
   it('says only that they are off, to the desk and a paired phone, and makes no file', async () => {

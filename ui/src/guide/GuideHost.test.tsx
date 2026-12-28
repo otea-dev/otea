@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE_IDS, GUIDE_READ_MS, type GuideId, type GuideView } from '../../../src/core/guide.ts';
 import { AppTestProvider } from '../app/context.tsx';
+import { resetComputer, takeComputer } from '../computer/store.ts';
 import { item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
@@ -327,6 +328,66 @@ describe('the on-screen guide', () => {
     await wait(2000);
     expect(box()).not.toBeNull();
     field.remove();
+  });
+
+  // The turns for heavy tasks: the view of the computer is what the menu's line last read.
+  describe('the computer’s turns', () => {
+    const allBut = (...ids: GuideId[]) => GUIDE_IDS.filter((each) => !ids.includes(each));
+    const atWork = (id: string) =>
+      ({ id, agents: [{ name: 'a', status: 'working', holding: 1 }] }) as never;
+    const desk = (seen: string[], over: Parameters<typeof testApp>[0] = {}) =>
+      reviewApp(guideOf(seen), {
+        route: { view: 'toca' },
+        projects: [atWork('a'), atWork('b')],
+        ...over,
+      });
+    const meterOn = () => {
+      const share = { total: 60, agents: 20, you: 40 };
+      takeComputer({ state: 'on', now: { at: NOW, cpu: share, ram: share, gpu: null } } as never);
+    };
+    beforeEach(() => resetComputer());
+    // The pages go first: the store's reset tells whoever still looks.
+    afterEach(() => {
+      for (const each of mounted.splice(0)) each.unmount();
+      resetComputer();
+    });
+
+    it('tells the switch once, by the way to Configuración, while two projects are at work', async () => {
+      const kept = server();
+      put('project-menu', 'button');
+      takeComputer({ state: 'off' });
+      open(desk(allBut('turns', 'meter')));
+      await wait(2000);
+      expect(box()?.textContent).toContain('Turnos para tareas pesadas');
+      await tap(buttonNamed(document.body, 'Entendido'));
+      expect(kept.seen).toContain('turns');
+      for (const each of mounted.splice(0)) each.unmount();
+      open(desk(kept.seen));
+      await wait(5 * 60_000);
+      expect(box()).toBeNull();
+      expect(kept.claims.map((c) => c.body.id)).toEqual(['turns']);
+    });
+
+    it('tells the meter when it comes into sight, never before the turns are on', async () => {
+      const kept = server();
+      takeComputer({ state: 'off' });
+      put('meter', 'button');
+      open(desk(allBut('meter'), { projects: [] }));
+      await wait(4000);
+      expect(box()).toBeNull();
+      expect(kept.claims).toHaveLength(0);
+      await act(async () => meterOn());
+      await wait(2000);
+      expect(box()?.textContent).toContain('En azul, lo que usan los agentes');
+    });
+
+    it('takes the meter as known once the person opened the resources page', async () => {
+      const kept = server();
+      meterOn();
+      open(desk(allBut('meter'), { route: { view: 'computer' } }));
+      await wait(100);
+      expect(kept.writes.map((w) => w.body)).toContainEqual({ id: 'meter', known: true });
+    });
   });
 
   // The desktop app's window was closed to the tray (what main says, over the bridge): the guide

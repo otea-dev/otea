@@ -474,7 +474,12 @@ export function SettingsBody({
         </div>
       </Section>
       {turns ? (
-        <Section name={t('computer.setting.section')} sub={t('computer.setting.sub')} stack>
+        <Section
+          id={settingsSectionId('turns')}
+          name={t('computer.setting.section')}
+          sub={t('computer.setting.sub')}
+          stack
+        >
           {turns}
         </Section>
       ) : null}

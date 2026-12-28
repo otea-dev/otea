@@ -24,6 +24,7 @@ export function TurnsSwitch({ read }: { read: ComputerRead }) {
         role="switch"
         aria-checked={on}
         className="ntog"
+        data-guide="turns-switch"
         disabled={!app.session.canConfigure || state === undefined || state === 'unreadable'}
         onClick={() => {
           setAsked(!stands);

@@ -18,6 +18,8 @@ export type ComputerDoors = {
   projectName(id: string): string | null;
   // The switch or the mode changed: every open desk reads it again.
   changed(): void;
+  // The person used the switch: the guide has nothing to tell them of it any more.
+  switched(): void;
 };
 
 const SwitchBody = z.object({ on: z.boolean() });
@@ -56,6 +58,7 @@ export function computerApi(doors: ComputerDoors): Hono<OteaEnv> {
       assertConfigurable(c, auth);
       const { on } = await body(c, SwitchBody, '{"on": boolean}');
       onFile(() => setTurns(env, { enabled: on }));
+      doors.switched();
       doors.changed();
       return c.json(await view());
     })

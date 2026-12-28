@@ -54,7 +54,12 @@ const ALL = [
   'editor',
   'lanes',
   'direct',
+  'turns',
+  'meter',
 ];
+// Listed on the guide's page, with no scene of their own here: the fixture has no view of the
+// computer's turns, so they are looked at on a real desk.
+const NO_SCENE = ['turns', 'meter'];
 const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only
@@ -71,6 +76,8 @@ const DESK_ONLY = [
   'editor-reads',
   'editor',
   'direct',
+  'turns',
+  'meter',
 ];
 const seenWithout = (id) => ALL.filter((x) => x !== id);
 const CASES = Object.fromEntries(
@@ -620,7 +627,7 @@ async function pageChecks(browser, url) {
 const { child, url } = await startVite();
 const browser = await chromium.launch({ headless: true });
 try {
-  for (const id of Object.keys(CASES).filter((x) => ONLY.has(x)))
+  for (const id of Object.keys(CASES).filter((x) => ONLY.has(x) && !NO_SCENE.includes(x)))
     for (const size of SIZES)
       for (const theme of THEMES)
         if (!(CASES[id].desk && size.phone)) await momentCase(browser, url, id, size, theme);
