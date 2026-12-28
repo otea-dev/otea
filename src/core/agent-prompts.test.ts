@@ -49,7 +49,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         expect(text).toContain(outcome);
       expect(text).toContain('--why');
       expect(text).toContain('--template');
-      expect(text).toContain('--file board.json');
+      expect(text).toContain('--file .otea/tmp/board.json');
       // The board a draft hands in on is named in the screen's words, not the Spanish built-in's.
       expect(text).toContain(lang === 'es' ? '<id del Pedido>' : '<request id>');
       expect(text).toMatch(lang === 'es' ? /lo publico yo/ : /I publish it/);
@@ -60,7 +60,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
       const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
 
       expect(text).not.toContain(ONBOARDING);
-      expect(text).not.toContain('--file board.json');
+      expect(text).not.toContain('board.json');
       expect(text).toContain('otea wait --assistant --as ana');
     });
 
@@ -230,7 +230,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // what it was), with no slack to grow back into. Raise one only on purpose, and say why in the
   // commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [15_489, 12_006, 12_470], es: [16_158, 12_472, 12_813] } as const;
+    // Raised once by about 100 to 250 characters after the halving: a review found protecting rules
+    // lost in it (a request no board fits, the older conversation, a question the person settled).
+    const was = { en: [15_697, 12_204, 12_650], es: [16_391, 12_695, 12_900] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards, direct] = was[lang];
       const size = (facts: { ownBoards?: boolean; direct?: boolean }) =>
@@ -240,6 +242,61 @@ describe('the assistant text onboards a project with no boards of its own', () =
       expect(size({ ownBoards: true, direct: true })).toBeLessThanOrEqual(direct);
     }
   });
+
+  // A rule kept in one language and dropped in the other is how the halved text lost some: each rule
+  // names the same commands and options in both, in every variant.
+  it('names the same commands and options in the same rules in English and Spanish', () => {
+    const named = (lang: 'en' | 'es', facts: Parameters<typeof rolePrompt>[2]) => {
+      const rules = new Map<string, Set<string>>();
+      let rule = 'intro';
+      for (const line of rolePrompt('assistant', lang, facts).split('\n')) {
+        rule = /^(\d+)\. /.exec(line)?.[1] ?? rule;
+        const found = rules.get(rule) ?? new Set<string>();
+        for (const [, code = ''] of line.matchAll(/`([^`]*)`/g)) {
+          for (const [, command] of code.matchAll(/\botea ([a-z]+(?: [a-z]+)?)/g)) {
+            found.add(`otea ${command}`);
+          }
+          for (const [option] of code.matchAll(/--[a-z][a-z-]*|@otea [a-z]+/g)) found.add(option);
+        }
+        rules.set(rule, found);
+      }
+      return Object.fromEntries([...rules].map(([key, found]) => [key, [...found].sort()]));
+    };
+    for (const ownBoards of [false, true]) {
+      for (const direct of [false, true]) {
+        for (const agents of [undefined, 'yes', 'ask', 'no'] as const) {
+          const facts = {
+            name: 'ana',
+            ownBoards,
+            direct,
+            ...(agents === undefined ? {} : { agents }),
+          };
+          expect(named('es', facts), JSON.stringify(facts)).toEqual(named('en', facts));
+        }
+      }
+    }
+  });
+
+  // What the halved text had lost and a review found, by hand and for both languages.
+  it.each([
+    [
+      'en',
+      /if it fits no board, make none: offer a board that does/,
+      /or I settled it another way/,
+    ],
+    [
+      'es',
+      /si no encaja en ninguno, no lo crees: ofrece un tablero que sí/,
+      /o ya la resolví, retírala/,
+    ],
+  ] as const)(
+    'creates nothing for a request no board fits and drops a settled question (%s)',
+    (lang, noBoard, settled) => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      expect(text.split('\n').find((line) => line.startsWith('4. '))).toMatch(noBoard);
+      expect(text.split('\n').find((line) => line.startsWith('6. '))).toMatch(settled);
+    },
+  );
 
   // A program Otea holds is told how the two talk in other words, and nothing else changes.
   it.each(['en', 'es'] as const)('the direct text has no wait nor say to answer (%s)', (lang) => {
@@ -911,7 +968,8 @@ describe('the role prompts', () => {
           ? /la primera línea es la conclusión, en una frase \(nunca solo un saludo\); luego, como máximo 3 líneas cortas/
           : /the first line is the conclusion, in one sentence \(never a greeting alone\); then at most 3 short lines/,
       );
-      expect(text).toContain('`--file <');
+      // In the project's own temporary folder, never beside the person's files.
+      expect(text).toContain('`--file .otea/tmp/');
       expect(text).toMatch(
         lang === 'es'
           ? /pregunta para mí siempre trae de 2 a 4 opciones y dice cuál recomiendas/
@@ -1439,16 +1497,14 @@ describe('the role prompts', () => {
       );
       // D-470e07: one decision is asked once, by whoever asked first.
       expect(assistant).toMatch(
-        es
-          ? /cuenta dos veces para mí y la respondo dos veces/
-          : /counts twice for me and I answer it twice/,
+        es ? /una segunda cuenta dos veces para mí/ : /counts twice for me and I answer it twice/,
       );
       // D-5a1afe: a link the answer could not hang is said by `say`'s own warning
       // (app/conversation-thread.test.ts).
       // D-b3747c: an item that covers one set aside offers to drop the old one as covered.
       expect(assistant).toMatch(es ? /cubre uno que está aparte/ : /covers one that is set aside/);
       // D-6cd623: a card whose facts moved is withdrawn and asked again.
-      expect(assistant).toMatch(es ? /retírala/ : /withdraw the question/);
+      expect(assistant).toMatch(es ? /retírala/ : /your question names moved[^.]*withdraw it/);
       // D-fc75d6: it told me a question waited on CAM-1 right after I answered it (the card said
       // «Elegiste…»): a question counts as waiting only while pending lists it, read just before.
       expect(assistant).toMatch(

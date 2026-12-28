@@ -64,6 +64,10 @@ describe('what the assistant is told at its moment', () => {
     expect(made).toContain(`--reply-to ${sent.id} --request --links <ids> --as sol`);
     expect(made).toContain('«How I check it» lines');
     expect(made).toContain('no figure you did not compute');
+    // A second item of the same message is told in one short line: the whole was just read.
+    const second = await make('sol', ['--from-message', String(sent.id)]);
+    expect(second).toContain(`Reply once for all the items of message ${sent.id}`);
+    expect(second).not.toContain('«How I check it» lines');
     expect(await make('luna', [])).not.toContain('--request');
   });
 

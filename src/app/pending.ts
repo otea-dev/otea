@@ -780,7 +780,7 @@ export function lineOf(entry: PendingEntry, full = false): string {
     case 'worker': {
       const rule = full
         ? AT_MAXIMUM
-        : 'If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).';
+        : 'If you cannot launch a worker yourself and have not given them its text yet, give it once, as a numbered block (rule 8).';
       if (entry.boards === undefined)
         return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. ${rule}`;
       // One wait for the person, yet a worker for each board: every one is named.

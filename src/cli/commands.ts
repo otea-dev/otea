@@ -392,6 +392,7 @@ import {
 import { ensureUiToken, readUiToken } from '../server/token.ts';
 import { notePickup, selectRoles } from '../store/assistant.ts';
 import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
+import { itemsMadeFrom } from '../store/conversation.ts';
 import { transaction } from '../store/database.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import {
@@ -1725,9 +1726,13 @@ const create: Command = {
           : undefined;
       // What the reply says about a request just made is said here, where it is written, so the
       // assistant's text does not carry it at every turn (the program Otea holds is told below).
+      // Said whole at the first item of a message and short after it: each repeat is read again.
+      const again = turn !== undefined && itemsMadeFrom(project.db, turn).length > 1;
       const reply =
         message !== undefined && assistantName(project.db) === actor.name && !isDirect(project.db)
-          ? `\nOnce every item of this message is made, say it, alone: otea say "<text>" --reply-to ${message} --request --links <ids> --as ${actor.name}. Put the «How I check it» lines you wrote in it, one per line, as they would run or check them, so they correct them before the work is done, with no figure you did not compute.`
+          ? again
+            ? `\nReply once for all the items of message ${message}, after the last one, as said at its first.`
+            : `\nOnce every item of this message is made, say it, alone: otea say "<text>" --reply-to ${message} --request --links <ids> --as ${actor.name}. Put the «How I check it» lines you wrote in it, one per line, as they would run or check them, so they correct them before the work is done, with no figure you did not compute.`
           : '';
       // By the time the program Otea holds has made its items, its text is far behind: what comes
       // next is said here, last, where it reads it. What it writes between commands does not reach
@@ -1735,9 +1740,11 @@ const create: Command = {
       // answer goes first and Otea hands it the start after; else it starts one before answering.
       const next =
         message !== undefined && assistantName(project.db) === actor.name && isDirect(project.db)
-          ? assistantAgents(project) === 'yes'
-            ? "\nNext, once every item of this message is made: start no agent now; after your last command write your whole answer and end your turn (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, nothing about an agent starting, then its '@otea' lines, with '@otea start <ids>' for the items an agent is to start on now (none for a note). Otea hands you the start right after."
-            : "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
+          ? again
+            ? "\nNext, after the last item of this message: write your whole answer last, with its '@otea' lines, as said at its first."
+            : assistantAgents(project) === 'yes'
+              ? "\nNext, once every item of this message is made: start no agent now; after your last command write your whole answer and end your turn (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, nothing about an agent starting, then its '@otea' lines, with '@otea start <ids>' for the items an agent is to start on now (none for a note). Otea hands you the start right after."
+              : "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
           : '';
       return {
         data: {
