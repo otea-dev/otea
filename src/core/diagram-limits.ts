@@ -1,4 +1,7 @@
-import { ID_LENGTH } from './note-place.ts';
+// The id of a box, an arrow or a zone of a diagram. Here and not beside the notes: this file is
+// read by the website too, which stands note-place.ts in with a small one of its own.
+export const ID_LENGTH = 64;
+export const DIAGRAM_ID = new RegExp(`^[\\p{L}\\p{N}_.:#>-]{1,${ID_LENGTH}}$`, 'u');
 
 // What one diagram file holds at most: past these a person cannot read the drawing and Otea would
 // spend long on it, so the file is refused with which limit it went over (nothing is cut short).
