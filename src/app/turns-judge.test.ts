@@ -135,6 +135,22 @@ describe('who goes next', () => {
     expect(why(later, 3)).toBe('ram');
   });
 
+  // With nothing measuring the turns, one that has run a while is using what it uses: it is in the
+  // load already, and counting all it reserved as still to come would count it twice for ever.
+  it('counts what an unmeasured turn reserved as still to come only while it starts', () => {
+    const ran = (ageMs: number) => [{ cpu: 4, ram: 4, gpu: false, ageMs }];
+    const computer = { cores: 8, ramGb: 16 };
+    const load = { cpuBusy: 4, ramFreeGb: 10 };
+    const asking = [ask(2, { cpu: 2, ram: 6 })];
+    const young = judged(asking, { computer, running: ran(1000), load });
+    expect(why(young, 2)).toBe('cpu');
+    const settled = judged(asking, { computer, running: ran(5 * 60_000), load });
+    expect(admitted(settled)).toEqual([2]);
+    // What it reserved stays its own however little it uses.
+    const idle = judged([ask(3, { cpu: 5 })], { computer, running: ran(5 * 60_000), load: {} });
+    expect(why(idle, 3)).toBe('cpu');
+  });
+
   it('counts what the person uses inside what is kept for them', () => {
     const running = [{ cpu: 4, ram: 4, gpu: false, used: { cpu: 4, ram: 4 } }];
     // The person uses 2 of their 4 cores: 8 of 12 are free.
