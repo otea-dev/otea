@@ -46,6 +46,7 @@ import {
 import { acceptProposal, declineProposal, setChecks } from '../app/checks.ts';
 import { checksSettings } from '../app/checks-settings.ts';
 import { listCollectionViews, listShownCollectionViews } from '../app/collections.ts';
+import { turnsStamp } from '../app/computer-view.ts';
 import {
   attachmentToServe,
   correctKind,
@@ -155,6 +156,8 @@ import {
   undoTopicAct,
 } from '../app/topics.ts';
 import { trashed } from '../app/trash.ts';
+import type { TurnsSystem } from '../app/turns.ts';
+import { systemTurns } from '../app/turns-computer.ts';
 import { undoMove } from '../app/undo.ts';
 import type { ComputerVoice } from '../app/voice-computer.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
@@ -203,6 +206,7 @@ import { AssistantHost, type HostDeps } from './assistant-host.ts';
 import { assistantRoutes } from './assistant-routes.ts';
 import { boardsApi } from './boards.ts';
 import { type ChangeFeed, createChangeFeed } from './changes.ts';
+import { computerApi } from './computer-api.ts';
 import { type Cuts, streamCuts } from './cuts.ts';
 import { diagramApi } from './diagram-api.ts';
 import { diffFilesOff } from './diff-files.ts';
@@ -387,6 +391,9 @@ export type ServerOptions = {
   // Measures the computer while turns are on (app/meter.ts): given the projects served, looked at on
   // the server's own timer and closed with it. None in a test that does not ask for it.
   meter?: (projects: () => Project[]) => Meter;
+  // What the desk reads of the turns asks of the computer (app/turns.ts): the system's unless a
+  // test gives its own.
+  turns?: TurnsSystem;
   // The assistant Otea holds (assistant-host.ts): what starts the person's agent (none found when
   // not given), how often it is looked at, what runs this server's CLI for its program (none: the
   // program takes the `otea` of the PATH), and for a test its clock and its processes.
@@ -558,6 +565,7 @@ type Doors = {
   npmUpdate: NpmUpdate | undefined;
   firewall: ((port: number) => FirewallView | null) | undefined;
   voice: ComputerVoice | undefined;
+  turns: TurnsSystem;
   // What starts the agent of an assistant Otea holds (harnesses.ts).
   harnesses: Harnesses;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
@@ -925,6 +933,17 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
       })
       // Dictation transcribed on this computer, for the desk and a paired phone (voice-api.ts).
       .route('/voice', voiceApi(doors.voice, auth))
+      // Turns for the computer: the computer's, not a project's (computer-api.ts).
+      .route(
+        '/',
+        computerApi({
+          auth,
+          env: doors.env,
+          turns: doors.turns,
+          projectName: (id) => doors.source.list().find((each) => each.id === id)?.name ?? null,
+          changed: () => doors.changed(),
+        }),
+      )
       .route('/', projectsApi(doors))
   );
 }
@@ -2300,6 +2319,7 @@ export function createServer(
     npmUpdate: options.npmUpdate,
     firewall: options.firewall,
     voice: options.voice,
+    turns: options.turns ?? systemTurns(),
     harnesses: options.assistant?.harnesses ?? NO_HARNESSES,
     sender,
     log: options.notify?.log ?? (() => undefined),
@@ -2323,7 +2343,8 @@ export function createServer(
         keepLeasesOfAgentsThere(project.db);
         // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
         freeUnreadAnswers(project);
-        looked.value = clockSignature(project);
+        // The computer's switch and mode too: another desk or server may have set them.
+        looked.value = `${clockSignature(project)}|${turnsStamp(doors.env)}`;
         return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,

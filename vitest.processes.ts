@@ -20,6 +20,7 @@ export const SPAWNS_PROCESSES = [
   'src/app/migrate.test.ts',
   'src/app/repos.test.ts',
   'src/server/projects.test.ts',
+  'src/server/computer.test.ts',
   'src/server/desk-only.test.ts',
   'src/server/disk.test.ts',
   'src/server/harnesses.test.ts',

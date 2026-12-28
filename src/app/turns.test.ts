@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openTurns, selectByToken, updateMeasured } from '../store/turns.ts';
 import {
   endTurn,
+  freeTurn,
   lookTurn,
   newTicket,
   noteChild,
@@ -390,6 +391,63 @@ describe('what the desk reads', () => {
       working: [],
       waiting: [],
     });
+    expect(existsSync(turnsPath(env))).toBe(false);
+  });
+
+  it('keeps the numbers the reason was said with', async () => {
+    setTurns(env, { enabled: true, mode: 'present' });
+    const first = await asker(1, { cpu: 9 });
+    const second = await asker(2, { cpu: 8 });
+    await first.look();
+    await second.look();
+    // 16 cores less the 4 kept for the person and the 9 taken: 3 are left.
+    expect((await readTurns(env, processNamed(9))).waiting).toMatchObject([
+      { why: 'cpu', needs: 8, has: 3 },
+    ]);
+  });
+});
+
+describe('a turn whose asker is gone while its programs run', () => {
+  async function left() {
+    on();
+    const holder = await asker(1, { gpu: true, label: 'train' });
+    const next = await asker(2, { gpu: true });
+    await holder.look();
+    await next.look();
+    running.set(100, now);
+    noteChild(holder.db, holder.ticket, 100, now);
+    const desk = processNamed(9);
+    return { holder, next, desk, id: selectByToken(holder.db, holder.ticket.token)?.id ?? 0 };
+  }
+
+  it('is said so, and only once the asker is gone', async () => {
+    const { desk } = await left();
+    expect((await readTurns(env, desk)).working).toMatchObject([{ label: 'train', left: false }]);
+    running.delete(1);
+    now += 30_000;
+    expect((await readTurns(env, desk)).working).toMatchObject([{ label: 'train', left: true }]);
+  });
+
+  it('is freed when the person says, without ending any program', async () => {
+    const { next, desk, id } = await left();
+    running.delete(1);
+    now += 30_000;
+    expect(await freeTurn(env, desk, id)).toBe('freed');
+    expect(running.has(100)).toBe(true);
+    expect((await readTurns(env, desk)).working).toEqual([]);
+    expect(await next.look()).toBe('running');
+    // A second press finds nothing left to free.
+    expect(await freeTurn(env, desk, id)).toBe('gone');
+  });
+
+  it('is never freed while its asker is there', async () => {
+    const { next, desk, id } = await left();
+    expect(await freeTurn(env, desk, id)).toBe('held');
+    expect(await next.look()).toBe('waiting: card');
+  });
+
+  it('frees nothing, and makes no file, with the switch off', async () => {
+    expect(await freeTurn(env, processNamed(9), 1)).toBe('gone');
     expect(existsSync(turnsPath(env))).toBe(false);
   });
 });

@@ -63,6 +63,11 @@ export const TURNS_MIGRATIONS = [
     PRIMARY KEY (request, pid)
   );
   `,
+  // The numbers a waiting one's reason was said with, for the desk.
+  `
+  ALTER TABLE requests ADD COLUMN reason_needs REAL;
+  ALTER TABLE requests ADD COLUMN reason_has REAL;
+  `,
 ];
 
 export type TurnsSettings = { enabled: boolean; mode: Mode };
@@ -91,6 +96,8 @@ export type RequestRow = {
   used_cpu: number | null;
   used_ram: number | null;
   used_at: number | null;
+  reason_needs: number | null;
+  reason_has: number | null;
 };
 
 // A process seen under a running turn, and when last.
@@ -200,10 +207,12 @@ export function updateWaiting(
   waited: number,
   reason: string | null,
   beat: number,
+  numbers: { needs: number | null; has: number | null },
 ): void {
   db.prepare(
-    "UPDATE requests SET waited = ?, reason = ?, beat = ? WHERE id = ? AND state = 'waiting'",
-  ).run(waited, reason, beat, id);
+    `UPDATE requests SET waited = ?, reason = ?, reason_needs = ?, reason_has = ?, beat = ?
+     WHERE id = ? AND state = 'waiting'`,
+  ).run(waited, reason, numbers.needs, numbers.has, beat, id);
 }
 
 export function updateStarted(db: DatabaseSync, id: number, waited: number, now: number): void {

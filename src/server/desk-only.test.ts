@@ -37,6 +37,8 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/project/space/restore', body: () => ({ item: 'X-1' }) },
   // Deleting an agent's working copy: files on this computer go for good.
   { path: '/api/project/copies/delete', body: () => ({ key: 'x:y', stamp: 'x' }) },
+  // The switch of the computer's turns (server/computer.test.ts holds the rest of its routes).
+  { path: '/api/computer/switch', body: () => ({ on: true }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).
