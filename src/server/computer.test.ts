@@ -258,6 +258,18 @@ describe('what it says', () => {
     expect(JSON.stringify(view)).not.toMatch(/pid|token|program/i);
   });
 
+  // A project kept in its folder is in no list here: the turn is another project's, not none's.
+  it('tells a turn of a project it does not serve from one outside a project', async () => {
+    await turnOn();
+    await ask(1, { gpu: true, label: 'render', project: 'revista-9f2a11' });
+    await ask(2, { gpu: true, label: 'vitest' });
+    const view = await on();
+    expect(view.working).toMatchObject([{ project: null, elsewhere: true }]);
+    expect(view.waiting).toMatchObject([{ project: null }]);
+    expect(view.waiting[0]).not.toHaveProperty('elsewhere');
+    expect(JSON.stringify(view)).not.toContain('revista-9f2a11');
+  });
+
   // The one that waits looks again within seconds; the page may be read before it does.
   it('says no number of a mode that no longer stands', async () => {
     await turnOn();

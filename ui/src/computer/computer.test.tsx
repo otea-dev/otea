@@ -124,6 +124,16 @@ describe('the page', () => {
     expect(body(read(turns))).toContain(t('computer.why.card', { who: 'faro' }));
   });
 
+  it('says a turn of a project it does not list is another project’s, not outside one', () => {
+    const elsewhere = { ...turn(4, null, 'render'), elsewhere: true as const };
+    const html = body(read(on({ working: [elsewhere] })));
+    expect(html).toContain(t('computer.otherProject'));
+    expect(html).not.toContain(t('computer.noProject'));
+    expect(body(read(on({ working: [turn(5, null, 'train')] })))).toContain(
+      t('computer.noProject'),
+    );
+  });
+
   // The line is drawn where agents' use may go up to; what is kept for the person is above it.
   it('names the dashed line as the limit it is, in both modes', () => {
     for (const mode of ['present', 'all'] as const) {
