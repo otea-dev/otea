@@ -64,9 +64,27 @@ export type Taken =
 
 type Held = { pid: number; start: number | null; at: number; token: string };
 
+// The system would not say what the lock is (another process has it open, too many files): it is
+// not known to be dead, so nobody takes it. «It does not exist» is the one failure that says so.
+class Unknown extends Error {}
+
+const unlessGone = (error: unknown): void => {
+  const code = (error as NodeJS.ErrnoException).code;
+  // A folder under the name is no lock, and the system did say what it is.
+  if (code !== 'ENOENT' && code !== 'EISDIR') throw new Unknown((error as Error).message);
+};
+
+// Who the lock names; none when there is no lock or what is there says nothing.
 function readHolder(file: string): Held | undefined {
+  let text: string;
   try {
-    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    unlessGone(error);
+    return undefined;
+  }
+  try {
+    const raw: unknown = JSON.parse(text);
     if (raw === null || typeof raw !== 'object') return undefined;
     const { pid, start, at, token } = raw as Record<string, unknown>;
     if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
@@ -84,7 +102,8 @@ async function live(file: string, held: Held | undefined, env: LockEnv): Promise
   let touched = held.at;
   try {
     touched = Math.max(touched, statSync(file).mtimeMs);
-  } catch {
+  } catch (error) {
+    unlessGone(error);
     return false;
   }
   if (env.now() - touched > (env.staleMs ?? LOCK_STALE_MS)) return false;
@@ -126,7 +145,14 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
     rmSync(temp, { force: true });
     return { kind: 'failed', why: `the lock could not be written: ${(error as Error).message}` };
   }
-  const mine = () => readHolder(lock)?.token === token;
+  // Not known is not «ours»: a push waits for a look that says so.
+  const mine = () => {
+    try {
+      return readHolder(lock)?.token === token;
+    } catch {
+      return false;
+    }
+  };
   const release = (): void => {
     try {
       // Only its own: another's lock, taken meanwhile, stays.
@@ -168,8 +194,18 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             why: `the lock could not be linked: ${(error as Error).message}`,
           };
       }
-      const judged = readHolder(lock);
-      if (await live(lock, judged, env)) {
+      let judged: Held | undefined;
+      let stands: boolean | string;
+      try {
+        judged = readHolder(lock);
+        stands = await live(lock, judged, env);
+      } catch (error) {
+        if (!(error instanceof Unknown)) throw error;
+        stands = error.message;
+      }
+      if (typeof stands === 'string') {
+        busy = { kind: 'failed', why: `the lock could not be looked at: ${stands}` };
+      } else if (stands) {
         busy = { kind: 'busy', pid: judged?.pid ?? 0, since: judged?.at ?? 0 };
       } else {
         // Dead, planted or unreadable. Moved away, not deleted: of two processes that judged it dead
@@ -194,8 +230,15 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             };
         }
         if (moved) {
-          const taken = readHolder(away);
+          let taken: Held | undefined;
+          let looked = true;
+          try {
+            taken = readHolder(away);
+          } catch {
+            looked = false;
+          }
           const same =
+            looked &&
             judged?.token === taken?.token &&
             judged?.pid === taken?.pid &&
             judged?.at === taken?.at;
