@@ -60,6 +60,7 @@ export interface FakeIssue {
   state: 'OPEN' | 'CLOSED';
   stateReason: string | null;
   milestone: string | null;
+  comments: string[];
 }
 
 // `picture`, `second-picture`, `issue`: refused with nothing done. `issue-lost`: done, and the
@@ -124,6 +125,7 @@ export function fakeGitHub() {
         state: 'OPEN',
         stateReason: null,
         milestone: null,
+        comments: [],
       });
       if (fault('issue-lost')) throw new TypeError('connection reset');
       return reply(201, { number: issues.length });
@@ -151,6 +153,7 @@ export function fakeGitHub() {
                 issue.stateReason === 'DUPLICATE' && !duplicates ? 'COMPLETED' : issue.stateReason,
               milestone: issue.milestone ? { title: issue.milestone } : null,
               labels: { nodes: issue.labels.map((name) => ({ name })) },
+              comments: { nodes: issue.comments.map((body) => ({ body })) },
             }
           : null;
       }

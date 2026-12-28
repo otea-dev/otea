@@ -628,6 +628,31 @@ describe("a person's reports", () => {
     ]);
   });
 
+  it('says the version an open one is meant for, and only the comment written for the person', async () => {
+    const { invite, report, call, github } = await service();
+    const code = await invite('Ana');
+    for (let n = 1; n <= 4; n++) await report(code, comment(`report ${n}`));
+    const set = (number: number, change: object) =>
+      Object.assign(github.issues[number - 1] ?? {}, change);
+    set(1, { labels: ['para:0.37.0'], comments: ['internal: not sure about this one'] });
+    set(2, { milestone: '0.38.0', labels: ['en curso'] });
+    set(3, {
+      state: 'CLOSED',
+      stateReason: 'NOT_PLANNED',
+      comments: ['Respuesta: old', 'internal', 'respuesta:\n Va contra\u202e otra parte.', 'also'],
+    });
+    set(4, { comments: [`Respuesta: ${'x'.repeat(900)}`] });
+
+    const { reports } = (await call('/v1/reports', code)).body as {
+      reports: { number: number; reply?: string }[];
+    };
+    const [one, two, three, four] = reports.sort((a, b) => a.number - b.number);
+    expect(one).toEqual({ number: 1, title: 'report 1', state: 'in_progress', version: '0.37.0' });
+    expect(two).toMatchObject({ state: 'in_progress', version: '0.38.0' });
+    expect(three).toMatchObject({ state: 'not_planned', reply: 'Va contra otra parte.' });
+    expect(four?.reply).toHaveLength(500);
+  });
+
   it('never reads a duplicate as done, also once GitHub drops the argument that says it', async () => {
     const { invite, report, call, github } = await service();
     const code = await invite('Ana');

@@ -440,9 +440,10 @@ describe('sending a comment', () => {
       reports: [
         report(5, 'received'),
         report(4, 'in_progress'),
+        report(6, 'in_progress', '0.38.0'),
         report(3, 'done', '0.37.0'),
         report(2, 'done'),
-        report(1, 'not_planned'),
+        { ...report(1, 'not_planned'), reply: 'Va contra otra parte.' },
       ],
     };
     await pressEntry();
@@ -450,9 +451,10 @@ describe('sending a comment', () => {
     expect([...(dialog()?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
       'Falla 5Recibido',
       'Falla 4En curso',
+      'Falla 6En curso, para la 0.38.0',
       'Falla 3Listo en 0.37.0',
       'Falla 2Listo',
-      'Falla 1No se hará',
+      'Falla 1No se haráVa contra otra parte.',
     ]);
     expect(dialog()?.querySelector('.rep-stale')).toBeNull();
     await button(t('report.back'));

@@ -60,6 +60,7 @@ export const reports = {
   'report.mine.unread': 'No se pudo leer ahora. Así estaban el {when}.',
   'report.state.received': 'Recibido',
   'report.state.in_progress': 'En curso',
+  'report.state.plannedFor': 'En curso, para la {version}',
   'report.state.done': 'Listo',
   'report.state.doneIn': 'Listo en {version}',
   'report.state.not_planned': 'No se hará',
