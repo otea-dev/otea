@@ -1,0 +1,40 @@
+{
+  "version": "0.35.0",
+  "date": "2026-12-28",
+  "en": {
+    "title": "Heavy tasks take turns",
+    "news": [
+      {
+        "title": "One queue for your computer",
+        "text": "Turn on turns for heavy tasks in Settings: agents are told to ask for room before a full test run or a build, and each waits for its turn. Off until you turn it on."
+      },
+      {
+        "title": "See what is in use",
+        "text": "The menu shows CPU, RAM and GPU. Open it for the last 10 minutes, who is working and who waits, and why."
+      },
+      {
+        "title": "You say how much they may take",
+        "text": "Keep part of the computer for yourself while you use it, or let the turns use nearly everything."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Las tareas pesadas toman turnos",
+    "news": [
+      {
+        "title": "Una sola cola para tu equipo",
+        "text": "Prende los turnos en Configuración: se les indica a los agentes que pidan lugar antes de algo pesado, y cada uno espera su turno. Vienen apagados."
+      },
+      {
+        "title": "Ves cuánto se usa",
+        "text": "El menú muestra CPU, RAM y GPU. Al abrirlo ves los últimos 10 minutos, quién trabaja, quién espera y por qué."
+      },
+      {
+        "title": "Tú decides cuánto pueden tomar",
+        "text": "Deja parte del equipo para ti mientras lo usas, o permite que los turnos usen casi todo."
+      }
+    ],
+    "fixes": []
+  }
+}
