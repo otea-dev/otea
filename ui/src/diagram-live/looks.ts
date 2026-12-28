@@ -13,6 +13,7 @@ import {
   type ArrowLook,
   type BoxLook,
   type BoxShape,
+  CHANGE_HUES,
   DEFAULT_STYLE,
   type Hue,
   type IconName,
@@ -82,11 +83,23 @@ type Box = {
   icon?: IconName | undefined;
 };
 
+// Whether the view is drawn beside a previous version: it marks what changed since, apart from what
+// the person proposes.
+export const marksChange = (view: {
+  nodes: readonly { mark?: unknown; mine: readonly unknown[] }[];
+  edges: readonly { mark?: unknown; mine: readonly unknown[] }[];
+}): boolean => [...view.nodes, ...view.edges].some((x) => x.mark && !x.mine.length);
+
+// There green and red mean added and removed, so a chosen one is not drawn.
+export const hueIn = (hue: Hue | undefined, comparing: boolean): Hue | undefined =>
+  hue && comparing && CHANGE_HUES.includes(hue) ? undefined : hue;
+
 export function dressBox(
   node: Box,
   mine: BoxLook | undefined,
   style: Style | undefined,
   liking: Liking = 'agent',
+  comparing = false,
 ): Dressed {
   const kind = kindOf(node.kind);
   const shape = mine?.shape ?? (style?.kinds === false ? 'rounded' : node.shape);
@@ -101,7 +114,7 @@ export function dressBox(
   const icon = mine?.icon ?? (style?.icons === false ? 'none' : (node.icon ?? own));
   return {
     shape,
-    hue: color === 'none' ? undefined : color,
+    hue: hueIn(color === 'none' ? undefined : color, comparing),
     icon: icon === 'none' ? undefined : icon,
   };
 }
@@ -123,10 +136,11 @@ export function dressArrow(
   edge: { style?: EdgeStyle | undefined; color?: Hue | undefined; line?: Line | undefined },
   mine: ArrowLook | undefined,
   style: Style | undefined,
+  comparing = false,
 ): DressedArrow {
   const color = mine?.color ?? (style?.colour === false ? undefined : edge.color);
   return {
-    hue: color === 'none' ? undefined : color,
+    hue: hueIn(color === 'none' ? undefined : color, comparing),
     line: mine?.line ?? edge.line ?? LINE_OF[edge.style ?? 'sync'],
     thick: mine?.width === 'thick',
   };

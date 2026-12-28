@@ -1373,6 +1373,8 @@ export const detail = {
   'look.hue.teal': 'Teal',
   'look.hue.olive': 'Olive',
   'look.hue.slate': 'Slate',
+  'look.hue.green': 'Green',
+  'look.hue.red': 'Red',
   'look.shape.rect': 'Rectangle',
   'look.shape.rounded': 'Rounded',
   'look.shape.pill': 'Pill',

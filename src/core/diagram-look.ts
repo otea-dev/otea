@@ -1,6 +1,7 @@
 // How a diagram may look: closed lists of names, the same for the file an agent writes and for what
-// the person picks on the canvas. Green, red and Otea's blue are not colours here: on a diagram they
-// say new, removed and yours.
+// the person picks on the canvas. Otea's blue is not a colour here: on a diagram it says yours. Green
+// and red are colours of a drawing that compares nothing; beside a previous version they say added
+// and removed, and a chosen one is not drawn there.
 
 export const SHAPES = [
   'rect',
@@ -25,6 +26,8 @@ export const HUES = [
   'teal',
   'olive',
   'slate',
+  'green',
+  'red',
 ] as const;
 export type Hue = (typeof HUES)[number];
 
@@ -81,7 +84,10 @@ export const LINES = ['solid', 'dashed', 'dotted'] as const;
 export type Line = (typeof LINES)[number];
 
 // Words an agent is likely to write for a colour that is taken.
-export const RESERVED_COLOURS = ['green', 'red', 'blue'] as const;
+export const RESERVED_COLOURS = ['blue'] as const;
+
+// The ones that mean a change in a comparison.
+export const CHANGE_HUES: readonly Hue[] = ['green', 'red'];
 
 export const ARROW_WIDTHS = ['thin', 'thick'] as const;
 export type ArrowWidth = (typeof ARROW_WIDTHS)[number];

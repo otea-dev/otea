@@ -36,8 +36,10 @@ import {
   dressArrow,
   dressBox,
   fittingLooks,
+  hueIn,
   type Looks,
   lookOn,
+  marksChange,
   NO_LOOKS,
   outlineOf,
   quietZones,
@@ -326,22 +328,31 @@ export default function Still({
     () => handsDrawn(wires, new Map(Object.entries(kept?.layout.paths ?? {})), positions).shapes,
     [wires, kept, positions],
   );
+  const comparing = marksChange(view);
   const dressed = useMemo(() => {
     const looks = kept?.looks ?? NO_LOOKS;
     return new Map(
-      view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)]),
+      view.nodes.map((n) => [
+        n.id,
+        dressBox(n, lookOn(looks.boxes, n.id), style, liking, comparing),
+      ]),
     );
-  }, [view, kept, style, liking]);
+  }, [view, kept, style, liking, comparing]);
   const arrows = useMemo(() => {
     const worn = fittingLooks((kept?.looks ?? NO_LOOKS).arrows, wires);
-    return new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)]));
-  }, [view, kept, wires, style]);
+    return new Map(
+      view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style, comparing)]),
+    );
+  }, [view, kept, wires, style, comparing]);
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => {
+          const hue = style?.colour === false ? undefined : hueIn(z.color, comparing);
+          return hue ? [[z.id, hue]] : [];
+        }),
       ),
-    [view, style],
+    [view, style, comparing],
   );
   const stage = `${item ?? 'said'}/${file}`;
   const selection = useMemo(() => (found ? new Set([`n:${found}`]) : NONE), [found]);

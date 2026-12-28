@@ -284,7 +284,7 @@ export const DIAGRAM_FORMAT =
   '{"format": 1, "title"?, "view"?: "flow"|"map"|"sequence"|"timeline"|"compare", "why"?, "zones"?: [{"id", "label", "parent"?, "color"?}], "nodes": [{"id", "label", "kind"?, "zone"?, "status"?, "description"?, "files"?, "shape"?, "color"?, "icon"?, "image"?, "when"?, "row"?}], "edges"?: [{"id", "from", "to", "label"?, "style"?: "sync"|"async"|"secret", "color"?, "line"?: "solid"|"dashed"|"dotted"}], "frames"?: [{"id", "label"?, "kind": "loop"|"either"|"optional"|"together", "from", "to", "branches"?: [{"from", "label"?}]}], "story"?: [{"id", "say", "nodes"?, "edges"?, "carries"?, "becomes"?}]}';
 
 // The names a look may have, for an agent to read with a refusal or a fallback.
-export const LOOK_NAMES = `shape: ${SHAPES.join(', ')}; color: ${HUES.join(', ')} (green, red and blue say added, removed and the person's, so they are not colours here); icon: ${ICONS.join(', ')}; line: ${LINES.join(', ')}; view: ${VIEWS.join(', ')}`;
+export const LOOK_NAMES = `shape: ${SHAPES.join(', ')}; color: ${HUES.join(', ')} (green and red are for a drawing that compares nothing: beside a previous version they mean added and removed, and a box given one is drawn plain there; blue is the person's, not a colour here); icon: ${ICONS.join(', ')}; line: ${LINES.join(', ')}; view: ${VIEWS.join(', ')}`;
 
 export type DocNode = {
   id: string;

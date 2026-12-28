@@ -1,5 +1,5 @@
-/* The eight colours a diagram may wear, soft and by name. Green, red and Otea's blue are not among
-   them: on a diagram they say new, removed and yours. */
+/* The colours a diagram may wear, soft and by name. Otea's blue is not among them: on a diagram it
+   says yours. Green and red are worn only by a drawing that compares nothing (looks.ts). */
 [data-hue="amber"] {
   --h: 80;
   --c: 0.11;
@@ -33,6 +33,14 @@
   --c: 0.016;
   /* a grey says little: its face is a tone deeper */
   --lift: 1;
+}
+[data-hue="green"] {
+  --h: 150;
+  --c: 0.11;
+}
+[data-hue="red"] {
+  --h: 25;
+  --c: 0.13;
 }
 :root {
   --hue-ink-l: 0.47;
@@ -98,10 +106,11 @@
 .dl-choices button:hover {
   background: var(--hov);
 }
-/* none and the eight in one row */
+/* none and every colour in one row */
 .dl-swatches {
   display: grid;
-  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0;
 }
 .dl-swatches button {

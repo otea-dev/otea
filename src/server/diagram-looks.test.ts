@@ -150,7 +150,7 @@ describe('a diagram’s looks, over the API', () => {
 
   it('takes only names from its own lists', async () => {
     for (const changes of [
-      { boxes: { api: { color: 'green' } } },
+      { boxes: { api: { color: 'blue' } } },
       { boxes: { api: { shape: 'blob' } } },
       { boxes: { api: { icon: '<svg>' } } },
       { boxes: { api: { color: 'teal', css: 'x' } } },

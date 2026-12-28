@@ -148,13 +148,13 @@ describe('the diagram style, from the command line', () => {
       join(repo.dir, 'orders.diagram.json'),
       JSON.stringify({
         format: 1,
-        nodes: [{ id: 'api', label: 'API', color: 'green', icon: 'rocket' }],
+        nodes: [{ id: 'api', label: 'API', color: 'blue', icon: 'rocket' }],
       }),
     );
 
     const said = await ok(quill, 'attach', id, 'orders.diagram.json');
 
-    expect(said).toContain('green');
+    expect(said).toContain('blue');
     expect(said).toContain('rocket');
     expect(said).toContain('amber');
   });

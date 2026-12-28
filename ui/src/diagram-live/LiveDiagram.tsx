@@ -42,10 +42,12 @@ import {
   dressArrow,
   dressBox,
   fittingLooks,
+  hueIn,
   type LookChanges,
   type Looks,
   lookChanges,
   lookOn,
+  marksChange,
   NO_LOOKS,
   quietZones,
   wearingPictures,
@@ -554,23 +556,33 @@ export default function LiveDiagram({
     past.current.push({ looks });
     keepLooks(next);
   };
+  const comparing = marksChange(view);
   const dressed = useMemo(
     () =>
-      new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)])),
-    [view.nodes, looks.boxes, style, liking],
+      new Map(
+        view.nodes.map((n) => [
+          n.id,
+          dressBox(n, lookOn(looks.boxes, n.id), style, liking, comparing),
+        ]),
+      ),
+    [view.nodes, looks.boxes, style, liking, comparing],
   );
   // The looks chosen for the arrows the file has at those ids.
   const worn = useMemo(() => fittingLooks(looks.arrows, madeNow), [looks.arrows, madeNow]);
   const arrowLooks = useMemo(
-    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)])),
-    [view.edges, worn, style],
+    () =>
+      new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style, comparing)])),
+    [view.edges, worn, style, comparing],
   );
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => {
+          const hue = style?.colour === false ? undefined : hueIn(z.color, comparing);
+          return hue ? [[z.id, hue]] : [];
+        }),
       ),
-    [view.zones, style],
+    [view.zones, style, comparing],
   );
   const picked = [...selection].map(targetOf);
   const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
@@ -605,6 +617,7 @@ export default function LiveDiagram({
   const lookPanel =
     !phone && (boxIds.length || arrowIds.length) ? (
       <LookPanel
+        comparing={comparing}
         boxes={chosenBoxes}
         arrows={chosenArrows}
         pictures={itemPictures}

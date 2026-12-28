@@ -1372,6 +1372,8 @@ export const detail = {
   'look.hue.teal': 'Turquesa',
   'look.hue.olive': 'Oliva',
   'look.hue.slate': 'Pizarra',
+  'look.hue.green': 'Verde',
+  'look.hue.red': 'Rojo',
   'look.shape.rect': 'Rectángulo',
   'look.shape.rounded': 'Redondeada',
   'look.shape.pill': 'Píldora',

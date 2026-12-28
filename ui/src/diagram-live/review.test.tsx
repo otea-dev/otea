@@ -560,6 +560,24 @@ describe('a box dropped into another zone', () => {
   });
 });
 
+describe('green and red, a colour of the person’s own drawing', () => {
+  const coloured: DiagramDoc = {
+    ...doc,
+    nodes: doc.nodes.map((n) => (n.id === 'db' ? { ...n, color: 'green' as const } : n)),
+  };
+
+  it('is drawn in a diagram that compares nothing', async () => {
+    const { root } = await open({ changes: [] }, {}, coloured);
+    expect(box(root, 'db').getAttribute('data-hue')).toBe('green');
+  });
+
+  it('is not drawn beside a previous version, where they mean added and removed', async () => {
+    const changes: DiagramChange[] = [{ change: 'added', what: 'box', id: 'api', name: 'API' }];
+    const { root } = await open({ changes }, {}, coloured);
+    expect(box(root, 'db').getAttribute('data-hue')).toBeNull();
+  });
+});
+
 describe('how the drawing looks, in the person’s hands', () => {
   afterEach(() => heardStyle(undefined));
 
