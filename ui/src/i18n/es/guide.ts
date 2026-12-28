@@ -95,19 +95,19 @@ export const guide = {
   'guide.round2.body':
     'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',
   'guide.round2.tip': 'Lo nuevo viene marcado.',
-  'guide.round2.points': 'el selector de rondas y Comparar',
-  // En el escritorio las rondas son pestañas sobre la entrega, con Comparar al lado.
+  'guide.round2.points': 'la línea de las rondas y Comparar',
+  // En el escritorio la línea de las rondas está sobre la entrega.
   'guide.round2.bodyDesk':
-    'Cada ronda tiene su pestaña, y en Comparar ves lado a lado lo que cambió desde la anterior.',
-  'guide.round2.pointsDesk': 'las pestañas de las rondas y Comparar',
+    'Sobre la entrega ves en qué ronda estás, y puedes comparar lado a lado lo que cambió desde la anterior.',
+  'guide.round2.pointsDesk': 'la línea de las rondas y Comparar',
   'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
 
-  'guide.rounds.title': 'Las rondas tienen pestañas',
+  'guide.rounds.title': 'Las rondas, en una línea',
   'guide.rounds.body':
-    'Elige una ronda para ver solo lo que entregó, o Comparar para ver las dos últimas lado a lado.',
-  'guide.rounds.tip': 'Lo mismo que ya veías en el teléfono.',
-  'guide.rounds.points': 'las pestañas de las rondas y Comparar',
+    'Dice qué ronda ves. Puedes compararla con la anterior, o abrir una de antes en la lista de al lado.',
+  'guide.rounds.tip': 'La línea no crece con más rondas.',
+  'guide.rounds.points': 'la línea de las rondas',
   'guide.rounds.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.rounds.when': 'Aparece al abrir un ítem con más de una ronda.',
 

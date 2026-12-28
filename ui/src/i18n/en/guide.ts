@@ -96,19 +96,19 @@ export const guide = {
   'guide.round2.body':
     'Compare this round with the one before: side by side, overlaid or by difference.',
   'guide.round2.tip': 'What is new comes marked.',
-  'guide.round2.points': 'the round picker and Compare',
-  // On a computer the rounds are tabs over the delivery, with Compare beside them.
+  'guide.round2.points': 'the line of the rounds and Compare',
+  // On a computer the line of the rounds is over the delivery.
   'guide.round2.bodyDesk':
-    'Each round has its tab, and Compare shows side by side what changed since the one before.',
-  'guide.round2.pointsDesk': 'the round tabs and Compare',
+    'Over the delivery you see which round you are on, and can compare side by side what changed since the one before.',
+  'guide.round2.pointsDesk': 'the line of the rounds and Compare',
   'guide.round2.ask': 'How do I compare this round with the previous one?',
   'guide.round2.when': 'Appears when what you sent back returns.',
 
-  'guide.rounds.title': 'Rounds have tabs',
+  'guide.rounds.title': 'Rounds in one line',
   'guide.rounds.body':
-    'Pick a round to see only what it handed in, or Compare to see the last two side by side.',
-  'guide.rounds.tip': 'The same you already had on the phone.',
-  'guide.rounds.points': 'the round tabs and Compare',
+    'It says which round you see. You can compare it with the one before, or open an earlier one from the list beside it.',
+  'guide.rounds.tip': 'The line does not grow with more rounds.',
+  'guide.rounds.points': 'the line of the rounds',
   'guide.rounds.ask': 'How do I compare this round with the previous one?',
   'guide.rounds.when': 'Appears when you open an item with more than one round.',
 

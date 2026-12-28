@@ -89,7 +89,6 @@ export const phone = {
   'phone.quiet.propios': 'pasos tuyos',
   'phone.fold.more': '{title} y {n} más',
   // Revisar un ítem en el teléfono (mock móvil 2, 2b)
-  'phone.r.compare': 'Comparar',
   'phone.r.yours': 'tu veredicto',
   'phone.r.sentBack': 'devuelta',
   'phone.r.approved': 'aprobada',

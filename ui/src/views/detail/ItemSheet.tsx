@@ -142,7 +142,7 @@ import { v2Caution, v2Reason } from './v2/caution.ts';
 import { DeliverySection } from './v2/Delivery.tsx';
 import { BlockedBand, Clamp, type Fold, ItemDesk } from './v2/Desk.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
-import { AwayMoves, awayFrom, RoundTabs, useRoundPick } from './v2/Rounds.tsx';
+import { AwayMoves, awayFrom, RoundsBar, roundInFront, useRoundPick } from './v2/Rounds.tsx';
 
 // The item's sheet content (SPEC §10.3): the bar, the headline and standfirst, the route, the moves,
 // Details, the body and History, laid out stacked or, from a 1240 px sheet, in two columns.
@@ -790,12 +790,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const movedAt = item.events.flatMap((e) => (e.type === 'transitioned' ? [e.at] : []));
   const review = { note: reviewing ? readerNote : undefined, roundOf, movedAt };
   const [reading, setReading] = useState<{ item: string; at: number; open: boolean } | null>(null);
-  // The round the person looks at, when it is not the newest one (the tabs, desk and phone).
+  // The round the person looks at, when it is not the newest one alone (desk and phone).
   const [pick, setPick] = useRoundPick(item, readerRounds[0]?.n);
   const away = awayFrom(readerRounds, pick, item.turn);
+  const inFront = roundInFront(readerRounds, pick);
   const actingOn =
-    pick === 'compare' && item.turn === 'human' && readerRounds[0]
-      ? t('rounds.actsOn', { n: readerRounds[0].n })
+    inFront.comparing && inFront.seen === readerRounds[0] && item.turn === 'human'
+      ? t('rounds.actsOn', { n: readerRounds[0]?.n ?? 0 })
       : undefined;
   // The files opened in the reader, on this device or another (opened.ts).
   const [seen, markSeen] = useOpened(item.id, app.session.canWrite);
@@ -1176,7 +1177,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   ) : undefined;
 
   if (app.phone) {
-    // On the phone: what was delivered first, the rounds as one segment, the moves docked. What
+    // On the phone: what was delivered first, the rounds in one line, the moves docked. What
     // was asked is the item's fields; the rounds, the evidence and the board's sections are
     // drawn by the delivery. Its links are added and taken out there too; its parts are read.
     // On a board only the creation form's fields are what was asked: the rest (the findings, the
@@ -1758,17 +1759,22 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           earlierNodes.push(
             <EvidenceList key="loose-before" evidence={delivery.looseBefore} canWrite={canWrite} />,
           );
-        const [newest, before] = readerRounds;
-        const past = readerRounds.find((r) => r.n === pick && r !== newest);
+        const [newest] = readerRounds;
+        const { seen: front, prior, comparing } = inFront;
+        const past = !comparing && front !== newest ? front : undefined;
         const tabs =
-          newest && before ? (
-            <RoundTabs
+          readerRounds.length > 1 ? (
+            <RoundsBar
               rounds={readerRounds}
-              pick={past ? past.n : pick === 'compare' ? 'compare' : newest.n}
-              onPick={(next) => setPick(next === newest.n ? null : next)}
+              pick={pick}
+              onPick={setPick}
+              phone={false}
+              back={!(away && (actsMode === 'moves' || actsMode === 'pick'))}
+              now={app.now}
             />
           ) : null;
-        if (newest && before && pick === 'compare')
+        if (comparing && front && prior) {
+          const current = front === newest;
           return (
             <section className="iv2-delivery" aria-label={t('iv2.delivery')}>
               <header className="iv2-sec-head">
@@ -1776,22 +1782,27 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               </header>
               {tabs}
               {/* What bears on approving stays where it can be approved. */}
-              {mergeNode ? (
+              {current && mergeNode ? (
                 <div className="iv2-merge bstrip drift merge" role="status">
                   {mergeNode}
                 </div>
               ) : null}
-              <CompareView older={before} newer={newest} onRead={onRead} headed />
-              {proofSections.map(({ key, node }) => (
-                <div key={key}>{node}</div>
-              ))}
-              {item.responsive ? (
-                <ResponsiveCard item={item.id} responsive={item.responsive} />
+              <CompareView older={prior} newer={front} current={current} onRead={onRead} headed />
+              {current ? (
+                <>
+                  {proofSections.map(({ key, node }) => (
+                    <div key={key}>{node}</div>
+                  ))}
+                  {item.responsive ? (
+                    <ResponsiveCard item={item.id} responsive={item.responsive} />
+                  ) : null}
+                  {/* No card of a part is drawn here: the required ones still empty are said. */}
+                  {live ? <EvidenceGaps gaps={evidenceGaps(live, item)} required /> : null}
+                </>
               ) : null}
-              {/* No card of a part is drawn here: the required ones still empty are said too. */}
-              {live ? <EvidenceGaps gaps={evidenceGaps(live, item)} required /> : null}
             </section>
           );
+        }
         // An earlier round, as the phone shows it: what was handed in then, its files and your note.
         if (past) {
           const all = deliveryOf({ item: { ...item, evidence: past.evidence }, type });
@@ -1999,7 +2010,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'rounds',
             title: t('iv2.f.rounds'),
             summary: round > 0 ? t('sheet.round', { n: round }) : undefined,
-            // The on-screen guide lights the tabs; with one hand-in of this step and rounds of
+            // The on-screen guide lights the line of the rounds; with one hand-in of this step and rounds of
             // others, the closed fold that holds them.
             guide:
               readerRounds.length < 2 && journey.some(({ rounds }) => rounds.length > 1)

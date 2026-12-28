@@ -462,8 +462,7 @@ export const MOMENTS: readonly Moment[] = [
   {
     id: 'rounds',
     group: 'news',
-    desk: true,
-    lights: { desk: ['round-tabs'], phone: [] },
+    lights: { desk: ['round-bar'], phone: ['round-bar'] },
     canBe: (p) => p.updated && withItem(p),
     due: (f) => f.roundsNews,
     where: (f) =>

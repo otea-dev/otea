@@ -507,7 +507,7 @@ export function DeliverySection({
   holder,
   tabs,
 }: {
-  // The rounds as one segment, when there is more than one.
+  // The line of the rounds, when there is more than one.
   tabs?: ReactNode;
   // The agent that has the item: with only the person's own files, named as who has not delivered.
   holder?: string | undefined;

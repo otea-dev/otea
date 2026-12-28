@@ -755,15 +755,18 @@ describe('the editor’s Try button', () => {
   });
 });
 
-describe('the news of the round tabs', () => {
+describe('the news of the line of the rounds', () => {
   const veteran = guideOf({ updated: true, seen: [{ id: 'round2', how: 'known' }] as never });
 
-  // The Rounds fold carries the name `compare` where the delivery has no tabs.
-  it('lights the tabs themselves, never the fold that stands for them', () => {
-    expect(MOMENTS.find(({ id }) => id === 'rounds')?.lights.desk).toEqual(['round-tabs']);
+  // The Rounds fold carries the name `compare` where the delivery has no line.
+  it('lights the line itself, never the fold that stands for it, on the desk and the phone', () => {
+    expect(MOMENTS.find(({ id }) => id === 'rounds')?.lights).toEqual({
+      desk: ['round-bar'],
+      phone: ['round-bar'],
+    });
   });
 
-  it('is for who knew rounds before the tabs, on an item with more than one', () => {
+  it('is for who knew rounds before the line, on an item with more than one', () => {
     const roundsNews = (guide: ReturnType<typeof guideOf>, round: number) =>
       facts({ guide, ...open('T-1'), all: [item({ id: 'T-1', round })] }).roundsNews;
     expect(roundsNews(veteran, 2)).toBe(true);

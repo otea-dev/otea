@@ -85,7 +85,6 @@ import {
   type PhoneRound,
   partNames,
   phoneRounds,
-  roundTagWord,
   splitEvidence,
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
@@ -97,12 +96,12 @@ import type { ReviewNotice } from './review-notices.ts';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 import { earlierWords, roundWords, YourFiles } from './v2/Delivery.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
-import { awayFrom, type RoundPick } from './v2/Rounds.tsx';
+import { awayFrom, type RoundPick, RoundsBar, roundInFront } from './v2/Rounds.tsx';
 import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
-// its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
-// … · Comparar), the rest folded under Detalles and Lo pedido, and Aprobar and Devolver docked at
+// its evidence, what you asked the round before), the rounds of the step in one line (the one
+// in front, Comparar, the earlier ones), the rest folded under Detalles and Lo pedido, and Aprobar and Devolver docked at
 // the bottom at 48 px. Devolver… opens a sheet from below with the note focused; it leaves the way
 // it came. An item that is not on your turn takes no decision here: the stuck one keeps Retomar and
 // Reasignar, one an agent set aside keeps Retomar. Discarding, saying it waits on someone else and
@@ -805,16 +804,19 @@ export function CompareView({
   newer,
   onRead,
   headed = false,
+  current = true,
 }: {
   older: PhoneRound;
   newer: PhoneRound;
   onRead: (id: number) => void;
   // The page already says «What was delivered» over it (the computer's).
   headed?: boolean;
+  // The newer of the two is the newest round.
+  current?: boolean;
 }) {
   const changes = compareFiles(older.evidence, newer.evidence);
-  // The comparison ends at the newest round: its files are the card's while the card is current.
-  const cardFiles = useContext(CardFiles);
+  // The newest round's files are the card's while the card is current.
+  const cardFiles = useContext(CardFiles) && current;
   const note = (r: PhoneRound) =>
     r.note ? (
       <NoteText className="p-text" text={r.note} />
@@ -926,9 +928,9 @@ export function PhoneItem(p: PhoneItemProps) {
   const branchWork = worked.filter(ofBranch);
   const plain = handed.filter((f) => !f.long);
   const { inFront: pick, onInFront: setPick } = p;
-  const shown = pick === 'compare' ? null : (rounds.find((r) => r.n === pick) ?? rounds[0] ?? null);
+  const { seen: front, prior, comparing } = roundInFront(rounds, pick);
+  const shown = comparing ? null : (front ?? null);
   const newest = rounds[0];
-  const before = rounds[1];
   const away = awayFrom(rounds, pick, item.turn);
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
@@ -1336,41 +1338,19 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
         {leadsWithActs ? null : actsNode}
 
-        {rounds.length > 1 ? (
-          <fieldset
-            className="p-rseg"
-            aria-label={t('bi.rounds.title')}
-            data-c
-            data-guide="compare"
-          >
-            {rounds.map((r) => (
-              <button
-                key={r.n}
-                type="button"
-                aria-pressed={shown?.n === r.n}
-                onClick={() => setPick(r.n)}
-              >
-                {t('bi.rounds.round', { n: r.n })}
-                <small>{roundTagWord(r.tag)}</small>
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={pick === 'compare'}
-              onClick={() => setPick('compare')}
-            >
-              {t('phone.r.compare')}
-              <small>
-                {before?.n} → {newest?.n}
-              </small>
-            </button>
-          </fieldset>
-        ) : null}
-        {pick === 'compare' && newest && before ? (
+        <RoundsBar
+          rounds={rounds}
+          pick={pick}
+          onPick={setPick}
+          phone
+          back={!(docked && away)}
+          now={now}
+        />
+        {comparing && front && prior ? (
           <>
-            <CompareView older={before} newer={newest} onRead={p.onRead} />
+            <CompareView older={prior} newer={front} current={front === newest} onRead={p.onRead} />
             {/* What the step still lacks bears on approving, which can be done here. */}
-            {gaps ? (
+            {gaps && front === newest ? (
               <section className="p-part" data-c>
                 <EvidenceGaps gaps={gaps} required folded={[]} />
               </section>
@@ -1549,7 +1529,7 @@ export function PhoneItem(p: PhoneItemProps) {
                 data-see=""
                 onClick={() => setPick(null)}
               >
-                {t('rounds.see', { n: away.newest })}
+                {t('rounds.back')}
               </button>
             </div>
           </section>
@@ -1611,7 +1591,7 @@ export function PhoneItem(p: PhoneItemProps) {
                   extra={p.bar?.extra}
                 />
               ) : null}
-              {pick === 'compare' && newest ? (
+              {comparing && front === newest && newest ? (
                 <p className="hint">{t('rounds.actsOn', { n: newest.n })}</p>
               ) : null}
               <div className={(primary || picking || held) && sendback ? 'btns two' : 'btns'}>

@@ -250,20 +250,13 @@ describe('reviewing an item on the phone', () => {
     expect(html).toMatch(new RegExp(`class="p-back"[^>]*>.*${back}</button>`));
   });
 
-  it('shows the rounds of the step as one segment, newest first, and Comparar', () => {
+  it('says the round in front in one line, with the comparison and the earlier ones', () => {
     setLanguage('es');
     const html = render();
-    const seg = html.slice(html.indexOf('class="p-rseg"'));
-    const labels = [
-      ...seg.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g),
-    ]
-      .slice(0, 3)
-      .map((m) => [m[1], m[2]?.replace(/<[^>]+>/g, '|')]);
-    expect(labels).toEqual([
-      ['true', 'Ronda 2|tu veredicto|'],
-      ['false', 'Ronda 1|devuelta|'],
-      ['false', 'Comparar|1 → 2|'],
-    ]);
+    const line = html.slice(html.indexOf('class="rbar"'), html.indexOf('</fieldset>'));
+    expect(line.replace(/<[^>]+>/g, '')).toContain(
+      'Ronda 2 · actualComparar con la 1Rondas anteriores',
+    );
   });
 
   it('puts what was delivered first: its note, its evidence, what you asked the round before', () => {

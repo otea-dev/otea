@@ -1,14 +1,27 @@
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { agoText } from '../../../derive/when.ts';
 import { t } from '../../../i18n/i18n.ts';
-import { Button, Seg } from '../../../kit/index.ts';
+import { Button, Icon } from '../../../kit/index.ts';
+import { anchorBelow } from '../../../kit/pop/anchors.ts';
+import { Pop } from '../../../kit/pop/Pop.tsx';
 import { OrbBand } from '../../../orb/OrbBand.tsx';
+import { BottomSheet } from '../../../phone/BottomSheet.tsx';
 import { type PhoneRound, roundTagWord } from '../phone-review.ts';
 
-// The rounds of the step under review on the computer, as the phone's segment has them: Ronda 3 · 2 ·
-// 1 and Comparar, over the same reading (`phoneRounds`). Nothing is counted or marked here.
+// The rounds of the step under review, one line on the computer and the phone over the same reading
+// (`phoneRounds`): the round in front, the comparison with the one before it, and the earlier ones
+// in a menu (a sheet on the phone). Nothing is counted or marked here.
 
-export type RoundPick = number | 'compare';
+// A round in front alone, or compared with the one before it. None: the newest one.
+export type RoundPick = number | { compare: number };
+
+export function roundInFront(rounds: readonly PhoneRound[], pick: RoundPick | null) {
+  const n = typeof pick === 'object' ? pick?.compare : pick;
+  const seen = rounds.find((r) => r.n === n) ?? rounds[0];
+  const prior = seen && rounds.find((r) => r.n === seen.n - 1);
+  return { seen, prior, comparing: typeof pick === 'object' && pick !== null && !!prior };
+}
 
 // The round the person has in front, kept while the item stands as it did: another hand-in, or a
 // send-back from elsewhere, puts the page back on the newest one. One for the desk and the phone.
@@ -33,47 +46,140 @@ export function awayFrom(
   turn: string,
 ): { n: number; newest: number } | undefined {
   const [newest] = rounds;
-  if (turn !== 'human' || !newest || typeof pick !== 'number' || pick === newest.n)
-    return undefined;
-  return rounds.some((r) => r.n === pick) ? { n: pick, newest: newest.n } : undefined;
+  const { seen } = roundInFront(rounds, pick);
+  if (turn !== 'human' || !newest || !seen || seen === newest) return undefined;
+  return { n: seen.n, newest: newest.n };
 }
 
-export function RoundTabs({
+export function RoundsBar({
   rounds,
   pick,
   onPick,
+  phone,
+  back,
+  now,
 }: {
   // Newest first, two or more.
   rounds: readonly PhoneRound[];
-  pick: RoundPick;
-  onPick: (pick: RoundPick) => void;
+  pick: RoundPick | null;
+  onPick: (pick: RoundPick | null) => void;
+  phone: boolean;
+  // The way back to the newest round is said here: the decision bar does not say it.
+  back: boolean;
+  now: number;
 }) {
-  const [newest, before] = rounds;
-  if (!newest || !before) return null;
-  const word = (main: string, small: string): ReactNode => (
-    <>
-      {main}
-      <small>{small}</small>
-    </>
-  );
+  const [open, setOpen] = useState(false);
+  const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const [newest] = rounds;
+  const { seen, prior, comparing } = roundInFront(rounds, pick);
+  if (!newest || !seen || rounds.length < 2) return null;
+  const alone = (n: number) => (n === newest.n ? null : n);
+  const word =
+    seen === newest && (seen.tag === null || seen.tag === 'yours')
+      ? t('rounds.now')
+      : roundTagWord(seen.tag);
+  const rows = rounds.slice(1).map((r) => {
+    const words = (
+      <>
+        <span>
+          {t('bi.rounds.round', { n: r.n })}
+          {r.tag ? ` · ${roundTagWord(r.tag)}` : ''}
+        </span>
+        <small>{agoText(r.verdictAt ?? r.at, now)}</small>
+      </>
+    );
+    const choose = () => {
+      setOpen(false);
+      onPick(r.n);
+    };
+    return phone ? (
+      <button
+        key={r.n}
+        type="button"
+        className={r === seen ? 'mi on' : 'mi'}
+        data-round={r.n}
+        data-i=""
+        aria-current={r === seen ? 'true' : undefined}
+        onClick={choose}
+      >
+        {words}
+      </button>
+    ) : (
+      <button
+        key={r.n}
+        type="button"
+        role="menuitemradio"
+        aria-checked={r === seen}
+        className={r === seen ? 'mi on' : 'mi'}
+        data-i=""
+        onClick={choose}
+      >
+        {words}
+      </button>
+    );
+  });
   return (
-    <div className="iv2-rounds" data-guide="compare">
-      {/* The tabs' own name: the fold of the rounds is `compare` too, and has none. */}
-      <div data-guide="round-tabs">
-        <Seg
-          well
-          label={t('bi.rounds.title')}
-          value={String(pick)}
-          onChange={(value) => onPick(value === 'compare' ? 'compare' : Number(value))}
-          options={[
-            ...rounds.map((r) => ({
-              value: String(r.n),
-              label: word(t('bi.rounds.round', { n: r.n }), roundTagWord(r.tag)),
-            })),
-            { value: 'compare', label: word(t('phone.r.compare'), `${before.n} → ${newest.n}`) },
-          ]}
-        />
-      </div>
+    <div className="iv2-rounds" data-guide="compare" data-c>
+      {/* The line's own name: the fold of the rounds is `compare` too, and has none. */}
+      <fieldset className="rbar" aria-label={t('bi.rounds.title')} data-guide="round-bar">
+        <p className="rbar-now" aria-live="polite">
+          <b>{t('bi.rounds.round', { n: seen.n })}</b>
+          <span> · </span>
+          <small>{word}</small>
+        </p>
+        {prior ? (
+          <Button
+            size="sm"
+            aria-pressed={comparing}
+            onClick={() => onPick(comparing ? alone(seen.n) : { compare: seen.n })}
+          >
+            {comparing
+              ? t('rounds.comparing', { a: prior.n, b: seen.n })
+              : t('rounds.compareWith', { n: prior.n })}
+          </Button>
+        ) : null}
+        <button
+          ref={setButton}
+          type="button"
+          className="btn text sm rbar-more"
+          aria-haspopup={phone ? 'dialog' : 'menu'}
+          aria-expanded={open}
+          onClick={() => setOpen((was) => !was)}
+        >
+          {t('rounds.earlierMenu')}
+          <Icon name="chevron" />
+        </button>
+      </fieldset>
+      {back && seen !== newest ? (
+        <Button variant="text" size="sm" className="rbar-back" onClick={() => onPick(null)}>
+          {t('rounds.back')}
+        </Button>
+      ) : null}
+      {phone ? (
+        <BottomSheet
+          open={open}
+          label={t('rounds.earlierMenu')}
+          title={t('rounds.earlierMenu')}
+          className="rbar-sheet"
+          from={() => button}
+          onClose={() => setOpen(false)}
+        >
+          {rows}
+        </BottomSheet>
+      ) : (
+        <Pop
+          open={open}
+          anchor={button}
+          edge="top"
+          place={button ? anchorBelow(button, true) : 'below-right'}
+          role="menu"
+          label={t('rounds.earlierMenu')}
+          className="rbar-menu"
+          onClose={() => setOpen(false)}
+        >
+          {rows}
+        </Pop>
+      )}
     </div>
   );
 }
@@ -92,7 +198,7 @@ export function AwayMoves({
     <>
       <p className="iv2-b-acting">{t('rounds.away', { n: away.n })}</p>
       <Button variant="primary" data-see="" onClick={onSee}>
-        {t('rounds.see', { n: away.newest })}
+        {t('rounds.back')}
       </Button>
     </>
   );

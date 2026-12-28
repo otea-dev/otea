@@ -264,9 +264,9 @@ describe('what was delivered, on the desk and on the phone', () => {
     }
   });
 
-  it('puts the guide’s light for a second round on the round tabs, before the closed fold', async () => {
+  it('puts the guide’s light for a second round on the line of the rounds, before the closed fold', async () => {
     const root = await open(twice, false);
-    // The first one is what the guide lights: the tabs on the page, never the fold’s summary.
+    // The first one is what the guide lights: the line on the page, never the fold’s summary.
     expect(root.querySelector('[data-guide="compare"]')?.className).toBe('iv2-rounds');
     const fold = root.querySelector('details[data-key="rounds"] > summary');
     expect(fold?.hasAttribute('data-guide')).toBe(false);

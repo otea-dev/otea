@@ -88,7 +88,6 @@ export const phone = {
   'phone.quiet.propios': 'no steps of yours',
   'phone.fold.more': '{title} and {n} more',
   // Reviewing an item on the phone (mobile mock 2, 2b)
-  'phone.r.compare': 'Compare',
   'phone.r.yours': 'your call',
   'phone.r.sentBack': 'sent back',
   'phone.r.approved': 'approved',
