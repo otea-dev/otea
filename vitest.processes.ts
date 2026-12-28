@@ -52,7 +52,6 @@ export const SPAWNS_PROCESSES = [
   'src/app/git-env.test.ts',
   'src/app/home-moved.test.ts',
   'src/app/long-work.test.ts',
-  'src/app/meter-system.test.ts',
   'src/app/phone-offer.test.ts',
   'src/app/process-start.test.ts',
   'src/app/remote-added.test.ts',
