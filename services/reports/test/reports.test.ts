@@ -197,8 +197,8 @@ describe('limits', () => {
     const { invite, report, call, newKey, github } = await service();
     const code = await invite('Ana');
     const tooLarge = { status: 413, body: error('too_large') };
-    const big = Buffer.concat([PNG, Buffer.alloc(LIMITS.pictureBytes)]);
-    // Each of these is within a picture's limit; the two are over the limit of all.
+    const big = Buffer.concat([PNG, Buffer.alloc(LIMITS.allPicturesBytes)]);
+    // Each of these is within the limit; the two together are over it.
     const most = Buffer.concat([PNG, Buffer.alloc(LIMITS.allPicturesBytes / 2)]);
 
     expect(await report(code, { ...comment('x'), pictures: [shot(big)] })).toEqual(tooLarge);
@@ -277,13 +277,19 @@ describe('what may be sent', () => {
       kind: 'bug',
       text: written,
       pictures: [shot(PNG, written)],
-      data: { system: written, window: written, page: written, errors: [written] },
+      data: {
+        system: 'Win\u200b\u{e0041}11',
+        window: 'de\u2060sk',
+        page: '#/\ufefftoca',
+        errors: [written],
+      },
     });
 
     const [issue] = github.issues;
     expect(issue?.title).toBe(read);
-    // The text, the three rows of the table, the error and the note of the mark.
-    expect(issue?.body.split(read)).toHaveLength(7);
+    // The text, the error and the note of the mark; then the rows of the table.
+    expect(issue?.body.split(read)).toHaveLength(4);
+    expect(issue?.body).toContain('| `Win11` |\n| Ventana | `desk` |\n| Página | `#/toca` |');
     const rest = issue?.body.replace(/\p{RGI_Emoji}/gv, '') ?? '';
     expect(rest).not.toMatch(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/u);
     expect((await call('/v1/reports', code)).body).toEqual({

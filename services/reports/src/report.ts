@@ -5,14 +5,14 @@ import { Refusal } from './answer.ts';
 export const KINDS = ['bug', 'suggestion', 'comment'] as const;
 export type Kind = (typeof KINDS)[number];
 
-// The pictures are what costs CPU, about 6 ms a MiB where a request of the free plan has 10
-// (README, «Cost and limits»): the client sends them small.
+// The pictures are what costs CPU, several milliseconds a MiB where a request of the free plan
+// has 10 (README, «Cost and limits»): the client sends them small.
 export const LIMITS = {
-  body: 2.5 * 1024 * 1024,
+  body: 1024 * 1024,
   text: 8000,
   pictures: 3,
-  pictureBytes: 1024 * 1024,
-  allPicturesBytes: 1.5 * 1024 * 1024,
+  // Of all of them together: one picture may take it all.
+  allPicturesBytes: 512 * 1024,
   errors: 10,
   errorText: 500,
   marks: 20,
@@ -49,36 +49,50 @@ export interface Report {
 const bad = (code = 'bad_request') => new Refusal(400, code);
 
 // Reads the body and stops as soon as it is over the limit, whatever its headers say.
-export async function readBody(request: Request, limit: number): Promise<string> {
+export async function readBody(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   if (Number(request.headers.get('content-length') ?? 0) > limit) {
     throw new Refusal(413, 'too_large');
   }
-  if (!request.body) return '';
+  if (!request.body) return new Uint8Array();
   const reader = (request.body as ReadableStream<Uint8Array>).getReader();
-  const decoder = new TextDecoder();
+  const pieces: Uint8Array[] = [];
   let size = 0;
-  let text = '';
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
+    if (done) break;
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel().catch(() => {});
       throw new Refusal(413, 'too_large');
     }
-    text += decoder.decode(value, { stream: true });
+    pieces.push(value);
   }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const piece of pieces) {
+    body.set(piece, at);
+    at += piece.byteLength;
+  }
+  return body;
 }
 
-// Line ends are one kind, and control characters and the marks that reorder text are dropped:
-// what is shown is what was written.
+// What shows nothing on a screen and can still say something to an agent that reads the bytes:
+// the format characters (zero width, direction marks, tags) and every other ignorable one,
+// variation selectors among them. A real emoji is matched first, and keeps its joiners and
+// selectors; its tags go all the same.
+const EMOJI_OR_UNSEEN = /(\p{RGI_Emoji})|[\p{Cf}\p{Default_Ignorable_Code_Point}]/gv;
+const TAGS = /[\u{e0000}-\u{e007f}]/gu;
+
+// Line ends are one kind, and control characters and what cannot be seen are dropped: what the
+// owner sees is all there is.
 export function cleanText(text: string): string {
   return (
     text
       .toWellFormed()
       .replace(/\r\n?|[\u2028\u2029]/g, '\n')
       // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
-      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+      .replace(EMOJI_OR_UNSEEN, (_, emoji?: string) => emoji?.replace(TAGS, '') ?? '')
   );
 }
 
@@ -106,7 +120,7 @@ function internalData(value: unknown): InternalData {
     ['window', 40],
     ['page', 120],
   ] as const) {
-    if (given[key] !== undefined) data[key] = short(given[key], max).replace(/\s+/g, ' ');
+    if (given[key] !== undefined) data[key] = short(given[key], max).replace(/\s+/g, ' ').trim();
   }
   if (given.errors !== undefined) {
     if (!Array.isArray(given.errors) || given.errors.length > LIMITS.errors) throw bad();
@@ -132,10 +146,12 @@ function picture(given: unknown): Picture & { bytes: number } {
   if (!Array.isArray(marks) || marks.length > LIMITS.marks) throw bad();
   const notes = marks.map(mark);
   if (typeof value !== 'string') throw bad('bad_picture');
-  if (value.length > Math.ceil(LIMITS.pictureBytes / 3) * 4) throw new Refusal(413, 'too_large');
+  if (value.length > Math.ceil(LIMITS.allPicturesBytes / 3) * 4) {
+    throw new Refusal(413, 'too_large');
+  }
   if (value.length % 4 !== 0) throw bad('bad_picture');
   const bytes = (value.length / 4) * 3 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
-  if (bytes > LIMITS.pictureBytes) throw new Refusal(413, 'too_large');
+  if (bytes > LIMITS.allPicturesBytes) throw new Refusal(413, 'too_large');
   // Decoding is how the characters are checked: a regular expression over megabytes costs more CPU
   // than a request has. It passes over spaces, which then do not add up to the length.
   let head: string;

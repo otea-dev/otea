@@ -138,6 +138,11 @@ export class GitHub {
     return given.token;
   }
 
+  // Gets the token before something that must be known to have been asked for or not.
+  async authorize(): Promise<void> {
+    await this.token();
+  }
+
   private async call(step: string, path: string, method = 'GET', body?: string) {
     const response = await this.raw(step, path, await this.token(), method, body);
     // A token GitHub no longer takes is not offered again.
@@ -201,12 +206,28 @@ export class GitHub {
 
   // The state of each issue, in one request. One that is no longer there is left out.
   async states(numbers: number[]): Promise<Map<number, IssueState>> {
+    // The argument is what tells a duplicate from a completed one. GitHub's schema says it will be
+    // dropped, duplicates then being told without it: a query with it would then be refused whole.
+    let given = await this.readStates(numbers, 'stateReason(enableDuplicate: true)');
+    if (given.errors?.some((error) => error.extensions?.code === 'argumentNotAccepted')) {
+      given = await this.readStates(numbers, 'stateReason');
+    }
+    const repository = given.data?.repository;
+    if (!repository || given.errors?.some((error) => error.type !== 'NOT_FOUND')) {
+      throw new GitHubFailure('states', 502);
+    }
+    const found = Object.values(repository).filter((issue) => issue !== null);
+    return new Map(found.map((issue) => [issue.number, issue]));
+  }
+
+  private async readStates(numbers: number[], reason: string) {
     const [owner, name] = this.env.GITHUB_REPO.split('/');
     const fields = numbers
       .map(
         (number) =>
           `i${number}: issue(number: ${Math.trunc(number)}) ` +
-          '{ number state stateReason milestone { title } labels(first: 30) { nodes { name } } }',
+          `{ number state ${reason} ` +
+          'milestone { title } labels(first: 30) { nodes { name } } }',
       )
       .join(' ');
     const response = await this.call(
@@ -219,16 +240,10 @@ export class GitHub {
       }),
     );
     if (response.status !== 200) throw new GitHubFailure('states', response.status);
-    const given = await json<{
+    return json<{
       data?: { repository?: Record<string, IssueState | null> | null };
-      errors?: { type?: string }[];
+      errors?: { type?: string; extensions?: { code?: string } }[];
     }>('states', response);
-    const repository = given.data?.repository;
-    if (!repository || given.errors?.some((error) => error.type !== 'NOT_FOUND')) {
-      throw new GitHubFailure('states', 502);
-    }
-    const found = Object.values(repository).filter((issue) => issue !== null);
-    return new Map(found.map((issue) => [issue.number, issue]));
   }
 }
 
