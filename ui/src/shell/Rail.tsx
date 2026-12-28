@@ -10,7 +10,7 @@ import { openNewBoard } from '../board-studio/home/studio-dialogs.ts';
 import { QuotaLine } from '../components/Quota.tsx';
 import { RailComputer } from '../computer/RailComputer.tsx';
 import type { AssistantStatus } from '../conversation.ts';
-import { listOf, t } from '../i18n/i18n.ts';
+import { t } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { IconButton } from '../kit/Button.tsx';
 import { Count } from '../kit/Count.tsx';
@@ -24,7 +24,7 @@ import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount, waitingRead } from '../pending.ts';
 import { phoneDoor } from '../phone-offer.ts';
-import { waitingElsewhere } from '../projects.ts';
+import { leftOutOf, waitingElsewhere } from '../projects.ts';
 import { ReportEntry } from '../report/ReportEntry.tsx';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
@@ -383,10 +383,7 @@ export function Rail() {
   const many = (app.projects?.length ?? 0) > 1;
   const everywhere = yours + waitingElsewhere(app.projects ?? []).count;
   // A project that cannot be read is in no number: the row says which, with a mark and no count.
-  const unread = (app.projects ?? []).filter((p) => p.unavailable !== undefined);
-  const leftOut = unread.length
-    ? t('all.unread', { count: unread.length, projects: listOf(unread.map((p) => p.name)) })
-    : undefined;
+  const leftOut = leftOutOf(app.projects ?? []);
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
   const foldLabel = folded ? t('nav.show') : t('nav.hide');

@@ -1,5 +1,6 @@
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import { projectPage } from './base.ts';
+import { listOf, t } from './i18n/i18n.ts';
 import { hashFor } from './selection.ts';
 import type { ProjectOverview, WaitingItem } from './types.ts';
 
@@ -52,6 +53,14 @@ export function waitingElsewhere(projects: readonly ProjectOverview[]): {
     count: others.reduce((sum, project) => sum + waitingIn(project), 0),
     projects: others.length,
   };
+}
+
+// The projects no number of every one can count, said beside that number; none when all were read.
+export function leftOutOf(projects: readonly ProjectOverview[]): string | undefined {
+  const unread = projects.filter((project) => project.unavailable !== undefined);
+  if (unread.length === 0) return undefined;
+  const names = listOf(unread.map((project) => project.name));
+  return t('all.unread', { count: unread.length, projects: names });
 }
 
 // Where a row of the inbox leads: the item, here or on its project's page of this same server.
