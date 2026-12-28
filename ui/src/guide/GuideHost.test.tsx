@@ -376,7 +376,12 @@ describe('the on-screen guide', () => {
   describe('the computer’s turns', () => {
     const allBut = (...ids: GuideId[]) => GUIDE_IDS.filter((each) => !ids.includes(each));
     const atWork = (id: string) =>
-      ({ id, agents: [{ name: 'a', status: 'working', holding: 1 }] }) as never;
+      ({
+        id,
+        waiting: [],
+        asking: [],
+        agents: [{ name: 'a', status: 'working', holding: 1 }],
+      }) as never;
     const desk = (seen: string[], over: Parameters<typeof testApp>[0] = {}) =>
       reviewApp(guideOf(seen), {
         route: { view: 'toca' },

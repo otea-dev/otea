@@ -279,12 +279,10 @@ function sortEntries(entries: PendingEntry[]): PendingEntry[] {
   );
 }
 
-function entriesOf(
-  ctx: Context,
-  items: readonly Item[],
-  now: Clock,
-  processes: (pid: number) => boolean = processAlive,
-): PendingEntry[] {
+// The items among `items` that wait for the person, each as `otea pending` says it: what it asks of
+// them and since when. The one reading of it: the projects' overview (server/projects.ts) lists the
+// items by it too.
+export function itemEntriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEntry[] {
   const entered = selectStateEntries(ctx.db);
   const out: PendingEntry[] = [];
   const nowMs = Date.parse(now());
@@ -349,7 +347,16 @@ function entriesOf(
       });
     }
   }
-  return sortEntries([...out, ...offItemOf(ctx, now, processes)]);
+  return out;
+}
+
+function entriesOf(
+  ctx: Context,
+  items: readonly Item[],
+  now: Clock,
+  processes: (pid: number) => boolean = processAlive,
+): PendingEntry[] {
+  return sortEntries([...itemEntriesOf(ctx, items, now), ...offItemOf(ctx, now, processes)]);
 }
 
 // What Otea says of its own checks beside a delivery that waits for the review (src/app/checks-notes.ts).
@@ -780,7 +787,7 @@ export function lineOf(entry: PendingEntry, full = false): string {
     case 'worker': {
       const rule = full
         ? AT_MAXIMUM
-        : 'If you cannot launch a worker yourself, give them the worker text as a numbered block (rule 8).';
+        : 'If you cannot launch a worker yourself and have not given them its text yet, give it once, as a numbered block (rule 8).';
       if (entry.boards === undefined)
         return `board ${quoted(entry.title)}: ${entry.text ?? NO_WORKER.en}${ago(entry.since)}. ${rule}`;
       // One wait for the person, yet a worker for each board: every one is named.
@@ -850,7 +857,7 @@ function queueLine({
       if (state === 'changed')
         return ` ${id} was approved, but its request changed after: the approval is of the earlier request, not of the new one. Take it back to its step for the new request and hand it in for their review; do not land it as approved. It is not done.`;
       if (state === 'waits')
-        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is not done yet.`;
+        return ` ${id} approved, waits for ${first} to land first (they change the same files); then its agent merges main into it and the person reviews that merge once. It is no conflict and no return, and it is not done yet.`;
       if (state === 'merging' && after !== undefined)
         return ` ${id} approved; ${after.join(', ')} landed first, so its agent merges main into it and the person reviews that merge once before it lands. It is not done yet.`;
       return ` ${id} approved, waiting to land (an agent merges it into main; it is not done yet).`;

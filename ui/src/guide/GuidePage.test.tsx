@@ -69,9 +69,9 @@ describe('the guide’s page', () => {
   // three versions rests in its own group.
   it('lists the news of a version with its version', () => {
     const html = page();
-    const turns = html.slice(html.indexOf('data-m="turns"')).split('</article>')[0] ?? '';
-    expect(turns).toContain('Nuevo en 0.35.0');
-    expect(html.indexOf('Novedades')).toBeLessThan(html.indexOf('data-m="turns"'));
+    const fresh = html.slice(html.indexOf('data-m="progress"')).split('</article>')[0] ?? '';
+    expect(fresh).toContain('Nuevo en 0.38.0');
+    expect(html.indexOf('Novedades')).toBeLessThan(html.indexOf('data-m="progress"'));
     expect(html.indexOf('data-m="lanes"')).toBeLessThan(html.indexOf('Novedades'));
     expect(html.indexOf('data-m="editor"')).toBeLessThan(html.indexOf('Novedades'));
     // 0.28.0 is the fourth version back.
@@ -86,7 +86,6 @@ describe('the guide’s page', () => {
       takeReports({ available: true, invited: true, name: 'Ana' });
       const html = page({ phone });
       const report = html.slice(html.indexOf('data-m="report"')).split('</article>')[0] ?? '';
-      expect(report).toContain('Nuevo en 0.36.0');
       expect(report).toContain('Mostrarme dónde');
     }
   });

@@ -183,7 +183,9 @@ describe('one name per thing, for the person', () => {
   // turn», in the page, the board's section, the move's receipt and the rail.
   it('names the list of what is yours the same on every surface, in both languages', () => {
     const names = [
-      'projects.display',
+      'all.title',
+      'rail.everywhere',
+      'projects.nothing',
       'projects.waiting',
       'section.human',
       'move.leaves',

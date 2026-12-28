@@ -5,6 +5,7 @@ import {
   agentPrompt,
   connectFacts,
   designPrompt,
+  greetingLine,
   isPromptKind,
   isRole,
   joinPrompt,
@@ -48,7 +49,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         expect(text).toContain(outcome);
       expect(text).toContain('--why');
       expect(text).toContain('--template');
-      expect(text).toContain('--file board.json');
+      expect(text).toContain('--file .otea/tmp/board.json');
       // The board a draft hands in on is named in the screen's words, not the Spanish built-in's.
       expect(text).toContain(lang === 'es' ? '<id del Pedido>' : '<request id>');
       expect(text).toMatch(lang === 'es' ? /lo publico yo/ : /I publish it/);
@@ -59,33 +60,42 @@ describe('the assistant text onboards a project with no boards of its own', () =
       const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
 
       expect(text).not.toContain(ONBOARDING);
-      expect(text).not.toContain('--file board.json');
+      expect(text).not.toContain('board.json');
       expect(text).toContain('otea wait --assistant --as ana');
     });
 
     // The person who pasted the text is looking at the Assistant view: the first session speaks
-    // there first (a greeting; with no boards, the first question of the onboarding), before it
-    // waits, and never only in its terminal. A restart goes on from the thread instead.
-    for (const ownBoards of [false, true]) {
-      it(`has the first session speak first in the conversation, ${ownBoards ? 'with' : 'with no'} boards (${lang})`, () => {
-        const lines = rolePrompt('assistant', lang, { name: 'ana', ownBoards }).split('\n');
-        const first = lines.findIndex(
-          (line) => line.includes('otea say "<') && !/^\d+\. /.test(line),
-        );
-        const listen = lines.findIndex((line) => line.startsWith('2. '));
+    // there first and never only in its terminal. With no boards that is the first question of the
+    // onboarding, in the text, before it waits. With boards it is a greeting `otea conversation`
+    // prints while nothing was said (cli/assistant-moments.test.ts), and the text has it read the
+    // conversation first.
+    it(`has the first session speak first in the conversation, with no boards (${lang})`, () => {
+      const lines = rolePrompt('assistant', lang, { name: 'ana' }).split('\n');
+      const first = lines.findIndex(
+        (line) => line.includes('otea say "<') && !/^\d+\. /.test(line),
+      );
+      const listen = lines.findIndex((line) => line.startsWith('2. '));
 
-        expect(first).toBeGreaterThan(-1);
-        expect(first).toBeLessThan(listen);
-        expect(lines[first]).toContain('--as ana');
-        expect(lines[first]).toMatch(/--reply-to/);
-        expect(lines[first]).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
-        if (ownBoards) expect(lines[first]).toContain('otea conversation --as ana');
-        else
-          expect(lines.slice(first, listen).join('\n')).toContain(
-            lang === 'es' ? 'Tu primer mensaje me saluda' : 'Your first message greets me',
-          );
-      });
-    }
+      expect(first).toBeGreaterThan(-1);
+      expect(first).toBeLessThan(listen);
+      expect(lines[first]).toContain('--as ana');
+      expect(lines[first]).toMatch(/--reply-to/);
+      expect(lines[first]).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
+      expect(lines.slice(first, listen).join('\n')).toContain(
+        lang === 'es' ? 'Tu primer mensaje me saluda' : 'Your first message greets me',
+      );
+    });
+
+    it(`has a session on a project with boards read the conversation, which asks it to greet (${lang})`, () => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      expect(text).toContain('`otea conversation --as ana`');
+
+      const greeting = greetingLine(lang, 'ana');
+      expect(greeting).toContain('otea say "<');
+      expect(greeting).toContain('--as ana');
+      expect(greeting).toMatch(/--reply-to/);
+      expect(greeting).toContain(lang === 'es' ? 'en Asistente' : 'in the Assistant view');
+    });
 
     // A person who has just installed Otea answers with taps: it offers to guide them, asks how they
     // work before it recommends a board, and never sends their request to the built-in Requests.
@@ -133,7 +143,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         lang === 'es' ? 'los tableros se pueden cambiar' : 'boards can be changed',
       );
       expect(line).toContain(lang === 'es' ? 'puede haber varios' : 'there can be several');
-      const greeting = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      const greeting = greetingLine(lang, 'ana');
       expect(greeting).toContain(
         lang === 'es' ? 'Otea sirve también para planificar' : 'Otea serves to plan too',
       );
@@ -144,8 +154,11 @@ describe('the assistant text onboards a project with no boards of its own', () =
     // to say, in the box of the first board and in the conversation's: the assistant never says that
     // same sentence a second time, in its guidance or in its greeting.
     it(`leaves what a board is to the screen's guide, and says only that boards change and can be several (${lang})`, () => {
-      for (const ownBoards of [false, true]) {
-        const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards });
+      for (const text of [
+        rolePrompt('assistant', lang, { name: 'ana' }),
+        rolePrompt('assistant', lang, { name: 'ana', ownBoards: true }),
+        greetingLine(lang, 'ana'),
+      ]) {
         expect(text).not.toMatch(
           lang === 'es'
             ? /un tablero es el recorrido que sigue cada pedido/
@@ -212,59 +225,108 @@ describe('the assistant text onboards a project with no boards of its own', () =
     }
   });
 
-  // The text is paid for at every turn and may not grow: each size is what it is now, once the screen's
-  // guide took its lines out (what a board is, Your turn, approving), with no slack to grow back into.
-  // Raise one only on purpose, and say why in the commit.
+  // The text is paid for at every turn and may not grow: each size is what it is now, after what is
+  // needed at one moment only moved to that moment (0.38: the ordinary text is under 12,900, half of
+  // what it was), with no slack to grow back into. Raise one only on purpose, and say why in the
+  // commit.
   it('does not grow: the assistant text is no longer than it is', () => {
-    const was = { en: [30_006, 24_797], es: [31_677, 26_127] } as const;
+    // Raised once by about 100 to 250 characters after the halving: a review found protecting rules
+    // lost in it (a request no board fits, the older conversation, a question the person settled).
+    const was = { en: [15_697, 12_204, 12_650], es: [16_391, 12_695, 12_900] } as const;
     for (const lang of ['en', 'es'] as const) {
-      const [onboarding, boards] = was[lang];
-      expect(rolePrompt('assistant', lang, { name: 'ana' }).length).toBeLessThanOrEqual(onboarding);
-      expect(
-        rolePrompt('assistant', lang, { name: 'ana', ownBoards: true }).length,
-      ).toBeLessThanOrEqual(boards);
+      const [onboarding, boards, direct] = was[lang];
+      const size = (facts: { ownBoards?: boolean; direct?: boolean }) =>
+        rolePrompt('assistant', lang, { name: 'ana', ...facts }).length;
+      expect(size({})).toBeLessThanOrEqual(onboarding);
+      expect(size({ ownBoards: true })).toBeLessThanOrEqual(boards);
+      expect(size({ ownBoards: true, direct: true })).toBeLessThanOrEqual(direct);
     }
   });
 
-  // A program Otea holds is told how the two talk in other words, and nothing else changes.
-  it.each(['en', 'es'] as const)(
-    'the direct text is shorter and has no wait nor say to answer (%s)',
-    (lang) => {
-      for (const ownBoards of [false, true]) {
-        const facts = { name: 'ana', ownBoards };
-        const manual = rolePrompt('assistant', lang, facts);
-        const direct = rolePrompt('assistant', lang, { ...facts, direct: true });
-        expect(direct.length).toBeLessThan(manual.length);
-        for (const gone of [
-          '--reply-to',
-          '--consultation',
-          '--request',
-          '--new-topic',
-          '--topic ',
-        ]) {
-          expect(direct).not.toContain(gone);
+  // A rule kept in one language and dropped in the other is how the halved text lost some: each rule
+  // names the same commands and options in both, in every variant.
+  it('names the same commands and options in the same rules in English and Spanish', () => {
+    const named = (lang: 'en' | 'es', facts: Parameters<typeof rolePrompt>[2]) => {
+      const rules = new Map<string, Set<string>>();
+      let rule = 'intro';
+      for (const line of rolePrompt('assistant', lang, facts).split('\n')) {
+        rule = /^(\d+)\. /.exec(line)?.[1] ?? rule;
+        const found = rules.get(rule) ?? new Set<string>();
+        for (const [, code = ''] of line.matchAll(/`([^`]*)`/g)) {
+          for (const [, command] of code.matchAll(/\botea ([a-z]+(?: [a-z]+)?)/g)) {
+            found.add(`otea ${command}`);
+          }
+          for (const [option] of code.matchAll(/--[a-z][a-z-]*|@otea [a-z]+/g)) found.add(option);
         }
-        expect(direct).not.toContain('otea wait --assistant --as');
-        expect(direct).not.toContain('otea conversation');
-        // Its whole answer arrives at once here: a line announcing the wait would arrive with it.
-        const slow = lang === 'es' ? 'de 1 a 2 minutos' : '1 to 2 minutes';
-        expect(manual).toContain(slow);
-        expect(direct).not.toContain(slow);
-        // Every `otea say` left is a card or a withdrawal, or the rule that says so.
-        for (const [said] of direct.matchAll(/`otea say [^`]+`/g)) {
-          expect(said).toMatch(/--send-back|--return|--withdraw/);
-        }
-        expect(direct).toContain('@otea links');
-        expect(direct).toContain('@otea option');
-        // Asked to name few items: put into rule 7 by replacement, so it is checked to be there.
-        expect(direct).toMatch(
-          lang === 'es'
-            ? /^7\. .*Nombra solo los ítems que la respuesta necesita/m
-            : /^7\. .*Name only the items the answer needs/m,
-        );
+        rules.set(rule, found);
       }
+      return Object.fromEntries([...rules].map(([key, found]) => [key, [...found].sort()]));
+    };
+    for (const ownBoards of [false, true]) {
+      for (const direct of [false, true]) {
+        for (const agents of [undefined, 'yes', 'ask', 'no'] as const) {
+          const facts = {
+            name: 'ana',
+            ownBoards,
+            direct,
+            ...(agents === undefined ? {} : { agents }),
+          };
+          expect(named('es', facts), JSON.stringify(facts)).toEqual(named('en', facts));
+        }
+      }
+    }
+  });
+
+  // What the halved text had lost and a review found, by hand and for both languages.
+  it.each([
+    [
+      'en',
+      /if it fits no board, make none: offer a board that does/,
+      /or I settled it another way/,
+    ],
+    [
+      'es',
+      /si no encaja en ninguno, no lo crees: ofrece un tablero que sí/,
+      /o ya la resolví, retírala/,
+    ],
+  ] as const)(
+    'creates nothing for a request no board fits and drops a settled question (%s)',
+    (lang, noBoard, settled) => {
+      const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+      expect(text.split('\n').find((line) => line.startsWith('4. '))).toMatch(noBoard);
+      expect(text.split('\n').find((line) => line.startsWith('6. '))).toMatch(settled);
     },
   );
+
+  // A program Otea holds is told how the two talk in other words, and nothing else changes.
+  it.each(['en', 'es'] as const)('the direct text has no wait nor say to answer (%s)', (lang) => {
+    for (const ownBoards of [false, true]) {
+      const facts = { name: 'ana', ownBoards };
+      const manual = rolePrompt('assistant', lang, facts);
+      const direct = rolePrompt('assistant', lang, { ...facts, direct: true });
+      for (const gone of ['--reply-to', '--consultation', '--request', '--new-topic', '--topic ']) {
+        expect(direct).not.toContain(gone);
+      }
+      expect(direct).not.toContain('otea wait --assistant --as');
+      expect(direct).not.toContain('otea conversation');
+      // Its whole answer arrives at once here: a line announcing the wait would arrive with it.
+      const slow = lang === 'es' ? 'de 1 a 2 minutos' : '1 to 2 minutes';
+      expect(manual).toContain(slow);
+      expect(direct).not.toContain(slow);
+      // Every `otea say` left is a card or a withdrawal, or the rule that says so.
+      for (const [said] of direct.matchAll(/`otea say [^`]+`/g)) {
+        expect(said).toMatch(/--send-back|--return|--withdraw/);
+      }
+      expect(direct).toContain('@otea links');
+      expect(direct).toContain('@otea option');
+      // Asked to name few items: put into rule 7 by replacement, so it is checked to be there.
+      expect(direct).toMatch(
+        lang === 'es'
+          ? /^7\. .*Nombra solo los ítems que la respuesta necesita/m
+          : /^7\. .*Name only the items the answer needs/m,
+      );
+    }
+  });
 
   // The person sees the first word at once, not after commands that take a minute: one true line of
   // what it is about to do, and nothing run that it was already handed.
@@ -437,8 +499,8 @@ describe('the assistant text onboards a project with no boards of its own', () =
       );
       expect(text).toMatch(
         es
-          ? /los últimos turnos de su tema, el estado de cada ítem que nombran y lo que me espera/
-          : /the last turns of the topic they are about, the state of each item they name, and what waits for me/,
+          ? /los turnos de su tema, el estado de sus ítems y lo que me espera/
+          : /their topic's turns, their items' state and what waits for me/,
       );
       expect(text).toMatch(es ? /una espera leída tarde/ : /a wake you read late/);
       // The rule that an answer states only what was read right then is still there.
@@ -482,7 +544,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         .find((line) => /^3\. /.test(line)) as string;
 
       expect(rule).toContain('`--links <ids>`');
-      expect(rule).toMatch(es ? /solo mediante el enlace/ : /only through the link/);
+      expect(rule).toMatch(es ? /solo así se muestra y queda dicho/ : /only the link shows it/);
     },
   );
 
@@ -772,7 +834,7 @@ describe('the role prompts', () => {
 
     // Field study 3: an assistant told to always reply to a message put its news under old messages
     // and changed the kind of the person's turns. News is a message of its own.
-    it(`says its own news as a message with no --reply-to, and acts at once on a kind the person changed (${lang})`, () => {
+    it(`says its own news as a message with no --reply-to (${lang})`, () => {
       const text = rolePrompt('assistant', lang, {});
       expect(text).not.toMatch(lang === 'es' ? /da siempre --reply-to/ : /always give --reply-to/);
       expect(text).toContain('otea say "<');
@@ -786,12 +848,7 @@ describe('the role prompts', () => {
           ? /nunca uses --reply-to, --request ni --links sobre un mensaje mío antiguo/
           : /never use --reply-to, --request or --links on an old message of mine/,
       );
-      expect(text).toContain('kind_changed');
-      expect(text).toMatch(
-        lang === 'es'
-          ? /nunca me preguntes de nuevo lo que ya decidí/
-          : /never ask me again what I decided/,
-      );
+      // A kind the person changed is told by its wake (app/assistant-wake-words.test.ts).
     });
 
     it(`sorts each message into a request with items from it or a consultation (${lang})`, () => {
@@ -820,17 +877,15 @@ describe('the role prompts', () => {
     });
 
     // rc18 (t05, F5): «Cambié CAM-3 a azul, en la página y en la app» when only the item was edited:
-    // the code was still red. It says what happened, not that the work is done.
-    it(`says an edited item is not changed work, and what an approval covers (${lang})`, () => {
+    // the code was still red. `otea update --tell` says so now (cli/assistant-moments.test.ts): the
+    // text has it pass the change with that command.
+    it(`has a change of mind reach the worker with the command that says what to tell (${lang})`, () => {
       const rule =
         rolePrompt('assistant', lang, {})
           .split('\n')
           .find((line) => /^12\. /.test(line)) ?? '';
-      expect(rule).toMatch(
-        lang === 'es'
-          ? /se editó el ítem y se avisó a su trabajador, nunca que el trabajo mismo[\s\S]*mi aprobación era del pedido anterior/
-          : /the item was edited and its worker told, never that the work itself[\s\S]*my approval was of the earlier request/,
-      );
+      expect(rule).toContain('otea update <id>');
+      expect(rule).toContain('--tell "<');
     });
 
     it(`keeps a worker per board and a refiner for the Notes, launched with their texts (${lang})`, () => {
@@ -913,7 +968,8 @@ describe('the role prompts', () => {
           ? /la primera línea es la conclusión, en una frase \(nunca solo un saludo\); luego, como máximo 3 líneas cortas/
           : /the first line is the conclusion, in one sentence \(never a greeting alone\); then at most 3 short lines/,
       );
-      expect(text).toContain('`--file <');
+      // In the project's own temporary folder, never beside the person's files.
+      expect(text).toContain('`--file .otea/tmp/');
       expect(text).toMatch(
         lang === 'es'
           ? /pregunta para mí siempre trae de 2 a 4 opciones y dice cuál recomiendas/
@@ -1153,12 +1209,9 @@ describe('the role prompts', () => {
     });
 
     // Field study 5, V8: work integrated during an absence was never announced.
-    it(`has the assistant tell the person in one line what landed, and read an item before saying anyone works it (${lang})`, () => {
+    // What landed is told by its wake (app/assistant-wake-words.test.ts).
+    it(`has the assistant know that nobody works an item whose holder's session ended (${lang})`, () => {
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
-      expect(assistant).toContain('landed');
-      expect(assistant).toMatch(
-        lang === 'es' ? /desde mi último mensaje/ : /since my last message/,
-      );
       expect(assistant).toMatch(
         lang === 'es' ? /la sesión de quien lo tiene terminó/ : /its holder's session ended/,
       );
@@ -1258,16 +1311,16 @@ describe('the role prompts', () => {
     // Study cmp-rc21: work started without agreeing how the person would check it. The assistant's
     // «queued» reply carries the check lines it wrote, so they can be corrected at once, and offers
     // no figure it did not compute.
-    it(`has the assistant put the check lines in its queued reply and offer no figure it did not compute (${lang})`, () => {
+    // `otea create` says so once the item is made (cli/assistant-moments.test.ts): the text has it
+    // make the item from the message, which is what brings that line.
+    it(`has the assistant make a request's items from its message, and state no uncomputed number (${lang})`, () => {
       const assistant = rolePrompt('assistant', lang, { name: 'ana' });
       const rule = assistant.split('\n').find((line) => /^4\. /.test(line)) ?? '';
-      expect(rule).toMatch(
+      expect(rule).toContain('--from-message <');
+      expect(assistant).toMatch(
         lang === 'es'
-          ? /líneas de «Cómo lo valido» en ese texto/
-          : /check lines you wrote under «How I check it» in that text/,
-      );
-      expect(rule).toMatch(
-        lang === 'es' ? /ninguna cifra que no hayas calculado/ : /no figure you did not compute/,
+          ? /No des ningún número de mis datos que no hayas calculado/
+          : /State no number from my data that you did not compute/,
       );
     });
 
@@ -1444,20 +1497,14 @@ describe('the role prompts', () => {
       );
       // D-470e07: one decision is asked once, by whoever asked first.
       expect(assistant).toMatch(
-        es
-          ? /cuenta dos veces para mí y la respondo dos veces/
-          : /counts twice for me and I answer it twice/,
+        es ? /una segunda cuenta dos veces para mí/ : /counts twice for me and I answer it twice/,
       );
-      // D-5a1afe: a summary's cards match its count: a link the answer could not hang is said again.
-      expect(assistant).toMatch(
-        es
-          ? /se dijo sin su enlace \(viene de una nota\)/
-          : /said without its link \(it came from a note\)/,
-      );
+      // D-5a1afe: a link the answer could not hang is said by `say`'s own warning
+      // (app/conversation-thread.test.ts).
       // D-b3747c: an item that covers one set aside offers to drop the old one as covered.
       expect(assistant).toMatch(es ? /cubre uno que está aparte/ : /covers one that is set aside/);
       // D-6cd623: a card whose facts moved is withdrawn and asked again.
-      expect(assistant).toMatch(es ? /retírala/ : /withdraw the question/);
+      expect(assistant).toMatch(es ? /retírala/ : /your question names moved[^.]*withdraw it/);
       // D-fc75d6: it told me a question waited on CAM-1 right after I answered it (the card said
       // «Elegiste…»): a question counts as waiting only while pending lists it, read just before.
       expect(assistant).toMatch(

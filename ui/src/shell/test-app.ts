@@ -52,6 +52,7 @@ export function testApp(o: Partial<App> = {}): App {
     link: async () => undefined,
     unlink: async () => undefined,
     newItem: noop,
+    reloadProjects: noop,
     openActivity: noop,
     closeActivity: noop,
     openConnect: noop,

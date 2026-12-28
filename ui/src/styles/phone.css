@@ -1445,6 +1445,11 @@
   text-transform: none;
   text-align: right;
 }
+/* The note's age and who held the item since are long: under the label, not squeezed beside it. */
+.p-part[data-key="progress"] .p-lab {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 .p-text {
   margin: 8px 0 0;
   font: 400 17px / 1.45 var(--serif);

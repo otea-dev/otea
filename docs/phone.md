@@ -10,11 +10,21 @@ cd ~/code/web && otea serve      # Otea already runs on this computer: opens web
 cd ~/code/web && otea open       # the same, without trying to start anything
 ```
 
-- **One sign-in for all.** The browser signs in once (`otea serve` or `otea open` from any project); the session works in every project's page. The project menu at the top left and **All projects** open another project in the same window, never a new tab, and nothing turns read-only.
+- **One sign-in for all.** The browser signs in once (`otea serve` or `otea open` from any project); the session works in every project's page. The project menu at the top left, **Your turn, everywhere** and **Projects** open another project in the same window, never a new tab, and nothing turns read-only.
 - **One phone pairing for all.** Opening the local network, choosing Tailscale and pairing a phone are the computer's, not a project's: a paired phone and its home-screen shortcut open every project, and the shortcut opens the project you had open last. A paired device is yours: it sees all your projects, and revoking it (Settings › Phone, `otea devices revoke`) is what protects them.
-- **Ids repeat across projects**: each project numbers its own items, so `PED-1` exists in each. Views that span projects (All projects) show the project's name next to each id.
+- **Ids repeat across projects**: each project numbers its own items, so `PED-1` exists in each. Views that span projects (Your turn, everywhere) show the project's name next to each id.
 - **Agents are unchanged**: the CLI and the MCP server find the project from the folder they run in, with or without the server. The MCP server `otea connect` prints is pinned to the project (`otea mcp --project <id>`): an agent's MCP server that finds itself in another project's folder refuses to write there (exit 7, `forbidden`) and says which project it is pinned to.
 - The server keeps its own state in the Otea home: `ui-token` (the sign-in key), `machine.db` (paired devices, the browsers signed in, the phone transport, whether the local network is open, notification targets, the local projects it serves), `push-keys.json` and, while it runs, `serve.json`. On Linux the home also holds `boot.json` (when this boot started, as first read), so a process start reads the same after the clock is set. Agents in a separate Otea home (`OTEA_HOME=…`) get a server of their own; give it another port (`otea serve --port 4401`).
+
+### Your turn, everywhere
+
+With more than one project, **Your turn, everywhere** (in the sidebar, in **Panel** on a phone, and in the project menu) lists what waits for you in all of them, with the words, sections and numbers of each project's **Your turn**:
+
+- **One section per project**, which you can fold. A folded one says how many of each kind it holds and since when the oldest waits. **All together** reads them as one list, each row with its project. The device remembers which you chose and what you left open.
+- A project whose agents are held up (a question, stuck work) comes first, and the order stays while you look. Those with nothing for you are named in one line at the end; one that cannot be read says so.
+- **A question is answered in its row**, with **Undo**, in its own project. Anything else opens in its project, with a way back to the list where you left it.
+
+**Projects**, from that list or the project menu, shows each project, how it stands and who works there, adds a project and links to **Computer resources**.
 
 ## A phone: on the same network, or through Tailscale
 

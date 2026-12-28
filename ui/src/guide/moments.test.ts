@@ -116,6 +116,8 @@ describe('the direct connection', () => {
 const projectWith = (id: string, ...statuses: string[]) =>
   ({
     id,
+    waiting: [],
+    asking: [],
     agents: statuses.map((status, i) => ({ name: `a${i}`, status, holding: 1 })),
   }) as never;
 
@@ -698,6 +700,43 @@ describe('sending a comment', () => {
 
   it('comes after the start, never over it', () => {
     expect(report.due(of(true, { assistant: null }))).toBe(false);
+  });
+});
+
+describe('Te toca of every project', () => {
+  const moment = momentOf('everywhere');
+  const project = (id: string, waits: number) =>
+    ({ id, waiting: Array.from({ length: waits }, () => ({})), asking: [] }) as never;
+  const of = (projects: never[], route: { view: 'toca' | 'projects' } = { view: 'toca' }) =>
+    factsOf(testApp({ now: NOW, projects, route }));
+
+  it('is told once two projects have something that waits, not before nor on the list', () => {
+    expect(moment.due(of([project('a', 3), project('b', 0)]))).toBe(false);
+    const two = [project('a', 1), project('b', 1)];
+    expect(moment.due(of(two))).toBe(true);
+    expect(moment.due(of(two, { view: 'projects' }))).toBe(false);
+  });
+});
+
+describe('the progress note', () => {
+  const note = momentOf('progress');
+  const event = (id: number, type: string) => ({
+    id,
+    itemId: 'CAM-1',
+    type,
+    actor: { kind: 'agent' as const, name: 'quill' },
+    at: new Date(NOW).toISOString(),
+    data: { text: 'what is left' },
+  });
+  const item = { id: 'CAM-1', collection: 'Changes', lease: null, turn: 'agent' } as never;
+  const on = (feed: unknown[]) =>
+    facts({ all: [item], feed: feed as never, route: { view: 'toca', item: 'CAM-1' } });
+
+  it('is due on an open item whose note stands, and not once the item is handed on', () => {
+    expect(note.due(on([event(1, 'progress')]))).toBe(true);
+    expect(note.where(on([event(1, 'progress')]))).not.toBeNull();
+    expect(note.due(on([event(1, 'progress'), event(2, 'transitioned')]))).toBe(false);
+    expect(note.due(on([]))).toBe(false);
   });
 });
 

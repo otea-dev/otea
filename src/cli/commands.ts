@@ -155,6 +155,7 @@ import {
 } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
+import { forgetGuide, guidePrintedAt, noteGuidePrinted } from '../app/guide-told.ts';
 import { reviewSummary } from '../app/hand-in.ts';
 import { handoverOf } from '../app/handover.ts';
 import {
@@ -279,6 +280,7 @@ import {
   profileReminder,
   requireProfile,
 } from '../app/profile.ts';
+import { progressLine, progressOf, progressPrinted } from '../app/progress.ts';
 import {
   addPathToProject,
   excludeFromGit,
@@ -328,6 +330,7 @@ import { POLL_INTERVAL_MS, type Watched, type WatchOptions, watch } from '../app
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
 import {
   agentPrompt,
+  greetingLine,
   isPromptKind,
   isRole,
   PROMPT_KINDS,
@@ -388,8 +391,9 @@ import {
   takeSignInLink,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
-import { notePickup } from '../store/assistant.ts';
+import { notePickup, selectRoles } from '../store/assistant.ts';
 import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
+import { itemsMadeFrom } from '../store/conversation.ts';
 import { transaction } from '../store/database.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import {
@@ -407,6 +411,7 @@ import {
   saveStartedOne,
   selectEvidence,
   selectHarnessRows,
+  selectLeases,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -519,6 +524,7 @@ import {
   isFromAnotherSession,
   noteDeclaringHarness,
   provenanceOf,
+  readingSession,
   sessionBound,
   sessionVerdictOf,
 } from './session-guard.ts';
@@ -1720,22 +1726,34 @@ const create: Command = {
         assistantName(project.db) === actor.name
           ? styleHint(project, process.env, [item.id])
           : undefined;
+      // What the reply says about a request just made is said here, where it is written, so the
+      // assistant's text does not carry it at every turn (the program Otea holds is told below).
+      // Said whole at the first item of a message and short after it: each repeat is read again.
+      const again = turn !== undefined && itemsMadeFrom(project.db, turn).length > 1;
+      const reply =
+        message !== undefined && assistantName(project.db) === actor.name && !isDirect(project.db)
+          ? again
+            ? `\nReply once for all the items of message ${message}, after the last one, as said at its first.`
+            : `\nOnce every item of this message is made, say it, alone: otea say "<text>" --reply-to ${message} --request --links <ids> --as ${actor.name}. Put the «How I check it» lines you wrote in it, one per line, as they would run or check them, so they correct them before the work is done, with no figure you did not compute.`
+          : '';
       // By the time the program Otea holds has made its items, its text is far behind: what comes
       // next is said here, last, where it reads it. What it writes between commands does not reach
       // the person whole, so the answer comes at the end. Where it starts agents on its own, the
       // answer goes first and Otea hands it the start after; else it starts one before answering.
       const next =
         message !== undefined && assistantName(project.db) === actor.name && isDirect(project.db)
-          ? assistantAgents(project) === 'yes'
-            ? "\nNext, once every item of this message is made: start no agent now; after your last command write your whole answer and end your turn (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, nothing about an agent starting, then its '@otea' lines, with '@otea start <ids>' for the items an agent is to start on now (none for a note). Otea hands you the start right after."
-            : "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
+          ? again
+            ? "\nNext, after the last item of this message: write your whole answer last, with its '@otea' lines, as said at its first."
+            : assistantAgents(project) === 'yes'
+              ? "\nNext, once every item of this message is made: start no agent now; after your last command write your whole answer and end your turn (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, nothing about an agent starting, then its '@otea' lines, with '@otea start <ids>' for the items an agent is to start on now (none for a note). Otea hands you the start right after."
+              : "\nNext, once every item of this message is made: start an agent if one is to start, then write your whole answer last, after every command (what you write between commands does not reach the person): each item with its id and what it is, anything you joined or left out, a line to check each, whether an agent started, then its '@otea' lines."
           : '';
       return {
         data: {
           ...itemData(project, later ? getItem(project, item.id) : item),
           ...(filed ? { note: filed.ref } : {}),
         },
-        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}${next}`,
+        text: `${filed ? `${started}\nFiled ${filed.ref} under ${item.id}.${ordersToldText(filed)}` : started}${aside}${stays}${carried.map((warning) => `\nWarning: ${warning}`).join('')}${phone === undefined ? '' : `\n${phone}`}${styles === undefined ? '' : `\n${styles}`}${reply}${next}`,
       };
     });
   },
@@ -1985,6 +2003,7 @@ const show: Command = {
       const held = assistant ? undefined : handoverOf(project, shown.id, self);
       const heads = [
         ...(held ? [held.line] : []),
+        ...(shown.progress ? [progressLine(shown.progress, self)] : []),
         ...found.origin,
         ...found.warnings,
         ...(review ? [review.text] : []),
@@ -2018,7 +2037,11 @@ ${text}`;
           ...(mergeOnly ? { mergeOnly } : {}),
         },
         text: said,
-        theirs: [...found.printed, ...(held?.printed ?? [])],
+        theirs: [
+          ...found.printed,
+          ...(held?.printed ?? []),
+          ...(shown.progress ? [progressPrinted(shown.progress)] : []),
+        ],
       };
     });
   },
@@ -2114,7 +2137,24 @@ function draftFile(cwd: string, file: string, piped?: string): string {
   }
 }
 
-function handedInLines(id: string, submitted: Submitted): string[] {
+// What the assistant tells the person of the first board's draft, said where it hands it in, so its
+// text does not carry it at every turn (only while the project has no board of its own).
+function whereItWaits(project: Project, agent: string, id: string): string[] {
+  if (assistantName(project.db) !== agent || hasOwnBoards(project)) return [];
+  const say = isDirect(project.db)
+    ? `Write here what answers their yes, ending with @otea links ${id}`
+    : `Say it in one say that answers their yes and names the request (--reply-to <message id> --links ${id}): without both, Otea asks you for it again and they read it twice`;
+  return [
+    `Tell the person it waits in Your turn, on the computer or the phone: they open it and tap Publish (name Studio only if they ask to change it by hand; never paste its address as text). ${say}. Say that they publish it and the first item comes next (what they had asked for, or two or three ideas from the project as options), and offer to adjust it with a new draft if something does not fit.`,
+  ];
+}
+
+function handedInLines(
+  project: Project,
+  agent: string,
+  id: string,
+  submitted: Submitted,
+): string[] {
   return [
     `Handed in the board draft on ${id} (evidence ${submitted.evidence.id}); it is in Studio now, for the person to try and publish.`,
     ...(submitted.notes.length === 0
@@ -2123,6 +2163,7 @@ function handedInLines(id: string, submitted: Submitted): string[] {
     ...(submitted.problems.length === 0
       ? []
       : ['Still to fix, for it to be published:', ...submitted.problems.map((p) => `  ${p}`)]),
+    ...(submitted.problems.length === 0 ? whereItWaits(project, agent, id) : []),
   ];
 }
 
@@ -2182,7 +2223,7 @@ function proposeBoard(
     });
     const studio = studioLink(project, made.board.id);
     const lines = [
-      ...(made.submitted ? handedInLines(made.item, made.submitted) : []),
+      ...(made.submitted ? handedInLines(project, actor.name, made.item, made.submitted) : []),
       `The board "${name.trim()}" waits in Studio for the person to try and publish, on the Pedido ${made.item} you hold: ${studio}`,
       ...(made.others.length === 0
         ? []
@@ -2219,7 +2260,7 @@ function proposeChange(
     const name = made.board.draft?.definition.name ?? board;
     const studio = studioLink(project, made.board.id);
     const lines = [
-      ...(made.submitted ? handedInLines(made.item, made.submitted) : []),
+      ...(made.submitted ? handedInLines(project, actor.name, made.item, made.submitted) : []),
       `The change to the board "${name}" waits in Studio for the person to try and publish, on the Pedido ${made.item} you hold; the board works as it is until then: ${studio}`,
       ...(made.submitted ? [] : [handInText(made.item, actor.name)]),
     ];
@@ -2278,7 +2319,10 @@ const boardDraft: Command = {
       const text = draftFile(input.cwd, file, piped);
       const { actor, channel } = input;
       const submitted = submitAgentDraft(project, { id, text, actor, channel });
-      return { data: submitted, text: handedInLines(id, submitted).join('\n') };
+      return {
+        data: submitted,
+        text: handedInLines(project, actor.name, id, submitted).join('\n'),
+      };
     });
   },
 };
@@ -2407,14 +2451,32 @@ function waitingDraftsText(
   ].join('');
 }
 
+// What otea board says in place of the guide to the session it was printed to (app/guide-told.ts):
+// what it holds now, and how to read the guide again. Otea cannot see a session lose what it read,
+// so it says what it knows, when it printed it.
+function forItsReader(project: Project, name: string, printed: string): string {
+  const now = Date.now();
+  const held = selectLeases(project.db)
+    .filter(({ lease }) => lease.holder === name && Date.parse(lease.expiresAt) > now)
+    .map(({ id }) => id);
+  return [
+    ...(held.length === 0
+      ? []
+      : [`You hold ${held.join(', ')}: go on with it (otea next --as ${name}).`]),
+    `The guide was printed to this session at ${timeText(printed)}. If you no longer have it: otea board --full`,
+  ].join('\n');
+}
+
 const board: Command = {
   name: 'board',
   summary:
-    'Print what agents read about a board before acting: its own words for them and each step\'s instructions; without a name, the project\'s boards and how to read each. To propose a new board, otea board draft --new "<name>" --why "<what it is for>"; the person publishes it in Studio',
+    'What agents read about a board before acting: its words for them and each step; without a name, the project\'s boards. To propose one, otea board draft --new "<name>" --why "<what it is for>"; the person publishes it',
   args: ['name?'],
-  options: {},
-  execute: (input) => {
+  options: { full: { flag: true, about: 'with the guide' } },
+  execute: async (input) => {
     const [name = ''] = input.args;
+    const session =
+      name === '' && input.reader.kind === 'agent' ? await readingSession(input) : undefined;
     return withReader(input, (project) => {
       if (name !== '') {
         const guide = boardGuide(project, name);
@@ -2423,7 +2485,7 @@ const board: Command = {
       const boards = guideIndex(project);
       const index =
         boards.length === 0
-          ? 'No boards yet: first agree how to work here with the person (rule 11), who may also make one in Studio.'
+          ? 'No boards yet: first agree how to work here with the person (otea board draft proposes one), who may also make one in Studio.'
           : [
               'Read the board you work in before acting:',
               indent(
@@ -2442,9 +2504,21 @@ const board: Command = {
           ? []
           : pendingOf(project, undefined, { blocks: false }).entries.map(({ ref }) => ref),
       );
+      const said = `${index}${waitingDraftsText(waiting, inYourTurn)}`;
+      const { reader } = input;
+      const printed =
+        session === undefined || input.flag('full')
+          ? undefined
+          : guidePrintedAt(project.dataDir, reader.name, session);
+      if (session !== undefined && printed === undefined) {
+        noteGuidePrinted(project.dataDir, reader.name, session, new Date().toISOString());
+      }
       return {
         data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting.map(draftLabel) }) },
-        text: withAgentGuide(`${index}${waitingDraftsText(waiting, inYourTurn)}`),
+        text:
+          printed === undefined
+            ? withAgentGuide(said)
+            : `${said}\n${forItsReader(project, reader.name, printed)}`,
       };
     });
   },
@@ -2552,6 +2626,9 @@ const next: Command = {
         claim && answer.item !== null
           ? handoverOf(project, answer.item, actor.name, { since })
           : undefined;
+      // What the last holder left of what it tried and what is left, in its words.
+      const progress =
+        claim && answer.item !== null ? progressOf(project.db, answer.item) : undefined;
       // What the person marked on the item's pictures, with a path to open each.
       const marked = (offered ? selectEvidence(project.db, offered.id) : []).flatMap((entry) => {
         if (!entry.marks) return [];
@@ -2567,6 +2644,7 @@ const next: Command = {
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
         ...(held ? [held.line] : []),
+        ...(progress ? [progressLine(progress, actor.name)] : []),
         ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
@@ -2590,10 +2668,15 @@ const next: Command = {
           profile: profileView(profile),
           ...(fromMessages.length === 0 ? {} : { fromMessages }),
           ...(held ? { handover: held.handover } : {}),
+          ...(progress ? { progress } : {}),
           ...(marked.length === 0 ? {} : { marked }),
         },
         text,
-        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
+        theirs: [
+          ...(asked?.printed ?? []),
+          ...(held?.printed ?? []),
+          ...(progress ? [progressPrinted(progress)] : []),
+        ],
       };
     });
     // What it claims, it does in a session whose process Otea notes (H2).
@@ -4469,6 +4552,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
         ...(styles ? [styles] : []),
         assistantWaitAgainLine(me, input.channel),
       ].join('\n'),
+      ...(carried.theirs === undefined ? {} : { theirs: carried.theirs }),
     };
     // Released however it ends: a refusal (not the assistant) must not wait out the early listing.
   }).finally(() => owner.release());
@@ -4933,28 +5017,35 @@ const claim: Command = {
       const shared = sharedCheckoutLine(project, input, id);
       const remote = remoteAddedNotice(project, input.cwd, { item: item.id, as: actor.name });
       const held = handoverOf(project, item.id, actor.name, { since });
+      const progress = progressOf(project.db, item.id);
       // What the person asked, in their words, for the agent that now holds it (as next says).
       const askedAs = askedFor(project, actor, item, input.channel);
       const asked =
         typeof askedAs === 'object'
           ? askedLine(project, item.id, turnsOfItem(project, item.id), askedAs)
           : undefined;
-      const lines = [claimed.text, over, held?.line, asked?.line, shared, remote].filter(
+      const left = progress === undefined ? undefined : progressLine(progress, actor.name);
+      const lines = [claimed.text, over, held?.line, left, asked?.line, shared, remote].filter(
         (line) => line !== undefined,
       );
       const text = lines.join('\n');
       // The notices ride in data.text, as next's do, so they survive --json (a program reads data).
-      const noticed = over || held || asked?.line || shared || remote ? { text } : {};
+      const noticed = over || held || left || asked?.line || shared || remote ? { text } : {};
       return {
         data: {
           ...(claimed.data as object),
           ...(item.tookOver ? { tookOver: item.tookOver } : {}),
           ...(held ? { handover: held.handover } : {}),
+          ...(progress ? { progress } : {}),
           ...(asked?.line ? { fromMessages: asked.turns } : {}),
           ...noticed,
         },
         text,
-        theirs: [...(asked?.printed ?? []), ...(held?.printed ?? [])],
+        theirs: [
+          ...(asked?.printed ?? []),
+          ...(held?.printed ?? []),
+          ...(progress ? [progressPrinted(progress)] : []),
+        ],
       };
     });
     // A worker that asks for a short lease asks for it to run out: its session is not noted as the
@@ -5160,6 +5251,8 @@ function declareFromOptions(
   if (declaredModel === undefined || declaredEffort === undefined) {
     throw new UsageError('Declare both --model <id> and --effort <level> the first time');
   }
+  // A name that declares itself may be a new session: it gets the guide again (app/guide-told.ts).
+  forgetGuide(project.dataDir, actor.name);
   return declareProfile(project.db, {
     agent: actor.name,
     channel,
@@ -5243,22 +5336,29 @@ function profileText(
     : `${line}; not confirmed in this session: declare it again with ${profileCommand(agent, channel)}`;
 }
 
+// What heartbeat and release take: the holder's progress note (app/progress.ts).
+const PROGRESS_NOTE = {
+  note: { placeholder: 'tried; left' },
+} as const;
+
 const heartbeat: Command = {
   name: 'heartbeat',
   summary:
-    'Extend the lease you hold on an item (default --ttl 15m from now); --ttl 45m --doing "<what>" says a long step goes on',
+    'Extend the lease you hold on an item (default --ttl 15m from now); --ttl 45m --doing "<what>" says a long step goes on; --note for who takes over',
   args: ['id'],
-  options: { ...TTL, doing: { placeholder: 'what you do' } },
+  options: { ...TTL, doing: { placeholder: 'what you do' }, ...PROGRESS_NOTE },
   execute: (input) => {
     const [id = ''] = input.args;
     const { actor, option } = input;
     const ttl = ttlFrom(option('ttl'));
     const doing = option('doing');
+    const note = option('note');
     const lease = {
       id,
       actor,
       ...(ttl === undefined ? {} : { ttlMs: ttl }),
       ...(doing === undefined ? {} : { doing }),
+      ...(note === undefined ? {} : { note }),
     };
     const done = withAgent(input, (project) => {
       const item = heartbeatItem(project, lease);
@@ -5267,8 +5367,9 @@ const heartbeat: Command = {
       const held = item.notice
         ? Date.parse(item.notice.until) - Date.parse(item.notice.at)
         : undefined;
+      // Only for the notice this call set: a note keeps an earlier one, whatever its time was.
       const cut =
-        item.notice && ttl !== undefined && held !== undefined && held < ttl
+        doing?.trim() && item.notice && ttl !== undefined && held !== undefined && held < ttl
           ? `\nOtea does not know your session, so the notice holds ${Math.round(held / 60_000)} min: report again before then.`
           : '';
       const said = item.notice ? `\n${noticeLabel(actor.name, item.notice)}${cut}` : '';
@@ -5610,6 +5711,7 @@ const release: Command = {
     later: { flag: true },
     quote: { placeholder: "the person's words" },
     'from-message': { placeholder: 'id' },
+    ...PROGRESS_NOTE,
   },
   execute: (input) => {
     const [id = ''] = input.args;
@@ -5617,6 +5719,7 @@ const release: Command = {
     const later = input.flag('later');
     const quote = input.option('quote');
     const fromMessage = input.option('from-message');
+    const note = input.option('note');
     if (quote !== undefined && !later) throw new UsageError('--quote goes with --later');
     if (fromMessage !== undefined && !later) {
       throw new UsageError('--from-message goes with --later');
@@ -5636,6 +5739,7 @@ const release: Command = {
         actor,
         later,
         ...(quote === undefined ? {} : { quote }),
+        ...(note === undefined ? {} : { note }),
       });
       const released = itemResult(project, item);
       if (!later) return released;
@@ -5689,9 +5793,13 @@ const update: Command = {
     const changes = { id, fields, actor, ...(title === undefined ? {} : { title }) };
     return withAgent(input, (project) => {
       refuseAttachedParts(project, id, Object.keys(fields), input);
-      if (tell !== undefined)
-        return itemResult(project, updateAndTell(project, { ...changes, tell }));
-      return itemResult(project, updateItem(project, changes));
+      if (tell === undefined) return itemResult(project, updateItem(project, changes));
+      const result = itemResult(project, updateAndTell(project, { ...changes, tell }));
+      // What to tell the person, said when it is true (the assistant's text does not carry it).
+      return {
+        ...result,
+        text: `${result.text}\nIts worker is told and answers before it hands off. Tell the person the item was edited and its worker told, never that the work itself changed before it is handed in; if they had approved it, say their approval was of the earlier request and it comes back to their review.`,
+      };
     });
   },
 };
@@ -7547,6 +7655,16 @@ const conversation: Command = {
           };
         }),
       }));
+      // The first session greets before anything is said (on a project with boards: without, its
+      // onboarding does). Said here, so the assistant's text does not carry it at every turn.
+      const greet =
+        !spoke &&
+        !isDirect(project.db) &&
+        since === undefined &&
+        topic === undefined &&
+        read.messages.length === 0 &&
+        assistantName(project.db) === actor.name &&
+        hasOwnBoards(project);
       return {
         data: { ...rest, messages },
         text: [
@@ -7554,6 +7672,7 @@ const conversation: Command = {
             howTo: !spoke,
             direct: isDirect(project.db),
           }),
+          ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
         // The messages are read for the person once their words are out, not before.

@@ -1,4 +1,5 @@
 import type { ItemView } from '../app/items.ts';
+import { progressLine } from '../app/progress.ts';
 import type { RelatedItem } from '../app/relations.ts';
 import type { ItemNote } from '../core/board/notes.ts';
 import { decisionsOf, type ItemQuestion, openQuestion } from '../core/board/questions.ts';
@@ -138,6 +139,7 @@ export function formatItemState(item: ItemView, found: ItemWarnings, look: State
     ...(item.lease ? [leaseLabel(item.lease)] : []),
     ...(item.lease && item.notice ? [noticeLabel(item.lease.holder, item.notice)] : []),
     ...(item.lease && item.quiet ? [quietLabel(item.lease.holder, item.quiet)] : []),
+    ...(item.progress ? [progressLine(item.progress)] : []),
     ...(item.waitingOn
       ? [
           `waiting on ${item.waitingOn.who} since ${timeText(item.waitingOn.at)}: the person marked it, it is no wait of theirs until they take it back (do not remind them of it)`,

@@ -45,7 +45,8 @@ export function rowOf(id: string | null | undefined): HTMLElement | null {
 export function listOrder(): string[] {
   const v = curView();
   if (!v) return [];
-  const sel = '.lanes > .row:not(.ghost):not(.inert), .cards > .card:not(.ghost)';
+  // `.away`: a row that opens no item beside this list (another project's, or no item at all).
+  const sel = '.lanes > .row:not(.ghost):not(.inert):not(.away), .cards > .card:not(.ghost)';
   return [...v.querySelectorAll<HTMLElement>(sel)]
     .filter(notGhost)
     .map((r) => r.dataset.k ?? '')

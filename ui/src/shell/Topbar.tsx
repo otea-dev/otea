@@ -29,6 +29,7 @@ import { monogramOf } from '../place-icons.ts';
 import { type Agent, statusWord } from '../presence.ts';
 import { addProject } from '../projects/dialogs.ts';
 import { waitingElsewhere } from '../projects.ts';
+import type { ViewRoute } from '../selection.ts';
 import { isMac } from '../version.ts';
 import {
   type AgentRow,
@@ -106,10 +107,12 @@ type ProjectMenuProps = {
 // the project's settings and how to start another.
 export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuProps) {
   const app = useApp();
-  const away = (view: 'projects' | 'settings') => {
+  const away = (to: ViewRoute) => {
     onClose();
-    app.go({ view });
+    app.go(to);
   };
+  // With one project there is nothing to see together: its projects page only.
+  const many = rows.length > 1;
   const waits = (n: number) =>
     n > 0 ? (
       <span className="pw">
@@ -121,15 +124,33 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
     );
   return (
     <>
-      <button type="button" className="prow" data-i="" onClick={() => away('projects')}>
+      {many ? (
+        <button type="button" className="prow" data-i="" onClick={() => away({ view: 'projects' })}>
+          <span className="tile lg">
+            <Icon name="inbox" />
+          </span>
+          <span>
+            <span className="pn">{t('rail.everywhere')}</span>
+            <span className="pl">{t('shell.allProjectsLine')}</span>
+          </span>
+          {waits(total)}
+          <span />
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="prow"
+        data-i=""
+        onClick={() => away({ view: 'projects', list: true })}
+      >
         <span className="tile lg">
-          <Icon name="inbox" />
+          <Icon name="side" />
         </span>
         <span>
           <span className="pn">{t('rail.projects')}</span>
-          <span className="pl">{t('shell.allProjectsLine')}</span>
+          <span className="pl">{t('shell.projectsLine')}</span>
         </span>
-        {waits(total)}
+        <span />
         <span />
       </button>
       <MenuLabel aside={<span>{rows.length}</span>}>{t('shell.projects')}</MenuLabel>
@@ -205,7 +226,7 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
         {app.phone ? (
           <span>{t('prj.deskOnly')}</span>
         ) : (
-          <button type="button" onClick={() => away('settings')}>
+          <button type="button" onClick={() => away({ view: 'settings' })}>
             {t('shell.settingsOf', { project })}
           </button>
         )}

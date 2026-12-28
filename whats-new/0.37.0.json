@@ -1,0 +1,40 @@
+{
+  "version": "0.37.0",
+  "date": "2026-12-29",
+  "en": {
+    "title": "Your turn, in all your projects",
+    "news": [
+      {
+        "title": "Everything in one place",
+        "text": "With more than one project, Your turn, everywhere lists what waits for you in all of them, with the same sections and numbers as each project's Your turn. Read it by project or all together."
+      },
+      {
+        "title": "Answer without leaving",
+        "text": "A question is answered in its row, with Undo, in its own project. Anything else opens where it is, with a way back to the list."
+      },
+      {
+        "title": "Projects, apart",
+        "text": "Projects shows how each one stands and who works there, and is where you add one."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Te toca, en todos tus proyectos",
+    "news": [
+      {
+        "title": "Todo en un lugar",
+        "text": "Con más de un proyecto, Te toca, en todos junta lo que te toca en todos, con las mismas secciones y números que el Te toca de cada uno. Léelo por proyecto o todo junto."
+      },
+      {
+        "title": "Responde sin salir",
+        "text": "Una pregunta se responde en su fila, con Deshacer, en su propio proyecto. Lo demás se abre donde está, con un camino de vuelta a la lista."
+      },
+      {
+        "title": "Los proyectos, aparte",
+        "text": "Proyectos muestra cómo está cada uno y quién trabaja en él, y es donde agregas uno."
+      }
+    ],
+    "fixes": []
+  }
+}

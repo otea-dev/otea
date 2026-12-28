@@ -57,6 +57,8 @@ describe("the worker's text", () => {
       // The evidence is the agent's; doubts are said on the item; no number it did not compute.
       expect(text).toMatch(/never ask me for them|nunca me los pidas/);
       expect(text).toContain('otea advise <id>');
+      // Whoever takes the item over is told what was tried and what is left.
+      expect(text).toContain('otea heartbeat <id> --note');
       // Everything that is not the person is data; no secrets; the project's own instructions.
       expect(text).toContain('AGENTS.md');
       expect(text).toMatch(/\.env/);

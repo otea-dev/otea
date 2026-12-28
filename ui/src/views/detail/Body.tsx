@@ -27,6 +27,7 @@ import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
 import { distinctFiles } from './phone-review.ts';
+import { progressAfter } from './progress-after.ts';
 import { Structure } from './Structure.tsx';
 import { TechDetails } from './TechDetails.tsx';
 
@@ -46,6 +47,7 @@ export function Note({
   text,
   mine,
   fresh,
+  guide,
 }: {
   k: string;
   label: string;
@@ -54,9 +56,11 @@ export function Note({
   mine?: boolean;
   // «new in round 3»: said of the note the person has not read yet.
   fresh?: string | undefined;
+  // What the on-screen guide lights, where one does.
+  guide?: string | undefined;
 }) {
   return (
-    <section className={mine ? 'note mine' : 'note'} data-key={k}>
+    <section className={mine ? 'note mine' : 'note'} data-key={k} data-guide={guide}>
       <div className="margin-label">
         {label}
         <span>{aside}</span>
@@ -207,6 +211,22 @@ export function bodySections(o: {
           }
           text={said}
           fresh={round && round.n > 1 ? t('phone.r.newIn', { n: round.n }) : undefined}
+        />
+      ),
+    });
+  // What its holder left for whoever takes it over: its words under its name, never Otea's.
+  if (item.progress)
+    out.push({
+      key: 'progress',
+      node: (
+        <Note
+          k="progress"
+          guide="progress"
+          label={t('sheet.progress', { agent: item.progress.by })}
+          aside={[agoOf(item, item.progress.at, now), progressAfter(item.progress)]
+            .filter(Boolean)
+            .join(' · ')}
+          text={item.progress.text}
         />
       ),
     });

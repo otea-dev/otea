@@ -193,6 +193,8 @@ describe('approving an item that overlaps one still to land', () => {
     const waiting = pendingText(pendingOf(ctx, now, { blocks: true }));
     expect(waiting).toContain(`${second} approved, waits for ${first} to land first`);
     expect(waiting).not.toContain('came back after approval');
+    // The assistant's text no longer says this: this line does.
+    expect(waiting).toContain('It is no conflict and no return');
 
     lands(first);
     takeBack(second);

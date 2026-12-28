@@ -1,13 +1,11 @@
 import type { AgentStatus } from '../../src/core/agent-status.ts';
 import { projectPage } from './base.ts';
+import { listOf, t } from './i18n/i18n.ts';
 import { hashFor } from './selection.ts';
-import type { ProjectOverview, WaitingItem } from './types.ts';
+import type { ProjectAgent, ProjectOverview, WaitingItem } from './types.ts';
 
 // An agent in one of the projects, with the server's status for it there (core/agent-status.ts).
-export type AcrossAgent = {
-  name: string;
-  status: AgentStatus;
-  holding: number;
+export type AcrossAgent = ProjectAgent & {
   project: Pick<ProjectOverview, 'id' | 'name' | 'current'>;
 };
 
@@ -23,9 +21,7 @@ export function agentsAcross(projects: readonly ProjectOverview[]): AcrossAgent[
     .filter((project) => project.unavailable === undefined)
     .flatMap((project) =>
       (project.agents ?? []).map((agent) => ({
-        name: agent.name,
-        status: agent.status,
-        holding: agent.holding,
+        ...agent,
         project: { id: project.id, name: project.name, current: project.current },
       })),
     )
@@ -42,34 +38,6 @@ export function agentsAcross(projects: readonly ProjectOverview[]): AcrossAgent[
 export const waitingIn = (project: Pick<ProjectOverview, 'waiting' | 'asking'>): number =>
   project.waiting.length + (project.asking?.length ?? 0);
 
-// What the projects inbox shows: the projects with something waiting for you, in the registry's
-// order, and what stays out of it (items with agents, projects with nothing open).
-export type Inbox = {
-  waiting: number;
-  groups: ProjectOverview[];
-  withAgents: number;
-  // The projects that hold the items with agents.
-  agentProjects: string[];
-  // The projects with nothing open at all.
-  idle: string[];
-  // The projects whose items could not be read.
-  unavailable: ProjectOverview[];
-};
-
-export function inboxOf(projects: readonly ProjectOverview[]): Inbox {
-  const readable = projects.filter((project) => project.unavailable === undefined);
-  const groups = readable.filter((project) => waitingIn(project) > 0);
-  const agents = readable.filter((project) => project.withAgents > 0);
-  return {
-    waiting: groups.reduce((sum, project) => sum + waitingIn(project), 0),
-    groups,
-    withAgents: agents.reduce((sum, project) => sum + project.withAgents, 0),
-    agentProjects: agents.map((project) => project.name),
-    idle: readable.filter((project) => project.open === 0).map((project) => project.name),
-    unavailable: projects.filter((project) => project.unavailable !== undefined),
-  };
-}
-
 // What waits for you outside the project this server serves: for a line beside the switcher.
 export function waitingElsewhere(projects: readonly ProjectOverview[]): {
   count: number;
@@ -80,6 +48,14 @@ export function waitingElsewhere(projects: readonly ProjectOverview[]): {
     count: others.reduce((sum, project) => sum + waitingIn(project), 0),
     projects: others.length,
   };
+}
+
+// The projects no number of every one can count, said beside that number; none when all were read.
+export function leftOutOf(projects: readonly ProjectOverview[]): string | undefined {
+  const unread = projects.filter((project) => project.unavailable !== undefined);
+  if (unread.length === 0) return undefined;
+  const names = listOf(unread.map((project) => project.name));
+  return t('all.unread', { count: unread.length, projects: names });
 }
 
 // Where a row of the inbox leads: the item, here or on its project's page of this same server.

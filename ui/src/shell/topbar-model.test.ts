@@ -69,7 +69,7 @@ describe('the project menu’s rows', () => {
     expect(rows[0]).toMatchObject({
       id: 'hm',
       current: true,
-      line: '3 te esperan',
+      line: '3 te tocan',
       waiting: 3,
       inert: false,
     });
@@ -86,7 +86,7 @@ describe('the project menu’s rows', () => {
     const { rows } = projectRows(here, [overview({ id: 'mirefall', waiting: waiting(2) })], 0);
     expect(rows.find((r) => r.id === 'mirefall')).toMatchObject({
       href: '/p/mirefall/#/',
-      line: '2 wait for you',
+      line: '2 on your turn',
       where: '/repos/mirefall',
       waiting: 2,
       inert: false,
@@ -123,7 +123,7 @@ describe('the project menu’s rows', () => {
       0,
     );
     expect(rows.find((r) => r.id === 'busy')?.line).toBe(
-      '2 te esperan · 2 trabajando · 1 sin noticias',
+      '2 te tocan · 2 trabajando · 1 sin noticias',
     );
     // An away agent (it left an item stuck) says «ausente», apart from «sin señal».
     const away = projectRows(
@@ -138,8 +138,8 @@ describe('the project menu’s rows', () => {
     ).rows.find((r) => r.id === 'gone');
     expect(away?.line).toBe('1 sin noticias · 1 ausente');
     // Listening is not at work: nothing to report; an older server that sends no agents is the same.
-    expect(rows.find((r) => r.id === 'calm')?.line).toBe('nada te espera');
-    expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te espera');
+    expect(rows.find((r) => r.id === 'calm')?.line).toBe('nada te toca');
+    expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te toca');
   });
 
   it('keeps a project it cannot read inert, saying so', () => {
@@ -177,8 +177,8 @@ describe('the project menu’s rows', () => {
       0,
       true,
     );
-    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('2 te esperan');
-    expect(rows.find((r) => r.id === 'quiet')?.line).toBe('nada te espera');
+    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('2 te tocan');
+    expect(rows.find((r) => r.id === 'quiet')?.line).toBe('nada te toca');
     expect(rows.map((r) => r.line).join(' ')).not.toContain('/repos/');
   });
 
@@ -211,7 +211,7 @@ describe('the Elsewhere line', () => {
       overview({ id: 'b', waiting: waiting(1) }),
       overview({ id: 'c' }),
     ]);
-    expect(line).toBe('3 más te esperan en 2 proyectos');
+    expect(line).toBe('3 más te tocan en 2 proyectos');
   });
 
   it('says nothing while nothing waits elsewhere', () => {

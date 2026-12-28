@@ -58,6 +58,12 @@ export const GUIDE_MOMENTS = [
   // «Enviar comentario» (app/reports.ts), for who has an invitation only: nobody else is told it
   // or finds it on the guide's page (ui/src/guide).
   { id: 'report', group: 'news', version: '0.36.0', rests: 'later' },
+  // «Te toca» of every project (#/projects): told the first time two projects have something that
+  // waits for the person.
+  { id: 'everywhere', group: 'news', version: '0.37.0', rests: 'later' },
+  // The progress note an agent leaves on an item (app/progress.ts): told on the first item opened
+  // that has one.
+  { id: 'progress', group: 'news', version: '0.38.0', rests: 'later' },
   // The rounds of an item as tabs on the computer's page, as on the phone: for who knew them before.
   { id: 'rounds', group: 'news', version: '0.39.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];

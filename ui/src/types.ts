@@ -16,7 +16,10 @@ import type { Layout } from '../../src/core/modules.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
 import type { FieldRequirement, Labels } from '../../src/core/preset.ts';
+import type { ProgressNote } from '../../src/core/progress.ts';
 import type { ChildrenSummary, RelationRef, RelationView } from '../../src/core/relations.ts';
+import type { AskedEntry, ProjectStarting } from '../../src/server/projects.ts';
+import type { FeedEvent } from './activity.ts';
 import type { AgentProfile } from './presence.ts';
 
 // Relation kinds and how they read from either item, from the core. Type-only.
@@ -280,6 +283,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   altered?: { id: number; filename: string }[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
+  // What its holder said it tried and what is left, until the item changes step: the agent's words.
+  progress?: ProgressNote;
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).
   checks?: ChecksView;
   // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).
@@ -473,11 +478,20 @@ export type ProjectPath = { path: string; kind: PathKind; missing: boolean };
 
 // An item waiting for you in some project, with its type's icon there.
 // `stateName`: the step it is on in words, as its project names it (Refinar (en revisión)).
-// `waitsAs`: what it asks of you, as that project's server read it (absent from an older server).
+// `waitsAs` and `since`: what it asks of you and since when, as that project's server read it
+// (src/server/projects.ts). The rest is what a Te toca row of a project whose boards and history
+// this page does not hold says it with: its type's words and moves, whether it is on a published
+// board and where its step leads, the assistant's card on it and its own history.
 export type WaitingItem = Item & {
   icon?: string;
   stateName?: string;
   waitsAs?: 'question' | 'review' | 'step' | 'stuck';
+  since?: string | null;
+  typeView?: TypeView;
+  onBoard?: boolean;
+  leadsTo?: string;
+  card?: PendingEntry['card'];
+  moves?: FeedEvent[];
 };
 
 // A project on this machine, as the projects inbox reads it (GET /api/projects).
@@ -490,8 +504,13 @@ export type ProjectOverview = {
   paths: ProjectPath[];
   waiting: WaitingItem[];
   // What waits for you there that is no item: a question on a Bandeja note, the assistant's own,
-  // what agents escalated while it is away (absent from an older server).
-  asking?: PendingEntry[];
+  // what agents escalated while it is away (absent from an older server). `aboutTitle`: the title
+  // of the item a question is about.
+  asking?: AskedEntry[];
+  // With a board with no worker: what says who starts its workers there.
+  starting?: ProjectStarting;
+  // Notices of agents you did not start, apart in its Te toca: in no count.
+  strangers?: number;
   withAgents: number;
   // The agents there that are not away, with the server's status for each (absent from an older
   // server).
@@ -500,7 +519,12 @@ export type ProjectOverview = {
   unavailable?: string;
 };
 
-export type ProjectAgent = { name: string; status: AgentStatus; holding: number };
+export type ProjectAgent = {
+  name: string;
+  status: AgentStatus;
+  holding: number;
+  noNews?: true;
+};
 
 export type GateKind = 'hard' | 'soft';
 

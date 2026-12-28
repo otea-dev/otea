@@ -269,7 +269,11 @@ export function AskBody({
   dismiss,
   reverts,
   send,
+  elsewhere,
 }: {
+  // A question of another project, answered from Te toca of every project: its draft is kept as
+  // that project's, and what is said of its answer names it.
+  elsewhere?: { id: string; name: string };
   by: string;
   // What it is about: the item's id, the entry's.
   about: string;
@@ -309,8 +313,15 @@ export function AskBody({
   const app = useApp();
   // The words not sent yet are kept on this browser, so a page that loads again opens the box as it
   // was left (D-aceba0): which option they explain, and what was written.
-  const project = app.project?.id ?? '';
+  const project = elsewhere?.id ?? app.project?.id ?? '';
   const askAt = askDraftKeyOf(project, about, text);
+  const named = (words: string) => (elsewhere ? `${elsewhere.name} · ${words}` : words);
+  const failKey = elsewhere ? `answer:${elsewhere.id}` : 'answer';
+  const failed = (error: unknown) =>
+    toast({
+      msg: named(error instanceof Error ? error.message : String(error)),
+      fail: failKey,
+    });
   const [kept] = useState(() => readAskDraft(draftStore(), askAt));
   const [free, setFree] = useState<string | null>(kept?.words ?? null);
   // Writing an answer of your own on a phone: its box stands over the keyboard, as the one at the foot.
@@ -350,20 +361,16 @@ export function AskBody({
     const putBack = moves ? reverts?.() : undefined;
     go.then(
       () => {
-        cleared('answer');
+        cleared(failKey);
         setSaid(shown);
         if (moves) {
           if (putBack === undefined) return;
           toast({
-            msg: shortSaid(shown, 44),
+            msg: named(shortSaid(shown, 44)),
             undo: () =>
               void putBack().then(
                 () => setSaid(t('hablar.ask.undone', { item: action?.item ?? about })),
-                (error: unknown) =>
-                  toast({
-                    msg: error instanceof Error ? error.message : String(error),
-                    fail: 'answer',
-                  }),
+                failed,
               ),
           });
           return;
@@ -371,26 +378,19 @@ export function AskBody({
         if (retract === undefined || action || ('option' in given && later.includes(given.option)))
           return;
         toast({
-          msg: shortSaid(shown, 44),
+          msg: named(shortSaid(shown, 44)),
           undo: () =>
-            void retract().then(
-              () => {
-                setSaid(null);
-                setBusy(false);
-                setFree(null);
-                setPicked(null);
-              },
-              (error: unknown) =>
-                toast({
-                  msg: error instanceof Error ? error.message : String(error),
-                  fail: 'answer',
-                }),
-            ),
+            void retract().then(() => {
+              setSaid(null);
+              setBusy(false);
+              setFree(null);
+              setPicked(null);
+            }, failed),
         });
       },
       (error: unknown) => {
         setBusy(false);
-        toast({ msg: error instanceof Error ? error.message : String(error), fail: 'answer' });
+        failed(error);
       },
     );
   };

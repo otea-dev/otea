@@ -108,6 +108,8 @@ export type LoadedData = {
   feedLoaded: boolean;
   studioWrites: number;
   studioChanged(): void;
+  // Every project read again now: something was done in one that is not on this server's stream.
+  reloadProjects(): void;
 };
 
 const ready = <T>(r: Remote<T>): T | undefined => (r.status === 'ready' ? r.value : undefined);
@@ -273,7 +275,13 @@ export function useAppData(): LoadedData {
   // Other projects are not on this server's stream: read again as this one changes, and on the beat.
   // The read looks at every project (its items, its agents), so a burst of changes asks once.
   const projectsVersion = useThrottled(version, PROJECTS_READ_MS);
-  const projects = useRemote(fetchProjects, projectsVersion * 1000 + beat, connection);
+  const [projectsAsked, setProjectsAsked] = useState(0);
+  const reloadProjects = useCallback(() => setProjectsAsked((n) => n + 1), []);
+  const projects = useRemote(
+    fetchProjects,
+    projectsVersion * 1000 + beat + projectsAsked * 1_000_000_000,
+    connection,
+  );
   const agents = useAgents(version, presence, connection);
   // An assistant gone offline sends presence, not a change: both read it again (both only grow).
   // A burst of changes (an agent at work writes often) reads it once per window, the last one.
@@ -347,6 +355,7 @@ export function useAppData(): LoadedData {
     feedLoaded: feed.loaded,
     studioWrites,
     studioChanged,
+    reloadProjects,
   };
   const p = ready(project);
   if (p) data.project = p;
