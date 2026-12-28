@@ -136,6 +136,30 @@ describe('the view', () => {
     expect(html).not.toContain('Sin nada que te toque');
   });
 
+  it('names the item an assistant’s question is about, here and in another project', () => {
+    setLanguage('es');
+    const about = (id: string, aboutTitle: string) => ({
+      kind: 'assistant' as const,
+      ref: '23',
+      about: id,
+      aboutTitle,
+      title: 'Shall I?',
+      text: 'Shall I?',
+      since: ago(30),
+    });
+    const html = render([
+      project('game', { asking: [about('CAM-3', 'Turtle')] }),
+      project('shop', { current: true, asking: [about('PED-9', 'Lantern')] }),
+    ]);
+    for (const [id, title] of [
+      ['CAM-3', 'Turtle'],
+      ['PED-9', 'Lantern'],
+    ]) {
+      expect(html).toContain(`>${id}<`);
+      expect(html).toContain(`› ${title}`);
+    }
+  });
+
   it('lists what is no item with its project’s words, never another project’s command', () => {
     setLanguage('es');
     const html = render([

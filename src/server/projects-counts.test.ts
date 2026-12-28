@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
+import { declareAssistant } from '../app/assistant.ts';
 import { addCollection } from '../app/collections.ts';
+import { sayAsAssistant } from '../app/conversation.ts';
 import { createItem, moveItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { pendingOf } from '../app/pending.ts';
@@ -144,6 +146,27 @@ describe('what a row of another project says of an item that waits', () => {
       actor: bot,
     });
     expect(row(review)?.enteredAt).toBe('2026-01-01T11:01:00.000Z');
+  });
+});
+
+// The page of all projects holds no items but the waiting ones: the title of the item a question
+// is about travels with the question, so its row names it as the project's Te toca does.
+describe('an assistant question about an item', () => {
+  it('carries the title of the item, waiting or not', () => {
+    const project = memoryProject();
+    addCollection(project, { name: 'tasks' });
+    const { id } = createItem(project, {
+      collection: 'tasks',
+      title: 'Turtle',
+      fields: { description: 'x' },
+      actor: bot,
+    });
+    declareAssistant(project.db, 'sol');
+    sayAsAssistant(project, { agent: 'sol', text: `${id}: hand it on?`, options: ['Yes', 'No'] });
+
+    expect(countsOf(project).asking).toMatchObject([
+      { kind: 'assistant', about: id, aboutTitle: 'Turtle' },
+    ]);
   });
 });
 
