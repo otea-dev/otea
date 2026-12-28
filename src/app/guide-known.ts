@@ -170,4 +170,7 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   turns: () => false,
   // Nothing in the records says they opened the resources page: the desk says it when they do.
   meter: () => false,
+  // A report sent is in no project's records, and «Mis reportes» is the service's list: the desk
+  // says it when it has that list or has just sent one.
+  report: () => false,
 };

@@ -31,6 +31,7 @@ function Entry() {
     <button
       type="button"
       className="rep-btn"
+      data-guide="report"
       aria-label={folded ? t('report.send') : undefined}
       data-tip={folded ? t('report.send') : undefined}
       onClick={() => void openReport(where())}

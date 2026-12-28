@@ -6,6 +6,7 @@ import { AppTestProvider } from '../app/context.tsx';
 import { resetComputer, takeComputer } from '../computer/store.ts';
 import { item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
+import { openReport, resetReports, takeReports } from '../report/flow.ts';
 import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount } from '../test-dom.tsx';
 import { draftStore, readDraft, talkDraftKeyOf } from '../views/detail/note-draft.ts';
@@ -52,6 +53,12 @@ function server(seen: string[] = []) {
       typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     const reply = (value: unknown) =>
       new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+    if (url.endsWith('/api/reports/mine'))
+      return reply({
+        outcome: 'ok',
+        reports: [{ number: 1, title: 'x', state: 'received' }],
+        at: 1,
+      });
     if (url.endsWith('/api/guide/claim')) {
       claims.push({ url, body });
       const id = String(body.id);
@@ -328,6 +335,41 @@ describe('the on-screen guide', () => {
     await wait(2000);
     expect(box()).not.toBeNull();
     field.remove();
+  });
+
+  describe('sending a comment', () => {
+    const all = GUIDE_IDS.filter((each) => each !== 'report');
+    const desk = (seen: string[] = all) =>
+      reviewApp(guideOf(seen), { route: { view: 'toca' } as never });
+    afterEach(() => {
+      for (const each of mounted.splice(0)) each.unmount();
+      resetReports();
+    });
+
+    it('is told to an invited person, by the button, and to nobody else', async () => {
+      const kept = server();
+      put('report', 'button');
+      takeReports({ available: true, invited: false });
+      open(desk());
+      await wait(3000);
+      expect(box()).toBeNull();
+      await act(async () => takeReports({ available: true, invited: true, name: 'Ana' }));
+      await wait(3000);
+      expect(box()?.textContent).toContain('Enviar comentario');
+      await tap(buttonNamed(document.body, 'Entendido'));
+      expect(kept.seen).toContain('report');
+    });
+
+    it('takes it as known once a report was sent, and tells nothing', async () => {
+      const kept = server();
+      takeReports({ available: true, invited: true, name: 'Ana' });
+      open(desk());
+      // The window reads «Mis reportes» as it opens: this person has one.
+      await act(async () => void openReport({ view: 'toca', item: false, width: 1, height: 1 }));
+      await wait(3000);
+      expect(kept.writes.map((w) => w.body)).toContainEqual({ id: 'report', known: true });
+      expect(box()).toBeNull();
+    });
   });
 
   // The turns for heavy tasks: the view of the computer is what the menu's line last read.

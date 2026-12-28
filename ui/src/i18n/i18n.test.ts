@@ -139,6 +139,8 @@ describe('the catalogs', () => {
     'guide.language.toEs',
     // The permission mode's own name.
     'live.perm.auto',
+    // A place's own name.
+    'report.place.studio',
     // The parts of a computer, by their short names, and a size with its unit.
     'computer.cpu',
     'computer.ram',

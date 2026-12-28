@@ -55,6 +55,9 @@ export const GUIDE_MOMENTS = [
   // menu are the computer's.
   { id: 'turns', group: 'news', version: '0.35.0', rests: 'later', desk: true },
   { id: 'meter', group: 'news', version: '0.35.0', rests: 'later', desk: true },
+  // «Enviar comentario» (app/reports.ts), for who has an invitation only: nobody else is told it
+  // or finds it on the guide's page (ui/src/guide).
+  { id: 'report', group: 'news', version: '0.36.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.
