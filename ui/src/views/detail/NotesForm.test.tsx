@@ -60,6 +60,17 @@ function Closing({ onGone }: { onGone: () => void }) {
 }
 
 describe('the notes form', () => {
+  it('taken off the page before it finished opening, moves nothing afterwards', () => {
+    vi.useFakeTimers();
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    form(() => undefined);
+    page?.unmount();
+    page = undefined;
+    vi.advanceTimersByTime(1000);
+    expect(scroll).not.toHaveBeenCalled();
+    scroll.mockRestore();
+  });
+
   it('keeps Send off until there is text, and sends it trimmed', async () => {
     const onSend = vi.fn();
     const { send, box } = form(onSend);
