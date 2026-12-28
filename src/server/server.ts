@@ -569,6 +569,8 @@ type Doors = {
   turns: TurnsSystem;
   // What starts the agent of an assistant Otea holds (harnesses.ts).
   harnesses: Harnesses;
+  // The built desk: a fault of a page keeps only places in its files.
+  uiDir: string;
   // How a push is sent, and where its outcome is told: a test push goes through them too.
   sender: PushSender;
   log: (line: string) => void;
@@ -616,7 +618,7 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
     projectBytes(project) >= NOTICE_BYTES;
   return (
     new Hono<OteaEnv>()
-      .route('/', faultsApi(doors.env, auth))
+      .route('/', faultsApi(doors.env, auth, doors.uiDir))
       .get('/session', (c) => {
         auth.renew(c);
         return c.json({
@@ -2301,6 +2303,7 @@ export function createServer(
     return c.json(body, status);
   };
   const doors: Doors = {
+    uiDir: options.uiDir ?? BUILT_UI_DIR,
     lan,
     machine,
     source,

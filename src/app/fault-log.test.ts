@@ -1,4 +1,15 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +26,17 @@ const PRIVATE =
 describe('the log of Otea’s own faults', () => {
   let home: string;
   const keep = (fault: Keeping['fault'], now = AT, where: FaultPlace = 'server', root?: string) =>
-    keepFault({ home, where, version: '0.36.0', fault, ...(root ? { root } : {}) }, now);
+    keepFault(
+      {
+        home,
+        where,
+        version: '0.36.0',
+        fault,
+        built: (file) => file === 'assets/index-Ab12.js',
+        ...(root ? { root } : {}),
+      },
+      now,
+    );
   const stored = () =>
     readdirSync(faultsDir(home))
       .map((file) => readFileSync(join(faultsDir(home), file), 'utf8'))
@@ -61,6 +82,19 @@ describe('the log of Otea’s own faults', () => {
       AT + 2,
       'page',
     );
+    // Words that only look like a class, a code or a built file.
+    keep(
+      {
+        error: {
+          name: 'AnaPerezAcmeError',
+          message: '',
+          stack: 'x\n    at x (http://h/assets/Ana_Perez_contract.js:1:1)',
+        },
+      },
+      AT + 2.5,
+      'page',
+    );
+    keep({ error: Object.assign(new Error('x'), { code: 'EANA_PEREZ', stack: '' }) }, AT + 2.7);
     keep({ error: 'secret thrown as a string' }, AT + 3);
     keep({ error: new Error('El item «Plan de Ana» no existe') }, AT + 4);
 
@@ -69,6 +103,8 @@ describe('the log of Otea’s own faults', () => {
       // Thrown from this file, which is Otea's: its place is kept, its words are not.
       expect.stringMatching(/server 0\.36\.0 Error at src\/app\/fault-log\.test\.ts:\d+:\d+$/),
       '2026-12-28T12:00:00Z server 0.36.0 ThrownValueError',
+      '2026-12-28T12:00:00Z server 0.36.0 Error',
+      '2026-12-28T12:00:00Z page 0.36.0 Error',
       '2026-12-28T12:00:00Z page 0.36.0 Error: a value is not a function at assets/index-Ab12.js:4:900',
       '2026-12-28T12:00:00Z server 0.36.0 Error [ENOENT]: system call open failed at dist/app/home.js:3:7',
       '2026-12-28T12:00:00Z server 0.36.0 TypeError: Cannot read properties of undefined at src/app/items.ts:120:5 < src/server/server.ts:88:3',
@@ -95,6 +131,26 @@ describe('the log of Otea’s own faults', () => {
     expect(errorLines(home, 10, AT + 15 * DAY)).toEqual([]);
     keep({ own: { name: 'Error', message: 'today' } }, AT + 15 * DAY);
     expect(readdirSync(faultsDir(home))).toHaveLength(1);
+  });
+
+  it('sweeps only its own files, and touches nothing behind a link', () => {
+    const old = (path: string) => {
+      writeFileSync(path, 'theirs');
+      utimesSync(path, 0, 0);
+    };
+    const theirs = join(home, 'theirs');
+    mkdirSync(theirs);
+    old(join(theirs, 'photo.json'));
+    symlinkSync(theirs, faultsDir(home), 'junction');
+    keep({ error: new TypeError('x') });
+    expect(readdirSync(theirs)).toEqual(['photo.json']);
+
+    unlinkSync(faultsDir(home));
+    mkdirSync(faultsDir(home));
+    old(join(faultsDir(home), 'photo.json'));
+    keep({ error: new TypeError('x') }, AT + 5_000);
+    expect(readdirSync(faultsDir(home))).toHaveLength(2);
+    expect(readdirSync(faultsDir(home))).toContain('photo.json');
   });
 
   it('never throws and never makes the Otea home', () => {

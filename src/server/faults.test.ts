@@ -1,4 +1,6 @@
-import { rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseReport } from '../../services/reports/src/report.ts';
 import { errorLines, faultsDir } from '../app/fault-log.ts';
@@ -7,12 +9,16 @@ import { createServer } from './server.ts';
 import { anonymous, LOCAL_HOST, memoryProject, request, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 const project = memoryProject();
-const server = createServer(project, { token: TOKEN });
+const uiDir = mkdtempSync(join(tmpdir(), 'otea-ui-'));
+mkdirSync(join(uiDir, 'assets'));
+writeFileSync(join(uiDir, 'assets', 'index-9.js'), '');
+const server = createServer(project, { token: TOKEN, uiDir });
 const base = `/p/${project.identity.id}/api`;
 
 afterAll(() => {
   server.close();
   project.db.close();
+  rmSync(uiDir, { recursive: true, force: true });
 });
 
 const post = (body: unknown, cookie: string | null = SESSION_COOKIE) =>
