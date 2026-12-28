@@ -105,7 +105,7 @@ export const guide = {
 
   'guide.rounds.title': 'Las rondas tienen pestañas',
   'guide.rounds.body':
-    'Toca una ronda para ver solo lo que entregó, o Comparar para ver las dos últimas lado a lado.',
+    'Elige una ronda para ver solo lo que entregó, o Comparar para ver las dos últimas lado a lado.',
   'guide.rounds.tip': 'Lo mismo que ya veías en el teléfono.',
   'guide.rounds.points': 'las pestañas de las rondas y Comparar',
   'guide.rounds.ask': '¿Cómo comparo esta ronda con la anterior?',

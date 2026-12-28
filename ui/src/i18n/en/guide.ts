@@ -106,7 +106,7 @@ export const guide = {
 
   'guide.rounds.title': 'Rounds have tabs',
   'guide.rounds.body':
-    'Tap a round to see only what it handed in, or Compare to see the last two side by side.',
+    'Pick a round to see only what it handed in, or Compare to see the last two side by side.',
   'guide.rounds.tip': 'The same you already had on the phone.',
   'guide.rounds.points': 'the round tabs and Compare',
   'guide.rounds.ask': 'How do I compare this round with the previous one?',
