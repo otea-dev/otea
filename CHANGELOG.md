@@ -15,6 +15,46 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.35.0](https://github.com/otea-dev/otea/compare/v0.34.1...v0.35.0) (2026-12-28)
+
+
+### Features
+
+* **cli:** otea run waits for a turn and runs a command ([5005f93](https://github.com/otea-dev/otea/commit/5005f938060a5fc4e9d8525bf30f8539eb171c14))
+* **desk:** Your computer, in the menu, in Settings and on the phone ([8d25524](https://github.com/otea-dev/otea/commit/8d255242de823717bddc06afbdd04d9f9260c590))
+* **guide:** tell that turns for heavy tasks exist and how to read the meter ([66fd0dd](https://github.com/otea-dev/otea/commit/66fd0ddf6193fe072a489be46ccbfbb19c3eb010))
+* **turns:** a queue for the computer in turns.db ([233b594](https://github.com/otea-dev/otea/commit/233b5940861f34e15747c68412d0dafee03c607f))
+* **turns:** agents know when to ask for a turn, and Otea's checks take theirs ([0653fb3](https://github.com/otea-dev/otea/commit/0653fb3c0684be61948f7b8d09586cb255524241))
+* **turns:** read what processes and cards use, and whose it is ([f388c72](https://github.com/otea-dev/otea/commit/f388c72d6f12c0c3a9e905b8a4c893b9fdb96a55))
+* **turns:** the desk and a paired phone read the computer and act on the turns ([f43e203](https://github.com/otea-dev/otea/commit/f43e2038a94c787d286979e393727ac9e144b623))
+* **turns:** the desk's server samples the computer while turns are on ([5b45921](https://github.com/otea-dev/otea/commit/5b45921d76ae33ebc4e274e9744298eb0d3d8a07))
+* **turns:** the queue counts what a turn takes and holds what it leaves ([61ee5f0](https://github.com/otea-dev/otea/commit/61ee5f06febdac5b1bc7b00d8d39a19412aa809b))
+* **turns:** the rules of who may start a heavy task now ([23faddc](https://github.com/otea-dev/otea/commit/23faddc362dae58d0bdb47a32c181f97a4beebd4))
+
+
+### Bug fixes
+
+* **desk:** name the turns «Recursos del equipo», in the words the desk already uses ([e853363](https://github.com/otea-dev/otea/commit/e853363666f5f9a7116733021727ec3e4759d16c))
+* **desk:** the lists of turns run the whole width of their section ([b690d18](https://github.com/otea-dev/otea/commit/b690d18ba538d3a97ed68b6bcd1917f9447a5abf))
+* **desk:** what Your computer says stays true offline, out of date and after a failed read ([ee18437](https://github.com/otea-dev/otea/commit/ee18437962308e11eba1c456778e05a060b6ac50))
+* **launchers:** say when ELECTRON_RUN_AS_NODE is the launcher's own ([c77d6f0](https://github.com/otea-dev/otea/commit/c77d6f0d76e11b2d4e7343c5a2b8248840357682))
+* **turns:** a busy turns file neither skips the wait nor leaves a row behind ([e6ab7b7](https://github.com/otea-dev/otea/commit/e6ab7b7b3c4d13f6dbc3eed1f57040bcda8850c1))
+* **turns:** a run paused after waiting names the time its checks had ([c6330e2](https://github.com/otea-dev/otea/commit/c6330e29ea6f5b2060494aab92dfdb2e19deca2e))
+* **turns:** a size shrinks to what is there when no turn runs, and each wait says what holds it ([c5c5a2b](https://github.com/otea-dev/otea/commit/c5c5a2b615e5b680201595eb69c752dc7494f44e))
+* **turns:** a slow reader still records, and no number of a mode that changed ([6205d7d](https://github.com/otea-dev/otea/commit/6205d7dee505e85162e31266c6b46142658ed9e0))
+* **turns:** a turn in a local project says its project ([d872bb1](https://github.com/otea-dev/otea/commit/d872bb1aac91bd2b02ca82bf2cac3d0216eb7f11))
+* **turns:** a turn of another project is not shown as outside a project ([42ba182](https://github.com/otea-dev/otea/commit/42ba18275765dc67179e391d99db7965b09b23d5))
+* **turns:** a waiting command is told one core, not one cores ([0fb4c2c](https://github.com/otea-dev/otea/commit/0fb4c2c2dfb56c2a671a6716c5505855b5b0e4f4))
+* **turns:** agents read the feature's new name ([21460d6](https://github.com/otea-dev/otea/commit/21460d6f8b66709282b3ef241681202ff40011bd))
+* **turns:** count unmeasured turns as still to come, and keep no cores for one that waits for the card ([77b5ffb](https://github.com/otea-dev/otea/commit/77b5ffbdd879b1522b8e31fa3eed094f0f04007d))
+* **turns:** end the command's tree with otea run, and leave signals to a command with no turn ([3d6f8d2](https://github.com/otea-dev/otea/commit/3d6f8d2db8859f1f80bfe0a352908d3f6ace4024))
+* **turns:** no turn counted twice for ever, a slow reading stands, and a new mode says its own number ([4ad5e78](https://github.com/otea-dev/otea/commit/4ad5e7881665ceda8eef7c3d93d9167c476dd749))
+* **turns:** one amount left for every waiting turn, and words that claim no more than Otea knows ([6691661](https://github.com/otea-dev/otea/commit/6691661e12619edba38a50ddb26a9f0a19508823))
+* **turns:** otea run works where PowerShell takes the -- out ([f6950ce](https://github.com/otea-dev/otea/commit/f6950ceb26f1ff8ff61fee8a74cee9b88f9f22d3))
+* **turns:** the meter only looks, says what it cannot count apart, and a wait behind another is said as that ([14e8a24](https://github.com/otea-dev/otea/commit/14e8a2496670c897b318750ea12033af341771af))
+* **turns:** the programs of a turn that live only seconds count as the agents' on Windows ([e229c90](https://github.com/otea-dev/otea/commit/e229c9047d295d528eb7a2c65d8a5a70366761fa))
+* **turns:** what an agent holds stays its own while it is in otea run ([2f44302](https://github.com/otea-dev/otea/commit/2f44302adfde12c3d93b4877339d861900b6a6f3))
+
 ## [0.34.1](https://github.com/otea-dev/otea/compare/v0.34.0...v0.34.1) (2026-12-28)
 
 
