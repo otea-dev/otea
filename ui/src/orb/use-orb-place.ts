@@ -54,13 +54,13 @@ export function useOrbPlace(
   const measure = useRef<(() => void) | null>(null);
   const makeWhole = useRef<(() => void) | null>(null);
 
-  // A page that came, or a reason to hold that came with it: look again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `page` is the trigger
+  // A page that came, a reason to hold, or words that have to be read came with it: look again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `page` and `words` are triggers
   useEffect(() => {
     if (o.hold) makeWhole.current?.();
     const timer = setTimeout(() => measure.current?.(), LAYOUT_MS);
     return () => clearTimeout(timer);
-  }, [o.page, o.hold]);
+  }, [o.page, o.hold, o.words]);
 
   useEffect(() => {
     const el = ref.current;
