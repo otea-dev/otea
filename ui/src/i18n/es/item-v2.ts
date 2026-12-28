@@ -130,6 +130,7 @@ export const itemV2 = {
   'rounds.compareWith': 'Comparar con la {n}',
   'rounds.comparing': 'Comparando {a} → {b}',
   'rounds.earlierMenu': 'Rondas anteriores',
+  'rounds.earlierShort': 'Anteriores',
   'rounds.actsOn': 'Estos botones actúan sobre la ronda {n}',
   'iv2.blockedBy': 'Lo frena',
   'iv2.blockedTail': {

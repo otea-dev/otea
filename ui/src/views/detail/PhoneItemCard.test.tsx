@@ -130,7 +130,7 @@ const tab = (label: RegExp) =>
     (b) => label.test(b.textContent ?? ''),
   );
 const round = async (n: number) => {
-  await press(tab(/^Earlier rounds/));
+  await press(tab(/^Earlier/));
   await press(tab(new RegExp(`^Round ${n}`)));
 };
 const CARD = 'The files of this round are in the Responsive card.';

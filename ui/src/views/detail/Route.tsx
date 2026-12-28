@@ -265,7 +265,7 @@ export function Route({ id, steps, words, ci, lane, look, dips, phone = false }:
               />
               <circle cx={dp.x} cy={79.6} r={2} fill="var(--ink-3)" />
               {dp.label ? (
-                <text x={dp.x} y={99} textAnchor="middle">
+                <text x={dp.text?.x ?? dp.x} y={99} textAnchor={dp.text?.anchor ?? 'middle'}>
                   {dp.label}
                 </text>
               ) : null}

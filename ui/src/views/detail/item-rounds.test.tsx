@@ -411,7 +411,8 @@ describe('the phone’s back link', () => {
 const line = () => document.querySelector('.rbar');
 const lineButton = (name: string) =>
   [...(line()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
-    b.textContent?.startsWith(name),
+    // By its name: the phone's menu button shows a short word.
+    (b.getAttribute('aria-label') ?? b.textContent)?.startsWith(name),
   );
 const inFront = () => line()?.querySelector('.rbar-now')?.textContent ?? '';
 const listed = (phone: boolean) => [

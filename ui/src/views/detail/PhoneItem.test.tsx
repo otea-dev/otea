@@ -254,9 +254,8 @@ describe('reviewing an item on the phone', () => {
     setLanguage('es');
     const html = render();
     const line = html.slice(html.indexOf('class="rbar"'), html.indexOf('</fieldset>'));
-    expect(line.replace(/<[^>]+>/g, '')).toContain(
-      'Ronda 2 · actualComparar con la 1Rondas anteriores',
-    );
+    expect(line.replace(/<[^>]+>/g, '')).toContain('Ronda 2 · actualComparar con la 1Anteriores');
+    expect(line).toContain('aria-label="Rondas anteriores"');
   });
 
   it('puts what was delivered first: its note, its evidence, what you asked the round before', () => {

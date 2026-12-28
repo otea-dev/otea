@@ -924,6 +924,11 @@
   background: var(--well);
   color: var(--you-ink);
 }
+/* a word, not a box: its room goes to the name of a round of three digits */
+.rbar .rbar-more {
+  padding-inline: 4px;
+  gap: 4px;
+}
 .rbar-more .ic {
   width: 14px;
   height: 14px;
@@ -934,6 +939,21 @@
 .rbar-menu {
   min-width: 260px;
 }
+/* A longer list scrolls, and says it goes on: a shade stays at the edge with more past it (the
+   two covers move with the rows and hide the shades at the ends). */
+.rbar-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-2) transparent;
+  background:
+    linear-gradient(var(--sheet) 40%, transparent) top / 100% 36px no-repeat local,
+    linear-gradient(transparent, var(--sheet) 60%) bottom / 100% 36px no-repeat local,
+    linear-gradient(color-mix(in oklab, var(--ink) 16%, transparent), transparent) top / 100% 14px
+    no-repeat scroll,
+    linear-gradient(transparent, color-mix(in oklab, var(--ink) 16%, transparent)) bottom / 100%
+    14px no-repeat scroll;
+}
 .rbar-menu .mi span,
 .rbar-sheet .mi span {
   white-space: nowrap;
@@ -943,18 +963,12 @@
   margin: 18px 0 0;
 }
 .p-item .rbar {
-  gap: 6px;
+  gap: 4px;
 }
 .p-item .rbar .btn {
   min-height: 44px;
+  padding-inline: 6px;
   font-size: 13px;
-}
-/* The longest words take two lines inside the 44 px, so the name of the round is never cut. */
-.p-item .rbar .rbar-more {
-  max-width: 112px;
-  white-space: normal;
-  line-height: 1.2;
-  text-align: right;
 }
 .p-item .rbar-back {
   min-height: 44px;

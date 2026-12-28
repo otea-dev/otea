@@ -51,6 +51,25 @@ export function awayFrom(
   return { n: seen.n, newest: newest.n };
 }
 
+// The list under its button, ending above the decision bar with a scroll of its own; over the
+// button where there is more room there.
+function placeList(button: HTMLElement): (el: HTMLElement) => void {
+  return (el) => {
+    const list = el.querySelector<HTMLElement>('.rbar-list');
+    const at = button.getBoundingClientRect();
+    const bar = document.querySelector('.d-decide .iv2-bar')?.getBoundingClientRect();
+    const floor = bar?.height ? bar.top : window.innerHeight;
+    const below = floor - at.bottom - 6 - 8;
+    const above = at.top - 6 - 8;
+    // The surface's own padding and border.
+    const edge = 14;
+    const up = below < 200 && above > below;
+    if (list) list.style.maxHeight = `${Math.max(88, (up ? above : below) - edge)}px`;
+    anchorBelow(button, true)(el);
+    if (up) el.style.top = `${at.top - 6 - el.offsetHeight}px`;
+  };
+}
+
 export function RoundsBar({
   rounds,
   pick,
@@ -113,6 +132,8 @@ export function RoundsBar({
         className={r === seen ? 'mi on' : 'mi'}
         data-i=""
         onClick={choose}
+        // The arrows focus without scrolling: the list brings the row into sight.
+        onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest' })}
       >
         {words}
       </button>
@@ -144,9 +165,11 @@ export function RoundsBar({
           className="btn text sm rbar-more"
           aria-haspopup={phone ? 'dialog' : 'menu'}
           aria-expanded={open}
+          // The phone has room for the short word alone; a screen reader hears the whole name.
+          aria-label={phone ? t('rounds.earlierMenu') : undefined}
           onClick={() => setOpen((was) => !was)}
         >
-          {t('rounds.earlierMenu')}
+          {t(phone ? 'rounds.earlierShort' : 'rounds.earlierMenu')}
           <Icon name="chevron" />
         </button>
       </fieldset>
@@ -171,13 +194,13 @@ export function RoundsBar({
           open={open}
           anchor={button}
           edge="top"
-          place={button ? anchorBelow(button, true) : 'below-right'}
+          place={button ? placeList(button) : 'below-right'}
           role="menu"
           label={t('rounds.earlierMenu')}
           className="rbar-menu"
           onClose={() => setOpen(false)}
         >
-          {rows}
+          <div className="rbar-list">{rows}</div>
         </Pop>
       )}
     </div>
