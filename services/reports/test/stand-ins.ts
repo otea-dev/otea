@@ -22,7 +22,10 @@ export function database() {
   // Statements that fail once when their text holds this.
   const failing: string[] = [];
   const statement = (sql: string, values: (string | number | null)[]): Statement => {
-    const guard = () => {
+    // A statement takes a turn of the loop, as one that goes to a database does: requests at once
+    // interleave between their statements.
+    const guard = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
       const at = failing.findIndex((part) => sql.includes(part));
       if (at >= 0) {
         failing.splice(at, 1);
@@ -32,15 +35,15 @@ export function database() {
     return {
       bind: (...more) => statement(sql, more),
       first: async <T>() => {
-        guard();
+        await guard();
         return (sqlite.prepare(sql).get(...values) as T | undefined) ?? null;
       },
       all: async <T>() => {
-        guard();
+        await guard();
         return { results: sqlite.prepare(sql).all(...values) as T[] };
       },
       run: async () => {
-        guard();
+        await guard();
         return { meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } };
       },
     };
