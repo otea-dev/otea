@@ -3,12 +3,13 @@
 //
 // No CORS header is ever sent: only Otea's own server calls this.
 
+import { addressKey } from './address.ts';
 import { answer, Refusal } from './answer.ts';
 import type { Env } from './env.ts';
 import { type Fetch, GitHub, GitHubFailure } from './github.ts';
 import { readCode, sha256 } from './invitation.ts';
 import { bodyOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
-import { LIMITS, parseReport, type Report, readBody } from './report.ts';
+import { LIMITS, parseReport, readBody } from './report.ts';
 import { stateOf } from './state.ts';
 
 export const REPORTS_PER_DAY = 20;
@@ -84,43 +85,43 @@ async function rowOf(
       .first<Row>();
   let row = await read();
   if (!row) {
-    const made = await env.DB.prepare(
-      'SELECT COUNT(*) AS count FROM reports WHERE invitation_id = ? AND created_at > ?',
-    )
-      .bind(invitation.id, now() - DAY_MS)
-      .first<{ count: number }>();
-    if ((made?.count ?? 0) >= REPORTS_PER_DAY) throw new Refusal(429, 'daily_limit', 3600);
+    // Counted and written in one statement: requests at once cannot each find room for itself.
     await env.DB.prepare(
       'INSERT INTO reports (id, invitation_id, key, fingerprint, title, created_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (invitation_id, key) DO NOTHING',
+        'SELECT ?, ?, ?, ?, ?, ? WHERE ' +
+        '(SELECT COUNT(*) FROM reports WHERE invitation_id = ? AND created_at > ?) < ? ' +
+        'ON CONFLICT (invitation_id, key) DO NOTHING',
     )
-      .bind(crypto.randomUUID(), invitation.id, key, fingerprint, title, now())
+      .bind(
+        crypto.randomUUID(),
+        invitation.id,
+        key,
+        fingerprint,
+        title,
+        now(),
+        invitation.id,
+        now() - DAY_MS,
+        REPORTS_PER_DAY,
+      )
       .run();
+    // Also there when another request with the same key wrote it first.
     row = await read();
   }
-  if (!row) throw new Error('no row');
+  if (!row) throw new Refusal(429, 'daily_limit', 3600);
   if (row.fingerprint !== fingerprint) throw new Refusal(409, 'key_reused');
   return row;
 }
-
-// Enough to tell another report sent under the same key, without hashing megabytes.
-const fingerprintOf = (report: Report) =>
-  sha256(
-    JSON.stringify([
-      report.kind,
-      report.text,
-      report.data ?? null,
-      report.pictures.map(({ base64, marks }) => [base64.length, base64.slice(-64), marks]),
-    ]),
-  );
 
 async function send(request: Request, context: Context, invitation: Invitation) {
   const { env, github, now } = context;
   const key = request.headers.get('idempotency-key') ?? '';
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) throw new Refusal(400, 'key_missing');
-  const report = parseReport(await readBody(request, LIMITS.body));
+  const raw = await readBody(request, LIMITS.body);
+  const report = parseReport(new TextDecoder().decode(raw));
   const title = titleOf(report.text);
-  let row = await rowOf(context, invitation, key, await fingerprintOf(report), title);
+  // Of the bytes as they came, so that another report under the same key is told wherever it
+  // differs. The digest is native code, under a millisecond for the largest.
+  let row = await rowOf(context, invitation, key, await sha256(raw), title);
   if (row.issue_number !== null) return answer(200, { number: row.issue_number });
 
   const lease = await env.DB.prepare(
@@ -159,6 +160,8 @@ async function send(request: Request, context: Context, invitation: Invitation) 
     for (const [at, picture] of report.pictures.entries()) {
       await github.putPicture(paths[at] as string, picture.base64);
     }
+    // Before: a token that is not given must not leave the report in doubt, and locked.
+    await github.authorize();
     await env.DB.prepare('UPDATE reports SET issue_tried = 1 WHERE id = ?').bind(row.id).run();
     inDoubt = true;
     let number: number;
@@ -200,7 +203,7 @@ async function list({ env, github }: Context, invitation: Invitation) {
 
 async function route(request: Request, context: Context): Promise<Response> {
   const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
-  if (!(await context.env.LIMIT_ADDRESS.limit({ key: address })).success) {
+  if (!(await context.env.LIMIT_ADDRESS.limit({ key: addressKey(address) })).success) {
     throw new Refusal(429, 'rate_limited', 60);
   }
   const { pathname } = new URL(request.url);
