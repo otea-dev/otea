@@ -19,6 +19,8 @@ export const reports = {
   'report.picture.failed': 'No se pudo abrir esa imagen.',
   'report.picture.three': 'Caben tres imágenes como máximo.',
   'report.capture.failed': 'No se pudo capturar la pantalla. Elige una imagen.',
+  'report.capture.tab':
+    'Elige la pestaña de Otea, no tu pantalla ni otra ventana. O elige una imagen.',
   'report.marksFull': 'Hasta 20 marcas en cada imagen.',
   'report.write.title': 'Esto es lo que se envía',
   'report.kind': 'Qué es',

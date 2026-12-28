@@ -16,6 +16,7 @@ import {
   LOOK_EVERY_MS,
   MINE_FILE,
   reportNews,
+  SENT_FILE,
   TOLD_FILE,
   toldNews,
 } from '../app/reports.ts';
@@ -102,6 +103,7 @@ beforeEach(() => {
   rmSync(join(home, DRAFT_FILE), { force: true });
   rmSync(join(home, MINE_FILE), { force: true });
   rmSync(join(home, TOLD_FILE), { force: true });
+  rmSync(join(home, SENT_FILE), { force: true });
   listed = [];
 });
 
@@ -196,6 +198,40 @@ describe('the invitation', () => {
     expect((await post('/send', { key })).body).toEqual({ outcome: 'not_invited' });
   });
 
+  // Invitation names are what tell two people apart on one computer.
+  const inviteAs = (name: string) => {
+    next = { status: 200, body: { active: true, name } };
+    return post('/invitation', { code: CODE });
+  };
+
+  it("never offers one person's draft or notice to another", async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    listed = [report(2, 'done', '0.1.0')];
+    toldNews(env, OTEA_VERSION, [1]);
+
+    await inviteAs('Bruno');
+    expect(await draft()).toBeNull();
+    seen.length = 0;
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'changed' });
+    expect(seen).toEqual([]);
+    // Ana was told something in this version: that silences nothing of Bruno's.
+    expect((await get('/news')).news).not.toBeNull();
+  });
+
+  it('keeps the draft through a revoke for the same person, and drops it with a removal by hand', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 401, body: { error: 'code_revoked' } };
+    await post('/send', { key });
+    await invite();
+    expect(await draft()).toMatchObject({ key });
+
+    await post('/invitation/remove', {});
+    await invite();
+    expect(await draft()).toBeNull();
+  });
+
   it('is not there at all with no service to send to', async () => {
     const url = env.OTEA_REPORTS_URL as string;
     // Anything but a stand-in on this computer is not taken.
@@ -238,6 +274,27 @@ describe('sending', () => {
     next = { status: 307, headers: { location: '/elsewhere' } };
     expect((await post('/send', { key: second })).body).toEqual({ outcome: 'service' });
     expect(seen.map((each) => each.path)).toEqual(['/v1/reports']);
+  });
+
+  it('answers sent again for the key another device already sent, without sending twice', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG, 'phone')).body.draft;
+    await post('/send', { key }, 'phone');
+    seen.length = 0;
+
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'sent', number: 12 });
+    expect(seen).toEqual([]);
+  });
+
+  it('discards the draft it names, never a newer one', async () => {
+    await invite();
+    const first = (await post('/draft', BUG)).body.draft.key;
+    const second = (await post('/draft', { ...BUG, text: 'Newer' })).body.draft.key;
+
+    await post('/draft/discard', { key: first });
+    expect(await draft()).toMatchObject({ key: second });
+    await post('/draft/discard', { key: second });
+    expect(await draft()).toBeNull();
   });
 
   it('waits as long as it was told before asking again', async () => {
@@ -346,6 +403,20 @@ describe('the way back', () => {
     // Another invitation on this computer has another list, never this one.
     await post('/invitation', { code: 'ZZZZ1234EFGH5678JKMN9PQRSTVW' });
     expect(await get('/mine')).toMatchObject({ outcome: 'ok', reports: [] });
+  });
+
+  it('reads no more of an answer than a list of fifty can need', async () => {
+    await invite();
+    const reports = Array.from({ length: 50 }, (_, i) => ({
+      ...report(i + 1, 'done', '0.30.0'),
+      title: '𝕏'.repeat(72),
+    }));
+    next = { status: 200, body: { reports } };
+    expect(await get('/mine')).toMatchObject({ outcome: 'ok' });
+
+    rmSync(join(home, MINE_FILE), { force: true });
+    next = { status: 200, body: { reports: [], more: 'x'.repeat(70_000) } };
+    expect(await get('/mine')).toEqual({ outcome: 'service', reports: [], at: null });
   });
 
   it('hides everything once the service says the invitation was revoked', async () => {

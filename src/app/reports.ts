@@ -37,6 +37,7 @@ export const INVITATION_FILE = 'reports-invitation.json';
 export const DRAFT_FILE = 'reports-draft.json';
 export const MINE_FILE = 'reports-mine.json';
 export const TOLD_FILE = 'reports-told.json';
+export const SENT_FILE = 'reports-sent.json';
 
 // How long a list just read answers «Mis reportes» again.
 const FRESH_MS = 2 * 60_000;
@@ -47,17 +48,22 @@ type Invitation = { name: string; code?: string };
 // The draft is kept here and not on the device because this server sends it: a retry, from the desk
 // or the phone, must send the same bytes under the same key, and the desk's origin (where a page
 // would keep it) changes with its port. `bytes` is what leaves, as it leaves.
+// `whose` is the invitation's name, in this and the two files below: one person's words and notices
+// are never another's.
 type Kept = {
   key: string;
   bytes: string;
+  whose?: string;
   wait?: { outcome: 'too_many' | 'service'; until: number };
 };
+// The last one that arrived: another page that still holds it is told so, never sends it again.
+type Sent = { key: string; number: number; whose: string };
 // The list last read, and of whom: `who` is a hash of the code, so another invitation's list is never
 // shown as this one's. `at` is when it was last read (absent: never, or something was sent since);
 // `tried` and `ran` are when and at which version it was last asked.
 type Mine = { who: string; at?: number; tried: number; ran: string; reports: MyReport[] };
 // The reports already told in a new version, and the last version that told some.
-type Told = { numbers: number[]; version: string };
+type Told = { numbers: number[]; version: string; whose?: string };
 
 function read<T>(env: Env, file: string): T | undefined {
   try {
@@ -104,14 +110,27 @@ export async function saveInvitation(env: Env, typed: string): Promise<Invitatio
   if (!code) return { outcome: 'mistyped' };
   const answer = await checkInvitation(url, code);
   if (answer.outcome === 'saved') {
+    for (const file of [DRAFT_FILE, SENT_FILE, TOLD_FILE]) {
+      const kept = read<{ whose?: string }>(env, file);
+      if (kept && kept.whose !== answer.name) erase(env, file);
+    }
     write(env, INVITATION_FILE, { name: answer.name, code } satisfies Invitation, true);
   }
   return answer;
 }
 
+// Removed by hand, what was written goes too: the next person on this computer may have the same
+// name. A revoke keeps it for the invitation that replaces the code. What was told is numbers alone.
 export function removeInvitation(env: Env): void {
-  erase(env, INVITATION_FILE);
-  erase(env, MINE_FILE);
+  for (const file of [INVITATION_FILE, MINE_FILE, DRAFT_FILE, SENT_FILE]) erase(env, file);
+}
+
+const nameOf = (env: Env): string | undefined => read<Invitation>(env, INVITATION_FILE)?.name;
+
+// Kept for the person this computer is invited as, and for no one else.
+function ownOf<T extends { whose?: string }>(env: Env, file: string): T | undefined {
+  const kept = read<T>(env, file);
+  return kept && kept.whose === nameOf(env) ? kept : undefined;
 }
 
 // The service says the invitation no longer works: its code and its list go.
@@ -177,7 +196,7 @@ export async function myReports(env: Env, version: string): Promise<MyReports> {
 }
 
 function newsOf(env: Env, code: string, version: string): ReportNews {
-  const told = read<Told>(env, TOLD_FILE);
+  const told = ownOf<Told>(env, TOLD_FILE);
   // Once for a version: what is closed later waits for the next one.
   if (told?.version === version) return null;
   const known = new Set(Array.isArray(told?.numbers) ? told.numbers : []);
@@ -221,27 +240,35 @@ export async function reportNews(
 
 // The person saw these: they are not told again, and this version tells no more.
 export function toldNews(env: Env, version: string, numbers: readonly number[]): void {
-  const told = read<Told>(env, TOLD_FILE);
+  const told = ownOf<Told>(env, TOLD_FILE);
   const all = new Set([...(Array.isArray(told?.numbers) ? told.numbers : []), ...numbers]);
-  write(env, TOLD_FILE, { numbers: [...all].slice(-500), version } satisfies Told);
+  const whose = nameOf(env);
+  write(env, TOLD_FILE, {
+    numbers: [...all].slice(-500),
+    version,
+    ...(whose ? { whose } : {}),
+  } satisfies Told);
 }
 
 export function reportDraft(env: Env): ReportDraft | null {
-  const kept = read<Kept>(env, DRAFT_FILE);
+  const kept = ownOf<Kept>(env, DRAFT_FILE);
   return kept ? { ...(JSON.parse(kept.bytes) as ReportContent), key: kept.key } : null;
 }
 
 // The same content keeps its key; any other content is another report, with a new one.
 export function saveDraft(env: Env, content: ReportContent): ReportDraft {
   const bytes = JSON.stringify(content);
-  const before = read<Kept>(env, DRAFT_FILE);
+  const before = ownOf<Kept>(env, DRAFT_FILE);
   const key = before?.bytes === bytes ? before.key : randomUUID();
-  if (before?.bytes !== bytes) write(env, DRAFT_FILE, { key, bytes } satisfies Kept);
+  const whose = nameOf(env);
+  if (before?.bytes !== bytes)
+    write(env, DRAFT_FILE, { key, bytes, ...(whose ? { whose } : {}) } satisfies Kept);
   return { ...content, key };
 }
 
-export function discardDraft(env: Env): void {
-  erase(env, DRAFT_FILE);
+// Only the draft the page names: a newer one, from another device, stays.
+export function discardDraft(env: Env, key: string): void {
+  if (read<Kept>(env, DRAFT_FILE)?.key === key) erase(env, DRAFT_FILE);
 }
 
 const sending = new Map<string, Promise<SendResult>>();
@@ -259,9 +286,11 @@ export function sendReport(env: Env, key: string): Promise<SendResult> {
 async function send(env: Env, key: string): Promise<SendResult> {
   const url = reportsUrl(env);
   if (!url) return { outcome: 'unavailable' };
-  const code = read<Invitation>(env, INVITATION_FILE)?.code;
+  const code = codeOf(env);
   if (!code) return { outcome: 'not_invited' };
-  const kept = read<Kept>(env, DRAFT_FILE);
+  const sent = ownOf<Sent>(env, SENT_FILE);
+  if (sent?.key === key) return { outcome: 'sent', number: sent.number };
+  const kept = ownOf<Kept>(env, DRAFT_FILE);
   if (!kept || kept.key !== key) return { outcome: 'changed' };
   const left = kept.wait ? Math.ceil((kept.wait.until - Date.now()) / 1000) : 0;
   if (kept.wait && left > 0) return { outcome: kept.wait.outcome, retryAfter: left };
@@ -269,6 +298,8 @@ async function send(env: Env, key: string): Promise<SendResult> {
   // The draft or the invitation may be another by now: only what was sent is touched.
   const still = read<Kept>(env, DRAFT_FILE)?.key === key;
   if (result.outcome === 'sent') {
+    if (kept.whose && kept.whose === nameOf(env))
+      write(env, SENT_FILE, { key, number: result.number, whose: kept.whose } satisfies Sent);
     if (still) erase(env, DRAFT_FILE);
     // The list lacks this one now: the next «Mis reportes» reads it again.
     const mine = mineOf(env, code);
@@ -280,7 +311,7 @@ async function send(env: Env, key: string): Promise<SendResult> {
     revoke(env, code);
   } else if (still && 'retryAfter' in result && result.retryAfter) {
     const wait = { outcome: result.outcome, until: Date.now() + result.retryAfter * 1000 };
-    write(env, DRAFT_FILE, { key: kept.key, bytes: kept.bytes, wait } satisfies Kept);
+    write(env, DRAFT_FILE, { ...kept, wait } satisfies Kept);
   }
   return result;
 }

@@ -6,7 +6,14 @@ import { REPORT_LIMITS } from '../../../src/core/reports.ts';
 import { preparePictures } from './pictures.ts';
 
 type Painted = { fills: [string, number, number, number, number][]; drawn: unknown[] };
-type Encoded = { type: string; quality: number; side: number; canvas: Painted; bytes: number };
+type Encoded = {
+  type: string;
+  quality: number;
+  side: number;
+  canvas: Painted;
+  bytes: number;
+  blob: Blob;
+};
 
 let encoded: Encoded[];
 let webp: boolean;
@@ -24,7 +31,8 @@ beforeEach(() => {
     canvases.set(canvas, found);
     return found;
   };
-  vi.stubGlobal('createImageBitmap', async () => ({ ...source, close() {} }));
+  // A bitmap remembers what it was made of, so what was sent can be followed back.
+  vi.stubGlobal('createImageBitmap', async (from: Blob) => ({ ...source, from, close() {} }));
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
   ) {
@@ -47,14 +55,16 @@ beforeEach(() => {
   ) {
     const made = type === 'image/webp' && !webp ? 'image/png' : type;
     const bytes = Math.round(this.width * this.height * weight * Number(quality));
+    const blob = new Blob([new Uint8Array(bytes)], { type: made });
     encoded.push({
       type: made,
       quality: Number(quality),
       side: Math.max(this.width, this.height),
       canvas: painted(this),
       bytes,
+      blob,
     });
-    done(new Blob([new Uint8Array(bytes)], { type: made }));
+    done(blob);
   });
 });
 
@@ -86,8 +96,10 @@ describe('preparePictures', () => {
     ]);
 
     const sent = encoded.find((each) => each.bytes === size(made?.data ?? ''));
-    // The canvas that was encoded draws the picture the cover was painted on.
-    const covered = encoded[0]?.canvas;
+    // What the sent canvas was drawn from is an encoding of the canvas the cover was painted on,
+    // never the person's file.
+    const from = (sent?.canvas.drawn[0] as { from?: Blob } | undefined)?.from;
+    const covered = encoded.find((each) => each.blob === from)?.canvas;
     expect(covered?.fills).toContainEqual(['#000', 160, 160, 401, 80]);
     expect(sent?.canvas.drawn).toHaveLength(1);
     expect(sent?.type).toBe('image/webp');

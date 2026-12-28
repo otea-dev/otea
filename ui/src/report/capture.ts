@@ -14,8 +14,12 @@ export const canShare = (): boolean =>
 const frames = () =>
   new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
+// The person picked the screen or another window.
+const notTheTab = () => Object.assign(new Error('not a tab'), { name: 'NotTheTab' });
+
 // One frame of the tab the person picks, with Otea's own window out of the page meanwhile, and the
-// sharing stopped at once. Null when they cancel; thrown when it could not be taken.
+// sharing stopped at once. Null when they cancel; thrown when it could not be taken, and before
+// anything is drawn when what they picked is not a browser tab (or the browser does not say).
 export async function shareScreen(): Promise<Blob | null> {
   const page = document.documentElement;
   let stream: MediaStream | undefined;
@@ -27,7 +31,9 @@ export async function shareScreen(): Promise<Blob | null> {
       // Chromium only, ignored elsewhere: this tab is offered first.
       preferCurrentTab: true,
       selfBrowserSurface: 'include',
+      monitorTypeSurfaces: 'exclude',
     } as DisplayMediaStreamOptions);
+    if (stream.getVideoTracks()[0]?.getSettings().displaySurface !== 'browser') throw notTheTab();
     const video = document.createElement('video');
     video.muted = true;
     video.srcObject = stream;
