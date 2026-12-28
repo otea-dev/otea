@@ -30,7 +30,7 @@ Before **Send**, the window shows **This is what gets sent**, and only what is t
 - your message;
 - your pictures, as they will leave, and the notes of your marks as text;
 - the name your invitation is for;
-- where you send it from: the desktop app, a browser or a phone;
+- where you send it from: the desktop app, a browser or a phone, and the name of its system (Windows, Mac, Linux, Android, iPhone or iPad). If Otea cannot tell the system, a list lets you say it, or leave it;
 - for a bug only, the technical details, which you can untick.
 
 | Technical detail | What it is |

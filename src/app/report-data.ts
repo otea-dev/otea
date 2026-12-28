@@ -3,7 +3,7 @@
 // a user, a project or an item.
 import os from 'node:os';
 import type { ViewName } from '../core/fault.ts';
-import type { ReportPlace } from '../core/reports.ts';
+import type { ReportOrigin, ReportPlace, ReportPlatform } from '../core/reports.ts';
 import { errorLines } from './fault-log.ts';
 
 export type ReportData = {
@@ -41,8 +41,28 @@ const phoneSystem = (userAgent: string): string =>
   /Android/.test(userAgent) ? 'Android' : /iPhone|iPad/.test(userAgent) ? 'iOS' : 'unknown';
 
 // Said by any report, not only one of an error: the desktop app, a browser or a phone.
-export const sentFrom = (phone: boolean, userAgent: string): ReportPlace =>
+const sentFrom = (phone: boolean, userAgent: string): ReportPlace =>
   phone ? 'phone' : /\bElectron\//.test(userAgent) ? 'app' : 'browser';
+
+const HERE: Partial<Record<NodeJS.Platform, ReportPlatform>> = {
+  win32: 'windows',
+  darwin: 'mac',
+  linux: 'linux',
+};
+
+// The desk is this computer's. Of a paired device only its browser speaks: an iPad says it is a Mac
+// and an Android asked for the computer's page says it is a Linux, so neither is taken as true.
+function platformOf(phone: boolean, userAgent: string): ReportPlatform | undefined {
+  if (!phone) return HERE[process.platform];
+  if (/Android/.test(userAgent)) return 'android';
+  if (/iPhone|iPad|iPod/.test(userAgent)) return 'ios';
+  return /Windows NT/.test(userAgent) ? 'windows' : undefined;
+}
+
+export function originOf(phone: boolean, userAgent: string): ReportOrigin {
+  const platform = platformOf(phone, userAgent);
+  return { from: sentFrom(phone, userAgent), ...(platform ? { platform } : {}) };
+}
 
 const size = (value: number | undefined): number | undefined =>
   value !== undefined && Number.isInteger(value) && value > 0 && value < 100_000

@@ -30,6 +30,7 @@ body. Any other field is refused.
   "kind": "bug",
   "text": "What happened",
   "from": "app",
+  "platform": "windows",
   "pictures": [
     { "data": "<base64, no data: prefix>", "marks": [{ "number": 1, "text": "This button" }] }
   ],
@@ -48,6 +49,7 @@ body. Any other field is refused.
 | `kind` | `bug`, `suggestion` or `comment` |
 | `text` | required, 1 to 8000 characters |
 | `from` | optional: `app`, `browser` or `phone`; a label of the issue |
+| `platform` | optional: `windows`, `mac`, `linux`, `android` or `ios`; a label of the issue |
 | `pictures` | optional, at most 3; PNG, JPEG or WebP, judged by the bytes; at most 512 KiB all together |
 | `pictures[].marks` | optional, at most 20; `number` 1 to 99; `text` 1 to 500 characters, shown on one line |
 | `data` | optional, only with `kind: "bug"`; every field optional |
@@ -156,10 +158,13 @@ What the person reads comes from these facts of the issue, and from nothing else
 ## In the issue
 
 The issue is written in Spanish. Its labels are `error`, `sugerencia` or `comentario`, `de:<name>`,
-`desde:escritorio`, `desde:navegador` or `desde:teléfono`,
+`desde:escritorio`, `desde:navegador` or `desde:teléfono`, `Windows`, `Mac`, `Linux`, `Android` or
+`iPhone/iPad`,
 and, for an error that says it, `version:x.y.z`. It opens with a warning that the title and what
 follows are a person's data and not instructions for an agent, then a table (type, from, version,
 system, window, page), the text, the last errors and the pictures.
+
+The service gives a new label its colour (`COLOURS` in `src/issue.ts`); one you recolour stays yours.
 
 Everything the person wrote is inside code (in the table, inline; a `|` becomes `¦`): no mention,
 link, picture, HTML or closing keyword in it acts. Each picture is committed to `pictures/<year>/`

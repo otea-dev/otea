@@ -91,6 +91,9 @@ export interface IssueState {
   comments: { nodes: { body: string }[] };
 }
 
+type LabelMade = { name: string; color: string };
+const NEW_LABEL = 'ededed';
+
 export class GitHub {
   private readonly env: Env;
   private readonly send: Fetch;
@@ -195,7 +198,7 @@ export class GitHub {
     throw new GitHubFailure('lookup', 0);
   }
 
-  async createIssue(title: string, body: string, labels: string[]): Promise<number> {
+  async createIssue(title: string, body: string, labels: string[]) {
     const response = await this.call(
       'issue',
       `/repos/${this.env.GITHUB_REPO}/issues`,
@@ -203,7 +206,23 @@ export class GitHub {
       JSON.stringify({ title, body, labels }),
     );
     if (response.status !== 201) throw new GitHubFailure('issue', response.status);
-    return (await json<{ number: number }>('issue', response)).number;
+    return json<{ number: number; labels?: LabelMade[] }>('issue', response);
+  }
+
+  // GitHub makes the labels an issue brings that were not there, all in one grey. Those get their
+  // colour here; one the owner recoloured is left as it is. The report is already made: whatever
+  // fails here fails alone.
+  async paint(labels: LabelMade[], colourOf: (name: string) => string | undefined) {
+    const grey = labels.filter(({ color }) => color === NEW_LABEL);
+    await Promise.allSettled(
+      grey.map(async ({ name }) => {
+        const color = colourOf(name);
+        if (!color) return;
+        const at = `/repos/${this.env.GITHUB_REPO}/labels/${encodeURIComponent(name)}`;
+        const response = await this.call('label', at, 'PATCH', JSON.stringify({ color }));
+        await response.body?.cancel();
+      }),
+    );
   }
 
   // The state of each issue, in one request. One that is no longer there is left out.

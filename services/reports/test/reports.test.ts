@@ -400,6 +400,25 @@ describe('the issue', () => {
     expect((await report(code, { ...comment('x'), from: 'de:Otra' })).status).toBe(400);
   });
 
+  it('labels the system, and gives its colour to a label that is new, never to one there', async () => {
+    const { invite, report, github } = await service();
+    const code = await invite('Ana');
+    github.colours.set('Android', '123456');
+    await report(code, { ...comment('a'), from: 'phone', platform: 'android' });
+    expect(github.issues[0]?.labels).toEqual(['comentario', 'de:Ana', 'desde:teléfono', 'Android']);
+    expect(github.issues[0]?.body).toContain('| Plataforma | Android |');
+    expect(github.colours.get('Android')).toBe('123456');
+    const others = ['comentario', 'de:Ana', 'desde:teléfono'].map((l) => github.colours.get(l));
+    expect(new Set(others).size).toBe(3);
+    expect(others).not.toContain('ededed');
+
+    // A colour that fails takes nothing from the report.
+    github.faults.push('label');
+    const sent = await report(code, { ...comment('b'), platform: 'ios' });
+    expect(sent).toEqual({ status: 201, body: { number: 2 } });
+    expect((await report(code, { ...comment('c'), platform: 'amiga' })).status).toBe(400);
+  });
+
   it('asks GitHub for a token of the one repository and the two permissions', async () => {
     const { invite, report, github } = await service();
     await report(await invite('Ana'), comment('x'));

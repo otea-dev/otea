@@ -1,4 +1,4 @@
-<!-- otea-es source=7e86cae75a96 sections=6a987d,124686,948466,8a0403,63df86,c12462,28abeb,37d553,04b43e -->
+<!-- otea-es source=06e1d946ff7d sections=6a987d,124686,948466,8a0403,bb88c5,c12462,28abeb,37d553,04b43e -->
 # Enviar comentarios
 
 Las personas que el autor de Otea invitó pueden enviar desde dentro de Otea lo que falla o lo que les gustaría, con una imagen que marcan. Cada comentario llega a un repositorio privado que solo lee el autor. Sin invitación no hay botón y no se envía nada.
@@ -31,7 +31,7 @@ Antes de **Enviar**, la ventana muestra **Esto es lo que se envía**, y solo se 
 - tu mensaje;
 - tus imágenes, tal como van a salir, y las notas de tus marcas como texto;
 - el nombre para el que es tu invitación;
-- desde dónde lo envías: la app de escritorio, un navegador o un teléfono;
+- desde dónde lo envías: la app de escritorio, un navegador o un teléfono, y el nombre de su sistema (Windows, Mac, Linux, Android, iPhone o iPad). Si Otea no puede saber el sistema, una lista te deja decirlo, o dejarlo sin indicar;
 - solo para un error, los datos internos, que puedes desmarcar.
 
 | Dato interno | Qué es |

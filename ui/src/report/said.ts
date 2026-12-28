@@ -2,7 +2,7 @@
 // (app/report-data.ts); this says the same facts, and a value it does not know as it is.
 // The type alone: core/fault.ts runs on the server, and its values never go into the page.
 import type { ViewName } from '../../../src/core/fault.ts';
-import type { ReportPlace } from '../../../src/core/reports.ts';
+import type { ReportPlace, ReportPlatform } from '../../../src/core/reports.ts';
 import { t } from '../i18n/i18n.ts';
 
 const PLACES = {
@@ -36,6 +36,11 @@ const KINDS = {
   browser: 'report.window.browser',
   phone: 'report.window.phone',
 } as const;
+
+const PLATFORMS = { windows: 'Windows', mac: 'Mac', linux: 'Linux', android: 'Android' } as const;
+
+export const platformSaid = (platform: ReportPlatform): string =>
+  platform === 'ios' ? t('report.platform.ios') : PLATFORMS[platform];
 
 export const placeSaid = (from: ReportPlace): string => t(KINDS[from]);
 
