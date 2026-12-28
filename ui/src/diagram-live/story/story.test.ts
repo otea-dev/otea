@@ -90,6 +90,34 @@ describe('the motion of a step', () => {
     expect(restAt(geo, 'server', came, chip).y).toBeLessThan(top - chip.h / 4);
   });
 
+  it('never covers the words of an arrow, however close the boxes are', () => {
+    const came = { edge: 'e1', end: 'to' } as const;
+    // A box and the one under it, the arrow's words half way down the room between them.
+    for (const gap of [28, 40, 56, 72, 96, 140]) {
+      const box = { x: 0, y: 64 + gap, w: 216, h: 64 };
+      const words = { x: 108 - 50, y: 64 + gap / 2 - 8, w: 100, h: 15 };
+      const above = { x: 0, y: 0, w: 216, h: 64 };
+      const close: Geometry = {
+        ...geo,
+        box: () => box,
+        worded: () => true,
+        taken: () => [words, above],
+      };
+      for (const chip of [
+        { w: 147, h: 30 },
+        { w: 147, h: 52 },
+      ]) {
+        const p = restAt(close, 'server', came, chip);
+        const under = (r: typeof words) =>
+          Math.min(p.x + chip.w / 2, r.x + r.w) > Math.max(p.x - chip.w / 2, r.x) &&
+          Math.min(p.y + chip.h / 2, r.y + r.h) > Math.max(p.y - chip.h / 2, r.y);
+        expect([gap, chip.h, under(words), under(above)]).toEqual([gap, chip.h, false, false]);
+        // And it stays by its box.
+        expect(Math.abs(p.y - box.y)).toBeLessThanOrEqual(box.h + chip.h / 2);
+      }
+    }
+  });
+
   it('keeps clear of what is written over a box', () => {
     const box = places.db as { x: number; y: number; w: number; h: number };
     const top = restAt(geo, 'db', undefined, size());
