@@ -37,7 +37,7 @@ export const computer = {
   'computer.ago10': 'hace 10 min',
   'computer.now': 'ahora',
   'computer.legend.agents': 'agentes',
-  'computer.legend.rest': 'otros programas',
+  'computer.legend.rest': 'otros programas y los que duran segundos',
   'computer.legend.limit': 'hasta donde llegan los turnos',
   'computer.working': 'Trabajando',
   'computer.waiting': 'Esperan lugar',

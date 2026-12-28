@@ -1,4 +1,4 @@
-<!-- otea-es source=e47301ef6264 sections=29c3cd,805173,eee46f,3d59d5,9c4a03,87cd7c,3ff186,75e2ee,c99c51,b0d7d3 -->
+<!-- otea-es source=2cdca74250c8 sections=29c3cd,805173,eee46f,7b4c7d,9c4a03,87cd7c,3ff186,75e2ee,c99c51,b0d7d3 -->
 # Turnos para tareas pesadas
 
 Varios proyectos trabajando a la vez se disputan el mismo equipo. Con los turnos, una tarea pesada pide lugar antes, espera su turno y se ejecuta cuando hay lugar, y tú ves cuánto se usa de cada cosa. Es un solo interruptor y una sola cola para todo el equipo, entre todos tus proyectos, y viene apagado hasta que lo prendes.
@@ -20,7 +20,7 @@ Mientras los turnos están prendidos, el menú tiene **Recursos** justo encima d
 - **Trabajando**: las tareas que tienen un turno, cada una con su proyecto, lo que pidió y hace cuánto empezó.
 - **Esperan lugar**: las tareas en la cola, en el orden en que pidieron, cada una con el motivo por el que espera.
 
-Un valor que Otea no puede leer dice «sin lectura», nunca cero, y un momento que nadie midió es un hueco en la curva. Mide el servidor del escritorio, cada 5 segundos: sin ningún servidor en marcha, la cola sigue funcionando a partir de los totales del equipo. «Agentes» es lo que corre bajo un turno o bajo una sesión de agente que Otea conoce; todo el resto es «lo demás». Un programa que empieza y termina entre dos mediciones no aparece en ninguna: en Windows, los que arranca un turno se cuentan igual (Otea pone los programas del turno en un «job» de Windows, que no limita nada); en otros sistemas, o fuera de un turno, quedan en «lo demás».
+Un valor que Otea no puede leer dice «sin lectura», nunca cero, y un momento que nadie midió es un hueco en la curva. Mide el servidor del escritorio, cada 5 segundos: sin ningún servidor en marcha, la cola sigue funcionando a partir de los totales del equipo. «Agentes» es lo que corre bajo un turno o bajo una sesión de agente que Otea conoce; todo el resto es «lo demás». Un programa que empieza y termina entre dos mediciones no aparece en ninguna, así que su uso queda en «lo demás» aunque lo haya arrancado un turno: unas pruebas que abren muchos programas breves muestran menos para los agentes de lo que usaron. El total siempre es correcto.
 
 ## Los dos modos
 

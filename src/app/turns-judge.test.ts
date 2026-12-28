@@ -301,6 +301,12 @@ describe('a size of ours, when the computer has less', () => {
     expect(reason(next, 2)).toEqual({ why: 'ram', needs: 16, has: 0 });
   });
 
+  it('says it waits behind one that is about to take the room, when no room is being kept', () => {
+    const verdicts = judged([ask(1, { cpu: 14 }), large(2)]);
+    expect(admitted(verdicts)).toEqual([1]);
+    expect(reason(verdicts, 2)).toEqual({ why: 'behind' });
+  });
+
   it('waits whole while a turn runs: the turn gives its room back', () => {
     const running = [{ cpu: 1, ram: 1, gpu: false, used: { cpu: 1, ram: 1 } }];
     const verdicts = judged([large(1)], { running, load: { ramFreeGb: 13 } });

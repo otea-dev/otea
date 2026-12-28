@@ -217,7 +217,7 @@ export function judge(state: {
       return { ...held, why: `${held.why}_others` };
     }
     const unkept = { cpu: room.cpu + kept.cpu, ram: room.ram + kept.ram };
-    return { why: blocks(asked, unkept, cardUsed) === undefined ? 'kept' : 'behind' };
+    return { why: blocks(need, unkept, cardUsed) === undefined ? 'kept' : 'behind' };
   };
 
   for (const candidate of order) {
