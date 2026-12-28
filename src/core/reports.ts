@@ -2,8 +2,16 @@
 // The limits are the reports service's (services/reports/src/report.ts), which is no part of the
 // package; src/server/reports.test.ts holds the two together.
 
-export const REPORT_KINDS = ['bug', 'suggestion', 'comment'] as const;
+export const REPORT_KINDS = ['bug', 'suggestion', 'question', 'comment'] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
+
+// Where the person sends it from, as this computer's server tells it (app/report-data.ts).
+export const REPORT_PLACES = ['app', 'browser', 'phone'] as const;
+export type ReportPlace = (typeof REPORT_PLACES)[number];
+export const REPORT_PLATFORMS = ['windows', 'mac', 'linux', 'android', 'ios'] as const;
+export type ReportPlatform = (typeof REPORT_PLATFORMS)[number];
+// `platform` is missing when it cannot be told: the person is asked.
+export type ReportOrigin = { from: ReportPlace; platform?: ReportPlatform | undefined };
 
 export const REPORT_LIMITS = {
   body: 1024 * 1024,
@@ -24,6 +32,8 @@ export type ReportPicture = { data: string; marks?: ReportMark[] | undefined };
 export type ReportContent = {
   kind: ReportKind;
   text: string;
+  from?: ReportPlace | undefined;
+  platform?: ReportPlatform | undefined;
   pictures?: ReportPicture[] | undefined;
   // With `kind: 'bug'` only.
   data?:
@@ -39,11 +49,12 @@ export type ReportContent = {
 
 // The one reading every surface has of the invitation. `available` is false while this Otea has no
 // service to send to: nothing of reports is shown then. `revoked`: the service said the code no
-// longer works, so the button goes until a new one is saved.
+// longer works, so the button goes until a new one is saved. `from` and
+// `platform`: what a report sent by whoever asks says of where it was sent from.
 export type ReportsState =
   | { available: false }
   | { available: true; invited: false; revoked?: true }
-  | { available: true; invited: true; name: string };
+  | ({ available: true; invited: true; name: string } & ReportOrigin);
 
 export type ReportDraft = ReportContent & { key: string };
 
@@ -53,8 +64,9 @@ export type InvitationResult =
   | { outcome: 'mistyped' | 'refused' | 'offline' | 'unavailable' }
   | { outcome: 'too_many' | 'service'; retryAfter?: number };
 
-// How a report the person sent stands, as the service reads it from its issue. `version` comes with
-// `done` only, and not always.
+// How a report the person sent stands, as the service reads it from its issue. `version`
+// comes with `done` (where it is) or `in_progress` (where it is meant to be), and not always. `reply`:
+// what the author wrote for the person, such as why it will not be done.
 export const REPORT_STANDINGS = ['received', 'in_progress', 'done', 'not_planned'] as const;
 export type ReportStanding = (typeof REPORT_STANDINGS)[number];
 export type MyReport = {
@@ -62,6 +74,7 @@ export type MyReport = {
   title: string;
   state: ReportStanding;
   version?: string | undefined;
+  reply?: string | undefined;
 };
 
 // «Mis reportes». `ok`: as the service says it now. `offline` and `service`: it could not be read,

@@ -60,17 +60,21 @@ export interface FakeIssue {
   state: 'OPEN' | 'CLOSED';
   stateReason: string | null;
   milestone: string | null;
+  comments: string[];
 }
 
 // `picture`, `second-picture`, `issue`: refused with nothing done. `issue-lost`: done, and the
 // answer never comes.
-export type Fault = 'token' | 'picture' | 'second-picture' | 'issue' | 'issue-lost' | 'states';
+export type Fault =
+  'token' | 'picture' | 'second-picture' | 'issue' | 'issue-lost' | 'states' | 'label';
 
 export function fakeGitHub() {
   const files = new Map<string, Buffer>();
   const issues: FakeIssue[] = [];
   const faults: Fault[] = [];
   const calls: string[] = [];
+  // Every label there is, with its colour.
+  const colours = new Map<string, string>();
   const tokenRequests: unknown[] = [];
   // Whether the schema has dropped `enableDuplicate`, as GitHub says it will.
   const schema = { argumentGone: false };
@@ -124,13 +128,23 @@ export function fakeGitHub() {
         state: 'OPEN',
         stateReason: null,
         milestone: null,
+        comments: [],
       });
       if (fault('issue-lost')) throw new TypeError('connection reset');
-      return reply(201, { number: issues.length });
+      for (const name of given.labels) if (!colours.has(name)) colours.set(name, 'ededed');
+      const labels = given.labels.map((name) => ({ name, color: colours.get(name) }));
+      return reply(201, { number: issues.length, labels });
     }
     if (pathname === `/repos/${REPO}/issues`) {
       const page = Number(searchParams.get('page'));
       return reply(200, page === 1 ? [...issues].reverse() : []);
+    }
+    const label = pathname.split(`/repos/${REPO}/labels/`)[1];
+    if (label && method === 'PATCH') {
+      if (fault('label')) return reply(502);
+      const { color } = JSON.parse(init.body as string) as { color: string };
+      colours.set(decodeURIComponent(label), color);
+      return reply(200);
     }
     if (pathname === '/graphql') {
       if (fault('states')) return reply(502);
@@ -151,6 +165,7 @@ export function fakeGitHub() {
                 issue.stateReason === 'DUPLICATE' && !duplicates ? 'COMPLETED' : issue.stateReason,
               milestone: issue.milestone ? { title: issue.milestone } : null,
               labels: { nodes: issue.labels.map((name) => ({ name })) },
+              comments: { nodes: issue.comments.map((body) => ({ body })) },
             }
           : null;
       }
@@ -159,7 +174,7 @@ export function fakeGitHub() {
     return reply(404);
   }
 
-  return { send, files, issues, faults, calls, tokenRequests, schema };
+  return { send, colours, files, issues, faults, calls, tokenRequests, schema };
 }
 
 export function environment() {

@@ -8,7 +8,7 @@ import { answer, Refusal } from './answer.ts';
 import type { Env } from './env.ts';
 import { type Fetch, GitHub, GitHubFailure } from './github.ts';
 import { readCode, sha256 } from './invitation.ts';
-import { bodyOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
+import { bodyOf, colourOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
 import { LIMITS, parseReport, readBody } from './report.ts';
 import { stateOf } from './state.ts';
 
@@ -164,14 +164,16 @@ async function send(request: Request, context: Context, invitation: Invitation) 
     await github.authorize();
     await env.DB.prepare('UPDATE reports SET issue_tried = 1 WHERE id = ?').bind(row.id).run();
     inDoubt = true;
-    let number: number;
+    let made: Awaited<ReturnType<GitHub['createIssue']>>;
     try {
-      number = await github.createIssue(inertTitle(title), body, labelsOf(report, invitation.name));
+      made = await github.createIssue(inertTitle(title), body, labelsOf(report, invitation.name));
     } catch (error) {
       if (error instanceof GitHubFailure && !error.uncertain) inDoubt = false;
       throw error;
     }
-    return await save(number);
+    const saved = await save(made.number);
+    await github.paint(made.labels ?? [], colourOf);
+    return saved;
   } catch (error) {
     if (!inDoubt) {
       await env.DB.prepare('UPDATE reports SET lease_until = 0 WHERE id = ?')

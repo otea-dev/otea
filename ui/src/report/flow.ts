@@ -10,6 +10,8 @@ import {
   type ReportDraft,
   type ReportKind,
   type ReportPicture,
+  type ReportPlace,
+  type ReportPlatform,
   type ReportsState,
   type SendResult,
 } from '../../../src/core/reports.ts';
@@ -65,6 +67,11 @@ export type Flow = {
   ready: readonly ReportPicture[] | undefined;
   kind: ReportKind;
   text: string;
+  // Of a kept draft, which leaves as it was kept; else of whoever is here (originOf).
+  from: ReportPlace | undefined;
+  platform: ReportPlatform | undefined;
+  // What the person chose where Otea could not tell.
+  picked: ReportPlatform | undefined;
   attach: boolean;
   data: ReportData | 'reading' | 'failed' | undefined;
   where: Where | undefined;
@@ -80,6 +87,9 @@ const FRESH: Flow = {
   ready: [],
   kind: 'bug',
   text: '',
+  from: undefined,
+  platform: undefined,
+  picked: undefined,
   attach: true,
   data: undefined,
   where: undefined,
@@ -180,6 +190,8 @@ function restore(draft: ReportDraft, where: Where): void {
     step: 'kept',
     kind: content.kind,
     text: content.text,
+    from: content.from,
+    platform: content.platform,
     attach: content.kind !== 'bug' || content.data !== undefined,
     data: content.data as ReportData | undefined,
     pictures: made.map((each) => ({ key: nextKey(), made: each })),
@@ -218,12 +230,29 @@ export async function discard(): Promise<void> {
   if (pressed) fresh(pressed.shot, pressed.where);
 }
 
+// Where the report says it was sent from: what the window shows and what leaves.
+// `asks`: the system is not known, so the person says it if they want to.
+export function originOf(now: Flow, state: ReportsState | undefined) {
+  const here = state?.available && state.invited ? state : undefined;
+  const from = now.from ?? here?.from;
+  if (!from) return undefined;
+  const platform = now.from ? now.platform : here?.platform;
+  return { from, platform: platform ?? now.picked, asks: platform === undefined };
+}
+
+export function setPlatform(picked: ReportPlatform | undefined): void {
+  set({ picked, problem: undefined });
+}
+
 function content(): ReportContent {
+  const { from, platform } = originOf(flow, reports) ?? {};
   const { kind, text, ready = [], attach, data } = flow;
   const sent = kind === 'bug' && attach && typeof data === 'object' ? data : undefined;
   return {
     kind,
     text,
+    ...(from ? { from } : {}),
+    ...(platform ? { platform } : {}),
     ...(ready.length ? { pictures: [...ready] } : {}),
     ...(sent ? { data: sent } : {}),
   };

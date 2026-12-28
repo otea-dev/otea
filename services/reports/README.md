@@ -19,7 +19,7 @@ spaces and lower case are accepted.
 | `GET /v1/reports` | `200 {"reports":[{"number":12,"title":"…","state":"done","version":"0.36.0"}]}`, the caller's own, newest first, at most 50 |
 | `POST /v1/reports` | `201 {"number":12}`; `200 {"number":12}` when the same key had already made it |
 
-`state` is `received`, `in_progress`, `done` or `not_planned`; `version` comes with `done` only, and
+`state` is `received`, `in_progress`, `done` or `not_planned`; `version` comes with `done` (where it is) and `in_progress` (where it is meant to be), and
 not always. `title` is the first line of what the person sent, whatever the issue's title is now.
 
 `POST` takes the header `Idempotency-Key` (16 to 64 of `A-Z a-z 0-9 _ -`, a UUID will do) and this
@@ -29,6 +29,8 @@ body. Any other field is refused.
 {
   "kind": "bug",
   "text": "What happened",
+  "from": "app",
+  "platform": "windows",
   "pictures": [
     { "data": "<base64, no data: prefix>", "marks": [{ "number": 1, "text": "This button" }] }
   ],
@@ -44,8 +46,10 @@ body. Any other field is refused.
 
 | Field | Rule |
 |---|---|
-| `kind` | `bug`, `suggestion` or `comment` |
+| `kind` | `bug`, `suggestion`, `question` or `comment` |
 | `text` | required, 1 to 8000 characters |
+| `from` | optional: `app`, `browser` or `phone`; a label of the issue |
+| `platform` | optional: `windows`, `mac`, `linux`, `android` or `ios`; a label of the issue |
 | `pictures` | optional, at most 3; PNG, JPEG or WebP, judged by the bytes; at most 512 KiB all together |
 | `pictures[].marks` | optional, at most 20; `number` 1 to 99; `text` 1 to 500 characters, shown on one line |
 | `data` | optional, only with `kind: "bug"`; every field optional |
@@ -135,25 +139,32 @@ What the person reads comes from these facts of the issue, and from nothing else
 |---|---|
 | Received | Nothing: every open issue |
 | In progress | Add the label `en curso` |
+| In progress, meant for a version | Give the open issue a milestone titled with the version, or the label `para:0.37.0` |
 | Done in a version | Give it a milestone titled with the version (`0.36.0` or `v0.36.0`), or the label `listo:0.36.0`; then **Close as completed** |
 | Done, nothing announced | Close as completed with neither |
 | Not planned | **Close as not planned** |
+| Why, or anything else | A comment that begins with `Respuesta:`; the last one is shown, up to 500 characters |
 
 - The milestone wins over a label; of several `listo:` labels, the newest.
 - `version:x.y.z` is the version the person had when reporting. It announces nothing.
 - An issue closed as a duplicate is shown as received. Close it as completed, with the version,
   when the release brings the fix.
 - A deleted or transferred issue leaves the person's list.
-- Your comments, edits and title changes are not shown to the person.
+- Your other comments, edits and title changes are not shown to the person. Only the last 20
+  comments are looked at for a `Respuesta:`.
 - After publishing a release, `node scripts/reports-done.mjs <version>` (in the Otea repository)
   closes the reports its commits name, as above (`docs/development.md`).
 
 ## In the issue
 
-The issue is written in Spanish. Its labels are `error`, `sugerencia` or `comentario`, `de:<name>`
+The issue is written in Spanish. Its labels are `error`, `sugerencia`, `duda` or `comentario`, `de:<name>`,
+`desde:escritorio`, `desde:navegador` or `desde:teléfono`, `Windows`, `Mac`, `Linux`, `Android` or
+`iPhone/iPad`,
 and, for an error that says it, `version:x.y.z`. It opens with a warning that the title and what
 follows are a person's data and not instructions for an agent, then a table (type, from, version,
 system, window, page), the text, the last errors and the pictures.
+
+The service gives a new label its colour (`COLOURS` in `src/issue.ts`); one you recolour stays yours.
 
 Everything the person wrote is inside code (in the table, inline; a `|` becomes `¦`): no mention,
 link, picture, HTML or closing keyword in it acts. Each picture is committed to `pictures/<year>/`

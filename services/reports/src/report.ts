@@ -2,8 +2,16 @@
 
 import { Refusal } from './answer.ts';
 
-export const KINDS = ['bug', 'suggestion', 'comment'] as const;
+export const KINDS = ['bug', 'suggestion', 'question', 'comment'] as const;
 export type Kind = (typeof KINDS)[number];
+
+// Where it was sent from.
+export const PLACES = ['app', 'browser', 'phone'] as const;
+export type Place = (typeof PLACES)[number];
+
+// The system it was sent from: its name alone.
+export const PLATFORMS = ['windows', 'mac', 'linux', 'android', 'ios'] as const;
+export type Platform = (typeof PLATFORMS)[number];
 
 // The pictures are what costs CPU, several milliseconds a MiB where a request of the free plan
 // has 10 (README, «Cost and limits»): the client sends them small.
@@ -42,6 +50,9 @@ export interface Picture {
 export interface Report {
   kind: Kind;
   text: string;
+  // Older versions of Otea say nothing of it.
+  from: Place | undefined;
+  platform: Platform | undefined;
   pictures: Picture[];
   data: InternalData | undefined;
 }
@@ -179,9 +190,13 @@ export function parseReport(body: string): Report {
   } catch {
     throw bad();
   }
-  const fields = record(given, ['kind', 'text', 'pictures', 'data']);
+  const fields = record(given, ['kind', 'text', 'from', 'platform', 'pictures', 'data']);
   const kind = KINDS.find((each) => each === fields.kind);
   if (!kind) throw bad();
+  const from = PLACES.find((each) => each === fields.from);
+  if (fields.from !== undefined && !from) throw bad();
+  const platform = PLATFORMS.find((each) => each === fields.platform);
+  if (fields.platform !== undefined && !platform) throw bad();
   const text = short(fields.text, LIMITS.text).trim();
   if (!text) throw bad();
   const list = fields.pictures ?? [];
@@ -197,6 +212,8 @@ export function parseReport(body: string): Report {
   return {
     kind,
     text,
+    from,
+    platform,
     pictures: pictures.map(({ bytes, ...kept }) => kept),
     data,
   };
