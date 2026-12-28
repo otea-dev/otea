@@ -5,7 +5,8 @@ import { SPAWNS_PROCESSES } from './vitest.processes.ts';
 // their own: see `processes` below. Nothing outside it may start one (src/test-no-spawn.ts).
 
 // GitHub's Intel Mac runner, where CI checks macOS, is slow: a different unit test ran past the
-// default 5 s on each run. There the unit project has more time; nowhere else.
+// default 5 s on each run, and the same tests that start processes took from 1 to 10 times as long
+// on one machine, of the same version. There both projects have more time; nowhere else.
 const SLOW_RUNNER = !!process.env.CI && process.platform === 'darwin' && process.arch === 'x64';
 
 export default defineConfig({
@@ -39,8 +40,11 @@ export default defineConfig({
           // A test here is a chain of spawns (a hook install, a push through it, a wait): alone it
           // takes seconds, on a machine other work keeps busy ten times that. The budget is for
           // that slowness; a test that hangs still fails, a minute later.
-          testTimeout: 60_000,
-          hookTimeout: 60_000,
+          testTimeout: SLOW_RUNNER ? 240_000 : 60_000,
+          hookTimeout: SLOW_RUNNER ? 240_000 : 60_000,
+          // What another process does is waited for longer than the default second: on a busy machine
+          // one answer of a program took that long. It ends as soon as it holds.
+          expect: { poll: { timeout: 30_000 } },
           sequence: { groupOrder: 1 },
         },
       },

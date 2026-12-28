@@ -717,7 +717,7 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
         { stdio: 'ignore', windowsHide: true },
       );
       try {
-        await until(() => existsSync(ready as string), 20_000);
+        await until(() => existsSync(ready as string), 60_000);
         writeFileSync(quit as string, '');
         await new Promise((resolve) => parent.once('exit', resolve));
         writeFileSync(go as string, '');
@@ -727,7 +727,7 @@ setInterval(() => { if (require('node:fs').existsSync(${JSON.stringify(quit)})) 
       } finally {
         rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       }
-    }, 30_000);
+    }, 120_000);
 
     it('stops with the command interrupted, not orphaned', () => {
       const interrupt = new AbortController();
