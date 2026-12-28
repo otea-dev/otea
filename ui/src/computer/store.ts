@@ -29,9 +29,13 @@ let abort = new AbortController();
 let asked = 0;
 let taken = 0;
 
+// Those that only look at what others read: they make no read and keep no timer.
+const onlookers = new Set<() => void>();
+
 function set(next: ComputerRead): void {
   read = next;
   for (const tell of listeners) tell();
+  for (const tell of onlookers) tell();
 }
 
 function land(mine: number, view: ComputerView): void {
@@ -89,6 +93,19 @@ function subscribe(tell: () => void): () => void {
 }
 
 const snapshot = () => read;
+
+const onlook = (tell: () => void) => {
+  onlookers.add(tell);
+  return () => {
+    onlookers.delete(tell);
+  };
+};
+
+// What was last read, for who reads nothing on its own (the on-screen guide): the menu's line, the
+// page or the switch read it while they are there.
+export function useComputerSeen(): ComputerView | undefined {
+  return useSyncExternalStore(onlook, snapshot, snapshot).view;
+}
 
 // `version`: the project's changes, which include the switch and the mode.
 export function useComputer(version: number): ComputerRead {

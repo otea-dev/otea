@@ -942,6 +942,7 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
           turns: doors.turns,
           projectName: (id) => doors.source.list().find((each) => each.id === id)?.name ?? null,
           changed: () => doors.changed(),
+          switched: () => void confirmMoment(machine, 'turns', new Date(), 'known'),
         }),
       )
       .route('/', projectsApi(doors))

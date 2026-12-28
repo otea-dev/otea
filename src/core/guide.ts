@@ -50,6 +50,11 @@ export const GUIDE_MOMENTS = [
   // For who has the assistant connected by hand and could have Otea open it: the direct connection.
   // The choice is the desk's.
   { id: 'direct', group: 'news', version: '0.28.0', rests: 'later', desk: true },
+  // Turns for heavy tasks (app/turns.ts): that the switch exists, told while several projects have
+  // agents at work and it is off; then how to read the meter it puts in the menu. The switch and the
+  // menu are the computer's.
+  { id: 'turns', group: 'news', version: '0.35.0', rests: 'later', desk: true },
+  { id: 'meter', group: 'news', version: '0.35.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

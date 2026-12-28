@@ -113,6 +113,94 @@ describe('the direct connection', () => {
   });
 });
 
+const projectWith = (id: string, ...statuses: string[]) =>
+  ({
+    id,
+    agents: statuses.map((status, i) => ({ name: `a${i}`, status, holding: 1 })),
+  }) as never;
+
+const reading = (split: boolean) => {
+  const share = { total: 60, agents: split ? 20 : null, you: split ? 40 : null };
+  return { at: NOW, cpu: share, ram: share, gpu: null };
+};
+
+const turnsOff = { state: 'off' } as const;
+const turnsOn = (now: unknown = reading(true)) => ({ state: 'on', now }) as never;
+
+const factsWith = (computer: unknown, over: Parameters<typeof testApp>[0] = {}) =>
+  factsOf(
+    testApp({ now: NOW, ...over }),
+    [],
+    { trayClosed: false, desktopApp: false },
+    false,
+    computer as never,
+  );
+
+describe('the turns for heavy tasks', () => {
+  const two = [projectWith('a', 'working'), projectWith('b', 'listening', 'working')];
+  const offered = (computer: unknown, over: Parameters<typeof testApp>[0] = {}) =>
+    due('turns', factsWith(computer, { projects: two, ...over }));
+
+  it('is told while two projects have agents at work and the turns are off', () => {
+    expect(offered(turnsOff)).toBe(true);
+    // Agents at work in one project, or only waiting, connected or gone, fight with nobody.
+    expect(offered(turnsOff, { projects: [projectWith('a', 'working', 'working')] })).toBe(false);
+    expect(
+      offered(turnsOff, {
+        projects: [projectWith('a', 'working'), projectWith('b', 'listening', 'silent', 'away')],
+      }),
+    ).toBe(false);
+    // The projects' list not read yet: nothing is known of who works.
+    expect(due('turns', factsWith(turnsOff))).toBe(false);
+  });
+
+  it('is not told with the turns on, unread or unreadable, on a phone or to who cannot switch', () => {
+    expect(offered(turnsOn())).toBe(false);
+    expect(offered(undefined)).toBe(false);
+    expect(offered({ state: 'unreadable' })).toBe(false);
+    expect(offered(turnsOff, { phone: true })).toBe(false);
+    const reader = { canConfigure: false, canWrite: true } as never;
+    expect(offered(turnsOff, { session: reader })).toBe(false);
+    // Already in Configuración, where the switch stands.
+    expect(offered(turnsOff, { route: { view: 'settings' } })).toBe(false);
+  });
+
+  it('lights the way to Configuración by itself, and the switch when asked to be shown', () => {
+    const m = momentOf('turns');
+    expect(m.lights.desk).toEqual(['project-menu']);
+    expect(m.shows?.desk).toEqual(['turns-switch']);
+    expect(m.where(factsWith(turnsOff))).toEqual({ route: { view: 'settings' } });
+    // The switch is there with the turns on too.
+    expect(m.where(factsWith(turnsOn()))).toEqual({ route: { view: 'settings' } });
+    expect(m.where(factsWith(turnsOff, { phone: true }))).toBe(null);
+  });
+});
+
+describe('the resources meter', () => {
+  it('is told once the turns are on and the meter tells what the agents use from the rest', () => {
+    expect(due('meter', factsWith(turnsOn()))).toBe(true);
+    // With no reading, or none that tells whose it is, there is no blue to explain.
+    expect(due('meter', factsWith(turnsOn(null)))).toBe(false);
+    expect(due('meter', factsWith(turnsOn(reading(false))))).toBe(false);
+    expect(due('meter', factsWith(turnsOff))).toBe(false);
+    expect(due('meter', factsWith(undefined))).toBe(false);
+    // The phone's row stands in a sheet, over which nothing is told.
+    expect(
+      canBeDue(momentOf('meter'), {
+        route: { view: 'toca' },
+        phone: true,
+        desktopApp: false,
+        updated: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('is shown wherever the menu has it, a reading or not', () => {
+    expect(momentOf('meter').where(factsWith(turnsOn(null)))).toEqual({ here: true });
+    expect(momentOf('meter').where(factsWith(turnsOff))).toBe(null);
+  });
+});
+
 describe('the agents', () => {
   const assistant = { name: 'quill', state: 'listening', since: null, pending: 0 } as never;
 
@@ -579,7 +667,7 @@ describe('the moments of the list', () => {
     for (const m of MOMENTS) {
       expect(m.lights.desk.length, m.id).toBeGreaterThan(0);
       if (!m.desk) expect(m.lights.phone.length, m.id).toBeGreaterThan(0);
-      const names = [...m.lights.desk, ...m.lights.phone];
+      const names = [...m.lights.desk, ...m.lights.phone, ...(m.shows?.desk ?? [])];
       // The tray is drawn by the guide itself, with its box.
       for (const name of names) if (!m.drawn) expect(carried(name), `${m.id}: ${name}`).toBe(true);
     }

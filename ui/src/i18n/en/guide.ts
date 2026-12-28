@@ -200,6 +200,26 @@ export const guide = {
     'Shows if you connected your assistant by hand and this computer has an agent Otea can open.',
   'guide.direct.go': 'Choose how it connects',
 
+  'guide.turns.title': 'Turns for heavy tasks',
+  'guide.turns.body':
+    'Several projects at work at once compete for the same computer. With turns on, agents ask for one before a heavy task and Otea orders them by what is free.',
+  'guide.turns.tip': 'They come turned off: you turn them on in Settings, whenever you want.',
+  'guide.turns.points': 'the project menu, where Settings is',
+  'guide.turns.pointsShown': 'the switch for turns',
+  'guide.turns.ask': 'What changes if I turn on turns for heavy tasks?',
+  'guide.turns.when': 'Appears when agents are at work in two or more projects and turns are off.',
+  'guide.turns.go': 'Open Settings',
+
+  'guide.meter.title': 'How to read the resources',
+  'guide.meter.body':
+    'Blue is what agents use; grey is everything else. Tap it for the last 10 minutes and who is waiting for a turn, and why.',
+  'guide.meter.bodyShort':
+    'Here is how much of the CPU, RAM and GPU is in use. Tap it to tell the agents’ share from everything else and see who is waiting for a turn, and why.',
+  'guide.meter.tip': 'There you also choose how much turns leave free for you.',
+  'guide.meter.points': 'the resources meter, in the menu',
+  'guide.meter.ask': 'How do I read the computer resources, and why is a task waiting?',
+  'guide.meter.when': 'Appears the first time you see the meter, with turns on.',
+
   'guide.language.title': 'Otea’s language',
   'guide.language.body':
     'Otea speaks your browser’s language until you choose one. Only the interface changes: boards, requests and what agents write stay in their own.',

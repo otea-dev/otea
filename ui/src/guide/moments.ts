@@ -1,3 +1,4 @@
+import type { ComputerView } from '../../../src/app/computer-view.ts';
 import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId, groupOf } from '../../../src/core/guide.ts';
 import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
@@ -92,6 +93,15 @@ export type GuideFacts = {
   languageTag: string | undefined;
   // The first moment is past: its box was seen, or an assistant is here and it cannot come.
   startDone: boolean;
+  // The signed-in desk, which has the turns' switch in Configuración.
+  turnsSwitch: boolean;
+  // The turns are off and agents are at work in two projects of this computer or more, as the
+  // projects' list says it (`status: 'working'`).
+  turnsWanted: boolean;
+  // The turns are on: the menu has its meter.
+  meterHere: boolean;
+  // ... and it reads, with what the agents use told apart from the rest.
+  meterReads: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -102,6 +112,8 @@ export type Moment = {
   desk?: true;
   // The `data-guide` names it lights, on a computer and on a phone.
   lights: { desk: readonly string[]; phone: readonly string[] };
+  // What «Mostrarme dónde» lights, where that is not what lights when it is told by itself.
+  shows?: { desk: readonly string[]; phone: readonly string[] };
   // What it lights is a drawing the guide makes itself, with its box (the system's tray, which is
   // not on the page): it is due from what is known, and nothing of the page has to carry it.
   drawn?: true;
@@ -376,7 +388,39 @@ export const MOMENTS: readonly Moment[] = [
     where: (f) => (f.directOffer ? { here: true } : null),
     asks: true,
   },
+  {
+    id: 'turns',
+    group: 'news',
+    desk: true,
+    // By itself it lights the way to Configuración, wherever the person is; shown on request it
+    // goes there and lights the switch.
+    lights: { desk: ['project-menu'], phone: [] },
+    shows: { desk: ['turns-switch'], phone: [] },
+    due: (f) => f.turnsSwitch && f.turnsWanted && !view(f.route, 'settings'),
+    where: (f) => (f.turnsSwitch ? { route: { view: 'settings' } } : null),
+    asks: true,
+  },
+  {
+    id: 'meter',
+    group: 'news',
+    desk: true,
+    // The menu's line; on a phone it is a row of the Panel's sheet, over which nothing is told.
+    lights: { desk: ['meter'], phone: [] },
+    due: (f) => f.meterReads,
+    where: (f) => (f.meterHere ? { here: true } : null),
+    asks: true,
+  },
 ];
+
+// Whether two projects or more have an agent at work right now.
+const severalAtWork = (projects: App['projects']): boolean =>
+  (projects ?? []).filter((p) => p.agents?.some((a) => a.status === 'working')).length >= 2;
+
+// The meter says whose the use is: without that there is no blue to explain.
+const tellsApart = (computer: ComputerView | undefined): boolean =>
+  computer?.state === 'on' &&
+  computer.now !== null &&
+  [computer.now.cpu, computer.now.ram].some((share) => share != null && share.agents !== null);
 
 // Whether this person could be offered the direct way: the signed-in desk, an assistant of theirs
 // connected by hand, a choice they never made, and no other Otea holding it. The last part, an agent
@@ -427,6 +471,8 @@ export function factsOf(
   window: { trayClosed: boolean; desktopApp: boolean } = { trayClosed: false, desktopApp: false },
   // An agent Otea could open is on this computer (only read for a candidate).
   openable = false,
+  // The computer's turns as the menu's line last read them.
+  computer?: ComputerView,
 ): GuideFacts {
   const open =
     app.route.item === undefined ? undefined : app.all.find((i) => i.id === app.route.item);
@@ -510,6 +556,10 @@ export function factsOf(
     startDone:
       assistantHere(app.assistant) !== undefined ||
       app.guide?.seen.some(({ id }) => id === 'start') === true,
+    turnsSwitch: app.session.canConfigure && !app.phone,
+    turnsWanted: computer?.state === 'off' && severalAtWork(app.projects),
+    meterHere: computer?.state === 'on',
+    meterReads: tellsApart(computer),
   };
 }
 

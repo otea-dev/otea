@@ -33,6 +33,7 @@ export type Closing =
   | 'pair'
   | 'space'
   | 'direct'
+  | 'turns'
   | 'swap'
   | 'see'
   // The question's two answers; its cross is as Escape.
@@ -403,6 +404,12 @@ function MomentBox({
             {moment.id === 'direct' ? (
               <Button variant="quiet" onClick={() => close('direct')}>
                 {t('guide.direct.go')}
+              </Button>
+            ) : null}
+            {/* Shown from the guide's page, the person already stands on the switch. */}
+            {moment.id === 'turns' && !fromPage ? (
+              <Button variant="quiet" onClick={() => close('turns')}>
+                {t('guide.turns.go')}
               </Button>
             ) : null}
             {swap ? (

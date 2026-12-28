@@ -200,6 +200,27 @@ export const guide = {
     'Aparece si conectaste tu asistente a mano y en este equipo hay un agente que Otea puede abrir.',
   'guide.direct.go': 'Elegir cómo se conecta',
 
+  'guide.turns.title': 'Turnos para tareas pesadas',
+  'guide.turns.body':
+    'Varios proyectos trabajando a la vez se disputan el mismo equipo. Con los turnos, los agentes piden turno antes de una tarea pesada y Otea las ordena según los recursos libres.',
+  'guide.turns.tip': 'Vienen apagados: los prendes tú, en Configuración, cuando quieras.',
+  'guide.turns.points': 'el menú del proyecto, donde está Configuración',
+  'guide.turns.pointsShown': 'el interruptor de los turnos',
+  'guide.turns.ask': '¿Qué cambia si prendo los turnos para tareas pesadas?',
+  'guide.turns.when':
+    'Aparece cuando hay agentes trabajando en dos proyectos o más a la vez y los turnos están apagados.',
+  'guide.turns.go': 'Abrir Configuración',
+
+  'guide.meter.title': 'Cómo leer los recursos',
+  'guide.meter.body':
+    'En azul, lo que usan los agentes; en gris, todo lo demás. Tócalo para ver los últimos 10 minutos y quién espera turno y por qué.',
+  'guide.meter.bodyShort':
+    'Aquí ves cuánto se usa de CPU, RAM y GPU. Tócalo para separar lo de los agentes de todo lo demás y ver quién espera turno y por qué.',
+  'guide.meter.tip': 'Ahí mismo eliges cuánto te dejan libre los turnos.',
+  'guide.meter.points': 'el medidor de recursos, en el menú',
+  'guide.meter.ask': '¿Cómo leo los recursos del equipo y por qué espera una tarea?',
+  'guide.meter.when': 'Aparece la primera vez que veas el medidor, con los turnos prendidos.',
+
   'guide.language.title': 'El idioma de Otea',
   'guide.language.body':
     'Otea habla el idioma de tu navegador hasta que elijas uno. Solo cambia la interfaz: tableros, pedidos y lo que escriben los agentes quedan en su idioma.',

@@ -3,6 +3,7 @@ import { GUIDE_MOMENTS, type GuideGroup, type GuideId } from '../../../src/core/
 import { postGuideOpened, postGuideRearm } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { boardsOf, useBoards } from '../board-studio/home/boards-store.ts';
+import { useComputerSeen } from '../computer/store.ts';
 import { forgetLanguageTold, languageSettled, t } from '../i18n/i18n.ts';
 import { Button } from '../kit/Button.tsx';
 import { Icon } from '../kit/Icon.tsx';
@@ -43,7 +44,13 @@ export function GuidePage() {
   const phone = app.phone;
   const guide = app.guide;
   const boards = boardsOf(useBoards(app.version));
-  const facts = factsOf(app, boards, useWindowFacts(), useOpenableAgent(app, true));
+  const facts = factsOf(
+    app,
+    boards,
+    useWindowFacts(),
+    useOpenableAgent(app, true),
+    useComputerSeen(),
+  );
   const root = useRef<HTMLDivElement>(null);
   const [rearmed, setRearmed] = useState(false);
   const seen = new Map((guide?.seen ?? []).map((s) => [s.id, s]));

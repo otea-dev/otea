@@ -165,4 +165,9 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // They have chosen how the assistant connects (either way), or had it connected directly: there
   // is nothing to tell them of the choice.
   direct: (project) => exists(project, 'SELECT 1 FROM assistant_link LIMIT 1'),
+  // The switch of the turns is the computer's, in no project's records: the server says it known
+  // when the person touches it (server/computer-api.ts).
+  turns: () => false,
+  // Nothing in the records says they opened the resources page: the desk says it when they do.
+  meter: () => false,
 };

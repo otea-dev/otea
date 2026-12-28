@@ -86,6 +86,7 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
     <button
       type="button"
       className="pc"
+      data-guide="meter"
       data-stale={stale ? '' : undefined}
       // Folded, the rows are gone and the tip says them.
       data-tip={folded ? tip : undefined}
