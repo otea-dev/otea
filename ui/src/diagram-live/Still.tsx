@@ -146,7 +146,7 @@ function Held({
 }
 
 // How the boxes may stand: as they are first, then narrower from top to bottom.
-type Try = { narrow: boolean; shape: number; kept: boolean };
+type Try = { narrow: boolean; shape: number; kept: boolean; tight?: boolean };
 
 export default function Still({
   item,
@@ -238,7 +238,12 @@ export default function Still({
     const placed = Object.keys(kept?.layout.positions ?? {}).length > 0;
     const tries: Try[] = [{ narrow: phone, shape: arrangementShape(phone, placed), kept: true }];
     if (base.form) {
-      if (!phone) tries.push({ narrow: true, shape: 0, kept: false });
+      if (!phone) {
+        // Three options stay side by side where they read without the rows' names beside them.
+        if (base.form === 'compare')
+          tries.push({ narrow: false, shape: 0, kept: false, tight: true });
+        tries.push({ narrow: true, shape: 0, kept: false });
+      }
     } else if (phone || !placed) {
       // What the person placed on the desk stands there; a phone too tight for it gets a column.
       tries.push({ narrow: true, shape: arrangementShape(true, false), kept: false });
@@ -257,7 +262,7 @@ export default function Still({
       | undefined;
     for (const how of tries) {
       const made = formBoxes(base, how.narrow);
-      const scene = formScene(quietZones(made, kept?.looks.style), how.narrow);
+      const scene = formScene(quietZones(made, kept?.looks.style), how.narrow, how.tight);
       const arranged = Object.keys(kept?.layout.positions ?? {}).length > 0;
       // Where nobody arranged it, a box is as tall as all it says: a still picture cuts no words.
       const view =
