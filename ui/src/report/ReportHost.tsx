@@ -21,6 +21,7 @@ import {
   cover,
   discard,
   type Flow,
+  leaveMine,
   mark,
   type Picture,
   type Problem,
@@ -30,14 +31,18 @@ import {
   setAttach,
   setKind,
   setText,
+  showMine,
   submit,
   toPictures,
   toWrite,
   useFlow,
+  useMine,
   useReports,
   withoutPictures,
 } from './flow.ts';
+import { Mine } from './Mine.tsx';
 import { numberedUpTo, pictureUrl } from './pictures.ts';
+import { dataSaid } from './said.ts';
 
 // The window of «Enviar comentario»: the pictures, then everything that is sent as it will be
 // sent, then what came of it. Its state is flow.ts's, so closing it loses nothing.
@@ -234,7 +239,7 @@ function Data({ data }: { data: ReportData }) {
         data[key] ? (
           <div key={key}>
             <dt>{t(`report.data.${key}`)}</dt>
-            <dd>{data[key]}</dd>
+            <dd>{dataSaid(key, data[key])}</dd>
           </div>
         ) : null,
       )}
@@ -257,6 +262,9 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
   const id = useId();
   const bug = flow.kind === 'bug';
   const attach = flow.attach;
+  // The pictures stand small, so the data under them is in sight before «Enviar»; a tap shows one
+  // whole where it is.
+  const [whole, setWhole] = useState<string>();
   useEffect(() => {
     if (bug && attach && flow.data === undefined) void readData();
   }, [bug, attach, flow.data]);
@@ -298,10 +306,21 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
           {flow.pictures.map((picture, i) => {
             const made = flow.ready?.[i];
             return (
-              <li key={picture.key}>
+              <li key={picture.key} data-whole={whole === picture.key || undefined}>
                 {made ? (
                   <>
-                    <img src={pictureUrl(made)} alt={t('report.picture', { n: i + 1 })} />
+                    <button
+                      type="button"
+                      className="rep-small"
+                      aria-expanded={whole === picture.key}
+                      aria-label={t(
+                        whole === picture.key ? 'report.picture.less' : 'report.picture.all',
+                        { n: i + 1 },
+                      )}
+                      onClick={() => setWhole(whole === picture.key ? undefined : picture.key)}
+                    >
+                      <img src={pictureUrl(made)} alt={t('report.picture', { n: i + 1 })} />
+                    </button>
                     <Notes made={made} />
                   </>
                 ) : (
@@ -352,12 +371,20 @@ const HEADINGS = {
   pictures: 'report.send',
   write: 'report.write.title',
   sent: 'report.send',
+  mine: 'report.mine',
 } as const;
 
 export function ReportHost() {
   const app = useApp();
+  return <ReportWindow version={app.version} phone={app.phone} />;
+}
+
+// Told what it needs, not reading the app's state: the page that failed (crash.tsx) has none.
+export function ReportWindow({ version, phone }: { version: number; phone: boolean }) {
   const flow = useFlow();
-  const state = useReports(app.version);
+  const state = useReports(version);
+  const mine = useMine();
+  const some = mine !== undefined && 'reports' in mine && mine.reports.length > 0;
   // The last one shown stays drawn while the window leaves.
   const last = useRef(flow);
   if (flow.open) last.current = flow;
@@ -442,9 +469,11 @@ export function ReportHost() {
                 ) : null}
               </div>
             ) : step === 'pictures' ? (
-              <Pictures flow={shown} phone={app.phone} onEdit={setEditing} onPick={pick} />
+              <Pictures flow={shown} phone={phone} onEdit={setEditing} onPick={pick} />
             ) : step === 'write' ? (
               <Write flow={shown} name={name} />
+            ) : step === 'mine' ? (
+              <Mine mine={mine} />
             ) : (
               <Sent n={shown.number ?? 0} />
             )}
@@ -455,7 +484,35 @@ export function ReportHost() {
             </p>
           ) : null}
           <footer className="rep-foot">
-            {step === 'kept' ? (
+            {/* On a phone the data can be below the fold: it is said beside «Enviar» that it goes. */}
+            {step === 'write' && shown.kind === 'bug' && shown.attach ? (
+              <button
+                type="button"
+                className="rep-hint"
+                onClick={(event) =>
+                  event.currentTarget
+                    .closest('.rep')
+                    ?.querySelector('.rep-internal')
+                    ?.scrollIntoView({ block: 'nearest' })
+                }
+              >
+                {t('report.data.goes')}
+              </button>
+            ) : null}
+            {/* The quiet way in. A phone's footer has no room for it beside two more buttons. */}
+            {some &&
+            step !== 'write' &&
+            step !== 'mine' &&
+            !(phone && step === 'pictures' && shown.pictures.length > 0) ? (
+              <Button variant="text" className="rep-way" onClick={showMine}>
+                {t('report.mine')}
+              </Button>
+            ) : null}
+            {step === 'mine' ? (
+              <Button variant="text" onClick={leaveMine}>
+                {t('report.back')}
+              </Button>
+            ) : step === 'kept' ? (
               <>
                 <Button variant="text" onClick={() => void discard()}>
                   {t('report.kept.discard')}

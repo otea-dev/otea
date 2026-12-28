@@ -33,8 +33,10 @@ import type { MarksInput } from '../../src/core/marks.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type {
   InvitationResult,
+  MyReports,
   ReportContent,
   ReportDraft,
+  ReportNews,
   ReportsState,
   SendResult,
 } from '../../src/core/reports.ts';
@@ -1565,4 +1567,17 @@ export async function discardReportDraft(): Promise<void> {
 // Sends the kept draft, only if it is still the one with this key.
 export function sendReport(key: string): Promise<SendResult> {
   return post('/api/reports/send', { key });
+}
+
+export async function fetchMyReports(signal: AbortSignal): Promise<MyReports> {
+  return (await get('/api/reports/mine', signal)).json();
+}
+
+export async function fetchReportNews(signal: AbortSignal): Promise<ReportNews> {
+  return ((await (await get('/api/reports/news', signal)).json()) as { news: ReportNews }).news;
+}
+
+// The person saw these: no tab, app or phone tells them again.
+export async function tellReportNews(numbers: number[]): Promise<void> {
+  await post('/api/reports/news/told', { numbers });
 }

@@ -1,19 +1,24 @@
 // The routes of an invited person's reports (app/reports.ts). The invitation is saved and removed on
 // this computer's signed-in desk alone; the draft and its sending are the desk's and a paired
-// phone's, from the page's own origin. No command and no tool of an agent reaches any of them.
+// phone's, from the page's own origin, as are «Mis reportes» and the news of what a version brings
+// of them. No command and no tool of an agent reaches any of them.
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from '../app/project.ts';
 import {
   discardDraft,
+  myReports,
   removeInvitation,
   reportDraft,
+  reportNews,
   reportsState,
   saveDraft,
   saveInvitation,
   sendReport,
+  toldNews,
 } from '../app/reports.ts';
+import { OTEA_VERSION } from '../cli/version.ts';
 import { REPORT_KINDS, REPORT_LIMITS } from '../core/reports.ts';
 import { RejectedRequest } from './errors.ts';
 import type { OteaEnv, Session } from './session.ts';
@@ -75,6 +80,7 @@ const Content = z
 
 const CodeBody = z.strictObject({ code: z.string().max(200) });
 const SendBody = z.strictObject({ key: z.string().max(64) });
+const ToldBody = z.strictObject({ numbers: z.array(z.number().int().positive()).max(50) });
 
 async function bodyAs<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   const said = schema.safeParse(await c.req.json().catch(() => undefined));
@@ -103,6 +109,22 @@ export function reportsApi(env: Env, auth: Session, changed: () => void): Hono<O
       removeInvitation(env);
       changed();
       return c.json(reportsState(env));
+    })
+    .get('/reports/mine', async (c) => {
+      const mine = await myReports(env, OTEA_VERSION);
+      return c.json(mine);
+    })
+    .get('/reports/news', async (c) => {
+      const news = await reportNews(env, OTEA_VERSION, changed);
+      return c.json({ news });
+    })
+    .post('/reports/news/told', limit, async (c) => {
+      assertWritable(c, auth);
+      const { numbers } = await bodyAs(c, ToldBody);
+      toldNews(env, OTEA_VERSION, numbers);
+      // Every open desk and phone drops the notice.
+      changed();
+      return c.json({ news: null });
     })
     .get('/reports/draft', (c) => c.json({ draft: reportDraft(env) }))
     .post('/reports/draft', limit, async (c) => {

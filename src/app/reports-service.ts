@@ -1,6 +1,12 @@
 // The only calls Otea's server makes to the reports service (services/reports). Nothing here logs,
 // and no answer's or error's words are passed on: the invitation code travels in a header.
-import type { InvitationResult, SendResult } from '../core/reports.ts';
+import {
+  type InvitationResult,
+  type MyReport,
+  REPORT_STANDINGS,
+  type SendResult,
+} from '../core/reports.ts';
+import { VERSION } from '../core/whats-new.ts';
 import type { Env } from './project.ts';
 
 // Set at deploy to the address of the Worker (services/reports/README.md, «Set it up»). While it is
@@ -76,6 +82,36 @@ export async function checkInvitation(base: string, code: string): Promise<Invit
   if (status === 400 && body.error === 'code_mistyped') return { outcome: 'mistyped' };
   if (status === 401 && gone(body)) return { outcome: 'refused' };
   return later(status === 429 ? 'too_many' : 'service', retryAfter);
+}
+
+export type Listed =
+  { outcome: 'ok'; reports: MyReport[] } | { outcome: 'offline' | 'revoked' | 'service' };
+
+// Read field by field: what does not have the shape is left out, never drawn.
+function readReport(raw: unknown): MyReport[] {
+  if (typeof raw !== 'object' || raw === null) return [];
+  const { number, title, state, version } = raw as Record<string, unknown>;
+  const known = REPORT_STANDINGS.find((name) => name === state);
+  if (!Number.isInteger(number) || typeof title !== 'string' || !known) return [];
+  const said = typeof version === 'string' && VERSION.test(version) ? version : undefined;
+  return [
+    {
+      number: number as number,
+      title: title.slice(0, 80),
+      state: known,
+      ...(known === 'done' && said ? { version: said } : {}),
+    },
+  ];
+}
+
+// The caller's own reports, newest first, as the service gives them (at most 50).
+export async function listReports(base: string, code: string): Promise<Listed> {
+  const answer = await call(`${base}/v1/reports`, code, CHECK_MS, { method: 'GET' });
+  if ('failed' in answer) return { outcome: answer.failed };
+  const { status, body } = answer;
+  if (status === 401 && gone(body)) return { outcome: 'revoked' };
+  if (status !== 200 || !Array.isArray(body.reports)) return { outcome: 'service' };
+  return { outcome: 'ok', reports: body.reports.slice(0, 50).flatMap(readReport) };
 }
 
 export async function postReport(

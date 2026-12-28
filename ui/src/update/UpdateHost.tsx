@@ -3,6 +3,8 @@ import { useApp } from '../app/context.tsx';
 import { t } from '../i18n/i18n.ts';
 import { toast } from '../kit/pop/toast.tsx';
 import { workersOf } from '../listening.ts';
+import { useReadNews } from '../report/news.tsx';
+import type { Route } from '../selection.ts';
 import { agentCounts, agentRows } from '../shell/topbar-model.ts';
 import { askCut, unseenCut } from './Cut.tsx';
 import { currentView, follow, holdCapsule, openWindow, setView, useUpdate } from './store.ts';
@@ -34,6 +36,10 @@ function somethingTyped(): boolean {
 // notice can wait (30 s) and stand (20 s).
 const CAPSULE_MAX_MS = 60_000;
 
+// Where the card of what the person reported stands: Your turn and the assistant's whole view.
+const cardInSight = (route: Route) =>
+  route.view === 'toca' || (route.view === 'hablar' && !route.topic);
+
 // The one place the desktop's update is said in the window: the capsule (a notice nobody asked for,
 // by the rules of those: it never takes the place of an undo or an error), once for a version, and
 // the window «Qué hay de nuevo». The row and Configuración read the same view. There is no bridge
@@ -48,6 +54,7 @@ export function UpdateHost() {
   const said = useRef(new Set<string>());
   const appNow = useRef(app);
   appNow.current = app;
+  const news = useReadNews(app.version);
   // The «restart now?» under way has its answer.
   const answered = useRef(false);
 
@@ -134,16 +141,27 @@ export function UpdateHost() {
       said.current.add(`restart:${view.next}`);
       openWindow({ of: 'next', done: false });
     }
-    if (view.updated && !said.current.has('done')) {
+    // «Updated» and what the version brings of the person's own reports are one moment, never two:
+    // it waits to know. With something of theirs the card says the version (in sight on Your turn and
+    // the assistant's view, report/news.tsx); elsewhere the one notice says that and takes them there.
+    if (view.updated && news !== undefined && !said.current.has('done')) {
       said.current.add('done');
-      toast({
-        news: true,
-        msg: t('update.done', { version: shortVersion(view.current) }),
-        action: { label: t('update.doneSee'), run: () => openWindow({ of: 'now', done: true }) },
-      });
+      const version = shortVersion(view.current);
+      if (!news)
+        toast({
+          news: true,
+          msg: t('update.done', { version }),
+          action: { label: t('update.doneSee'), run: () => openWindow({ of: 'now', done: true }) },
+        });
+      else if (!cardInSight(appNow.current.route))
+        toast({
+          news: true,
+          msg: t('report.news.updated', { version }),
+          action: { label: t('report.news.go'), run: () => appNow.current.go({ view: 'toca' }) },
+        });
       void bridge.confirmed().then(setView, () => {});
     }
-  }, [view]);
+  }, [view, news]);
 
   return <WhatsNewDialog />;
 }

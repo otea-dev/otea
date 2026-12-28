@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { ReportData } from '../../../src/app/report-data.ts';
 import {
+  type MyReports,
   REPORT_LIMITS,
   type ReportContent,
   type ReportDraft,
@@ -14,6 +15,7 @@ import {
 } from '../../../src/core/reports.ts';
 import {
   discardReportDraft,
+  fetchMyReports,
   fetchReportData,
   fetchReportDraft,
   fetchReports,
@@ -55,7 +57,9 @@ export type Problem =
 
 export type Flow = {
   open: boolean;
-  step: 'kept' | 'pictures' | 'write' | 'sent';
+  step: 'kept' | 'pictures' | 'write' | 'sent' | 'mine';
+  // Where «Mis reportes» goes back to.
+  back?: 'kept' | 'pictures' | 'sent' | undefined;
   pictures: readonly Picture[];
   // The pictures as they will leave, once they match `pictures`.
   ready: readonly ReportPicture[] | undefined;
@@ -187,6 +191,7 @@ function restore(draft: ReportDraft, where: Where): void {
 export async function openReport(where: Where): Promise<void> {
   if (flow.open || opening) return;
   opening = true;
+  void readMine();
   try {
     const shot = await captureWindow();
     pressed = { shot, where };
@@ -366,6 +371,7 @@ export async function submit(): Promise<void> {
     unanswered = false;
     turn += 1;
     set({ ...FRESH, open: flow.open, step: 'sent', number: result.number });
+    void readMine();
     return;
   }
   if (result.outcome === 'revoked' || result.outcome === 'not_invited') void refreshReports();
@@ -419,8 +425,51 @@ export function useReports(version: number): ReportsState | undefined {
   return value;
 }
 
+// ---- «Mis reportes», read when the window opens and again after a send ----
+
+let mine: MyReports | undefined;
+const seeing = new Set<() => void>();
+let readingMine = 0;
+
+async function readMine(): Promise<void> {
+  const turn_ = ++readingMine;
+  const next = await fetchMyReports(new AbortController().signal).catch(() => undefined);
+  if (turn_ !== readingMine) return;
+  // No answer from this computer: what was shown is no longer known to be so.
+  mine =
+    next && typeof next.outcome === 'string'
+      ? next
+      : mine && 'reports' in mine
+        ? { outcome: 'service', reports: mine.reports, at: mine.at }
+        : undefined;
+  for (const tell of seeing) tell();
+}
+
+export const useMine = (): MyReports | undefined =>
+  useSyncExternalStore(
+    (tell) => {
+      seeing.add(tell);
+      return () => {
+        seeing.delete(tell);
+      };
+    },
+    () => mine,
+    () => mine,
+  );
+
+export function showMine(): void {
+  if (flow.step !== 'mine' && flow.step !== 'write')
+    set({ back: flow.step, step: 'mine', problem: undefined });
+}
+
+export function leaveMine(): void {
+  set({ step: flow.back ?? 'pictures' });
+}
+
 export function resetReports(): void {
   reading += 1;
+  readingMine += 1;
+  mine = undefined;
   turn += 1;
   reports = undefined;
   flow = FRESH;

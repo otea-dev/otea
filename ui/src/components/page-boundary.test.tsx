@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_KEY } from '../i18n/i18n.ts';
-import { buttonNamed, press, settle } from '../test-dom.tsx';
+import { buttonNamed, press, settle, stubServer } from '../test-dom.tsx';
 
 // A part of the page that throws with no net of its own: the page says so instead of going blank.
 vi.mock('../App.tsx', () => ({
@@ -33,6 +33,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
   vi.resetModules();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 // The page as main.tsx draws it.
@@ -60,5 +61,38 @@ describe('a page that fails says so', () => {
     await press(buttonNamed(body, reload));
     expect(reloaded).toHaveBeenCalledTimes(1);
     for (const [key, value] of Object.entries(KEPT)) expect(localStorage.getItem(key)).toBe(value);
+  });
+
+  it('lets an invited person send a comment from there, as an error with its data', async () => {
+    stubServer((path) => {
+      if (path === '/p/demo/api/reports') return { available: true, invited: true, name: 'Ana' };
+      if (path === '/p/demo/api/reports/draft') return { draft: null };
+      if (path === '/p/demo/api/reports/mine') return { outcome: 'off' };
+      if (path === '/p/demo/api/report-data')
+        return { system: 'Windows 11', window: 'browser 1024x768', page: 'toca', errors: [] };
+      return undefined;
+    });
+    const body = await open('es', '/p/demo/');
+    await settle();
+
+    await press(buttonNamed(body, 'Enviar comentario'));
+    await settle();
+    await settle();
+    await press(buttonNamed(body, 'Seguir sin imagen'));
+    await settle();
+    await settle();
+    const dialog = body.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('select')?.value).toBe('bug');
+    expect(dialog?.querySelector<HTMLInputElement>('input.ck')?.checked).toBe(true);
+    expect(dialog?.querySelector('.rep-data')?.textContent).toContain('«Te toca»');
+  });
+
+  it('with no invitation offers only the reload, also when asking for it fails', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('nobody there');
+    });
+    const body = await open('es', '/p/demo/');
+    await settle();
+    expect([...body.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Recargar']);
   });
 });
