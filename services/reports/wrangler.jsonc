@@ -29,7 +29,7 @@
     "GITHUB_REPO": "otea-dev/feedback",
     "GITHUB_BRANCH": "main",
     // The App's ids are not secrets. The private key is one: `wrangler secret put`.
-    "GITHUB_APP_ID": "0",
-    "GITHUB_INSTALLATION_ID": "0"
+    "GITHUB_APP_ID": "6427196",
+    "GITHUB_INSTALLATION_ID": "198374149"
   }
 }
