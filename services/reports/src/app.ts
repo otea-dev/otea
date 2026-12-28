@@ -82,6 +82,7 @@ async function rowOf(
   key: string,
   fingerprint: string,
   title: string,
+  pictures: number,
 ): Promise<Row> {
   const read = () =>
     env.DB.prepare(`${ROW} WHERE invitation_id = ? AND key = ?`)
@@ -91,8 +92,8 @@ async function rowOf(
   if (!row) {
     // Counted and written in one statement: requests at once cannot each find room for itself.
     await env.DB.prepare(
-      'INSERT INTO reports (id, invitation_id, key, fingerprint, title, created_at) ' +
-        'SELECT ?, ?, ?, ?, ?, ? WHERE ' +
+      'INSERT INTO reports (id, invitation_id, key, fingerprint, title, created_at, pictures) ' +
+        'SELECT ?, ?, ?, ?, ?, ?, ? WHERE ' +
         '(SELECT COUNT(*) FROM reports WHERE invitation_id = ? AND created_at > ?) < ? ' +
         'ON CONFLICT (invitation_id, key) DO NOTHING',
     )
@@ -103,6 +104,7 @@ async function rowOf(
         fingerprint,
         title,
         now(),
+        pictures,
         invitation.id,
         now() - DAY_MS,
         REPORTS_PER_DAY,
@@ -125,7 +127,8 @@ async function send(request: Request, context: Context, invitation: Invitation) 
   const title = titleOf(report.text);
   // Of the bytes as they came, so that another report under the same key is told wherever it
   // differs. The digest is native code, under a millisecond for the largest.
-  let row = await rowOf(context, invitation, key, await sha256(raw), title);
+  const fingerprint = await sha256(raw);
+  let row = await rowOf(context, invitation, key, fingerprint, title, report.pictures.length);
   if (row.issue_number !== null) return answer(200, { number: row.issue_number });
 
   const lease = await env.DB.prepare(

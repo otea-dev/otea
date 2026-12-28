@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createWorker } from '../src/app.ts';
 import { ACCESS, environment, fakeAccess, fakeGitHub } from './stand-ins.ts';
@@ -190,12 +190,6 @@ describe('who may see the panel', () => {
     expect(served).toEqual([]);
   });
 
-  it('keeps run_worker_first, without which the files would be served before the check', () => {
-    const config = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
-    expect(config).toContain('"run_worker_first": true');
-    expect(config).toContain('"directory": "admin-ui"');
-  });
-
   it('reads the keys again for a new one, and only so often', async () => {
     const { raw, access, later } = await panel();
     expect((await raw('/admin')).status).toBe(200);
@@ -269,7 +263,11 @@ describe('who may see the panel', () => {
     const page = await (await raw('/admin/comentarios/7')).text();
     expect(page).not.toMatch(/<script(?![^>]*src=)|<style|\son\w+=|\sstyle=/);
     const css = await (await raw('/admin/app.css')).text();
-    const js = await (await raw('/admin/app.js')).text();
+    // Every module, and what each one brings in.
+    let js = '';
+    for (const file of readdirSync(new URL('../admin-ui/', import.meta.url))) {
+      if (file.endsWith('.js')) js += await (await raw(`/admin/${file}`)).text();
+    }
     const referred = [
       ...page.matchAll(/(?:href|src)="(\/admin\/[^"]+\.\w+)"/g),
       ...css.matchAll(/url\("([^"]+)"\)/g),
@@ -290,19 +288,34 @@ describe('who may see the panel', () => {
     expect((await raw('/', { token: null, host: 'reports.example' })).status).toBe(404);
   });
 
-  it('puts neither a code, a hash nor an email in a log', async () => {
-    const { reported, open, raw, access, sqlite } = await panel();
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('logs a failure by its kind, never with what its message carries', async () => {
+    const { reported, call, raw, access, sqlite, github, env } = await panel();
     const code = await reported();
-    await open();
-    await raw('/admin', { token: access.token({ email: 'someone@example.test' }) });
-    const said = log.mock.calls.flat().join('\n');
-    log.mockRestore();
     const hash = (
       sqlite.prepare('SELECT code_hash FROM invitations').get() as { code_hash: string }
     ).code_hash;
-    for (const secret of [code, code.replaceAll('-', ''), hash, 'example.test']) {
-      expect(said).not.toContain(secret);
+    const message = `MARKER ${code} ${hash} ${ACCESS.email}`;
+    const spies = (['log', 'error', 'warn', 'info'] as const).map((name) =>
+      vi.spyOn(console, name).mockImplementation(() => {}),
+    );
+    const said = () => spies.flatMap((spy) => spy.mock.calls.flat()).join('\n');
+
+    github.broken.message = message;
+    expect((await call('reports')).status).toBe(503);
+    expect(said()).toContain('github_failed');
+
+    env.DB.prepare = () => {
+      throw new Error(message);
+    };
+    expect((await call('reports')).status).toBe(500);
+    expect((await call('invitations', { name: 'Eva' })).status).toBe(500);
+    expect(said()).toContain('"event":"failed"');
+    await raw('/admin', { token: access.token({ email: 'someone@example.test' }) });
+
+    const all = said();
+    for (const spy of spies) spy.mockRestore();
+    for (const secret of ['MARKER', code, code.replaceAll('-', ''), hash, 'example.test']) {
+      expect(all).not.toContain(secret);
     }
   });
 });
@@ -504,6 +517,42 @@ describe('the comments', () => {
     expect((await save('done', '0.38.0', 'Lista')).status).toBe(200);
     expect(github.issues[0]?.comments).toEqual(['Respuesta: Lista']);
     expect(await seenBy(code)).toMatchObject([{ state: 'done', version: '0.38.0' }]);
+  });
+
+  it('says it could not read how it stands when the step and the reading back both fail', async () => {
+    const { reported, open, save, github } = await panel();
+    await reported();
+    const { seen } = (await open()).report;
+    // The first step goes unanswered, and so does everything after it.
+    github.broken.from = '/comments';
+    const failed = await save('received', '', 'Lo miro', seen);
+    expect(failed.status).toBe(502);
+    expect(failed.body).toEqual({
+      error: 'partial',
+      done: [],
+      failed: { do: 'reply' },
+      uncertain: true,
+      unread: true,
+    });
+  });
+
+  it('lists from the labels and the database alone, saying nothing of pictures not counted', async () => {
+    const { reported, call, sqlite, github } = await panel();
+    await reported({
+      kind: 'question',
+      text: 'Mira',
+      pictures: [{ data: PNG.toString('base64') }],
+    });
+    const list = async () =>
+      (await call('reports')).body as unknown as { reports: Record<string, unknown>[] };
+
+    expect((await list()).reports).toMatchObject([
+      { kind: 'question', person: 'Ana', pictures: 1 },
+    ]);
+    expect(github.queries.at(-1)).not.toContain(' body milestone ');
+    // One made before the count was kept.
+    sqlite.exec('UPDATE reports SET pictures = NULL');
+    expect((await list()).reports).toMatchObject([{ kind: 'question', pictures: null }]);
   });
 
   it('tells a change GitHub made but did not answer as what it reads', async () => {

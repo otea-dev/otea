@@ -25,13 +25,15 @@ interface Stored {
   title: string;
   created_at: number;
   person: string;
+  pictures: number | null;
 }
 
+// With its body only where one report is shown: the list would read megabytes of them.
 type Issue = IssueState & { body: string };
 
 const SELECT =
-  'SELECT r.issue_number AS number, r.title, r.created_at, i.name AS person FROM reports r ' +
-  'JOIN invitations i ON i.id = r.invitation_id WHERE r.issue_number';
+  'SELECT r.issue_number AS number, r.title, r.created_at, r.pictures, i.name AS person ' +
+  'FROM reports r JOIN invitations i ON i.id = r.invitation_id WHERE r.issue_number';
 
 const keyOf = <K extends string>(of: Record<K, string>, labels: string[], prefix = '') =>
   (Object.keys(of) as K[]).find((key) => labels.includes(`${prefix}${of[key]}`));
@@ -48,7 +50,7 @@ const stampOf = ({ state, stateReason, milestone, labels, comments }: IssueState
     ]),
   );
 
-function row(stored: Stored, issue: Issue) {
+function row(stored: Stored, issue: IssueState) {
   const labels = issue.labels.nodes.map((label) => label.name);
   return {
     number: stored.number,
@@ -57,7 +59,7 @@ function row(stored: Stored, issue: Issue) {
     createdAt: stored.created_at,
     kind: keyOf(KIND, labels) ?? 'comment',
     platform: keyOf(PLATFORM, labels) ?? null,
-    pictures: readBody(issue.body).pictures.length,
+    pictures: stored.pictures,
     duplicate: issue.state === 'CLOSED' && issue.stateReason === 'DUPLICATE',
     standing: stateOf(issue),
   };
@@ -90,11 +92,15 @@ async function detail({ env }: Deps, stored: Stored, issue: Issue) {
   };
 }
 
-async function read({ github }: Deps, numbers: number[]): Promise<Map<number, Issue>> {
-  const found = new Map<number, Issue>();
+async function read(
+  { github }: Deps,
+  numbers: number[],
+  ...also: 'body'[]
+): Promise<Map<number, IssueState>> {
+  const found = new Map<number, IssueState>();
   for (let at = 0; at < numbers.length; at += TOGETHER) {
-    const some = await github.states(numbers.slice(at, at + TOGETHER), 'body');
-    for (const [number, issue] of some) found.set(number, issue as Issue);
+    const some = await github.states(numbers.slice(at, at + TOGETHER), ...also);
+    for (const [number, issue] of some) found.set(number, issue);
   }
   return found;
 }
@@ -124,9 +130,9 @@ async function storedOf({ env }: Deps, number: number): Promise<Stored> {
 }
 
 async function issueOf(deps: Deps, number: number): Promise<Issue> {
-  const issue = (await read(deps, [number])).get(number);
+  const issue = (await read(deps, [number], 'body')).get(number);
   if (!issue) throw new Refusal(404, 'not_found');
-  return issue;
+  return issue as Issue;
 }
 
 // The versions already given to something, newest first.
@@ -213,7 +219,8 @@ export async function saveReport(deps: Deps, number: number, given: unknown): Pr
       done,
       failed: steps[done.length] && told(steps[done.length] as Step),
       uncertain: error.uncertain,
-      ...(report ? { report } : {}),
+      // Without it, how it stands now is not known and the page says so.
+      ...(report ? { report } : { unread: true }),
     });
   }
   // What is answered is what GitHub says now, not what was meant.

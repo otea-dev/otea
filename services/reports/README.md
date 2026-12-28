@@ -7,7 +7,8 @@ the desktop app or the site. Besides Otea's server, only its owner's browser cal
 
 It holds the GitHub App's private key and, in D1, for each invitation its name, the SHA-256 of its
 code and its dates; for each report its key, a hash of what was sent, its first line (72
-characters) and its issue number. The text and the pictures are only in GitHub.
+characters), how many pictures it has and its issue number. The text and the pictures are only in
+GitHub.
 
 ## Routes
 
@@ -120,7 +121,8 @@ Needs Node 22.19 or newer. Run the commands in this folder.
 
 ## Invitations
 
-The commands use your own Cloudflare login; the Worker has no route that makes or revokes one.
+The commands use your own Cloudflare login. `/v1` has no route that makes or revokes one; the
+[panel](#the-panel) does, for its owner alone.
 
 ```sh
 node admin.ts create "Ana"   # prints the code once: send it to Ana
@@ -135,7 +137,7 @@ written at most once an hour.
 ## The panel
 
 A page for the owner, in Spanish, at `/admin` on a host of its own: the comments from every
-invitation (to answer, under way, closed), one comment with its text, pictures, state, version and
+invitation (to answer, answered, under way, closed), one comment with its text, pictures, state, version and
 answer, and the invitations (make, list, revoke).
 
 It keeps no state of its own. A state, a version or an answer saved there is written to the issue by
@@ -167,6 +169,17 @@ these four settings missing, or on any other host than `ADMIN_HOST` (`workers.de
 The files of the page are static assets with `run_worker_first`, so none is served before the check.
 
 ### Set the panel up
+
+A deployed service first needs the new tables' changes, **before** the new Worker: without them it
+cannot store a report.
+
+```sh
+npx wrangler d1 migrations apply DB --remote
+```
+
+A report made before migration `0002` says nothing of its pictures in the panel's list.
+
+Then:
 
 1. Give the Worker a host of your own: in `wrangler.jsonc` add
    `"routes": [{ "pattern": "<the host>", "custom_domain": true }]`.

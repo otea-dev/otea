@@ -1,6 +1,7 @@
 // «Comentarios»: what waits for an answer first, what is under way, and what is closed, folded.
 
 import { age, api, h, KINDS, loading, many, SYSTEMS, said, unread } from './dom.js';
+import { answered, waits } from './logic.js';
 import { draftKept } from './report.js';
 
 const FILTERS = [
@@ -10,9 +11,11 @@ const FILTERS = [
   ['question', 'Dudas'],
 ];
 
+// Each with what it says when empty; without it the section is not there then.
 const SECTIONS = [
-  ['Por responder', (state) => state === 'received'],
-  ['En curso', (state) => state === 'in_progress'],
+  ['Por responder', waits, 'Nada por responder.'],
+  ['Respondidos', answered],
+  ['En curso', ({ state }) => state === 'in_progress', 'Nada en curso.'],
 ];
 
 let filter = 'all';
@@ -27,11 +30,9 @@ function row(report) {
     SYSTEMS[report.platform],
     report.pictures ? many(report.pictures, 'imagen', 'imágenes') : '',
   ].filter(Boolean);
-  const stands = standing.state !== 'received' ? said(standing) : '';
   const extra = [
-    stands,
+    standing.state !== 'received' ? said(standing) : '',
     report.duplicate ? 'Cerrado como duplicado en GitHub' : '',
-    !stands && standing.reply ? 'Ya tiene respuesta' : '',
   ].filter(Boolean);
   return h(
     'li',
@@ -49,9 +50,7 @@ function row(report) {
         facts.map((fact) => ` · ${fact}`),
       ),
       extra.length ? h('span', { class: 'stands' }, extra.join(' · ')) : null,
-      draftKept(report.number)
-        ? h('span', { class: 'unsaved' }, 'Tienes cambios sin guardar')
-        : null,
+      draftKept(report) ? h('span', { class: 'unsaved' }, 'Tienes cambios sin guardar') : null,
     ),
   );
 }
@@ -61,19 +60,14 @@ function sections({ reports, more }) {
   if (!reports.length) {
     return [h('p', { class: 'empty' }, 'Todavía no llegó ningún comentario.')];
   }
-  const open = SECTIONS.map(([name, holds]) => {
-    const rows = shown.filter((report) => holds(report.standing.state));
+  const open = SECTIONS.map(([name, holds, empty]) => {
+    const rows = shown.filter((report) => holds(report.standing));
+    if (!rows.length && !empty) return null;
     return h(
       'section',
       {},
       h('h2', {}, name, h('sup', {}, String(rows.length))),
-      rows.length
-        ? h('ul', { class: 'rows' }, rows.map(row))
-        : h(
-            'p',
-            { class: 'none' },
-            name === 'Por responder' ? 'Nada por responder.' : 'Nada en curso.',
-          ),
+      rows.length ? h('ul', { class: 'rows' }, rows.map(row)) : h('p', { class: 'none' }, empty),
     );
   });
   const closed = shown.filter((report) => ['done', 'not_planned'].includes(report.standing.state));
@@ -103,11 +97,13 @@ export async function showList(view) {
   const lead = h('p', { class: 'lead', role: 'status' });
   const body = h('div', { class: 'enter' });
   const draw = () => {
-    const waiting = last.reports.filter((report) => report.standing.state === 'received').length;
+    const waiting = last.reports.filter((report) => waits(report.standing)).length;
+    // A list that was cut counts only what it holds.
+    const among = last.more ? ' entre los 300 más nuevos' : '';
     lead.textContent =
       waiting === 0
-        ? 'Nada espera tu respuesta.'
-        : `${many(waiting, 'espera', 'esperan')} tu respuesta.`;
+        ? `Nada espera tu respuesta${among}.`
+        : `${many(waiting, 'espera', 'esperan')} tu respuesta${among}.`;
     body.replaceChildren(...sections(last).filter(Boolean));
   };
   const filters = h(

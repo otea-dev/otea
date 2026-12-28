@@ -2,7 +2,7 @@
 // limiters, and a GitHub that keeps files and issues and checks the App's signature.
 
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Database, Env, Statement } from '../src/env.ts';
 import type { IssueState } from '../src/github.ts';
@@ -18,7 +18,10 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
 
 export function database() {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const migrations = new URL('../migrations/', import.meta.url);
+  for (const file of readdirSync(migrations).sort()) {
+    sqlite.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
   // Statements that fail once when their text holds this.
   const failing: string[] = [];
   const statement = (sql: string, values: (string | number | null)[]): Statement => {
@@ -96,8 +99,16 @@ export function fakeGitHub() {
   const reply = (status: number, body: unknown = {}) =>
     new Response(JSON.stringify(body), { status });
 
+  // With a message here, every request fails with it, as a network that is down; with `from`, the
+  // network goes down at the first request whose path ends so.
+  const broken = { message: '', from: '' };
+  // The GraphQL queries asked.
+  const queries: string[] = [];
+
   async function send(url: string, init: RequestInit): Promise<Response> {
     const { pathname, searchParams } = new URL(url);
+    if (broken.from && pathname.endsWith(broken.from)) broken.message = 'connection reset';
+    if (broken.message) throw new Error(broken.message);
     const method = init.method ?? 'GET';
     calls.push(`${method} ${pathname}`);
     const auth = new Headers(init.headers).get('authorization')?.slice(7) ?? '';
@@ -206,6 +217,9 @@ export function fakeGitHub() {
     if (pathname === '/graphql') {
       if (fault('states')) return reply(502);
       const { query } = JSON.parse(init.body as string) as { query: string };
+      queries.push(query);
+      // As GitHub does, only what was asked: the issue's body is named after why it is closed.
+      const bodies = / body milestone /.test(query);
       if (schema.argumentGone && query.includes('enableDuplicate')) {
         return reply(200, { errors: [{ extensions: { code: 'argumentNotAccepted' } }] });
       }
@@ -217,7 +231,7 @@ export function fakeGitHub() {
         repository[`i${number}`] = issue
           ? {
               number: issue.number,
-              body: issue.body,
+              body: bodies ? issue.body : '',
               state: issue.state,
               stateReason:
                 issue.stateReason === 'DUPLICATE' && !duplicates ? 'COMPLETED' : issue.stateReason,
@@ -232,7 +246,7 @@ export function fakeGitHub() {
     return reply(404);
   }
 
-  return { send, colours, files, issues, faults, calls, tokenRequests, schema };
+  return { send, colours, files, issues, faults, calls, tokenRequests, schema, broken, queries };
 }
 
 // Cloudflare Access: the keys it publishes and the tokens it signs.

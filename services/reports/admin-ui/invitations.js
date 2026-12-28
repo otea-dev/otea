@@ -2,6 +2,7 @@
 // owner says it is kept.
 
 import { api, date, h, loading, many, unread, why } from './dom.js';
+import { unknownWrite } from './logic.js';
 
 // The code just made, while it has not been put away: going to another place does not lose it.
 let made;
@@ -70,7 +71,11 @@ export async function showInvitations(view) {
   };
 
   const row = (invitation) => {
-    const item = h('li', { class: invitation.revokedAt ? 'revoked' : '' });
+    const item = h('li', {
+      class: invitation.revokedAt ? 'revoked' : '',
+      'data-id': invitation.id,
+      tabindex: '-1',
+    });
     const plain = () => {
       const revoke = h(
         'button',
@@ -100,10 +105,18 @@ export async function showInvitations(view) {
         yes.disabled = no.disabled = true;
         try {
           await api(`invitations/${invitation.id}/revoke`, {});
-          if (view.alive) await read();
+          if (!view.alive) return;
+          await read();
+          // The button that had the focus is gone: it goes to the one just revoked.
+          list.querySelector(`[data-id="${invitation.id}"]`)?.focus();
         } catch (error) {
           yes.disabled = no.disabled = false;
-          problem.textContent = `No se anuló. ${why(error)}`;
+          if (unknownWrite(error.status, error.body)) {
+            problem.textContent = 'No se sabe si se anuló: la respuesta no llegó.';
+            problem.append(
+              h('button', { type: 'button', class: 'button', onclick: read }, 'Ver la lista'),
+            );
+          } else problem.textContent = `No se anuló. ${why(error)}`;
         }
       });
       item.replaceChildren(
@@ -177,10 +190,15 @@ export async function showInvitations(view) {
             await read();
           }
         } catch (error) {
-          problem.textContent =
-            error.message === 'bad_name'
-              ? 'El nombre lleva de 1 a 40 letras, números, espacios, puntos, _ o -.'
-              : `No se creó. ${why(error)}`;
+          if (error.message === 'bad_name') {
+            problem.textContent =
+              'El nombre lleva de 1 a 40 letras, números, espacios, puntos, _ o -.';
+          } else if (unknownWrite(error.status, error.body)) {
+            problem.textContent =
+              'No se sabe si se creó. Mira la lista: si aparece, anúlala y crea otra, porque su ' +
+              'código no se puede volver a ver.';
+            if (view.alive) await read();
+          } else problem.textContent = `No se creó. ${why(error)}`;
         }
         create.disabled = false;
       },

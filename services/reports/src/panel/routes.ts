@@ -42,6 +42,7 @@ const FILES = new Set([
   'app.js',
   'app.css',
   'dom.js',
+  'logic.js',
   'list.js',
   'report.js',
   'invitations.js',

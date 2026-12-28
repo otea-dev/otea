@@ -39,7 +39,7 @@ export async function api(path, body) {
   // Access answers a session that ran out by sending the request to its login.
   if (response.type === 'opaqueredirect') throw new Failed(401);
   const given = await response.json().catch(() => undefined);
-  if (!response.ok) throw new Failed(response.status, given);
+  if (!response.ok || given === undefined) throw new Failed(response.status, given);
   return given;
 }
 

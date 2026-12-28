@@ -723,6 +723,14 @@ pre {
   white-space: pre-wrap;
 }
 
+/* A way on, offered with what failed. */
+.outcome .button,
+.problem .button {
+  display: flex;
+  width: fit-content;
+  margin-top: 10px;
+}
+
 /* ---------- invitations ---------- */
 
 .card {

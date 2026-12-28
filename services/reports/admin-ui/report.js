@@ -2,6 +2,7 @@
 // kept for this tab, through the back button and a reload.
 
 import { age, api, h, KINDS, loading, SYSTEMS, said, unread, why } from './dom.js';
+import { halfSaid, merge, restore, same, savedOf, takesVersion, unknownWrite } from './logic.js';
 
 const STATES = [
   ['received', 'Recibido'],
@@ -57,23 +58,9 @@ const stored = {
   },
 };
 
-export const draftKept = (number) => Boolean(stored.get(number));
-
-const savedOf = ({ standing }) => ({
-  state: standing.state,
-  version: standing.version ?? '',
-  reply: standing.reply ?? '',
-});
-
-const takesVersion = (state) => state === 'in_progress' || state === 'done';
-
-function same(a, b) {
-  return (
-    a.state === b.state &&
-    (!takesVersion(a.state) || a.version.trim() === b.version) &&
-    a.reply.trim() === b.reply
-  );
-}
+// Whether something typed about it is still not saved, over how it stands now.
+export const draftKept = ({ number, standing }) =>
+  restore(stored.get(number), savedOf(standing)) !== undefined;
 
 addEventListener('beforeunload', (event) => {
   if (memory.size) event.preventDefault();
@@ -165,10 +152,15 @@ function sent(report) {
 
 function page(view, first, versions) {
   let report = first;
-  let saved = savedOf(report);
+  let saved = savedOf(report.standing);
   const kept = stored.get(report.number);
-  let draft = kept ? { ...kept.draft } : { ...saved };
+  const restored = restore(kept, saved);
+  // Nothing of it is left to save: it is put away, with no word of it.
+  if (kept && !restored) stored.set(report.number, undefined);
+  let draft = restored ?? { ...saved };
   let saving = false;
+  // A save whose outcome is not known: nothing here is said to be how it stands.
+  let unsure = false;
   let asked = 0;
   let timer;
 
@@ -219,7 +211,7 @@ function page(view, first, versions) {
   const count = h('p', { class: 'count' });
   const seenState = h('strong', {});
   const seenReply = h('p', {});
-  const problem = h('p', { class: 'problem' });
+  const problem = h('p', { class: 'problem', role: 'status' });
   const preview = h(
     'div',
     { class: 'preview', 'aria-live': 'polite' },
@@ -287,13 +279,14 @@ function page(view, first, versions) {
       draft.state === 'not_planned' ? 'obligatoria, di por qué' : 'opcional'
     })`;
     count.textContent = `${[...draft.reply].length} de ${REPLY_LENGTH}`;
-    save.disabled = saving || same(draft, saved);
+    save.disabled = saving || unsure || same(draft, saved);
     save.textContent = saving ? 'Guardando' : 'Guardar';
+    preview.hidden = unsure;
   };
 
   const change = (part) => {
     draft = { ...draft, ...part };
-    outcome.replaceChildren();
+    if (!unsure) outcome.replaceChildren();
     fill();
     keep();
     look();
@@ -305,7 +298,7 @@ function page(view, first, versions) {
     change({});
   };
 
-  if (kept) {
+  if (restored) {
     note.append(
       h(
         'p',
@@ -322,10 +315,8 @@ function page(view, first, versions) {
   const take = (next) => {
     const before = saved;
     report = next;
-    saved = savedOf(next);
-    for (const key of Object.keys(saved)) {
-      if (draft[key] === before[key]) draft[key] = saved[key];
-    }
+    saved = savedOf(next.standing);
+    draft = merge(before, draft, saved);
   };
 
   const tell = (kind, ...lines) =>
@@ -337,6 +328,27 @@ function page(view, first, versions) {
       ),
     );
 
+  // Says that it is not known how it stands, and offers to read it again. Guardar waits for that;
+  // what was typed is kept, and comes back over what is read.
+  const doubt = (...lines) => {
+    unsure = true;
+    tell('bad', ...lines);
+    outcome.firstChild.append(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'button',
+          onclick: () => {
+            view.main.replaceChildren();
+            showReport(view, report.number);
+          },
+        },
+        'Recargar este comentario',
+      ),
+    );
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     if (saving || same(draft, saved)) return;
@@ -347,13 +359,20 @@ function page(view, first, versions) {
     const wanted = { ...draft };
     try {
       const given = await api(`reports/${report.number}`, { ...wanted, seen: report.seen });
+      // What was typed while it was on its way stays, as not saved. A view left meanwhile may
+      // have had it typed in a later one.
+      const later = view.alive ? draft : (stored.get(report.number)?.draft ?? wanted);
       report = given.report;
-      saved = savedOf(report);
-      draft = { ...saved };
-      stored.set(report.number, undefined);
-      tell('good', `Guardado. ${name} lo ve como «${said(report.standing)}».`);
+      saved = savedOf(report.standing);
+      draft = merge(wanted, later, saved);
+      keep();
+      tell(
+        'good',
+        `Guardado. ${name} lo ve como «${said(report.standing)}».`,
+        same(draft, saved) ? '' : 'Lo que escribiste mientras se guardaba sigue sin guardar.',
+      );
     } catch (error) {
-      const { body } = error;
+      const { body = {} } = error;
       if (body.report) take(body.report);
       if (body.error === 'stale') {
         tell(
@@ -363,10 +382,13 @@ function page(view, first, versions) {
         );
       } else if (body.error === 'partial') {
         partial(body);
+      } else if (unknownWrite(error.status, body)) {
+        doubt('No se sabe si se guardó: la respuesta no llegó.');
       } else {
         tell('bad', PROBLEMS[body.error] ?? `No se guardó. ${why(error)}`);
       }
-      keep();
+      // A view that was left keeps what was typed already.
+      if (view.alive) keep();
     }
     saving = false;
     if (!view.alive) return;
@@ -378,24 +400,23 @@ function page(view, first, versions) {
     look();
   };
 
-  const partial = ({ done, failed, uncertain, unread: lost }) => {
+  const partial = ({ done, failed, uncertain, report: read }) => {
     const words = (step) => STEPS[step.do](step.name);
     const did = done.length ? `Sí se hizo: ${done.map(words).join(', ')}.` : '';
-    if (lost) {
-      tell('bad', 'Se guardó, pero no se pudo leer cómo quedó. Recarga la página.', did);
+    // Every step worked and only the reading back failed.
+    if (!failed) {
+      doubt('Se guardó, pero no se pudo leer cómo quedó.', did);
       return;
     }
-    tell(
-      'bad',
-      done.length ? 'Se guardó solo una parte.' : 'No se guardó.',
+    const lines = [
+      halfSaid({ done, uncertain }),
       did,
-      failed
-        ? uncertain
-          ? `No se sabe si se llegó a ${words(failed)}: GitHub no respondió.`
-          : `Falló al ${words(failed)}.`
-        : '',
-      `Ahora ${name} lo ve como «${said(report.standing)}». Puedes guardar otra vez.`,
-    );
+      uncertain
+        ? `No se sabe si se llegó a ${words(failed)}: GitHub no respondió.`
+        : `Falló al ${words(failed)}.`,
+    ];
+    if (!read) doubt(...lines, 'Tampoco se pudo leer cómo está ahora.');
+    else tell('bad', ...lines, `Ahora ${name} lo ve como «${said(report.standing)}».`);
   };
 
   let head = sent(report);
