@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { declareAssistant } from '../app/assistant.ts';
+import { askOnBandeja, captureToBandeja, takeBandeja } from '../app/bandeja.ts';
 import { addCollection } from '../app/collections.ts';
 import { sayAsAssistant } from '../app/conversation.ts';
 import { createItem, moveItem } from '../app/items.ts';

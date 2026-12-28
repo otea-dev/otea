@@ -147,17 +147,13 @@ describe('the view', () => {
       text: 'Shall I?',
       since: ago(30),
     });
-    const html = render([
-      project('game', { asking: [about('CAM-3', 'Turtle')] }),
-      project('shop', { current: true, asking: [about('PED-9', 'Lantern')] }),
-    ]);
-    for (const [id, title] of [
-      ['CAM-3', 'Turtle'],
-      ['PED-9', 'Lantern'],
-    ]) {
-      expect(html).toContain(`>${id}<`);
-      expect(html).toContain(`› ${title}`);
-    }
+    // Each alone, so it is the one that stands open.
+    const away = render([project('game', { asking: [about('CAM-3', 'Turtle')] })]);
+    const here = render([project('shop', { current: true, asking: [about('PED-9', 'Lantern')] })]);
+    expect(away).toContain('>CAM-3<');
+    expect(away).toContain('› Turtle');
+    expect(here).toContain('>PED-9<');
+    expect(here).toContain('› Lantern');
   });
 
   it('lists what is no item with its project’s words, never another project’s command', () => {

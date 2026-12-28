@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { AskedEntry } from '../../../../src/server/projects.ts';
 import { postAnswer, postUnanswer, reopenDropped } from '../../api.ts';
 import { type App, useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
@@ -21,7 +22,7 @@ import { laneOf } from '../../lanes/geometry.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
-import { entryHash, type PendingEntry } from '../../pending.ts';
+import { entryHash } from '../../pending.ts';
 import { placeOf, whereOf } from '../../projects.ts';
 import { hashFor, hashOf, PROJECT_LIST_HASH } from '../../selection.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
@@ -126,10 +127,11 @@ function contextOf(project: ProjectOverview, now: number): TocaContext {
 
 // What waits in another project that is no item: the words Te toca says it with. It is answered in
 // its project.
-function AwayEntry({ entry, now, tag }: { entry: PendingEntry; now: number; tag?: ReactNode }) {
+function AwayEntry({ entry, now, tag }: { entry: AskedEntry; now: number; tag?: ReactNode }) {
   const app = useApp();
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
+  const assistant = entry.kind === 'assistant';
   const permit = entry.kind === 'permission';
   const proposal = entry.kind === 'proposal';
   const checks = proposal && entry.ref.startsWith('checks:');
@@ -171,16 +173,22 @@ function AwayEntry({ entry, now, tag }: { entry: PendingEntry; now: number; tag?
     <>
       <div className="main-c">
         <div className="t" data-leaf="" data-title="">
-          <span className="tt">
-            {entry.kind === 'assistant' ? <AskedText text={title} /> : title}
-          </span>
+          <span className="tt">{assistant ? <AskedText text={title} /> : title}</span>
         </div>
         <div className="m" data-leaf="">
           {/* A request for permission is said, never shown: its command stays in its project. */}
-          {entry.kind === 'assistant' || permit || proposal || boards ? null : (
-            <span className="id">{entry.ref}</span>
+          {permit || proposal || boards ? null : (
+            <span className="id">
+              {assistant ? (entry.about ?? t('toca.off.assistant')) : entry.ref}
+            </span>
           )}
           {tag}
+          {/* Named by its item, as the project's own Te toca names it. */}
+          {assistant && entry.aboutTitle !== undefined ? (
+            <span className="bd">
+              <span className="bds">› {entry.aboutTitle}</span>
+            </span>
+          ) : null}
           {permit ? null : (
             <span className="mpt">
               <span className="sep">·</span>
@@ -190,7 +198,7 @@ function AwayEntry({ entry, now, tag }: { entry: PendingEntry; now: number; tag?
               </span>
             </span>
           )}
-          {entry.kind === 'assistant' && closedNote(entry) ? (
+          {assistant && closedNote(entry) ? (
             <span className="mpt ask-closed">
               <span className="sep">·</span>
               <span>{closedNote(entry)}</span>
@@ -222,7 +230,7 @@ function rowBlock(app: App, row: AllRow, secKey: string, tagged: boolean): LaneB
       // It opens no item beside this list: J and K pass it by.
       className: 'away',
       content: project.current ? (
-        <OffRow entry={entry} now={app.now} tag={tag} />
+        <OffRow entry={entry} now={app.now} aboutTitle={entry.aboutTitle} tag={tag} />
       ) : (
         <AwayEntry entry={entry} now={app.now} tag={tag} />
       ),

@@ -61,7 +61,7 @@ export type ProjectOverview = {
   waiting: WaitingItem[];
   // What waits for you there that is no item: a refiner's question on a Bandeja note, the
   // assistant's own questions, what agents escalated while it is away (app/pending.ts).
-  asking?: PendingEntry[];
+  asking?: AskedEntry[];
   // Open items on an agent's turn.
   withAgents: number;
   // The agents there that are not away, and the away ones that left an item stuck, each with the
@@ -75,6 +75,10 @@ export type ProjectOverview = {
 };
 
 export type AgentGlimpse = { name: string; status: AgentStatus; holding: number };
+
+// `aboutTitle`: the title of the item a question is about, which a page holding no items of that
+// project cannot read, so its row names it as the project's own Te toca does.
+export type AskedEntry = PendingEntry & { aboutTitle?: string };
 
 // An item that waits for the person, with what a Te toca row says of it, so a page that holds no
 // board nor history of that project draws it in the same words: the page of all projects.
@@ -108,7 +112,7 @@ export type WaitsAs = 'question' | 'review' | 'step' | 'stuck';
 const MOVES: ReadonlySet<string> = new Set(['claimed', 'released', 'transitioned']);
 
 type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open'> & {
-  asking: PendingEntry[];
+  asking: AskedEntry[];
 };
 
 function waitingItemsOf(
@@ -162,7 +166,10 @@ export function countsOf(project: Project): Counts {
   syncBoardPresets(project);
   const at = new Date().toISOString();
   const now = () => at;
-  const open = listItems(project, {}, now).filter((item) => item.turn !== 'none');
+  const all = listItems(project, {}, now);
+  const open = all.filter((item) => item.turn !== 'none');
+  // A question may be about a closed item: the title is read over every one.
+  const titles = new Map(all.map((item) => [item.id, item.title]));
   // Whoever let a lease run out on an open item (the item is stuck): the project's own menu lists
   // it, so every view does, in the same word.
   const lapsed = open.filter((item) => item.turn === 'agent' && item.expiredLease);
@@ -188,7 +195,10 @@ export function countsOf(project: Project): Counts {
   return {
     waiting: waitingItemsOf(project, open, entries, cards),
     // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
-    asking: countedOff(off, ids),
+    asking: countedOff(off, ids).map((entry) => {
+      const aboutTitle = entry.about === undefined ? undefined : titles.get(entry.about);
+      return aboutTitle === undefined ? entry : { ...entry, aboutTitle };
+    }),
     // An item waiting on a teammate is with no agent either (D-2e8543).
     withAgents: open.filter((item) => !ids.has(item.id) && !item.waitingOn).length,
     // The agents there that take items: the assistant and a refiner are agents of their own kind,

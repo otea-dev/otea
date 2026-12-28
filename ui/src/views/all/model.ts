@@ -1,3 +1,4 @@
+import type { AskedEntry } from '../../../../src/server/projects.ts';
 import type { PendingEntry } from '../../pending.ts';
 import { rowKeyOf } from '../../pending.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
@@ -25,7 +26,7 @@ export type AllRow = {
   project: ProjectOverview;
   section: AllSection;
   since: string | null;
-} & ({ item: WaitingItem; entry?: undefined } | { entry: PendingEntry; item?: undefined });
+} & ({ item: WaitingItem; entry?: undefined } | { entry: AskedEntry; item?: undefined });
 
 export type ProjectTurn = {
   project: ProjectOverview;
