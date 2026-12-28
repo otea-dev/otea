@@ -39,7 +39,6 @@ import {
   hueIn,
   type Looks,
   lookOn,
-  marksChange,
   NO_LOOKS,
   outlineOf,
   quietZones,
@@ -214,6 +213,7 @@ export default function Still({
   const edge = room !== undefined && room < NARROW_ROOM ? EDGE_NARROW : EDGE;
   const liking = useLiking();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
+  const comparing = before !== undefined;
   const asSent = usePictures(item, file, doc);
   const pictures = from ?? asSent;
   const base = useMemo(
@@ -262,7 +262,11 @@ export default function Still({
       | undefined;
     for (const how of tries) {
       const made = formBoxes(base, how.narrow);
-      const scene = formScene(quietZones(made, kept?.looks.style), how.narrow, how.tight);
+      const scene = formScene(
+        quietZones(made, kept?.looks.style, comparing),
+        how.narrow,
+        how.tight,
+      );
       const arranged = Object.keys(kept?.layout.positions ?? {}).length > 0;
       // Where nobody arranged it, a box is as tall as all it says: a still picture cuts no words.
       const view =
@@ -326,14 +330,13 @@ export default function Still({
       if (room === undefined || !whole || whole.w * least + edge * 2 <= room + 1) break;
     }
     return out as NonNullable<typeof out>;
-  }, [kept, base, phone, room, edge, changes, wires]);
+  }, [kept, base, phone, room, edge, changes, comparing, wires]);
   const { view, scene, positions, least, whole } = laid;
   const style = kept?.looks.style;
   const hands = useMemo(
     () => handsDrawn(wires, new Map(Object.entries(kept?.layout.paths ?? {})), positions).shapes,
     [wires, kept, positions],
   );
-  const comparing = marksChange(view);
   const dressed = useMemo(() => {
     const looks = kept?.looks ?? NO_LOOKS;
     return new Map(

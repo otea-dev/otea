@@ -47,7 +47,6 @@ import {
   type Looks,
   lookChanges,
   lookOn,
-  marksChange,
   NO_LOOKS,
   quietZones,
   wearingPictures,
@@ -191,6 +190,8 @@ export default function LiveDiagram({
 }: LiveDiagramProps) {
   // With something to compare, the file as it is opens first; its changes are one press away.
   const compares = !!changes?.length;
+  // A previous version stands beside this one, whatever it marks.
+  const comparing = changes !== undefined;
   const [mode, setMode] = useState<DiagramMode>(kept_mode ?? 'final');
   const final = compares && mode === 'final';
   const canvas = useRef<CanvasHandle>(null);
@@ -360,8 +361,8 @@ export default function LiveDiagram({
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
   const scene = useMemo(
-    () => (ready ? formScene(quietZones(view, looks.style), phone) : undefined),
-    [ready, view, looks.style, phone],
+    () => (ready ? formScene(quietZones(view, looks.style, comparing), phone) : undefined),
+    [ready, view, looks.style, comparing, phone],
   );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
@@ -556,7 +557,6 @@ export default function LiveDiagram({
     past.current.push({ looks });
     keepLooks(next);
   };
-  const comparing = marksChange(view);
   const dressed = useMemo(
     () =>
       new Map(

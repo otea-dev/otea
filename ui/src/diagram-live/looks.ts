@@ -83,13 +83,8 @@ type Box = {
   icon?: IconName | undefined;
 };
 
-// Whether the view is drawn beside a previous version: it marks what changed since, apart from what
-// the person proposes.
-export const marksChange = (view: {
-  nodes: readonly { mark?: unknown; mine: readonly unknown[] }[];
-  edges: readonly { mark?: unknown; mine: readonly unknown[] }[];
-}): boolean => [...view.nodes, ...view.edges].some((x) => x.mark && !x.mine.length);
-
+// Comparing is one fact, said by whoever draws: there is a previous version beside this one. It is
+// never worked out from the marks, which a colour alone does not make.
 // There green and red mean added and removed, so a chosen one is not drawn.
 export const hueIn = (hue: Hue | undefined, comparing: boolean): Hue | undefined =>
   hue && comparing && CHANGE_HUES.includes(hue) ? undefined : hue;
@@ -168,13 +163,21 @@ export function wearingPictures<V extends { nodes: { id: string; picture?: numbe
 }
 
 // A diagram given «sober» wears no zone colour, in the bands a form draws (a timeline, a
-// comparison) as in the zones of a flow.
+// comparison) as in the zones of a flow; beside a previous version, no green or red one.
 export function quietZones<V extends { zones: { color?: Hue | undefined }[] }>(
   view: V,
   style: Style | undefined,
+  comparing: boolean,
 ): V {
-  if (style?.colour !== false) return view;
-  return { ...view, zones: view.zones.map(({ color: _, ...zone }) => zone) };
+  const hue = (color: Hue | undefined) =>
+    style?.colour === false ? undefined : hueIn(color, comparing);
+  return {
+    ...view,
+    zones: view.zones.map(({ color, ...zone }) => {
+      const kept = hue(color);
+      return kept ? { ...zone, color: kept } : zone;
+    }),
+  };
 }
 
 // The arrow looks that are those of the arrows the file has at their ids: one kept for another
