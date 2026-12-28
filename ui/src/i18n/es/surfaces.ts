@@ -1,3 +1,4 @@
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
 import type { Catalog } from '../i18n.ts';
 
 // El área surfaces del catálogo en español.
@@ -633,6 +634,11 @@ export const surfaces = {
   'all.manage': 'Proyectos',
   'all.here': 'Nada te toca aquí.',
   'all.quiet': 'Sin nada que te toque: {projects}.',
+  'all.worker': {
+    one: `{board}: {count} ítem espera y no hay ${NO_WORKER.es} en este tablero.`,
+    other: `{board}: {count} ítems esperan y no hay ${NO_WORKER.es} en este tablero.`,
+  },
+  'all.worker.open': 'Verlo allí',
   'all.sum.preguntas': { one: '{count} pregunta', other: '{count} preguntas' },
   'all.sum.atasco': { one: '{count} atascado', other: '{count} atascados' },
   'all.sum.revisiones': '{count} para revisar',

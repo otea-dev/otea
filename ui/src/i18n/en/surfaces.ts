@@ -1,4 +1,6 @@
 // The surfaces area of the English catalog.
+import { NO_WORKER } from '../../../../src/core/no-worker.ts';
+
 export const surfaces = {
   // Activity: the drawer of agent events over the inbox
   // The detail pane while nothing is chosen
@@ -622,6 +624,12 @@ export const surfaces = {
   'all.manage': 'Projects',
   'all.here': 'Nothing is your turn here.',
   'all.quiet': 'Nothing on your turn in {projects}.',
+  // Another project's board nobody works: who starts its workers is its own Your turn's to say.
+  'all.worker': {
+    one: `{board}: {count} item waits and ${NO_WORKER.en} on this board.`,
+    other: `{board}: {count} items wait and ${NO_WORKER.en} on this board.`,
+  },
+  'all.worker.open': 'See it there',
   'all.sum.preguntas': { one: '{count} question', other: '{count} questions' },
   'all.sum.atasco': { one: '{count} stuck', other: '{count} stuck' },
   'all.sum.revisiones': '{count} to review',

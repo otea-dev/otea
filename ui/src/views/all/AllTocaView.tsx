@@ -142,7 +142,10 @@ function AwayEntry({ entry, now, tag }: { entry: PendingEntry; now: number; tag?
         ? t('checks.proposal.text', { who: entry.by ?? 'Otea', commands: entry.text ?? '' })
         : proposal
           ? t('paperwork.proposal.title')
-          : (entry.text ?? entry.title);
+          : worker
+            ? // Its `text` is the line an agent reads in `otea pending`, never the person's.
+              t('all.worker', { count: entry.items?.length ?? 1, board: entry.title })
+            : (entry.text ?? entry.title);
   const kind: PlainKey = report
     ? 'toca.off.report'
     : worker
@@ -155,7 +158,7 @@ function AwayEntry({ entry, now, tag }: { entry: PendingEntry; now: number; tag?
             ? 'paperwork.proposal.kind'
             : 'toca.off.asked';
   const call: RowCall = {
-    act: t(report ? 'toca.act.report' : worker ? 'toca.act.worker' : 'toca.act.preguntas'),
+    act: t(report ? 'toca.act.report' : worker ? 'all.worker.open' : 'toca.act.preguntas'),
     sub:
       entry.by && !worker && !proposal
         ? {

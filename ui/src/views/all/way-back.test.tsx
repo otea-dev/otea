@@ -41,7 +41,11 @@ describe('back from another project', () => {
     document.body.append(host);
     const react = createRoot(host);
     const draw = (projects: ProjectOverview[] | undefined) => {
-      const app: App = testApp({ now: NOW, route: { view: 'projects' }, projects });
+      const app: App = testApp({
+        now: NOW,
+        route: { view: 'projects' },
+        ...(projects ? { projects } : {}),
+      });
       act(() => {
         react.render(
           <AppTestProvider value={app}>
