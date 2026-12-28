@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openTurns, selectByToken, updateMeasured } from '../store/turns.ts';
+import { insertSample, openTurns, selectByToken, updateMeasured } from '../store/turns.ts';
 import {
   endTurn,
   freeTurn,
@@ -254,6 +254,72 @@ describe('the queue', () => {
     const id = selectByToken(first.db, first.ticket.token)?.id ?? 0;
     updateMeasured(first.db, id, now, { cpu: 8, ram: 1 }, []);
     expect(await second.look()).toBe('running');
+  });
+
+  it('stops counting what an unmeasured turn reserved twice once it has run a while', async () => {
+    const first = await asker(1, { cpu: 8 });
+    await first.look();
+    // Nothing measures the turns: the 8 cores it takes are in what is busy.
+    load = { cpuBusy: 8, ramFreeGb: 32 };
+    const second = await asker(2, { cpu: 6 });
+    expect(await second.look()).toBe('waiting: cpu');
+    now += 2 * 60_000;
+    await first.look();
+    expect(await second.look()).toBe('running');
+  });
+
+  // A slow computer is read far apart: what a turn takes stands as long as its reading covers.
+  it('keeps a measure for as long as its reading covers, and never one that is really old', async () => {
+    const first = await asker(1, { cpu: 2 });
+    await first.look();
+    const id = selectByToken(first.db, first.ticket.token)?.id ?? 0;
+    const read = (covers: number) => {
+      insertSample(
+        first.db,
+        {
+          at: now,
+          covers,
+          cpu: null,
+          cpu_agents: null,
+          ram: null,
+          ram_agents: null,
+          gpu: null,
+          gpu_agents: null,
+        },
+        10 * 60_000,
+      );
+      updateMeasured(first.db, id, now, { cpu: 10, ram: 1 }, []);
+    };
+    read(20_000);
+    const second = await asker(2, { cpu: 6 });
+    now += 20_000;
+    await first.look();
+    expect(await second.look()).toBe('waiting: cpu');
+    now += 10_000;
+    await first.look();
+    expect(await second.look()).toBe('running');
+
+    // A reading that says it covers ten minutes is not believed for ten minutes.
+    read(10 * 60_000);
+    const third = await asker(3, { cpu: 6 });
+    now += 91_000;
+    await first.look();
+    await second.look();
+    expect(await third.look()).toBe('running');
+  });
+
+  it('says what is left in the mode that stands, at the first look after it changes', async () => {
+    const left = async (system: TurnsSystem) =>
+      (await readTurns(env, system)).waiting.map(({ has }) => has);
+    setTurns(env, { enabled: true, mode: 'present' });
+    const first = await asker(1, { cpu: 9 });
+    await first.look();
+    const second = await asker(2, { cpu: 8 });
+    expect(await second.look()).toBe('waiting: cpu');
+    expect(await left(first.system)).toEqual([3]);
+    setTurns(env, { mode: 'all' });
+    expect(await second.look()).toBe('waiting: cpu');
+    expect(await left(first.system)).toEqual([6]);
   });
 
   // Each waiter looks with a load of its own: what the person reads must still come from one look.
