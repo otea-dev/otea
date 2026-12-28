@@ -1560,8 +1560,8 @@ export async function saveReportDraft(content: ReportContent): Promise<ReportDra
   return (await post<{ draft: ReportDraft }>('/api/reports/draft', content)).draft;
 }
 
-export async function discardReportDraft(): Promise<void> {
-  await post('/api/reports/draft/discard', {});
+export async function discardReportDraft(key: string): Promise<void> {
+  await post('/api/reports/draft/discard', { key });
 }
 
 // Sends the kept draft, only if it is still the one with this key.

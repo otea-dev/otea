@@ -131,9 +131,10 @@ export function reportsApi(env: Env, auth: Session, changed: () => void): Hono<O
       assertWritable(c, auth);
       return c.json({ draft: saveDraft(env, await bodyAs(c, Content)) });
     })
-    .post('/reports/draft/discard', (c) => {
+    .post('/reports/draft/discard', limit, async (c) => {
       assertWritable(c, auth);
-      discardDraft(env);
+      const { key } = await bodyAs(c, SendBody);
+      discardDraft(env, key);
       return c.json({ draft: null });
     })
     .post('/reports/send', limit, async (c) => {

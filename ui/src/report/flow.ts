@@ -44,7 +44,7 @@ export type Picture =
 export type Where = { view: string; item: boolean; width: number; height: number };
 
 export type Problem =
-  | { of: 'picture' | 'three' | 'capture' }
+  | { of: 'picture' | 'three' | 'capture' | 'tab' }
   | {
       of: 'send';
       // `local`: this computer did not answer before anything left. `noanswer`: it did not answer
@@ -214,7 +214,7 @@ export function resume(): void {
 
 export async function discard(): Promise<void> {
   turn += 1;
-  await discardReportDraft().catch(() => undefined);
+  if (asked) await discardReportDraft(asked.key).catch(() => undefined);
   if (pressed) fresh(pressed.shot, pressed.where);
 }
 
@@ -232,7 +232,7 @@ function content(): ReportContent {
 // The window goes; nothing written is lost.
 export async function close(): Promise<void> {
   if (flow.step === 'sent' || !hasUnsent()) {
-    if (asked && flow.step !== 'sent') void discardReportDraft().catch(() => undefined);
+    if (asked && flow.step !== 'sent') void discardReportDraft(asked.key).catch(() => undefined);
     asked = undefined;
     turn += 1;
     set(FRESH);
@@ -315,8 +315,8 @@ export async function captureShared(replace = false): Promise<void> {
   try {
     const shot = await shareScreen();
     if (shot) await addPictures([shot], replace);
-  } catch {
-    set({ problem: { of: 'capture' } });
+  } catch (error) {
+    set({ problem: { of: (error as Error).name === 'NotTheTab' ? 'tab' : 'capture' } });
   }
 }
 
@@ -339,7 +339,10 @@ export function cover(key: string, covers: readonly Spot[]): void {
 export async function submit(): Promise<void> {
   if (flow.sending || !flow.text.trim()) return;
   set({ sending: true, problem: undefined });
+  const whose = era;
   await preparing;
+  // The invitation changed meanwhile: there is nothing of this person's left to send.
+  if (whose !== era) return;
   // Nothing leaves before it was shown.
   if (!flow.ready || (flow.kind === 'bug' && flow.attach && flow.data === 'reading')) {
     set({ sending: false });
@@ -356,12 +359,14 @@ export async function submit(): Promise<void> {
   if (asked?.bytes === bytes) key = asked.key;
   else {
     const saved = await saveReportDraft(next).catch(() => undefined);
+    if (whose !== era) return;
     if (!saved) return fail('local', false);
     key = saved.key;
     asked = { key, bytes };
     unanswered = false;
   }
   const result = await sendReport(key).catch(() => undefined);
+  if (whose !== era) return;
   if (!result?.outcome) {
     unanswered = true;
     return fail('noanswer', true);
@@ -376,10 +381,14 @@ export async function submit(): Promise<void> {
   }
   if (result.outcome === 'revoked' || result.outcome === 'not_invited') void refreshReports();
   if (result.outcome === 'changed') {
-    // The server no longer holds what this key named: the next press keeps it again.
+    // The server no longer holds what this key named: the next press keeps it again. It may be
+    // that the invitation is another's now.
     asked = undefined;
+    void refreshReports();
     return fail(unanswered ? 'unknown' : 'changed', false);
   }
+  // The service failed, or it is not known whether it arrived.
+  if (result.outcome === 'service') unanswered = true;
   fail(result.outcome, true, 'retryAfter' in result ? result.retryAfter : undefined);
 }
 
@@ -389,8 +398,33 @@ let reports: ReportsState | undefined;
 const watching = new Set<() => void>();
 let reading = 0;
 
+// The name what is held here belongs to, and how many times that changed.
+let owner: string | undefined;
+let era = 0;
+
+// What one person wrote and listed is dropped when the invitation is another's, or was removed by
+// hand. A revoke keeps it for the same name coming back.
+function follow(next: ReportsState): void {
+  if (!next.available) return;
+  const name = next.invited ? next.name : next.revoked ? owner : undefined;
+  if (owner !== undefined && name !== owner) {
+    era += 1;
+    turn += 1;
+    readingMine += 1;
+    preparing = Promise.resolve();
+    asked = undefined;
+    unanswered = false;
+    pressed = undefined;
+    mine = undefined;
+    for (const tell of seeing) tell();
+    set(FRESH);
+  }
+  owner = name;
+}
+
 export function takeReports(next: ReportsState): void {
   reading += 1;
+  follow(next);
   reports = next;
   for (const tell of watching) tell();
 }
@@ -400,6 +434,7 @@ export async function refreshReports(): Promise<void> {
   const next = await fetchReports(new AbortController().signal).catch(() => undefined);
   // No answer, or not one: what was read stays.
   if (mine !== reading || typeof next?.available !== 'boolean') return;
+  follow(next);
   reports = next;
   for (const tell of watching) tell();
 }
@@ -472,6 +507,8 @@ export function resetReports(): void {
   mine = undefined;
   turn += 1;
   reports = undefined;
+  owner = undefined;
+  era += 1;
   flow = FRESH;
   asked = undefined;
   unanswered = false;

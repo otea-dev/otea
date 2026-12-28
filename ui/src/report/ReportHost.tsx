@@ -68,6 +68,7 @@ const waitText = (seconds: number): string =>
 const PICTURE = { picture: 'failed', three: 'three' } as const;
 
 function problemText(problem: Problem): string {
+  if (problem.of === 'tab') return t('report.capture.tab');
   if (problem.of !== 'send')
     return t(
       problem.of === 'capture' ? 'report.capture.failed' : `report.picture.${PICTURE[problem.of]}`,
@@ -277,6 +278,8 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
         <select
           id={`${id}-kind`}
           value={flow.kind}
+          // While it is being sent nothing changes: what arrives is what is on the screen.
+          disabled={flow.sending}
           onChange={(event) => setKind(event.target.value as ReportKind)}
         >
           {REPORT_KINDS.map((kind) => (
@@ -296,6 +299,8 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
         maxLength={REPORT_LIMITS.text}
         placeholder={t(KIND_ASKS[flow.kind])}
         value={flow.text}
+        // Read only, not disabled, so the focus stays where the person left it.
+        readOnly={flow.sending}
         onChange={(event) => setText(event.target.value)}
       />
       <span className="rep-label">{t('report.pictures')}</span>
@@ -337,7 +342,7 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
         <div className="rep-internal">
           {/* biome-ignore lint/a11y/noLabelWithoutControl: Checkbox is the input inside it */}
           <label className="rep-check">
-            <Checkbox checked={attach} onChange={setAttach} />
+            <Checkbox checked={attach} onChange={setAttach} disabled={flow.sending} />
             <span>{t('report.data')}</span>
           </label>
           {!attach ? null : typeof flow.data === 'object' ? (
@@ -514,7 +519,7 @@ export function ReportWindow({ version, phone }: { version: number; phone: boole
               </Button>
             ) : step === 'kept' ? (
               <>
-                <Button variant="text" onClick={() => void discard()}>
+                <Button variant="text" disabled={shown.sending} onClick={() => void discard()}>
                   {t('report.kept.discard')}
                 </Button>
                 <Button variant="primary" onClick={resume}>
@@ -534,7 +539,7 @@ export function ReportWindow({ version, phone }: { version: number; phone: boole
               </>
             ) : step === 'write' ? (
               <>
-                <Button variant="text" onClick={toPictures}>
+                <Button variant="text" disabled={shown.sending} onClick={toPictures}>
                   {t('report.back')}
                 </Button>
                 <Button variant="primary" disabled={!ready} onClick={() => void submit()}>

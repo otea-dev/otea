@@ -42,6 +42,22 @@ type Answer =
   // `offline` only when the request surely never left; any other failure may have arrived.
   | { failed: 'offline' | 'service' };
 
+// The longest answer there is, fifty titles of 72 characters, is under 20 KiB.
+const MOST = 64 * 1024;
+
+// The answer's words, or a failure past MOST: what answers is not trusted to stop.
+async function text(response: Response): Promise<string> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of response.body ?? []) {
+    size += part.length;
+    // Leaving the loop cancels the stream.
+    if (size > MOST) throw new Error('too long');
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
 async function call(url: string, code: string, ms: number, init: RequestInit): Promise<Answer> {
   try {
     const response = await fetch(url, {
@@ -50,7 +66,11 @@ async function call(url: string, code: string, ms: number, init: RequestInit): P
       redirect: 'manual',
       signal: AbortSignal.timeout(ms),
     });
-    const body: unknown = await response.json().catch(() => undefined);
+    const said = await text(response);
+    let body: unknown;
+    try {
+      body = JSON.parse(said);
+    } catch {}
     const seconds = Number(response.headers.get('retry-after') ?? '');
     return {
       status: response.status,

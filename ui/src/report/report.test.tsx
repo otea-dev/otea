@@ -28,6 +28,11 @@ let page: Mounted | undefined;
 let dialogsAtCapture: number[];
 let fills: [string, number, number, number, number][];
 let keys: number;
+// Each encoding: what its canvas was drawn from, and whether it had black painted on it.
+let made: { from: unknown; black: boolean }[];
+let madeBy: WeakMap<Blob, number>;
+// Who the server says this computer is invited as.
+let invitedAs: string;
 
 const DATA = {
   version: '1.2.3',
@@ -51,13 +56,13 @@ function stub() {
     if (path === '/api/reports')
       return json(
         server.invited
-          ? { available: true, invited: true, name: 'Ana' }
+          ? { available: true, invited: true, name: invitedAs }
           : { available: true, invited: false },
       );
     if (path === '/api/report-data') return json(DATA);
     if (path === '/api/reports/mine') return json(server.mine);
     if (path === '/api/reports/draft/discard') {
-      server.draft = null;
+      if ((server.draft as { key?: string } | null)?.key === body.key) server.draft = null;
       return json({ draft: null });
     }
     if (path === '/api/reports/draft') {
@@ -68,7 +73,7 @@ function stub() {
     }
     if (path === '/api/reports/send') {
       server.sends.push(body.key);
-      const answer = server.answers.shift() as { outcome: string };
+      const answer = (await server.answers.shift()) as { outcome: string };
       if (answer.outcome === 'sent') server.draft = null;
       return json(answer);
     }
@@ -90,6 +95,9 @@ beforeEach(() => {
   dialogsAtCapture = [];
   fills = [];
   keys = 0;
+  made = [];
+  madeBy = new WeakMap();
+  invitedAs = 'Ana';
   stub();
   vi.stubGlobal('oteaDesktopCapture', {
     window: async () => {
@@ -97,7 +105,12 @@ beforeEach(() => {
       return new Uint8Array([1, 2, 3]);
     },
   });
-  vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close() {} }));
+  vi.stubGlobal('createImageBitmap', async (from: Blob) => ({
+    width: 800,
+    height: 600,
+    from,
+    close() {},
+  }));
   vi.stubGlobal(
     'Image',
     class {
@@ -112,10 +125,22 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(0, 0, 800, 600),
   );
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+  const inks = new WeakMap<HTMLCanvasElement, { from: unknown; black: boolean }>();
+  const inkOf = (canvas: HTMLCanvasElement) => {
+    const ink = inks.get(canvas) ?? { from: undefined, black: false };
+    inks.set(canvas, ink);
+    return ink;
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    const ink = inkOf(this);
     const context: Record<string, unknown> = {
-      drawImage: () => {},
+      drawImage: (bitmap: { from?: unknown }) => {
+        ink.from = bitmap.from;
+      },
       fillRect(x: number, y: number, w: number, h: number) {
+        ink.black ||= context.fillStyle === '#000' || context.fillStyle === '#000000';
         fills.push([String(context.fillStyle), x, y, w, h]);
       },
     };
@@ -123,8 +148,15 @@ beforeEach(() => {
       context[name] = () => {};
     return context as never;
   });
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type = 'image/png') => {
-    done(new Blob(['drawn again'], { type }));
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+    this: HTMLCanvasElement,
+    done,
+    type = 'image/png',
+  ) {
+    const blob = new Blob([`drawn ${made.length}`], { type });
+    madeBy.set(blob, made.length);
+    made.push({ ...inkOf(this) });
+    done(blob);
   });
 });
 
@@ -286,9 +318,78 @@ describe('sending a comment', () => {
       true,
     );
     const sent = server.saved.at(-1) as { pictures: { data: string }[] };
-    expect(sent.pictures.map((p) => atob(p.data))).toEqual(['drawn again']);
+    // What left was drawn from an encoding that had the cover on it, not from the capture.
+    expect(sent.pictures).toHaveLength(1);
+    const left = made[Number(atob(sent.pictures[0]?.data ?? '').split(' ')[1])];
+    expect(made[madeBy.get(left?.from as Blob) ?? -1]?.black).toBe(true);
     expect(JSON.stringify(sent)).not.toContain(btoa(String.fromCharCode(1, 2, 3)));
     expect(sent).not.toHaveProperty('covers');
+  });
+
+  it('locks what is being sent until there is an answer', async () => {
+    let answer: (value: unknown) => void = () => {};
+    server.answers = [new Promise((done) => (answer = done))];
+    await open();
+    await writeStep('No abre');
+    await button(t('report.submit'));
+
+    const field = <T extends Element>(selector: string) => dialog()?.querySelector<T>(selector);
+    expect(field<HTMLTextAreaElement>('textarea')?.readOnly).toBe(true);
+    expect(field<HTMLSelectElement>('select')?.disabled).toBe(true);
+    expect(field<HTMLInputElement>('.rep-check input')?.disabled).toBe(true);
+    expect((buttonNamed(document.body, t('report.back')) as HTMLButtonElement).disabled).toBe(true);
+
+    answer({ outcome: 'offline' });
+    await later();
+    expect(field<HTMLTextAreaElement>('textarea')?.readOnly).toBe(false);
+    expect(field<HTMLSelectElement>('select')?.disabled).toBe(false);
+  });
+
+  it('says it may have arrived when a send of unknown end is then told the draft changed', async () => {
+    server.answers = [{ outcome: 'service' }, { outcome: 'changed' }];
+    await open();
+    await writeStep('No abre');
+    await button(t('report.submit'));
+    await button(t('report.submit'));
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+      t('report.fail.unknown'),
+    );
+  });
+
+  it("forgets what one person wrote and listed when the computer's invitation is another's", async () => {
+    server.mine = {
+      outcome: 'ok',
+      at: 0,
+      reports: [{ number: 1, title: 'De Ana', state: 'received' }],
+    };
+    await open();
+    await writeStep('Secreto de Ana');
+    await press(dialog()?.querySelector('.rep-x'));
+    await later();
+
+    invitedAs = 'Bruno';
+    server.draft = null;
+    server.mine = { outcome: 'ok', at: 0, reports: [] };
+    await act(async () => page?.render(app(2)));
+    await later();
+    await pressEntry();
+    expect(dialog()?.textContent).not.toContain(t('report.kept.title'));
+    expect(dialog()?.textContent).not.toContain(t('report.mine'));
+    await button(t('report.next'));
+    expect(dialog()?.querySelector('textarea')?.value).toBe('');
+  });
+
+  it("leaves another device's newer draft when this one is discarded", async () => {
+    await open();
+    await writeStep('De este');
+    await press(dialog()?.querySelector('.rep-x'));
+    await later();
+    const newer = { kind: 'bug', text: 'Del otro', key: 'key-other' };
+    server.draft = newer;
+
+    await pressEntry();
+    await button(t('report.kept.discard'));
+    expect(server.draft).toEqual(newer);
   });
 
   it('shows «Mis reportes» only when there are some, with each one as it stands', async () => {
