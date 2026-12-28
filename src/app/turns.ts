@@ -143,22 +143,26 @@ async function there(
   return who !== 'another';
 }
 
+// A beat says the process is that one without asking the system when it started, which costs a
+// program on Windows.
+const lately = (pid: number, seen: number, system: TurnsSystem) =>
+  system.alive(pid) && Math.abs(system.now() - seen) <= FRESH_MS;
+
+// Whether the process that asked for the request is still there.
+const asker = async (row: RequestRow, system: TurnsSystem): Promise<boolean> =>
+  lately(row.pid, row.beat, system) || (await there(row.pid, row.pid_start, row.beat, system));
+
 // Whether a request is still held by someone: its own process, the command it started, or anything
 // the sampler saw under them (a terminal's grandchildren, a child in its own group), which holds the
 // room while it runs even if those above it were killed.
 async function stands(db: DatabaseSync, row: RequestRow, system: TurnsSystem): Promise<boolean> {
-  // A beat says the process is that one without asking the system when it started, which costs a
-  // program on Windows.
-  const lately = (pid: number, seen: number) =>
-    system.alive(pid) && Math.abs(system.now() - seen) <= FRESH_MS;
-  if (lately(row.pid, row.beat)) return true;
-  if (await there(row.pid, row.pid_start, row.beat, system)) return true;
+  if (await asker(row, system)) return true;
   if (row.state !== 'running') return false;
   if (row.child_pid !== null) {
     if (await there(row.child_pid, row.child_start, row.beat, system)) return true;
   }
   const members = selectMembers(db, row.id);
-  if (members.some(({ pid, seen }) => lately(pid, seen))) return true;
+  if (members.some(({ pid, seen }) => lately(pid, seen, system))) return true;
   for (const { pid, start, seen } of members) {
     if (await there(pid, start, seen, system)) return true;
   }
@@ -260,6 +264,8 @@ const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   used_cpu: null,
   used_ram: null,
   used_at: null,
+  reason_needs: null,
+  reason_has: null,
 });
 
 // One look of a request that waits: it enters if it may now. Throws what the database says (busy, or
@@ -356,13 +362,17 @@ export async function lookTurn(
     if (verdict.admitted) {
       const turns = runningKey(live);
       if (!readFor(turns)) {
-        updateWaiting(db, row.id, waited, row.reason, now);
+        updateWaiting(db, row.id, waited, row.reason, now, {
+          needs: row.reason_needs,
+          has: row.reason_has,
+        });
         return { kind: 'unread', key: turns };
       }
       updateStarted(db, row.id, waited, now);
       return { kind: 'running' };
     }
-    updateWaiting(db, row.id, waited, verdict.reason.why, now);
+    const { why, needs = null, has = null } = verdict.reason;
+    updateWaiting(db, row.id, waited, why, now, { needs, has });
     return { kind: 'waiting', ...verdict.reason };
   };
   let decided = transaction(db, settle);
@@ -432,9 +442,12 @@ export type Turn = {
 
 export type TurnsState = TurnsSettings & {
   computer: Computer;
-  working: Turn[];
-  // In the order they asked; `why` as of its last look (none before the first one).
-  waiting: Array<Turn & { why: Why | null }>;
+  // `left`: the process that asked for it is gone and its programs still run, which holds the room
+  // until they end or the person frees it (freeTurn).
+  working: Array<Turn & { left: boolean }>;
+  // In the order they asked; `why` as of its last look (none before the first one), with the
+  // numbers it was said with where it has some.
+  waiting: Array<Turn & { why: Why | null; needs?: number; has?: number }>;
 };
 
 const turnOf = (row: RequestRow): Turn => ({
@@ -464,13 +477,47 @@ export async function readTurns(env: Env, system: TurnsSystem): Promise<TurnsSta
     const dead = await deadAmong(db, rows, system);
     if (dead.length > 0) transaction(db, () => bury(db, dead, system.now()));
     const live = rows.filter((row) => !dead.includes(row));
+    const working: TurnsState['working'] = [];
+    for (const row of running(live)) {
+      working.push({ ...turnOf(row), left: !(await asker(row, system)) });
+    }
     return {
       ...state,
-      working: running(live).map(turnOf),
+      working,
       waiting: live
         .filter((row) => row.state === 'waiting')
-        .map((row) => ({ ...turnOf(row), why: row.reason as Why | null })),
+        .map((row) => ({
+          ...turnOf(row),
+          why: row.reason as Why | null,
+          ...(row.reason_needs === null ? {} : { needs: row.reason_needs }),
+          ...(row.reason_has === null ? {} : { has: row.reason_has }),
+        })),
     };
+  } finally {
+    db.close();
+  }
+}
+
+// Gives back the room of a turn whose asker is gone while its programs run, when the person says so:
+// nothing is ended. `held`: its asker is there, so it is its own to give back. `gone`: no such turn
+// holds anything. The person's alone: only the desk and a paired phone may call this.
+export async function freeTurn(
+  env: Env,
+  system: TurnsSystem,
+  id: number,
+): Promise<'freed' | 'held' | 'gone'> {
+  if (!turnsSettings(env).enabled) return 'gone';
+  const db = openTurns(turnsPath(env));
+  try {
+    const row = selectLive(db).find((each) => each.id === id && each.state === 'running');
+    if (row === undefined) return 'gone';
+    if (await asker(row, system)) return 'held';
+    return transaction(db, () => {
+      if (selectByToken(db, row.token)?.state !== 'running') return 'gone';
+      updateEnded(db, row.id, system.now());
+      deleteStaleMembers(db);
+      return 'freed';
+    });
   } finally {
     db.close();
   }
