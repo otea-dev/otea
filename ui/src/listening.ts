@@ -314,7 +314,11 @@ export function starterOf(
   return mode === 'ask' ? 'asks' : 'assistant';
 }
 
-type Starting = Reach & Partial<Pick<App, 'assistant' | 'assistantLink' | 'agentsLimit'>>;
+// Of the link only how it is held: a project seen from another's page sends no more than that.
+type Starting = Reach &
+  Partial<Pick<App, 'assistant' | 'agentsLimit'>> & {
+    assistantLink?: (Pick<AssistantLink, 'mode'> & Partial<AssistantLink>) | undefined;
+  };
 
 // One Otea holds is started by the next thing for it. One connected by hand hears only in its wait,
 // or once back to it after the work it is at (`acting`): idle in its chat it reads `connected` for

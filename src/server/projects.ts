@@ -1,6 +1,11 @@
 import { basename, relative } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { type AssistantAgents, assistantAgents } from '../app/assistant-agents.ts';
+import {
+  type AssistantAgents,
+  assistantAgents,
+  assistantAgentsMax,
+} from '../app/assistant-agents.ts';
+import { assistantView } from '../app/assistant-waiting.ts';
 import { syncBoardPresets } from '../app/boards.ts';
 import { listCollectionViews, typeOfItem } from '../app/collections.ts';
 import { sizeOf } from '../app/disk-size.ts';
@@ -33,9 +38,12 @@ import {
   remotesAddedLater,
   reposInside,
 } from '../app/repos.ts';
+import { agentsFull } from '../app/wake-hearing.ts';
 import { CommandFailure } from '../cli/command.ts';
 import { hasOteaGitHook, hasOutdatedGitHook, installGitHook } from '../cli/hooks.ts';
 import type { AgentStatus } from '../core/agent-status.ts';
+import type { AssistantView } from '../core/assistant.ts';
+import type { AssistantLink } from '../core/assistant-link.ts';
 import { boardThen } from '../core/board/then.ts';
 import { OteaError } from '../core/errors.ts';
 import type { PendingEntry } from '../core/pending.ts';
@@ -62,6 +70,8 @@ export type ProjectOverview = {
   // What waits for you there that is no item: a refiner's question on a Bandeja note, the
   // assistant's own questions, what agents escalated while it is away (app/pending.ts).
   asking?: AskedEntry[];
+  // Only with a board that has no worker among what waits.
+  starting?: ProjectStarting;
   // Open items on an agent's turn.
   withAgents: number;
   // The agents there that are not away, and the away ones that left an item stuck, each with the
@@ -79,6 +89,26 @@ export type AgentGlimpse = { name: string; status: AgentStatus; holding: number 
 // `aboutTitle`: the title of the item a question is about, which a page holding no items of that
 // project cannot read, so its row names it as the project's own Te toca does.
 export type AskedEntry = PendingEntry & { aboutTitle?: string };
+
+// The agents the assistant may start, as the desk reads them (`GET /api/assistant`).
+export type AgentsLimitView = { mode: AssistantAgents; max: number | null; full?: true };
+
+export function agentsLimitOf(project: Project): AgentsLimitView {
+  return {
+    mode: assistantAgents(project),
+    max: assistantAgentsMax(project) ?? null,
+    // The wake's own judgement: the desk says «waits for a free place» and counts nothing.
+    ...(agentsFull(project, () => new Date().toISOString()) ? { full: true as const } : {}),
+  };
+}
+
+// What says who starts a worker in a project (ui listening.ts `whoStarts`), for a board with none
+// seen from another project's page.
+export type ProjectStarting = {
+  assistant: AssistantView | null;
+  link?: Pick<AssistantLink, 'mode' | 'state'>;
+  agents: AgentsLimitView;
+};
 
 // An item that waits for the person, with what a Te toca row says of it, so a page that holds no
 // board nor history of that project draws it in the same words: the page of all projects.
@@ -111,9 +141,12 @@ export type WaitsAs = 'question' | 'review' | 'step' | 'stuck';
 
 const MOVES: ReadonlySet<string> = new Set(['claimed', 'released', 'transitioned']);
 
-type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open'> & {
+type Counts = Pick<ProjectOverview, 'waiting' | 'withAgents' | 'agents' | 'open' | 'starting'> & {
   asking: AskedEntry[];
 };
+
+// The link of the assistant Otea holds for a project, as this server's host of it knows it.
+export type LinkOf = (id: string) => Pick<AssistantLink, 'mode' | 'state'> | undefined;
 
 function waitingItemsOf(
   project: Project,
@@ -161,7 +194,7 @@ function waitingItemsOf(
   });
 }
 
-export function countsOf(project: Project): Counts {
+export function countsOf(project: Project, link?: ReturnType<LinkOf>): Counts {
   // A board published from another process joins the catalog before anything reads its items.
   syncBoardPresets(project);
   const at = new Date().toISOString();
@@ -192,7 +225,19 @@ export function countsOf(project: Project): Counts {
         : [],
     ),
   );
+  const starting = off.some((entry) => entry.kind === 'worker')
+    ? {
+        starting: {
+          assistant: assistantView(project.db) ?? null,
+          ...(link
+            ? { link: { mode: link.mode, ...(link.state ? { state: link.state } : {}) } }
+            : {}),
+          agents: agentsLimitOf(project),
+        },
+      }
+    : {};
   return {
+    ...starting,
     waiting: waitingItemsOf(project, open, entries, cards),
     // A card of the assistant that acts on an item that waits is that item (core/waiting.ts).
     asking: countedOff(off, ids).map((entry) => {
@@ -217,14 +262,14 @@ export function countsOf(project: Project): Counts {
 
 const NOTHING: Counts = { waiting: [], asking: [], withAgents: 0, agents: [], open: 0 };
 
-function overviewOf(served: ServedProject, currentId: string): ProjectOverview {
+function overviewOf(served: ServedProject, currentId: string, linkOf?: LinkOf): ProjectOverview {
   const { id, name, storage, paths, project } = served;
   const base = { id, name, storage, paths, current: id === currentId };
   if (!project) {
     return { ...base, ...NOTHING, unavailable: served.unavailable ?? `${name} is not available` };
   }
   try {
-    return { ...base, ...countsOf(project) };
+    return { ...base, ...countsOf(project, linkOf?.(id)) };
   } catch (error) {
     const unavailable = error instanceof Error ? error.message : String(error);
     return { ...base, ...NOTHING, unavailable };
@@ -235,8 +280,9 @@ function overviewOf(served: ServedProject, currentId: string): ProjectOverview {
 export function projectOverviews(
   served: readonly ServedProject[],
   currentId: string,
+  linkOf?: LinkOf,
 ): ProjectOverview[] {
-  return served.map((each) => overviewOf(each, currentId));
+  return served.map((each) => overviewOf(each, currentId, linkOf));
 }
 
 export type GateKind = 'hard' | 'soft';

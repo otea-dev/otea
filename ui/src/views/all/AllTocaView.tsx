@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { AskedEntry } from '../../../../src/server/projects.ts';
+import type { AskedEntry, ProjectStarting } from '../../../../src/server/projects.ts';
 import { postAnswer, postUnanswer, reopenDropped } from '../../api.ts';
 import { type App, useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
@@ -22,12 +22,14 @@ import { laneOf } from '../../lanes/geometry.ts';
 import { LaneHead } from '../../lanes/LaneHead.tsx';
 import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
+import { shownAssistant, whoStarts } from '../../listening.ts';
 import { entryHash } from '../../pending.ts';
 import { placeOf, whereOf } from '../../projects.ts';
 import { hashFor, hashOf, PROJECT_LIST_HASH } from '../../selection.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AskBody } from '../hablar/Branch.tsx';
-import { callSub, dayLine, OffRow, type RowCall, TocaRow } from '../toca/blocks.tsx';
+import { rowText } from '../hablar/TeEspera.tsx';
+import { callSub, dayLine, OffRow, type RowCall, TocaRow, WorkerAct } from '../toca/blocks.tsx';
 import {
   ALL_SECTIONS,
   type AllRow,
@@ -115,8 +117,29 @@ const tagOf = (name: string): ReactNode => (
 
 // What waits in another project that is no item: the words Te toca says it with. It is answered in
 // its project.
-function AwayEntry({ entry, now, tag }: { entry: AskedEntry; now: number; tag?: ReactNode }) {
+function AwayEntry({
+  entry,
+  now,
+  tag,
+  starting,
+}: {
+  entry: AskedEntry;
+  now: number;
+  tag?: ReactNode;
+  // That project's facts of who starts its workers (with a board with none).
+  starting?: ProjectStarting | undefined;
+}) {
   const app = useApp();
+  // Judged as that project's own Te toca judges it (listening.ts `whoStarts`).
+  const starter = starting
+    ? whoStarts({
+        // What this page knows of the computer being reached; the rest is that project's.
+        ...app,
+        assistant: shownAssistant(starting.assistant, starting.link),
+        assistantLink: starting.link,
+        agentsLimit: starting.agents,
+      })
+    : 'you';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
   const assistant = entry.kind === 'assistant';
@@ -134,7 +157,7 @@ function AwayEntry({ entry, now, tag }: { entry: AskedEntry; now: number; tag?: 
           ? t('paperwork.proposal.title')
           : worker
             ? // Its `text` is the line an agent reads in `otea pending`, never the person's.
-              t('all.worker', { count: entry.items?.length ?? 1, board: entry.title })
+              rowText(entry, [], starter)
             : (entry.text ?? entry.title);
   const kind: PlainKey = report
     ? 'toca.off.report'
@@ -148,9 +171,9 @@ function AwayEntry({ entry, now, tag }: { entry: AskedEntry; now: number; tag?: 
             ? 'paperwork.proposal.kind'
             : 'toca.off.asked';
   const call: RowCall = {
-    act: t(report ? 'toca.act.report' : worker ? 'all.worker.open' : 'toca.act.preguntas'),
+    act: t(report ? 'toca.act.report' : 'toca.act.preguntas'),
     sub:
-      entry.by && !worker && !proposal
+      entry.by && !proposal
         ? {
             key: (report ? 'toca.sub.reports' : 'toca.sub.asks') as 'toca.sub.asks',
             agent: calledBy(entry.by, app),
@@ -194,10 +217,14 @@ function AwayEntry({ entry, now, tag }: { entry: AskedEntry; now: number; tag?: 
           ) : null}
         </div>
       </div>
-      <div className="a" data-leaf="">
-        {call.act}
-        <small>{callSub(call)}</small>
-      </div>
+      {worker ? (
+        <WorkerAct starter={starter} />
+      ) : (
+        <div className="a" data-leaf="">
+          {call.act}
+          <small>{callSub(call)}</small>
+        </div>
+      )}
       <div className="age" data-leaf="">
         {waitedText(entry.since, now)}
       </div>
@@ -220,7 +247,7 @@ function rowBlock(app: App, row: AllRow, secKey: string, tagged: boolean): LaneB
       content: project.current ? (
         <OffRow entry={entry} now={app.now} aboutTitle={entry.aboutTitle} tag={tag} />
       ) : (
-        <AwayEntry entry={entry} now={app.now} tag={tag} />
+        <AwayEntry entry={entry} now={app.now} tag={tag} starting={project.starting} />
       ),
     };
   }

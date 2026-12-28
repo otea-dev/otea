@@ -86,7 +86,7 @@ describe('what waits for you that is no item, in a project', () => {
     // With it, what says who starts the workers there: here nobody but the person.
     expect(counts.starting).toEqual({ assistant: null, agents: { mode: 'yes', max: null } });
     declareAssistant(project.db, 'sol');
-    expect(countsOf(project).starting?.assistant).toMatchObject({ agent: 'sol' });
+    expect(countsOf(project).starting?.assistant).toMatchObject({ name: 'sol' });
   });
 
   it('has none when nothing asks', () => {

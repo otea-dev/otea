@@ -189,7 +189,7 @@ describe('the view', () => {
     const mine = render([
       project('game', { asking: [board], starting: { assistant: null, agents } }),
     ]);
-    expect(mine).toContain('Abre una sesión<small>Te toca</small>');
+    expect(mine).toContain('Abre una sesión<small>es tu turno</small>');
     const theirs = render([
       project('game', {
         asking: [board],
@@ -197,12 +197,12 @@ describe('the view', () => {
           assistant: { agent: 'sol', state: 'listening', since: ago(1) },
           link: { mode: 'manual' },
           agents,
-        } as ProjectStarting,
+        } as unknown as ProjectStarting,
       }),
     ]);
     expect(theirs).toContain('Tu asistente lo atiende');
     expect(theirs).toContain('no tienes que pegar nada');
-    expect(theirs).not.toContain('<small>Te toca</small>');
+    expect(theirs).not.toContain('<small>es tu turno</small>');
   });
 
   it('lists what is no item with its project’s words, never another project’s command', () => {

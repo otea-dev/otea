@@ -17,7 +17,7 @@ import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
 import type { FieldRequirement, Labels } from '../../src/core/preset.ts';
 import type { ChildrenSummary, RelationRef, RelationView } from '../../src/core/relations.ts';
-import type { AskedEntry } from '../../src/server/projects.ts';
+import type { AskedEntry, ProjectStarting } from '../../src/server/projects.ts';
 import type { FeedEvent } from './activity.ts';
 import type { AgentProfile } from './presence.ts';
 
@@ -504,6 +504,8 @@ export type ProjectOverview = {
   // what agents escalated while it is away (absent from an older server). `aboutTitle`: the title
   // of the item a question is about.
   asking?: AskedEntry[];
+  // With a board with no worker: what says who starts its workers there.
+  starting?: ProjectStarting;
   withAgents: number;
   // The agents there that are not away, with the server's status for each (absent from an older
   // server).

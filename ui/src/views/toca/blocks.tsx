@@ -44,6 +44,7 @@ import { lookOf } from '../../lanes/looks.ts';
 import {
   assistantHereNow,
   assistantStarts,
+  type Starter,
   unheard,
   whoStarts,
   workingAgents,
@@ -322,6 +323,25 @@ export function notesMark(notes: NonNullable<Item['notes']>): string | null {
 type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
   Partial<Pick<App, 'agents' | 'assistant' | 'pending' | 'takeBack' | 'phone' | 'sync' | 'pcLost'>>;
 
+// What a board with no worker asks, the same here and on the page of all projects.
+export function WorkerAct({ starter }: { starter: Starter }) {
+  return (
+    <div className="a" data-leaf="">
+      {t(
+        assistantStarts(starter)
+          ? starter === 'full'
+            ? 'toca.act.workerFull'
+            : starter === 'asks'
+              ? 'toca.act.workerAsks'
+              : 'toca.act.workerAssistant'
+          : 'toca.act.worker',
+      )}
+      {/* Nothing is asked of the person where the assistant starts them. */}
+      {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
+    </div>
+  );
+}
+
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
 export function OffRow({
@@ -387,19 +407,7 @@ export function OffRow({
             </div>
           ) : null}
         </div>
-        <div className="a" data-leaf="">
-          {t(
-            assistantStarts(starter)
-              ? starter === 'full'
-                ? 'toca.act.workerFull'
-                : starter === 'asks'
-                  ? 'toca.act.workerAsks'
-                  : 'toca.act.workerAssistant'
-              : 'toca.act.worker',
-          )}
-          {/* Nothing is asked of the person where the assistant starts them. */}
-          {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
-        </div>
+        <WorkerAct starter={starter} />
         <div className="age" data-leaf="">
           {waitedText(entry.since, now)}
         </div>
