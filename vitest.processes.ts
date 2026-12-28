@@ -76,6 +76,8 @@ export const SPAWNS_PROCESSES = [
   'src/server/round-same.test.ts',
   'src/server/stream.test.ts',
   'src/server/token.test.ts',
+  // Saving an invitation keeps its file to its owner: on Windows, icacls.
+  'src/server/reports.test.ts',
   'src/store/database.test.ts',
   'src/test-git-stderr.test.ts',
   // They run ffmpeg, the tool that makes a file's previews.

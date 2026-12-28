@@ -60,6 +60,7 @@ import { INSTALLING_GROUND, installingPage } from './installing-page.ts';
 import {
   type AddResult,
   type MenuView,
+  wireCapture,
   wirePicker,
   wirePrefs,
   wireProjects,
@@ -1106,6 +1107,13 @@ class Shell {
     return fromServer(url, this.connection?.url);
   }
 
+  // A report's capture (wireCapture): this window's own content, never the screen or another window.
+  async captureWindow(): Promise<Uint8Array | null> {
+    if (this.win.isDestroyed()) return null;
+    const image = await this.win.webContents.capturePage();
+    return image.isEmpty() ? null : image.toPNG();
+  }
+
   // The picker's own page: the file the window loads, not any `file:` page.
   fromPickerPage(url: string | undefined): boolean {
     return url !== undefined && navigationVerdict(url, { pickerUrl: PICKER_URL }) === 'allow';
@@ -1500,6 +1508,7 @@ else {
         ...shellInstance.updates,
       });
       wireProjects(ipcMain, shellInstance);
+      wireCapture(ipcMain, shellInstance);
       wireUpdates(shellInstance);
       const first = firstProject({ asked: ASKED_DIR, recents: readRecents(), exists: existsSync });
       // The folder --project names may be no project yet; a recent one is.

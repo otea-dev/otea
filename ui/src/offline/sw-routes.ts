@@ -38,6 +38,8 @@ const LIVE_ONLY = [
   '/api/computer',
   // A report's preview is what would be sent now, never an older copy kept on the device.
   '/api/report-data',
+  // The invitation as it stands now, and a draft whose pictures no device is to keep.
+  '/api/reports',
 ];
 
 export function swRoute(

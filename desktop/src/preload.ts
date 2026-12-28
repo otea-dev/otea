@@ -74,6 +74,10 @@ if (location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('oteaDesktopWindow', {
     closedToTray: (): Promise<boolean> => ipcRenderer.invoke('window:closed-to-tray'),
   });
+  // A picture of this window for a report: asked with no argument, answered with PNG bytes or null.
+  contextBridge.exposeInMainWorld('oteaDesktopCapture', {
+    window: (): Promise<Uint8Array | null> => ipcRenderer.invoke('report:capture'),
+  });
   // «Agregar un proyecto» opens the system's folder chooser; a project deleted is forgotten here.
   contextBridge.exposeInMainWorld('oteaDesktopProjects', {
     addProject: (): Promise<unknown> => ipcRenderer.invoke('desk:add-project'),

@@ -1,0 +1,62 @@
+// A report from an invited person, as the desk, the phone and this computer's server speak of it.
+// The limits are the reports service's (services/reports/src/report.ts), which is no part of the
+// package; src/server/reports.test.ts holds the two together.
+
+export const REPORT_KINDS = ['bug', 'suggestion', 'comment'] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+
+export const REPORT_LIMITS = {
+  body: 1024 * 1024,
+  text: 8000,
+  pictures: 3,
+  // Of all of them together.
+  allPicturesBytes: 512 * 1024,
+  errors: 10,
+  errorText: 500,
+  marks: 20,
+  markText: 500,
+} as const;
+
+export type ReportMark = { number: number; text: string };
+// `data` is base64 with no `data:` prefix.
+export type ReportPicture = { data: string; marks?: ReportMark[] | undefined };
+
+export type ReportContent = {
+  kind: ReportKind;
+  text: string;
+  pictures?: ReportPicture[] | undefined;
+  // With `kind: 'bug'` only.
+  data?:
+    | {
+        version?: string | undefined;
+        system?: string | undefined;
+        window?: string | undefined;
+        page?: string | undefined;
+        errors?: string[] | undefined;
+      }
+    | undefined;
+};
+
+// The one reading every surface has of the invitation. `available` is false while this Otea has no
+// service to send to: nothing of reports is shown then. `revoked`: the service said the code no
+// longer works, so the button goes until a new one is saved.
+export type ReportsState =
+  | { available: false }
+  | { available: true; invited: false; revoked?: true }
+  | { available: true; invited: true; name: string };
+
+export type ReportDraft = ReportContent & { key: string };
+
+export type InvitationResult =
+  | { outcome: 'saved'; name: string }
+  // `mistyped`: a typing error; `refused`: not an invitation that works.
+  | { outcome: 'mistyped' | 'refused' | 'offline' | 'unavailable' }
+  | { outcome: 'too_many' | 'service'; retryAfter?: number };
+
+export type SendResult =
+  | { outcome: 'sent'; number: number }
+  // `changed`: the kept draft is not the one the page shows. `refused`: the service will not take
+  // it as it is. `revoked`: the invitation no longer works.
+  | { outcome: 'offline' | 'revoked' | 'refused' | 'changed' | 'not_invited' | 'unavailable' }
+  // `retryAfter` in seconds. `service`: it failed, or it is not known whether it arrived.
+  | { outcome: 'too_many' | 'service'; retryAfter?: number };

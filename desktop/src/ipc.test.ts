@@ -4,6 +4,7 @@ import {
   type Ipc,
   type Sender,
   type UpdateDesk,
+  wireCapture,
   wirePicker,
   wirePrefs,
   wireProjects,
@@ -312,5 +313,25 @@ describe('desk:add-project and desk:forget-folders', () => {
     }
     await expect(invoke('desk:forget-folders', STRANGER, ['/work/a'])).rejects.toThrow();
     expect(desk.forgetFolders).not.toHaveBeenCalled();
+  });
+});
+
+describe('report:capture', () => {
+  it('gives the desk a picture of its own window, and nobody a choice of what', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const desk = {
+      fromServerPage: fakeDesk().fromServerPage,
+      captureWindow: vi.fn(async () => png),
+    };
+    const { ipc, invoke } = fakeIpc();
+    wireCapture(ipc, desk);
+
+    await expect(invoke('report:capture', STRANGER)).rejects.toThrow();
+    await expect(invoke('report:capture', undefined)).rejects.toThrow();
+    for (const target of ['screen:0', 1, { x: 0 }])
+      await expect(invoke('report:capture', DESK, target)).rejects.toThrow();
+    expect(desk.captureWindow).not.toHaveBeenCalled();
+
+    await expect(invoke('report:capture', DESK)).resolves.toBe(png);
   });
 });
