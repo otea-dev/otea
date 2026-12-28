@@ -59,14 +59,18 @@ export interface FakeIssue {
   milestone: string | null;
 }
 
-// `picture`, `issue`: refused with nothing done. `issue-lost`: done, and the answer never comes.
-export type Fault = 'token' | 'picture' | 'issue' | 'issue-lost' | 'states';
+// `picture`, `second-picture`, `issue`: refused with nothing done. `issue-lost`: done, and the
+// answer never comes.
+export type Fault = 'token' | 'picture' | 'second-picture' | 'issue' | 'issue-lost' | 'states';
 
 export function fakeGitHub() {
   const files = new Map<string, Buffer>();
   const issues: FakeIssue[] = [];
   const faults: Fault[] = [];
   const calls: string[] = [];
+  const tokenRequests: unknown[] = [];
+  // Whether the schema has dropped `enableDuplicate`, as GitHub says it will.
+  const schema = { argumentGone: false };
   const fault = (name: Fault) => {
     const at = faults.indexOf(name);
     if (at >= 0) faults.splice(at, 1);
@@ -90,6 +94,7 @@ export function fakeGitHub() {
         Buffer.from(signature ?? '', 'base64url'),
       );
       if (fault('token') || !signed) return reply(500);
+      tokenRequests.push(JSON.parse(init.body as string));
       return reply(201, {
         token: 'installation-token',
         expires_at: new Date(Date.now() + 3_600_000).toISOString(),
@@ -101,6 +106,7 @@ export function fakeGitHub() {
     if (file) {
       if (method === 'GET') return reply(files.has(file) ? 200 : 404);
       if (fault('picture')) return reply(502);
+      if (/-2\.\w+$/.test(file) && fault('second-picture')) return reply(502);
       if (files.has(file)) return reply(422);
       const { content } = JSON.parse(init.body as string) as { content: string };
       files.set(file, Buffer.from(content, 'base64'));
@@ -126,6 +132,11 @@ export function fakeGitHub() {
     if (pathname === '/graphql') {
       if (fault('states')) return reply(502);
       const { query } = JSON.parse(init.body as string) as { query: string };
+      if (schema.argumentGone && query.includes('enableDuplicate')) {
+        return reply(200, { errors: [{ extensions: { code: 'argumentNotAccepted' } }] });
+      }
+      // Without the argument, a duplicate is told as if it had been completed.
+      const duplicates = schema.argumentGone || query.includes('enableDuplicate: true');
       const repository: Record<string, IssueState | null> = {};
       for (const [, number] of query.matchAll(/issue\(number: (\d+)\)/g)) {
         const issue = issues.find((each) => each.number === Number(number));
@@ -133,7 +144,8 @@ export function fakeGitHub() {
           ? {
               number: issue.number,
               state: issue.state,
-              stateReason: issue.stateReason,
+              stateReason:
+                issue.stateReason === 'DUPLICATE' && !duplicates ? 'COMPLETED' : issue.stateReason,
               milestone: issue.milestone ? { title: issue.milestone } : null,
               labels: { nodes: issue.labels.map((name) => ({ name })) },
             }
@@ -144,21 +156,31 @@ export function fakeGitHub() {
     return reply(404);
   }
 
-  return { send, files, issues, faults, calls };
+  return { send, files, issues, faults, calls, tokenRequests, schema };
 }
 
 export function environment() {
   const { db, sqlite, failing } = database();
-  const limited = new Set<'address' | 'invitation'>();
+  // How many requests each key of a limiter is let through.
+  const quota = { address: Number.POSITIVE_INFINITY, invitation: Number.POSITIVE_INFINITY };
+  const limiter = (which: keyof typeof quota) => {
+    const seen = new Map<string, number>();
+    return {
+      limit: async ({ key }: { key: string }) => {
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+        return { success: (seen.get(key) ?? 0) <= quota[which] };
+      },
+    };
+  };
   const env: Env = {
     DB: db,
-    LIMIT_ADDRESS: { limit: async () => ({ success: !limited.has('address') }) },
-    LIMIT_INVITATION: { limit: async () => ({ success: !limited.has('invitation') }) },
+    LIMIT_ADDRESS: limiter('address'),
+    LIMIT_INVITATION: limiter('invitation'),
     GITHUB_REPO: REPO,
     GITHUB_BRANCH: 'main',
     GITHUB_APP_ID: '1',
     GITHUB_INSTALLATION_ID: '7',
     GITHUB_PRIVATE_KEY: privateKey,
   };
-  return { env, sqlite, failing, limited };
+  return { env, sqlite, failing, quota };
 }
