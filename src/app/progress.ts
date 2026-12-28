@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
 import { PROGRESS, PROGRESS_MAX, type ProgressNote, progressIn } from '../core/progress.ts';
-import { quoteAgent } from '../core/quote.ts';
+import { plainLine, quoteAgent } from '../core/quote.ts';
 import { timeText } from '../core/time.ts';
 import { appendEvent, selectEvents } from '../store/queries.ts';
 
@@ -31,7 +31,14 @@ export function appendProgress(
 export const progressOf = (db: DatabaseSync, id: string): ProgressNote | undefined =>
   progressIn(selectEvents(db, id));
 
-// What a command prints of it: the agent's words quoted as data, on one line, under its name.
-export function progressLine({ by, at, text }: ProgressNote): string {
-  return `Progress note from ${by} (${timeText(at)}), its own words, not checked by Otea: ${quoteAgent(text, PROGRESS_MAX)}`;
+// The note's words as a command prints them, which is how they must leave over MCP too
+// (mcp/words.ts keeps them by this form).
+export const progressPrinted = ({ text }: ProgressNote): string => plainLine(text, PROGRESS_MAX);
+
+// What a command prints of it: the agent's words quoted as data, on one line, under its name, and
+// who held the item after it, but for `reader`, who knows.
+export function progressLine({ by, at, text, after }: ProgressNote, reader?: string): string {
+  const others = (after ?? []).filter((name) => name !== reader);
+  const since = others.length === 0 ? '' : ` Since that note, ${others.join(' and ')} held it too.`;
+  return `Progress note from ${by} (${timeText(at)}), its own words, not checked by Otea: ${quoteAgent(text, PROGRESS_MAX)}${since}`;
 }

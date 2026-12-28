@@ -678,6 +678,8 @@ export const detail = {
   // The agent corrected its handoff note while the review waited: this one replaces the first.
   'sheet.says.amended': 'corrected {ago}, replaces its first report',
   'sheet.progress': 'Progress note from {agent}',
+  'sheet.progressAfter': 'then {agents} held it',
+  'sheet.progressAfterMany': 'then {agents} held it',
   'sheet.mine': 'You asked',
   'sheet.answers': 'What you answered',
   'sheet.answersTo': 'to {agent}, this round',

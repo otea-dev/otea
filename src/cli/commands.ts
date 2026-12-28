@@ -155,6 +155,7 @@ import {
 } from '../app/first-board.ts';
 import { type Brings, checkGate, type GateCheck, protectedBases, type Tip } from '../app/gates.ts';
 import { boardGuide, guideIndex, hintFor } from '../app/guide.ts';
+import { forgetGuide, guidePrintedAt, noteGuidePrinted } from '../app/guide-told.ts';
 import { reviewSummary } from '../app/hand-in.ts';
 import { handoverOf } from '../app/handover.ts';
 import {
@@ -279,7 +280,7 @@ import {
   profileReminder,
   requireProfile,
 } from '../app/profile.ts';
-import { progressLine, progressOf } from '../app/progress.ts';
+import { progressLine, progressOf, progressPrinted } from '../app/progress.ts';
 import {
   addPathToProject,
   excludeFromGit,
@@ -523,6 +524,7 @@ import {
   isFromAnotherSession,
   noteDeclaringHarness,
   provenanceOf,
+  readingSession,
   sessionBound,
   sessionVerdictOf,
 } from './session-guard.ts';
@@ -2001,7 +2003,7 @@ const show: Command = {
       const held = assistant ? undefined : handoverOf(project, shown.id, self);
       const heads = [
         ...(held ? [held.line] : []),
-        ...(shown.progress ? [progressLine(shown.progress)] : []),
+        ...(shown.progress ? [progressLine(shown.progress, self)] : []),
         ...found.origin,
         ...found.warnings,
         ...(review ? [review.text] : []),
@@ -2038,7 +2040,7 @@ ${text}`;
         theirs: [
           ...found.printed,
           ...(held?.printed ?? []),
-          ...(shown.progress ? [shown.progress.text] : []),
+          ...(shown.progress ? [progressPrinted(shown.progress)] : []),
         ],
       };
     });
@@ -2449,18 +2451,10 @@ function waitingDraftsText(
   ].join('');
 }
 
-// An agent that was already told how Otea works: the assistant, by its own text, and any agent that
-// declared its profile in this session, which the guide asks for and every role's text does first.
-function toldAlready(project: Project, name: string): boolean {
-  return (
-    selectRoles(project.db).get(name) === 'assistant' ||
-    findProfile(project.db, name)?.confirmed === true
-  );
-}
-
-// What otea board says to an agent told already, in place of the guide: what it holds now, and how to
-// read the guide again.
-function forItsReader(project: Project, name: string): string {
+// What otea board says in place of the guide to the session it was printed to (app/guide-told.ts):
+// what it holds now, and how to read the guide again. Otea cannot see a session lose what it read,
+// so it says what it knows, when it printed it.
+function forItsReader(project: Project, name: string, printed: string): string {
   const now = Date.now();
   const held = selectLeases(project.db)
     .filter(({ lease }) => lease.holder === name && Date.parse(lease.expiresAt) > now)
@@ -2469,7 +2463,7 @@ function forItsReader(project: Project, name: string): string {
     ...(held.length === 0
       ? []
       : [`You hold ${held.join(', ')}: go on with it (otea next --as ${name}).`]),
-    "Otea's guide is not repeated (you were told already): otea board --full prints it.",
+    `The guide was printed to this session at ${timeText(printed)}. If you no longer have it: otea board --full`,
   ].join('\n');
 }
 
@@ -2479,8 +2473,10 @@ const board: Command = {
     'What agents read about a board before acting: its words for them and each step; without a name, the project\'s boards. To propose one, otea board draft --new "<name>" --why "<what it is for>"; the person publishes it',
   args: ['name?'],
   options: { full: { flag: true, about: 'with the guide' } },
-  execute: (input) => {
+  execute: async (input) => {
     const [name = ''] = input.args;
+    const session =
+      name === '' && input.reader.kind === 'agent' ? await readingSession(input) : undefined;
     return withReader(input, (project) => {
       if (name !== '') {
         const guide = boardGuide(project, name);
@@ -2510,11 +2506,19 @@ const board: Command = {
       );
       const said = `${index}${waitingDraftsText(waiting, inYourTurn)}`;
       const { reader } = input;
-      const brief =
-        !input.flag('full') && reader.kind === 'agent' && toldAlready(project, reader.name);
+      const printed =
+        session === undefined || input.flag('full')
+          ? undefined
+          : guidePrintedAt(project.dataDir, reader.name, session);
+      if (session !== undefined && printed === undefined) {
+        noteGuidePrinted(project.dataDir, reader.name, session, new Date().toISOString());
+      }
       return {
         data: { boards, ...(waiting.length === 0 ? {} : { drafts: waiting.map(draftLabel) }) },
-        text: brief ? `${said}\n${forItsReader(project, reader.name)}` : withAgentGuide(said),
+        text:
+          printed === undefined
+            ? withAgentGuide(said)
+            : `${said}\n${forItsReader(project, reader.name, printed)}`,
       };
     });
   },
@@ -2640,7 +2644,7 @@ const next: Command = {
           ? `${answer.text}\n${offeredLine(answer.item)}`
           : answer.text,
         ...(held ? [held.line] : []),
-        ...(progress ? [progressLine(progress)] : []),
+        ...(progress ? [progressLine(progress, actor.name)] : []),
         ...(marked.length > 0 ? [['Marked pictures:', ...markedLines(marked)].join('\n')] : []),
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
@@ -2671,7 +2675,7 @@ const next: Command = {
         theirs: [
           ...(asked?.printed ?? []),
           ...(held?.printed ?? []),
-          ...(progress ? [progress.text] : []),
+          ...(progress ? [progressPrinted(progress)] : []),
         ],
       };
     });
@@ -4548,6 +4552,7 @@ async function waitForAssistant(input: Input): Promise<Output> {
         ...(styles ? [styles] : []),
         assistantWaitAgainLine(me, input.channel),
       ].join('\n'),
+      ...(carried.theirs === undefined ? {} : { theirs: carried.theirs }),
     };
     // Released however it ends: a refusal (not the assistant) must not wait out the early listing.
   }).finally(() => owner.release());
@@ -5019,7 +5024,7 @@ const claim: Command = {
         typeof askedAs === 'object'
           ? askedLine(project, item.id, turnsOfItem(project, item.id), askedAs)
           : undefined;
-      const left = progress === undefined ? undefined : progressLine(progress);
+      const left = progress === undefined ? undefined : progressLine(progress, actor.name);
       const lines = [claimed.text, over, held?.line, left, asked?.line, shared, remote].filter(
         (line) => line !== undefined,
       );
@@ -5039,7 +5044,7 @@ const claim: Command = {
         theirs: [
           ...(asked?.printed ?? []),
           ...(held?.printed ?? []),
-          ...(progress ? [progress.text] : []),
+          ...(progress ? [progressPrinted(progress)] : []),
         ],
       };
     });
@@ -5246,6 +5251,8 @@ function declareFromOptions(
   if (declaredModel === undefined || declaredEffort === undefined) {
     throw new UsageError('Declare both --model <id> and --effort <level> the first time');
   }
+  // A name that declares itself may be a new session: it gets the guide again (app/guide-told.ts).
+  forgetGuide(project.dataDir, actor.name);
   return declareProfile(project.db, {
     agent: actor.name,
     channel,
@@ -5360,8 +5367,9 @@ const heartbeat: Command = {
       const held = item.notice
         ? Date.parse(item.notice.until) - Date.parse(item.notice.at)
         : undefined;
+      // Only for the notice this call set: a note keeps an earlier one, whatever its time was.
       const cut =
-        item.notice && ttl !== undefined && held !== undefined && held < ttl
+        doing?.trim() && item.notice && ttl !== undefined && held !== undefined && held < ttl
           ? `\nOtea does not know your session, so the notice holds ${Math.round(held / 60_000)} min: report again before then.`
           : '';
       const said = item.notice ? `\n${noticeLabel(actor.name, item.notice)}${cut}` : '';

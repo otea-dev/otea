@@ -27,6 +27,7 @@ import type { Evidence, ItemView, LayoutEntry, TypeView } from '../../types.ts';
 import type { EvidenceGaps as Gaps } from './board-item.ts';
 import type { Facts } from './facts.ts';
 import { distinctFiles } from './phone-review.ts';
+import { progressAfter } from './progress-after.ts';
 import { Structure } from './Structure.tsx';
 import { TechDetails } from './TechDetails.tsx';
 
@@ -222,7 +223,9 @@ export function bodySections(o: {
           k="progress"
           guide="progress"
           label={t('sheet.progress', { agent: item.progress.by })}
-          aside={agoOf(item, item.progress.at, now)}
+          aside={[agoOf(item, item.progress.at, now), progressAfter(item.progress)]
+            .filter(Boolean)
+            .join(' · ')}
           text={item.progress.text}
         />
       ),

@@ -90,6 +90,7 @@ import {
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
 import { takePick } from './pick-intent.ts';
+import { progressAfter } from './progress-after.ts';
 import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
@@ -1272,7 +1273,11 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* What the holder left for whoever takes it over, where the person decides who does. */}
         {item.progress ? (
           <section className="p-part" data-c data-key="progress" data-guide="progress">
-            <Lab x={agoText(item.progress.at, now)}>
+            <Lab
+              x={[agoText(item.progress.at, now), progressAfter(item.progress)]
+                .filter(Boolean)
+                .join(' · ')}
+            >
               {t('sheet.progress', { agent: item.progress.by })}
             </Lab>
             <Quote text={item.progress.text} />

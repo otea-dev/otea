@@ -187,6 +187,13 @@ export function releaseItem(ctx: Context, input: LeaseInput, now = systemClock):
     // when the person wanted it later sets it aside without claiming it again (P3C-R3-2).
     const aside = input.later === true && current === null;
     if (!aside && current?.holder !== input.actor.name) throw notHolder(item, input.actor, at);
+    // The note says what its holder tried: setting aside an item nobody holds writes none.
+    if (input.note !== undefined && current?.holder !== input.actor.name) {
+      throw new OteaError(
+        'not_lease_holder',
+        `Only the agent that holds ${item.id} writes its progress note: set it aside without --note, or claim it first`,
+      );
+    }
     // What is not agent work right now comes back on its own: setting it aside would only hide it
     // once it does (P7-R3-1).
     const refused = input.later ? setAsideRefusal(ctx, item) : undefined;

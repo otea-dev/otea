@@ -8,7 +8,13 @@ export const PROGRESS = 'progress';
 // Short on purpose: what was tried and what is left, not the work itself.
 export const PROGRESS_MAX = 600;
 
-export type ProgressNote = { by: string; at: string; text: string };
+export type ProgressNote = {
+  by: string;
+  at: string;
+  text: string;
+  // Who else held the item after the note: what it says may be behind what they did.
+  after?: string[];
+};
 
 type ProgressEvent = {
   type: string;
@@ -20,11 +26,21 @@ type ProgressEvent = {
 // The note that stands: the latest one, unless the item moved on after it (a handoff, an approval,
 // a send-back), which the move's own words cover.
 export function progressIn(events: readonly ProgressEvent[]): ProgressNote | undefined {
+  const claimed: string[] = [];
   for (let at = events.length - 1; at >= 0; at--) {
     const event = events[at] as ProgressEvent;
     if (event.type === 'transitioned') return undefined;
-    if (event.type === PROGRESS)
-      return { by: event.actor.name, at: event.at, text: String(event.data.text ?? '') };
+    if (event.type === 'claimed') claimed.unshift(event.actor.name);
+    if (event.type === PROGRESS) {
+      const by = event.actor.name;
+      const after = [...new Set(claimed)].filter((name) => name !== by);
+      return {
+        by,
+        at: event.at,
+        text: String(event.data.text ?? ''),
+        ...(after.length === 0 ? {} : { after }),
+      };
+    }
   }
   return undefined;
 }

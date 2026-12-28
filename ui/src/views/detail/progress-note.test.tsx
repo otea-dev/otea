@@ -61,26 +61,39 @@ afterEach(() => {
   setLanguage('en');
 });
 
+const noteOn = async (phone: boolean, shown: ItemView) => {
+  page = mount(
+    <AppTestProvider value={testApp({ phone, route: { view: 'toca', item: shown.id } })}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>,
+  );
+  await settle();
+  return page.root.querySelector('[data-key="progress"]')?.textContent ?? '';
+};
+
 describe("the holder's progress note on the item page", () => {
   it.each([
     ['desk', false],
     ['phone', true],
   ])('stands under its name on the %s, in its words', async (_where, phone) => {
-    page = mount(
-      <AppTestProvider value={testApp({ phone, route: { view: 'toca', item: item.id } })}>
-        <ItemSheet
-          item={item}
-          full={false}
-          nav={{ prev: false, next: false }}
-          onNav={() => undefined}
-          onFull={() => undefined}
-          onClose={() => undefined}
-        />
-      </AppTestProvider>,
-    );
-    await settle();
-    const note = page.root.querySelector('[data-key="progress"]');
-    expect(note?.textContent).toContain('Nota de avance de quill');
-    expect(note?.textContent).toContain(WORDS);
+    const note = await noteOn(phone, item);
+    expect(note).toContain('Nota de avance de quill');
+    expect(note).toContain(WORDS);
+    expect(note).not.toContain('después lo tuvo');
+  });
+
+  it.each([
+    ['desk', false],
+    ['phone', true],
+  ])('says on the %s who held the item after it', async (_where, phone) => {
+    const later = { ...item, progress: { ...item.progress, after: ['wren'] } } as ItemView;
+    expect(await noteOn(phone, later)).toContain('después lo tuvo wren');
   });
 });
