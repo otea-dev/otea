@@ -191,7 +191,7 @@ describe('one name per thing, for the person', () => {
       'move.leaves',
       'move.comes',
       'rail.waiting',
-      'shell.allProjectsLine',
+      'shell.allProjects',
     ] as const;
     for (const [lang, family] of [
       ['es', /Te toca|te toca/],

@@ -642,7 +642,6 @@ export const surfaces = {
   'all.mode': 'Cómo verlo',
   'all.mode.project': 'Por proyecto',
   'all.mode.all': 'Todo junto',
-  'all.manage': 'Proyectos',
   'all.here': 'Nada te toca aquí.',
   'all.quiet': 'Sin nada que te toque: {projects}.',
   'all.sum.preguntas': { one: '{count} pregunta', other: '{count} preguntas' },
@@ -652,7 +651,7 @@ export const surfaces = {
   'all.sum.avisos': { one: '{count} aviso', other: '{count} avisos' },
   'all.sum.sinagente': { one: '{count} tablero sin agente', other: '{count} tableros sin agente' },
   'all.sum.oldest': 'lo más antiguo, {ago}',
-  'all.list.title': 'Proyectos',
+  'all.list.title': 'Estado de los proyectos',
   'all.list.dek': 'Cómo está cada proyecto de este equipo y quién trabaja en él.',
   'all.list.withAgents': {
     one: '{count} le toca a un agente',

@@ -35,16 +35,42 @@
   gap: 8px 12px;
   margin-top: 14px;
 }
-/* Te toca's two scopes, over its title, and inside every project's the quieter way to read it */
+/* Te toca's two scopes, under its title and line; on every project's list, the quieter way to read
+   it stands at the far end of the same row, or under the scopes where both do not fit */
+.toca-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
 .toca-scope {
   /* as wide as the switch: the guide lights this box */
   width: fit-content;
-  margin: 12px 0 10px;
 }
 .seg2.quiet {
   background: none;
   box-shadow: none;
-  padding-left: 0;
+  padding-inline: 0;
+}
+/* On a phone the scope and the date do not fit on one line, and a second one would push the title
+   down from where it stands in this project: the switch under it already says «Todos». */
+@media (max-width: 480px) {
+  :is(.all, .all-list) .head .kicker-scope {
+    display: none;
+  }
+}
+/* The line under the title as tall as this project's, so the switch stays put between the two. */
+.inbox.all .dek {
+  line-height: 1.4;
+}
+/* A question is answered inside its row: where the column is short, the call to act gives the title
+   and its answers their room. */
+@container list (max-width: 759px) {
+  .panel.all .row .a {
+    width: 148px;
+  }
 }
 .seg2.quiet .knob {
   left: 0;

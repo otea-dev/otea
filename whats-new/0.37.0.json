@@ -13,8 +13,8 @@
         "text": "A question is answered in its row, with Undo, in its own project. Anything else opens where it is, with a way back to the list."
       },
       {
-        "title": "Projects, apart",
-        "text": "Projects shows how each one stands and who works there, and is where you add one."
+        "title": "Project status, apart",
+        "text": "Project status, in the project menu, shows how each project stands and who works there, and is where you add one."
       }
     ],
     "fixes": []
@@ -31,8 +31,8 @@
         "text": "Una pregunta se responde en su fila, con Deshacer, en su propio proyecto. Lo demás se abre donde está, con un camino de vuelta a la lista."
       },
       {
-        "title": "Los proyectos, aparte",
-        "text": "Proyectos muestra cómo está cada uno y quién trabaja en él, y es donde agregas uno."
+        "title": "El estado de los proyectos, aparte",
+        "text": "Estado de los proyectos, en el menú de proyectos, muestra cómo está cada uno y quién trabaja en él, y es donde agregas uno."
       }
     ],
     "fixes": []

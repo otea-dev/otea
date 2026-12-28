@@ -23,8 +23,8 @@ export type ProjectRow = {
   id: string;
   name: string;
   current: boolean;
-  // The mono line: what is going on there (what waits for you, the agents at work), or why it
-  // cannot be read.
+  // The mono line: what is going on there (the agents at work), or why it cannot be read. What
+  // waits for you is the row's number, said once.
   line: string;
   // Where it lives, for the row's tooltip (the phone has none).
   where?: string;
@@ -34,20 +34,15 @@ export type ProjectRow = {
   inert: boolean;
 };
 
-// What is going on in a project, in a line: how many items wait for you, how many agents are at
-// work and how many gave no sign. Each agent's state is the server's (status); none is worked out
-// here. Nothing to say reads null.
-export function stateLine(
-  waiting: number,
-  project: Pick<ProjectOverview, 'agents'>,
-): string | null {
+// What is going on in a project, in a line: how many agents are at work and how many gave no sign.
+// Each agent's state is the server's (status); none is worked out here. Nothing to say reads null.
+export function stateLine(project: Pick<ProjectOverview, 'agents'>): string | null {
   const count = (status: AgentStatus) =>
     (project.agents ?? []).filter((each) => each.status === status).length;
   const working = count('working');
   const silent = count('silent');
   const away = count('away');
   const parts = [
-    waiting > 0 ? t('shell.waitingThere', { count: waiting }) : null,
     working > 0 ? t('shell.pill.working', { count: working }) : null,
     silent > 0 ? t('shell.pill.silent', { count: silent }) : null,
     away > 0 ? t('shell.pill.away', { count: away }) : null,
@@ -83,7 +78,7 @@ export function projectRows(
       ];
   const rows = listed.map((each): ProjectRow => {
     if (each.current) {
-      const told = stateLine(yoursHere, each);
+      const told = stateLine(each);
       return {
         id: each.id,
         name: each.name,
@@ -96,11 +91,11 @@ export function projectRows(
     const href = each.unavailable ? undefined : projectHref(each, stay);
     const where = whereOf(each) ?? '';
     // A folder that is gone is said with its path, in the line itself: a tooltip is nothing on the
-    // phone. It outranks the rest of the state, which the badge's count still carries.
+    // phone. It outranks the rest of the state, which the row's number still carries.
     const gone = each.paths.find((path) => path.missing)?.path;
     const waits = waitingIn(each);
     const state = href
-      ? (stateLine(waits, each) ?? t('shell.nothingThere'))
+      ? (stateLine(each) ?? t(waits > 0 ? 'shell.nobodyWorking' : 'shell.nothingThere'))
       : t('shell.unavailable');
     return {
       id: each.id,

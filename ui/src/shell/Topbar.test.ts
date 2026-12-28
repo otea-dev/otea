@@ -294,15 +294,18 @@ describe('the project menu', () => {
 
   it('leads with every project’s row and its total, then the projects', () => {
     const html = menu();
-    expect(html.indexOf('Todos los proyectos')).toBeLessThan(html.indexOf('cómo está cada uno'));
-    expect(html).toContain('lo que te toca, en todas partes');
-    expect(html).toMatch(/<span class="pw"><i class="dot"><\/i>5<\/span>/);
+    expect(html.indexOf('Todo lo que te toca')).toBeLessThan(
+      html.indexOf('Estado de los proyectos'),
+    );
+    expect(html).toContain('en todos los proyectos');
+    expect(html).toContain('<span class="visually-hidden">5 te tocan</span>');
   });
 
   it('ticks the project open now, opens another in this window, keeps an unreadable one inert', () => {
     const html = menu();
     expect(html).toMatch(/class="prow cur"[^>]*aria-current="page"/);
-    expect(html).toContain('3 te tocan');
+    expect(html).toContain('<span class="visually-hidden">3 te tocan</span>');
+    expect(html).not.toContain('<span class="pl">3 te tocan');
     expect(html).toContain('class="tick"');
     expect(html).toContain('<a class="prow" data-i="" href="/p/mirefall/#/">');
     expect(html).not.toContain('_blank');

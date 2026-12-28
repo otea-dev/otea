@@ -103,8 +103,8 @@ type ProjectMenuProps = {
   onClose: () => void;
 };
 
-// The project menu's rows (mock:3370-3380): Todos los proyectos, every project on this machine,
-// the project's settings and how to start another.
+// The project menu's rows (mock:3370-3380): what waits for you in all of them, how each stands,
+// every project on this machine, the project's settings and how to start another.
 export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuProps) {
   const app = useApp();
   const away = (to: ViewRoute) => {
@@ -118,8 +118,10 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
   const waits = (n: number) =>
     n > 0 ? (
       <span className="pw">
-        <i className="dot" />
-        {n}
+        <i className="dot" aria-hidden="true" />
+        {/* The number is the column the eye reads; a screen reader hears it with its words. */}
+        <span aria-hidden="true">{n}</span>
+        <span className="visually-hidden">{t('shell.waitingThere', { count: n })}</span>
       </span>
     ) : (
       <span />
@@ -151,7 +153,7 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
           <Icon name="side" />
         </span>
         <span>
-          <span className="pn">{t('rail.projects')}</span>
+          <span className="pn">{t('all.list.title')}</span>
           <span className="pl">{t('shell.projectsLine')}</span>
         </span>
         <span />

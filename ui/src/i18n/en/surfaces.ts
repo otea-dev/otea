@@ -631,7 +631,6 @@ export const surfaces = {
   'all.mode': 'How to read it',
   'all.mode.project': 'By project',
   'all.mode.all': 'All together',
-  'all.manage': 'Projects',
   'all.here': 'Nothing is your turn here.',
   'all.quiet': 'Nothing on your turn in {projects}.',
   // Another project's board nobody works: who starts its workers is its own Your turn's to say.
@@ -645,7 +644,7 @@ export const surfaces = {
     other: '{count} boards with no agent',
   },
   'all.sum.oldest': 'the oldest, {ago}',
-  'all.list.title': 'Projects',
+  'all.list.title': 'Project status',
   'all.list.dek': 'How each project on this computer stands and who works in it.',
   // Items on an agent's turn, whether or not one is there to take them.
   'all.list.withAgents': {

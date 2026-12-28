@@ -315,7 +315,6 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           <div className="kicker" data-leaf="">
             <b>{app.project?.name ?? ''}</b> &nbsp;·&nbsp; {dayLine(app.now)}
           </div>
-          {atasco ? null : <ScopeSwitch scope="here" />}
           <h1 className="display" data-leaf="">
             {atasco ? t('toca.atasco') : t('toca.title')}
           </h1>
@@ -324,6 +323,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               {dek}
             </Swap>
           </div>
+          {atasco ? null : <ScopeSwitch scope="here" />}
           {recap ? <Recap today={today} phone={app.phone} /> : null}
           {/* On the phone the notices stand in the header, never over the rows. */}
           {app.phone ? stack : null}

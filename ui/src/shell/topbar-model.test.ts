@@ -69,7 +69,7 @@ describe('the project menu’s rows', () => {
     expect(rows[0]).toMatchObject({
       id: 'hm',
       current: true,
-      line: '3 te tocan',
+      line: 'abierto ahora',
       waiting: 3,
       inert: false,
     });
@@ -86,7 +86,7 @@ describe('the project menu’s rows', () => {
     const { rows } = projectRows(here, [overview({ id: 'mirefall', waiting: waiting(2) })], 0);
     expect(rows.find((r) => r.id === 'mirefall')).toMatchObject({
       href: '/p/mirefall/#/',
-      line: '2 on your turn',
+      line: 'nobody working',
       where: '/repos/mirefall',
       waiting: 2,
       inert: false,
@@ -94,7 +94,7 @@ describe('the project menu’s rows', () => {
   });
 
   // P6-F7: every row says what is going on there, in the server's words for each agent.
-  it('says in each row what waits for you and how many agents work, in the server’s words', () => {
+  it('says in each row how many agents work, in the server’s words, its number apart', () => {
     setLanguage('es');
     const agent = (name: string, status: AgentStatus): ProjectAgent => ({
       name,
@@ -122,9 +122,10 @@ describe('the project menu’s rows', () => {
       ],
       0,
     );
-    expect(rows.find((r) => r.id === 'busy')?.line).toBe(
-      '2 te tocan · 2 trabajando · 1 sin noticias',
-    );
+    expect(rows.find((r) => r.id === 'busy')).toMatchObject({
+      line: '2 trabajando · 1 sin noticias',
+      waiting: 2,
+    });
     // An away agent (it left an item stuck) says «ausente», apart from «sin señal».
     const away = projectRows(
       here,
@@ -166,7 +167,7 @@ describe('the project menu’s rows', () => {
   });
 
   // P6-17: a folder on the computer means nothing on the phone, and a Windows path is noise there.
-  it('says on the phone what waits in each project, never its folder', () => {
+  it('says on the phone what goes on in each project, never its folder', () => {
     setLanguage('es');
     const { rows } = projectRows(
       here,
@@ -177,7 +178,7 @@ describe('the project menu’s rows', () => {
       0,
       true,
     );
-    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('2 te tocan');
+    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('nadie trabajando');
     expect(rows.find((r) => r.id === 'quiet')?.line).toBe('nada te toca');
     expect(rows.map((r) => r.line).join(' ')).not.toContain('/repos/');
   });

@@ -92,7 +92,10 @@ export function ProjectsPage() {
       <section className="listcol">
         <header className="head" data-enter="head">
           <div className="kicker" data-leaf="">
-            <b>{t('projects.kicker')}</b> &nbsp;·&nbsp; {dayLine(app.now)}
+            <span className="kicker-scope">
+              <b>{t('projects.kicker')}</b> &nbsp;·&nbsp;{' '}
+            </span>
+            {dayLine(app.now)}
           </div>
           <h1 className="display" data-leaf="">
             {t('all.list.title')}

@@ -27,7 +27,7 @@ import { lookOf } from '../../lanes/looks.ts';
 import { shownAssistant, whoStarts } from '../../listening.ts';
 import { entryHash } from '../../pending.ts';
 import { placeOf, unreadLine, whereOf } from '../../projects.ts';
-import { hashFor, hashOf, PROJECT_LIST_HASH } from '../../selection.ts';
+import { hashFor, hashOf } from '../../selection.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AskBody } from '../hablar/Branch.tsx';
 import { rowText } from '../hablar/TeEspera.tsx';
@@ -496,9 +496,11 @@ export function AllTocaView() {
       <section className="listcol">
         <header className="head" data-enter="head">
           <div className="kicker" data-leaf="">
-            <b>{t('projects.kicker')}</b> &nbsp;·&nbsp; {dayLine(app.now)}
+            <span className="kicker-scope">
+              <b>{t('projects.kicker')}</b> &nbsp;·&nbsp;{' '}
+            </span>
+            {dayLine(app.now)}
           </div>
-          <ScopeSwitch scope="all" />
           <h1 className="display" data-leaf="">
             {t('toca.title')}
           </h1>
@@ -521,21 +523,21 @@ export function AllTocaView() {
                   .filter(Boolean)
                   .join(' ')}
           </p>
-          <div className="all-bar" data-leaf="">
-            <Seg<AllMode>
-              className="quiet"
-              label={t('all.mode')}
-              value={prefs.mode}
-              onChange={(mode) => save({ ...prefs, mode })}
-              options={[
-                { value: 'project', label: t('all.mode.project') },
-                { value: 'all', label: t('all.mode.all') },
-              ]}
-            />
-            <a className="btn quiet sm" href={PROJECT_LIST_HASH}>
-              {t('all.manage')}
-            </a>
-          </div>
+          <ScopeSwitch
+            scope="all"
+            aside={
+              <Seg<AllMode>
+                className="quiet"
+                label={t('all.mode')}
+                value={prefs.mode}
+                onChange={(mode) => save({ ...prefs, mode })}
+                options={[
+                  { value: 'project', label: t('all.mode.project') },
+                  { value: 'all', label: t('all.mode.all') },
+                ]}
+              />
+            }
+          />
         </header>
         <LaneHead />
         <LaneList

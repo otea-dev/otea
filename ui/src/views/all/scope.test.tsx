@@ -77,6 +77,26 @@ describe('the switch at the top of Te toca', () => {
     expect(all).not.toContain('Te toca, en todos');
   });
 
+  // Under the title and its line, so the title stands in one place whatever the scope.
+  it('stands under the title and its line, the grouping in the same row on every one’s', () => {
+    for (const html of [
+      renderIn(testApp({ projects: two }), <TocaView />),
+      renderIn(testApp({ projects: two, route: { view: 'projects' } }), <AllTocaView />),
+    ]) {
+      const page = document.createElement('div');
+      page.innerHTML = html;
+      const head = [...(page.querySelector('.head')?.children ?? [])].map((el) => el.className);
+      expect(head.slice(0, 4)).toEqual(['kicker', 'display', 'dek', 'toca-bar']);
+    }
+    const all = document.createElement('div');
+    all.innerHTML = renderIn(
+      testApp({ projects: two, route: { view: 'projects' } }),
+      <AllTocaView />,
+    );
+    expect(all.querySelectorAll('.toca-bar [role="radiogroup"]')).toHaveLength(2);
+    expect(all.querySelector('.head a')).toBeNull();
+  });
+
   it('is not there with one project', () => {
     const html = renderIn(testApp({ projects: [two[0] as ProjectOverview] }), <TocaView />);
     expect(switchOf(html)).toEqual([]);
@@ -107,8 +127,10 @@ describe('the menu', () => {
     const page = document.createElement('div');
     page.innerHTML = html;
     const row = page.querySelector('.prow');
-    expect(row?.querySelector('.pn')?.textContent).toBe('Todos los proyectos');
-    expect(row?.querySelector('.pw')?.textContent).toBe('5');
+    expect(row?.querySelector('.pn')?.textContent).toBe('Todo lo que te toca');
+    // The number once in sight, with its words for a screen reader.
+    expect(row?.querySelector('.pw > [aria-hidden]:not(.dot)')?.textContent).toBe('5');
+    expect(row?.querySelector('.pw .visually-hidden')?.textContent).toBe('5 te tocan');
     expect(row?.querySelector('.unread-mark')).not.toBeNull();
     expect(row?.textContent).toContain('No se pudo leer gone.');
   });
