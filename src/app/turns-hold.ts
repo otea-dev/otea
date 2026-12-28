@@ -11,10 +11,11 @@ import {
   lookTurn,
   newTicket,
   POLL_MS,
+  type Ticket,
   type TurnRequest,
   type TurnsSystem,
-  turnsAreOn,
   turnsPath,
+  turnsSettings,
 } from './turns.ts';
 import { needOf, reasonText } from './turns-judge.ts';
 
@@ -50,17 +51,59 @@ const isBusy = (error: unknown): boolean => {
 // How many reads in a row may fail otherwise before the file is taken for one that cannot be read.
 const TRIES = 5;
 
+// A file too busy to say whether turns are on may well say they are: only an answer, or a file that
+// cannot be read, lets the process run with no turn.
+function switchedOff(env: Env): boolean {
+  try {
+    return !turnsSettings(env).enabled;
+  } catch (error) {
+    return !isBusy(error);
+  }
+}
+
+// Ends the ticket's row, and tries again while the file will not take it: the row of a process that
+// lives on (an MCP server) would hold its place, or its room, for ever.
+function letGo(env: Env, ticket: Ticket, system: TurnsSystem, held?: DatabaseSync): void {
+  let db = held;
+  const ended = (): boolean => {
+    try {
+      db ??= openTurns(turnsPath(env));
+      endTurn(db, ticket, system.now());
+      return true;
+    } catch {
+      return false;
+    } finally {
+      db?.close();
+      db = undefined;
+    }
+  };
+  if (ended()) return;
+  const again = setInterval(() => {
+    if (ended()) clearInterval(again);
+  }, POLL_MS);
+  again.unref();
+}
+
 export async function holdTurn(
   env: Env,
   request: Pick<TurnRequest, 'project' | 'label' | 'program' | 'again'>,
   { system, waitMs, signal }: HoldAsk,
 ): Promise<Hold> {
-  if (!turnsAreOn(env)) return { kind: 'free' };
+  if (switchedOff(env)) return { kind: 'free' };
   let db: DatabaseSync | undefined;
+  let ticket: Ticket | undefined;
+  // Whether the file may hold a row of this ticket.
+  let asked = false;
+  // Takes the row out of the queue, on the handle that is open if any.
+  const leave = () => {
+    if (ticket && asked) letGo(env, ticket, system, db);
+    else db?.close();
+    db = undefined;
+  };
   try {
     const token = env.OTEA_TURN;
     if (token && holdingTurn(env, token)) return { kind: 'free', token };
-    const ticket = await newTicket({ ...request, ...needOf(system.computer(), {}) }, system);
+    ticket = await newTicket({ ...request, ...needOf(system.computer(), {}) }, system);
     const until = system.now() + waitMs;
     let why = 'the turns file is busy';
     let waited = false;
@@ -68,32 +111,28 @@ export async function holdTurn(
     for (;;) {
       try {
         db ??= openTurns(turnsPath(env));
+        asked = true;
         const look = await lookTurn(db, ticket, system);
         failed = 0;
         if (look.kind === 'off') break;
         if (look.kind === 'running') {
           const held = db;
+          const mine = ticket;
           db = undefined;
           const beat = setInterval(() => {
             try {
-              beatTurn(held, ticket, system.now());
+              beatTurn(held, mine, system.now());
             } catch {
               // Busy for a moment: the next one says it.
             }
           }, BEAT_MS);
           return {
             kind: 'held',
-            token: ticket.token,
+            token: mine.token,
             waited,
             release: () => {
               clearInterval(beat);
-              try {
-                endTurn(held, ticket, system.now());
-              } catch {
-                // Not given back: the next look finds this process gone, or its beat old.
-              } finally {
-                held.close();
-              }
+              letGo(env, mine, system, held);
             },
           };
         }
@@ -105,16 +144,15 @@ export async function holdTurn(
         if (!isBusy(error) && ++failed >= TRIES) throw error;
       }
       if (signal.aborted || system.now() >= until) {
-        if (db) endTurn(db, ticket, system.now());
+        leave();
         return { kind: 'waiting', why };
       }
       await pause(POLL_MS, undefined, { signal }).catch(() => undefined);
     }
-    endTurn(db as DatabaseSync, ticket, system.now());
+    leave();
     return { kind: 'free' };
   } catch {
+    leave();
     return { kind: 'free' };
-  } finally {
-    db?.close();
   }
 }
