@@ -138,12 +138,23 @@ export function split(
   const timed = processes?.some((each) => each.cores !== undefined) === true;
   const sized = processes?.some((each) => each.ramGb !== undefined) === true;
 
+  // A turn's job also holds the programs that began and ended between two readings, which the list
+  // never had; it lacks what ran before it was joined, so the larger of the two stands.
+  const turnCores = new Map<number, number>();
+  let unlisted = 0;
+  for (const [id, list] of tree?.turns ?? []) {
+    const listed = sum(list, 'cores');
+    const cores = Math.max(listed, measured?.jobs?.get(id) ?? 0);
+    turnCores.set(id, cores);
+    unlisted += cores - listed;
+  }
+
   const cpu =
     totals.cpuBusy === undefined
       ? null
       : share(
           (totals.cpuBusy / totals.cores) * 100,
-          theirs && timed ? (sum(theirs, 'cores') / totals.cores) * 100 : undefined,
+          theirs && timed ? ((sum(theirs, 'cores') + unlisted) / totals.cores) * 100 : undefined,
         );
   const ram =
     totals.ramUsedGb === undefined
@@ -172,7 +183,7 @@ export function split(
   const used = new Map<number, { cpu: number; ram: number }>();
   if (timed && sized) {
     for (const [id, list] of tree?.turns ?? []) {
-      if (list.length > 0) used.set(id, { cpu: sum(list, 'cores'), ram: sum(list, 'ramGb') });
+      if (list.length > 0) used.set(id, { cpu: turnCores.get(id) ?? 0, ram: sum(list, 'ramGb') });
     }
   }
   return { shares: { cpu, ram, gpu }, used, under: tree?.turns ?? new Map() };

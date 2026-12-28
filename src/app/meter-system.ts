@@ -10,6 +10,7 @@ import {
   parseWindows,
   type Snapshot,
 } from './meter-read.ts';
+import type { TurnRoots } from './meter-split.ts';
 import { neutralDates, powershellProgram, psProgram } from './process-start.ts';
 
 // Reads every process and the graphics cards, as this system allows. A collector that fails is
@@ -19,7 +20,9 @@ import { neutralDates, powershellProgram, psProgram } from './process-start.ts';
 // in the total in use: on Windows its private working set, on Linux its resident anonymous memory
 // (RssAnon); on macOS the resident size, which holds what it shares with others (no cheap way out).
 
-export type Collector = { read(): Promise<Snapshot>; close(): void };
+// `turns`: the running turns with what each started. On Windows the programs under them are put in a
+// job, so that those that live a few seconds are counted too.
+export type Collector = { read(turns?: readonly TurnRoots[]): Promise<Snapshot>; close(): void };
 
 // How long one reading may take: the first one on Windows loads the system's counters.
 const READ_MS = 30_000;
@@ -38,13 +41,114 @@ function lower(pid: number | undefined): void {
 // named in English, which .NET reads on a Windows in any language (Get-Counter does not). Reading
 // them asks nothing of a card, so it does not wake one at rest. No double quote in here: it travels
 // as one argument.
+//
+// A program that begins and ends between two readings is in no list. So the reader keeps a Windows
+// job for each running turn it is told about (`read <turn>=<pid>@<start>,...;...`) and puts in it
+// what runs under those: a job counts all that its programs and theirs ever used. It limits nothing
+// and closing it ends nothing. Where this cannot be done, only the list is said. The job's code is
+// compiled at the first turn; `~` stands for the double quote in it.
+const WINDOWS_JOBS = `
+$source = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public sealed class OteaJobs {
+  [DllImport(~kernel32~)] static extern IntPtr CreateJobObject(IntPtr security, IntPtr name);
+  [DllImport(~kernel32~)] static extern bool SetInformationJobObject(IntPtr job, int kind, long[] info, int length);
+  [DllImport(~kernel32~)] static extern bool QueryInformationJobObject(IntPtr job, int kind, long[] info, int length, IntPtr returned);
+  [DllImport(~kernel32~)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+  [DllImport(~kernel32~)] static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool inside);
+  [DllImport(~kernel32~)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  [DllImport(~kernel32~)] static extern bool CloseHandle(IntPtr handle);
+  // More than one where a program that runs already cannot join the first.
+  readonly List<IntPtr> jobs = new List<IntPtr>();
+  // What programs had used before they joined, which is not counted.
+  long before;
+  static long Time(IntPtr job) {
+    long[] info = new long[6];
+    return QueryInformationJobObject(job, 1, info, 48, IntPtr.Zero) ? info[0] + info[1] : 0;
+  }
+  bool Join(IntPtr job, IntPtr process) {
+    long was = Time(job);
+    if (!AssignProcessToJobObject(job, process)) return false;
+    before += Time(job) - was;
+    return true;
+  }
+  void Add(IntPtr process) {
+    bool inside;
+    foreach (IntPtr job in jobs) if (IsProcessInJob(process, job, out inside) && inside) return;
+    foreach (IntPtr job in jobs) if (Join(job, process)) return;
+    IntPtr made = CreateJobObject(IntPtr.Zero, IntPtr.Zero);
+    // A program that asks to leave its job may.
+    long[] limits = new long[8];
+    limits[2] = 0x800;
+    SetInformationJobObject(made, 2, limits, 64);
+    if (Join(made, process)) jobs.Add(made); else CloseHandle(made);
+  }
+  public void Take(int pid) {
+    IntPtr process = OpenProcess(0x1101, false, pid);
+    if (process == IntPtr.Zero) return;
+    Add(process);
+    CloseHandle(process);
+  }
+  public long Total() {
+    long sum = -before;
+    foreach (IntPtr job in jobs) sum += Time(job);
+    return sum;
+  }
+  public void Close() { foreach (IntPtr job in jobs) CloseHandle(job); }
+}
+'@
+$jobs = @{}
+$compiled = $false
+`;
+
+// Run after each list of processes: \`$births\` and \`$kids\` are of that list.
+const WINDOWS_COUNT = `
+  try {
+    foreach ($id in @($jobs.Keys)) {
+      if (-not $wanted.ContainsKey($id)) { $jobs[$id].Close(); $jobs.Remove($id) }
+    }
+    if ($wanted.Count -and -not $compiled) {
+      $compiled = $true
+      Add-Type -TypeDefinition $source.Replace('~', [string][char]34)
+    }
+    foreach ($id in $wanted.Keys) {
+      if (-not $jobs.ContainsKey($id)) { $jobs[$id] = [OteaJobs]::new() }
+      $next = [Collections.Generic.Queue[long]]::new()
+      foreach ($root in $wanted[$id]) {
+        $of, $start = $root.Split([char]64)
+        $of = [long]$of
+        # An id handed out again is a younger program's.
+        if ($births.ContainsKey($of) -and ([long]$start -eq 0 -or $births[$of] / 10000 - 11644473600000 - [long]$start -le 2000)) { $next.Enqueue($of) }
+      }
+      $seen = @{}
+      while ($next.Count) {
+        $of = $next.Dequeue()
+        if ($seen[$of]) { continue }
+        $seen[$of] = $true
+        $jobs[$id].Take($of)
+        foreach ($kid in $kids[$of]) { if ($births[$kid] -ge $births[$of]) { $next.Enqueue($kid) } }
+      }
+      [void]$out.Append('J').Append($tab).Append($id).Append($tab).Append($jobs[$id].Total()).Append([char]10)
+    }
+  } catch {}
+`;
+
 const WINDOWS_READER = `
 $ErrorActionPreference = 'Stop'
 $tab = [char]9
 $processes = [Diagnostics.PerformanceCounterCategory]::new('Process')
 $cards = [Diagnostics.PerformanceCounterCategory]::new('GPU Engine')
-while ($null -ne [Console]::In.ReadLine()) {
+${WINDOWS_JOBS}
+while ($null -ne ($line = [Console]::In.ReadLine())) {
   $out = [Text.StringBuilder]::new(65536)
+  $wanted = @{}
+  foreach ($turn in $line.Substring(4).Trim().Split([char]59)) {
+    if ($turn) { $id, $roots = $turn.Split([char]61); $wanted[$id] = $roots.Split([char]44) }
+  }
+  $births = @{}
+  $kids = @{}
   try {
     $data = $processes.ReadCategory()
     $ids = $data['ID Process']
@@ -58,9 +162,16 @@ while ($null -ne [Console]::In.ReadLine()) {
       if ($id -eq 0) { continue }
       if ($null -eq $at) { $at = $ids[$name].Sample.TimeStamp100nSec }
       [void]$out.Append('P').Append($tab).Append($id).Append($tab).Append($parents[$name].RawValue).Append($tab).Append($times[$name].RawValue).Append($tab).Append($memory[$name].RawValue).Append($tab).Append($born[$name].RawValue).Append($tab).Append($name).Append([char]10)
+      if ($wanted.Count) {
+        $births[[long]$id] = $born[$name].RawValue
+        $parent = [long]$parents[$name].RawValue
+        if (-not $kids.ContainsKey($parent)) { $kids[$parent] = [Collections.Generic.List[long]]::new() }
+        $kids[$parent].Add($id)
+      }
     }
     [void]$out.Append('T').Append($tab).Append($at).Append([char]10)
   } catch {}
+${WINDOWS_COUNT}
   try {
     $busy = $cards.ReadCategory()['Utilization Percentage']
     $at = $null
@@ -74,6 +185,16 @@ while ($null -ne [Console]::In.ReadLine()) {
   [Console]::Out.Write($out.ToString())
 }
 `;
+
+// The turns as the reader is told them: ids and numbers only.
+const askedOf = (turns: readonly TurnRoots[]): string =>
+  turns
+    .filter((turn) => turn.roots.length > 0)
+    .map(({ id, roots }) => {
+      const each = roots.map(({ pid, started }) => `${pid}@${Math.round(started ?? 0)}`);
+      return `${id}=${each.join(',')}`;
+    })
+    .join(';');
 
 export type WindowsReader = Collector & { pid: number | undefined };
 
@@ -115,7 +236,7 @@ export function windowsCollector(script = WINDOWS_READER): WindowsReader {
   return {
     pid: child.pid,
     close,
-    read: () =>
+    read: (turns = []) =>
       new Promise<Snapshot>((resolve, reject) => {
         if (ended) return reject(ended);
         const settle = () => {
@@ -137,7 +258,7 @@ export function windowsCollector(script = WINDOWS_READER): WindowsReader {
             reject(error);
           },
         };
-        child.stdin.write('read\n');
+        child.stdin.write(`read ${askedOf(turns)}\n`);
       }),
   };
 }
