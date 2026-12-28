@@ -223,6 +223,56 @@ describe('otea handoff in a project where Otea runs the checks', () => {
     }
   }, 120_000);
 
+  it('names the time a check really had when part of the budget went waiting for a turn', async () => {
+    writeFileSync(join(tree, 'slow.mjs'), 'setTimeout(() => {}, 60_000);\n');
+    writeFileSync(join(tree, 'shared.txt'), 'two\n');
+    accept([{ name: 'tests', run: 'node slow.mjs' }]);
+    // No room for the first 4 s of waiting.
+    let asked: number | undefined;
+    const computer = {
+      ...systemTurns(),
+      computer: () => ({ cores: 8, ramGb: 16 }),
+      load: async () => {
+        asked ??= Date.now();
+        return { cpuBusy: Date.now() - asked < 4000 ? 8 : 0, ramFreeGb: 16 };
+      },
+      committable: async () => undefined,
+    };
+    const given = cliAt(
+      tree,
+      { OTEA_AGENT: 'quill' },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { turns: computer },
+    );
+    setTurns(process.env, { enabled: true, mode: 'all' });
+    try {
+      const paused = await given(
+        'handoff',
+        id,
+        '--commit',
+        '--note',
+        'cambié lo que pedían; probé; nada más',
+        '--field',
+        'Esfuerzo=pequeño',
+        '--field',
+        'Impacto=media',
+        '--budget',
+        '20s',
+      );
+      expect(paused.code, `${paused.out}${paused.err}`).toBe(13);
+      const had = Number(/the checks had (\d+) s/.exec(paused.err)?.[1]);
+      expect(had).toBeGreaterThanOrEqual(3);
+      expect(had).toBeLessThanOrEqual(16);
+      expect(paused.err).toContain(`If one check takes longer than ${had} s`);
+    } finally {
+      setTurns(process.env, { enabled: false });
+    }
+  }, 120_000);
+
   it('says a check that failed on this commit and passes on it again may not be reliable', async () => {
     writeFileSync(
       join(tree, 'flip.mjs'),
