@@ -58,19 +58,22 @@ export function RoundTabs({
   );
   return (
     <div className="iv2-rounds" data-guide="compare">
-      <Seg
-        well
-        label={t('bi.rounds.title')}
-        value={String(pick)}
-        onChange={(value) => onPick(value === 'compare' ? 'compare' : Number(value))}
-        options={[
-          ...rounds.map((r) => ({
-            value: String(r.n),
-            label: word(t('bi.rounds.round', { n: r.n }), roundTagWord(r.tag)),
-          })),
-          { value: 'compare', label: word(t('phone.r.compare'), `${before.n} → ${newest.n}`) },
-        ]}
-      />
+      {/* The tabs' own name: the fold of the rounds is `compare` too, and has none. */}
+      <div data-guide="round-tabs">
+        <Seg
+          well
+          label={t('bi.rounds.title')}
+          value={String(pick)}
+          onChange={(value) => onPick(value === 'compare' ? 'compare' : Number(value))}
+          options={[
+            ...rounds.map((r) => ({
+              value: String(r.n),
+              label: word(t('bi.rounds.round', { n: r.n }), roundTagWord(r.tag)),
+            })),
+            { value: 'compare', label: word(t('phone.r.compare'), `${before.n} → ${newest.n}`) },
+          ]}
+        />
+      </div>
     </div>
   );
 }

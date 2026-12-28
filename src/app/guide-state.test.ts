@@ -497,3 +497,22 @@ describe('the migration on an old machine.db', () => {
     raw.close();
   });
 });
+
+describe('the news of the round tabs', () => {
+  const seen = (machine: DatabaseSync) => guideView(machine, at(1)).seen.map(({ id }) => id);
+
+  it('is not for who is told of the returned item where the tabs already are', () => {
+    const machine = memoryMachine();
+    expect(seen(machine)).not.toContain('rounds');
+    confirmMoment(machine, 'round2', at(0));
+    expect(seen(machine)).toEqual(expect.arrayContaining(['round2', 'rounds']));
+    machine.close();
+  });
+
+  it('stays for who knew of it from before, by their history', () => {
+    const machine = memoryMachine();
+    confirmMoment(machine, 'round2', at(0), 'known');
+    expect(seen(machine)).not.toContain('rounds');
+    machine.close();
+  });
+});

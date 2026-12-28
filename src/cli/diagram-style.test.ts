@@ -125,6 +125,8 @@ describe('the diagram style, from the command line', () => {
     expect(first).toContain('la persona no dijo cómo le gustan');
     expect(first).toContain('shape: rect');
     expect(first).toContain('color: amber');
+    // The two colours that are not the agent's beside a previous version, said where they are offered.
+    expect(first).toContain('green red (solo sin versión anterior)');
     expect(first).toContain('icon: box');
 
     withMachine(process.env, (machine) => setDiagramStyle(machine, 'sober'));
