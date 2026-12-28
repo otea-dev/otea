@@ -1,8 +1,9 @@
 // The diagram as this page keeps it and as its file holds it. No import of the app, the server or
-// any state: only the closed lists of looks and the shape of a path, which are the format's
-// vocabulary. Every file is hostile: what is read is checked, cut to limits and rebuilt field by
-// field, never trusted whole.
+// any state: only the closed lists of looks, the shape of a path and the forms a diagram takes,
+// which are the format's vocabulary. Every file is hostile: what is read is checked, cut to limits
+// and rebuilt field by field, never trusted whole.
 
+import { type Frame, framesOf, type OtherView } from '../../../../../src/core/diagram-forms.ts';
 import { type Hand, MAX_VIA, type Port } from '../../../../../src/core/diagram-hand.ts';
 import {
   type BoxShape,
@@ -52,6 +53,9 @@ export type Box = {
   icon?: IconName | 'none';
   description?: string;
   files?: string[];
+  // Its date in a timeline, and its row in a comparison.
+  when?: string;
+  row?: string;
   // The id it came with, when this page could not take that one.
   said?: string;
 };
@@ -85,6 +89,10 @@ export type Route = {
 export type Point = { x: number; y: number };
 
 export type Diagram = {
+  // A sequence, a timeline or a comparison, where the order of the boxes and arrows places them
+  // (none: a flow), and the frames of a sequence.
+  view?: OtherView;
+  frames?: Frame[];
   title: string;
   nodes: Box[];
   edges: Link[];
@@ -262,6 +270,8 @@ export function diagramOf(raw: unknown): Read {
 
   const doc = emptyDiagram();
   doc.title = clean(raw.title, LIMITS.label);
+  const view = oneOf(raw.view, ['sequence', 'timeline', 'compare'] as const);
+  if (view) doc.view = view;
 
   const zoneId = idMaker();
   const zoneNames = new Map<string, string>();
@@ -315,6 +325,8 @@ export function diagramOf(raw: unknown): Read {
           .filter(Boolean)
       : [];
     if (paths.length) box.files = paths;
+    set(box, 'when', clean(n.when, 40) || undefined);
+    set(box, 'row', clean(n.row, LIMITS.label) || undefined);
     set(box, 'said', cameAs(n, id));
     doc.nodes.push(box);
   }
@@ -341,6 +353,31 @@ export function diagramOf(raw: unknown): Read {
     if (e.headless === true || e.arrow === 'none') link.headless = true;
     set(link, 'said', cameAs(e, link.id));
     doc.edges.push(link);
+  }
+
+  // The frames name arrows by the ids they came with. Ones the format does not take are left out.
+  const arrowNamed = (said: unknown) => edgeNames.get(clean(said, LIMITS.id))?.id ?? said;
+  if (raw.frames !== undefined) {
+    const named = list(raw.frames, LIMITS.edges).map((f) => ({
+      ...f,
+      from: arrowNamed(f.from),
+      to: arrowNamed(f.to),
+      ...(Array.isArray(f.branches)
+        ? {
+            branches: list(f.branches, LIMITS.edges).map((b) => ({
+              ...b,
+              from: arrowNamed(b.from),
+            })),
+          }
+        : {}),
+    }));
+    try {
+      const frames = framesOf(
+        { frames: named },
+        doc.edges.map(({ id, from, to }) => ({ id, from, to })),
+      );
+      if (frames) doc.frames = frames;
+    } catch {}
   }
 
   if (isEntry(raw.positions)) {
@@ -472,6 +509,19 @@ export function writeShared(doc: Diagram, space = 2): string {
     {
       format: 1,
       ...(doc.title ? { title: doc.title } : {}),
+      ...(doc.view ? { view: doc.view } : {}),
+      ...(doc.frames
+        ? {
+            frames: doc.frames.map((f) => ({
+              ...f,
+              from: arrow(f.from),
+              to: arrow(f.to),
+              ...(f.branches
+                ? { branches: f.branches.map((b) => ({ ...b, from: arrow(b.from) })) }
+                : {}),
+            })),
+          }
+        : {}),
       zones: doc.zones.map(({ said: _, ...z }) => ({
         ...z,
         id: zone(z.id),

@@ -104,7 +104,7 @@ export function measureBoxes(picture: Picture): Map<string, Inside> {
   const root = createRoot(host);
   flushSync(() =>
     root.render(
-      <div className="dl-view" data-level="near">
+      <div className="dl-view" data-level="near" data-form={picture.drawn.form}>
         <div className="dl-world">
           {picture.drawn.nodes.map((n) => (
             <Box
@@ -165,7 +165,12 @@ export function measureBoxes(picture: Picture): Map<string, Inside> {
       const ascent = ascentOf(font);
       const room = title.getBoundingClientRect();
       const lines = linesOf(title);
-      const most = style.whiteSpace === 'nowrap' ? 1 : 2;
+      // A form writes a name whole: its box grows with it.
+      const most = picture.drawn.form
+        ? Number.POSITIVE_INFINITY
+        : style.whiteSpace === 'nowrap'
+          ? 1
+          : 2;
       read.titleSize = size;
       read.title = lines.slice(0, most).map((line, i) => {
         const cut = i === most - 1 && (lines.length > most || line.rect.width > room.width + 0.5);

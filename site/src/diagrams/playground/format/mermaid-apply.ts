@@ -350,11 +350,13 @@ function sameNames(read: Diagram, doc: Diagram): Diagram {
   // What Mermaid has no words for stays with its box and its zone.
   const boxes = new Map(doc.nodes.map((n) => [n.id, n]));
   const nodes = read.nodes.map((n) => {
-    const { description, files, said } = boxes.get(n.id) ?? {};
+    const { description, files, said, when, row } = boxes.get(n.id) ?? {};
     return {
       ...n,
       ...(description ? { description } : {}),
       ...(files ? { files } : {}),
+      ...(when ? { when } : {}),
+      ...(row ? { row } : {}),
       ...(said ? { said } : {}),
     };
   });

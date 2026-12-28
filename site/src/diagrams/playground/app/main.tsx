@@ -202,10 +202,16 @@ function App() {
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the faces change what is measured
-  const picture = useMemo(() => pictureOf(doc), [doc, fonts]);
-  // every arrow can be shaped by hand
-  const hands = useMemo(() => new Map(Object.entries(doc.paths)), [doc.paths]);
-  const shapeable = useMemo(() => new Set(doc.edges.map((e) => e.id)), [doc.edges]);
+  const picture = useMemo(() => pictureOf(doc, phone), [doc, fonts, phone]);
+  // In a sequence, a timeline and a comparison the order of the file places the boxes and draws
+  // the arrows: nothing there is moved or shaped by hand.
+  const form = !!picture.scene;
+  // every arrow of a flow can be shaped by hand
+  const hands = useMemo(() => new Map(form ? [] : Object.entries(doc.paths)), [doc.paths, form]);
+  const shapeable = useMemo(
+    () => new Set(form ? [] : doc.edges.map((e) => e.id)),
+    [doc.edges, form],
+  );
   const route = doc.routes.find((r) => r.id === routeId) ?? doc.routes[0];
   const on = useMemo(() => (route ? onRoute(picture, route) : undefined), [picture, route]);
   const playable = !!on && on.route.steps.length > 1;
@@ -414,7 +420,7 @@ function App() {
       e.preventDefault();
       const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
       const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
-      if (picked.boxes.size && !phone) {
+      if (picked.boxes.size && !phone && !form) {
         const step = e.shiftKey ? 40 : 8;
         const moves: Record<string, { x: number; y: number }> = {};
         for (const id of picked.boxes) {
@@ -520,16 +526,18 @@ function App() {
         dressed={picture.dressed}
         arrows={picture.arrows}
         zoneHues={picture.zoneHues}
-        positions={doc.positions}
+        positions={picture.scene?.positions ?? doc.positions}
+        scene={picture.scene}
+        narrow={phone}
         stage={`${s.sheet}/`}
         selection={selection as Set<string>}
         pins={pins}
         editable={!phone && !routing}
-        movable={!phone}
+        movable={!phone && !form}
         dimSame={false}
         renaming={renaming}
         // Its boxes stand where the file says: the arrows as they were found for them.
-        arranged
+        arranged={!form}
         inset={inset}
         map={!phone && !code}
         fitRoom
@@ -724,7 +732,8 @@ function App() {
 
       {side === 'download' ? (
         <DownloadPanel
-          picture={picture}
+          // A file is the drawing as a wide window shows it.
+          picture={phone ? pictureOf(doc) : picture}
           text={s.good}
           theme={theme}
           routeId={route?.id}
