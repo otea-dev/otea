@@ -564,9 +564,10 @@
 .iv2-decision .actions.more {
   margin: 8px 0 0 -8px;
 }
-/* a text button that starts a line stands at the column's left edge, not its padding in */
-.iv2-decision .waitbar > .btn.text:first-child {
-  margin-left: -8px;
+/* one that is drawn with an edge stands on the column's edge itself */
+.iv2-decision
+  .actions.more:has(> .vr:first-child + .btn:not(.text), > .btn:first-child:not(.text)) {
+  margin-left: 0;
 }
 
 /* ───────── the notices (what to know before Aprobar), in the page, the bar's popover and the phone ─────────

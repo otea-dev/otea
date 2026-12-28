@@ -1970,6 +1970,12 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
             key: 'rounds',
             title: t('iv2.f.rounds'),
             summary: round > 0 ? t('sheet.round', { n: round }) : undefined,
+            // The on-screen guide lights the tabs; with one hand-in of this step and rounds of
+            // others, the closed fold that holds them.
+            guide:
+              readerRounds.length < 2 && journey.some(({ rounds }) => rounds.length > 1)
+                ? 'compare'
+                : undefined,
             node: (
               <>
                 {roundSecs.map(({ key, node }) => (

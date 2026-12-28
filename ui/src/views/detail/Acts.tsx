@@ -424,7 +424,7 @@ export function Acts({
   const closeAs = onDrop ? (
     <>
       <span className="vr" />
-      <Button variant="text" onClick={onDrop}>
+      <Button size="sm" onClick={onDrop}>
         {t('bi.drop.open')}
       </Button>
     </>

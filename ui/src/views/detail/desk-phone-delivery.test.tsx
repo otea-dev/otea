@@ -264,10 +264,10 @@ describe('what was delivered, on the desk and on the phone', () => {
     }
   });
 
-  it('puts the guide’s light for a second round on the closed fold that holds the rounds', async () => {
+  it('puts the guide’s light for a second round on the round tabs, one place only', async () => {
     const root = await open(twice, false);
-    const fold = root.querySelector('details[data-key="rounds"]');
-    expect(fold?.querySelector(':scope > summary')?.getAttribute('data-guide')).toBe('compare');
+    const lit = root.querySelectorAll('[data-guide="compare"]');
+    expect([...lit].map((el) => el.className)).toEqual(['iv2-rounds']);
   });
 
   it('shows every file where the agent attached more since the last round, the same on both', async () => {
