@@ -105,12 +105,19 @@ export class GitHub {
     this.now = now;
   }
 
-  private async raw(step: string, path: string, auth: string, method: string, body?: string) {
+  private async raw(
+    step: string,
+    path: string,
+    auth: string,
+    method: string,
+    body?: string,
+    accept = 'application/vnd.github+json',
+  ) {
     try {
       return await this.send(`${API}${path}`, {
         method,
         headers: {
-          accept: 'application/vnd.github+json',
+          accept,
           authorization: `Bearer ${auth}`,
           'content-type': 'application/json',
           'user-agent': 'otea-reports',
@@ -225,13 +232,75 @@ export class GitHub {
     );
   }
 
+  private async expect(step: string, ok: number[], path: string, method: string, body?: unknown) {
+    const sent = body === undefined ? undefined : JSON.stringify(body);
+    const response = await this.call(step, `/repos/${this.env.GITHUB_REPO}${path}`, method, sent);
+    await response.body?.cancel();
+    if (!ok.includes(response.status)) throw new GitHubFailure(step, response.status);
+  }
+
+  async comment(number: number, body: string): Promise<void> {
+    await this.expect('comment', [201], `/issues/${number}/comments`, 'POST', { body });
+  }
+
+  // One label at a time, added or taken off: the others are never written.
+  async addLabel(number: number, name: string): Promise<void> {
+    await this.expect('add_label', [200], `/issues/${number}/labels`, 'POST', { labels: [name] });
+  }
+
+  async removeLabel(number: number, name: string): Promise<void> {
+    const path = `/issues/${number}/labels/${encodeURIComponent(name)}`;
+    // Not there: somebody took it off already.
+    await this.expect('remove_label', [200, 204, 404], path, 'DELETE');
+  }
+
+  async update(number: number, change: object): Promise<void> {
+    await this.expect('update', [200], `/issues/${number}`, 'PATCH', change);
+  }
+
+  // The names of the repository's labels, up to 300.
+  async labelNames(): Promise<string[]> {
+    const names: string[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const response = await this.call(
+        'labels',
+        `/repos/${this.env.GITHUB_REPO}/labels?per_page=100&page=${page}`,
+      );
+      if (response.status !== 200) throw new GitHubFailure('labels', response.status);
+      const labels = await json<{ name: string }[]>('labels', response);
+      names.push(...labels.map((label) => label.name));
+      if (labels.length < 100) break;
+    }
+    return names;
+  }
+
+  // The bytes of a committed picture; undefined when there is none. The repository is private, so
+  // they are read with the App's token.
+  async picture(path: string): Promise<ArrayBuffer | undefined> {
+    const at =
+      `/repos/${this.env.GITHUB_REPO}/contents/${path}` +
+      `?ref=${encodeURIComponent(this.env.GITHUB_BRANCH)}`;
+    const response = await this.raw(
+      'read_picture',
+      at,
+      await this.token(),
+      'GET',
+      undefined,
+      'application/vnd.github.raw+json',
+    );
+    if (response.status === 200) return response.arrayBuffer();
+    await response.body?.cancel();
+    if (response.status === 404) return undefined;
+    throw new GitHubFailure('read_picture', response.status);
+  }
+
   // The state of each issue, in one request. One that is no longer there is left out.
-  async states(numbers: number[]): Promise<Map<number, IssueState>> {
+  async states(numbers: number[], ...also: 'body'[]): Promise<Map<number, IssueState>> {
     // The argument is what tells a duplicate from a completed one. GitHub's schema says it will be
     // dropped, duplicates then being told without it: a query with it would then be refused whole.
-    let given = await this.readStates(numbers, 'stateReason(enableDuplicate: true)');
+    let given = await this.readStates(numbers, 'stateReason(enableDuplicate: true)', also);
     if (given.errors?.some((error) => error.extensions?.code === 'argumentNotAccepted')) {
-      given = await this.readStates(numbers, 'stateReason');
+      given = await this.readStates(numbers, 'stateReason', also);
     }
     const repository = given.data?.repository;
     if (!repository || given.errors?.some((error) => error.type !== 'NOT_FOUND')) {
@@ -241,13 +310,13 @@ export class GitHub {
     return new Map(found.map((issue) => [issue.number, issue]));
   }
 
-  private async readStates(numbers: number[], reason: string) {
+  private async readStates(numbers: number[], reason: string, also: string[]) {
     const [owner, name] = this.env.GITHUB_REPO.split('/');
     const fields = numbers
       .map(
         (number) =>
           `i${number}: issue(number: ${Math.trunc(number)}) ` +
-          `{ number state ${reason} ` +
+          `{ number state ${[reason, ...also].join(' ')} ` +
           'milestone { title } labels(first: 30) { nodes { name } } ' +
           'comments(last: 20) { nodes { body } } }',
       )

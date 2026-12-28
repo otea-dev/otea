@@ -2,13 +2,25 @@
   "name": "otea-reports",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
+  "account_id": "4339e053693c2abe148b3f42f0ca57a6",
+  // The service Otea 0.36 calls stands in another account, at 0.36 code, and is not deployed from here.
+  "routes": [{ "pattern": "comentarios.otea.lartweib.com", "custom_domain": true }],
   "preview_urls": false,
+  // The panel's page and files. The Worker runs first for every request, so none is served before
+  // it has checked who asks: never turn run_worker_first off.
+  "assets": {
+    "directory": "admin-ui",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "otea-reports",
-      "database_id": "0e77c53e-d441-4c27-9693-96e183099b96",
+      "database_id": "e44b7589-5705-4473-8695-43b2626b367c",
       "migrations_dir": "migrations"
     }
   ],
@@ -23,9 +35,16 @@
       "name": "LIMIT_INVITATION",
       "namespace_id": "1002",
       "simple": { "limit": 10, "period": 60 }
+    },
+    // Signing in to the panel, by address.
+    {
+      "name": "LIMIT_SIGN_IN",
+      "namespace_id": "1003",
+      "simple": { "limit": 20, "period": 60 }
     }
   ],
   "vars": {
+    "ADMIN_HOST": "comentarios.otea.lartweib.com",
     "GITHUB_REPO": "otea-dev/feedback",
     "GITHUB_BRANCH": "main",
     // The App's ids are not secrets. The private key is one: `wrangler secret put`.

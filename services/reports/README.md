@@ -2,11 +2,13 @@
 
 A small Cloudflare Worker. An invited person's Otea sends it a report; it creates one issue in a
 private GitHub repository and later says how that report stands. It is not part of the npm package,
-the desktop app or the site. Only Otea's server calls it: it sends no CORS header.
+the desktop app or the site. Besides Otea's server, only its owner's browser calls it, on the
+[panel](#the-panel); it sends no CORS header.
 
 It holds the GitHub App's private key and, in D1, for each invitation its name, the SHA-256 of its
 code and its dates; for each report its key, a hash of what was sent, its first line (72
-characters) and its issue number. The text and the pictures are only in GitHub.
+characters), how many pictures it has and its issue number. The text and the pictures are only in
+GitHub.
 
 ## Routes
 
@@ -119,7 +121,8 @@ Needs Node 22.19 or newer. Run the commands in this folder.
 
 ## Invitations
 
-The commands use your own Cloudflare login; the Worker has no route that makes or revokes one.
+The commands use your own Cloudflare login. `/v1` has no route that makes or revokes one; the
+[panel](#the-panel) does, for its owner alone.
 
 ```sh
 node admin.ts create "Ana"   # prints the code once: send it to Ana
@@ -130,6 +133,113 @@ node admin.ts revoke 3
 A name has 1 to 40 letters, numbers, spaces, `.`, `_` or `-`; it becomes the label `de:Ana`.
 Revoking takes effect at the next request, on every computer of that person. «Last used» is
 written at most once an hour.
+
+## The panel
+
+A page for the owner, in Spanish, at `/admin` on a host of its own: the comments from every
+invitation (to answer, answered, under way, closed), one comment with its text, pictures, state, version and
+answer, and the invitations (make, list, revoke).
+
+It keeps no state of its own. A state, a version or an answer saved there is written to the issue by
+the conventions of [Closing an issue](#closing-an-issue), and a change made in GitHub shows there.
+«Así lo verá» is computed by the code that answers Otea (`src/state.ts`). Saving:
+
+- is refused, with nothing written, when the issue changed since the page read it;
+- adds or takes off only `en curso`, `para:x.y.z` and `listo:x.y.z`, one at a time;
+- takes off a milestone titled with another version, since a milestone wins over a label;
+- posts a `Respuesta:` comment only when the answer changed; an answer emptied posts a bare
+  `Respuesta:`, which takes the earlier one from the person's sight;
+- if a step fails after another worked, says what was done and how it stands now. The writes are
+  several requests to GitHub, not one transaction.
+
+### Who gets in
+
+Whoever has a passkey registered on it: no email, no password. `ADMIN_HOST`, under `vars` in
+`wrangler.jsonc`, is the panel's host name without `https://`; the passkeys are good for it alone.
+Without it, or on any other host, `/admin` answers 404. A write must be a `POST` of JSON from the
+panel's own origin. It also answers 404 without the secret `CHALLENGE_KEY`, or with one shorter than
+32 bytes. Every answer on that host, `/v1` included, carries `Strict-Transport-Security` for a year
+(the host alone, not its subdomains).
+
+- **Without a session** only the sign-in page, its files and the routes under `/admin/auth/` that
+  get one in are answered. Anything else is `401`, the panel's scripts included, and a page address
+  shows the sign-in page. The files are static assets with `run_worker_first`, so none is served
+  before that check.
+- **A passkey** is registered with a setup code, or from the panel. The device checks who holds it
+  (PIN, fingerprint, face).
+- **A challenge** is not kept: random bytes and an expiry 5 minutes away, signed with
+  `CHALLENGE_KEY` together with what it is for and who asked (the session, the setup code, nobody).
+  It is written to D1 only once an answer's signature holds, so that it counts once.
+- **The setup code** is made by `node admin.ts access-code`: 130 random bits, only its hash in D1,
+  30 minutes, one registration. A new one replaces the earlier one. With no passkey and no live code
+  nobody gets in.
+- **A session** is a random token in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie, only its
+  hash in D1. It lasts 90 days from its last use. «Salir» ends it on the server.
+- **«Accesos»**, at the foot of «Invitaciones», lists the passkeys, adds this device and removes
+  one, which ends the sessions it opened. Adding and removing ask for a passkey check of the last 5
+  minutes. The last passkey cannot be removed.
+- **Limits.** The routes under `/admin/auth/` take 20 requests a minute from an address (IPv6 by
+  /64), counted before anything is read. There is no limit for all addresses together: it would let
+  a stranger lock the owner out. A code cannot be guessed. Whoever proves nothing writes nothing to
+  D1, which report storage shares; somebody with many addresses can still spend the day's free
+  requests (see [below](#somebody-who-wants-to-use-up-the-free-quota)).
+
+### Lost passkey
+
+Make a setup code (`node admin.ts access-code`), open the panel, «Primera vez o un dispositivo
+nuevo», paste it and register. Then remove the lost one under «Accesos»: that ends its sessions.
+It works also when every passkey is lost, since the code comes from your Cloudflare login. With no
+way to reach the panel, this removes every passkey and session:
+
+```sh
+npx wrangler d1 execute DB --remote --command "DELETE FROM sessions; DELETE FROM passkeys"
+```
+
+### Set the panel up
+
+The Worker needs a host of its own: in `wrangler.jsonc`,
+`"routes": [{ "pattern": "<the host>", "custom_domain": true }]` and the same host as `ADMIN_HOST`.
+Changing it later leaves the registered passkeys useless (register again with a setup code).
+
+On a deployed service, apply the tables' changes **before** the new Worker, give it
+`CHALLENGE_KEY` (random, 32 bytes or more, kept nowhere else), then deploy and make the first code:
+
+```sh
+npx wrangler d1 migrations apply DB --remote
+node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64'))" | npx wrangler secret put CHALLENGE_KEY
+npx wrangler deploy
+node admin.ts access-code
+```
+
+Changing the key only voids the challenges under way (at most 5 minutes of them): passkeys and
+sessions stay.
+
+Open `https://<the host>/admin`, «Primera vez o un dispositivo nuevo», paste the code and register
+the passkey. Add your other devices under «Accesos», or each with a code of its own.
+
+A report made before migration `0002` says nothing of its pictures in the panel's list. The GitHub
+App needs no permission beyond those of [Set it up](#set-it-up). On that host `/` sends the browser
+to `https://otea.lartweib.com`.
+
+The one runtime dependency is `@simplewebauthn/server`, which checks the passkeys; `npm ci` here
+installs it, and the repository's own `package.json` lists it too, so that its tests and type check
+find it. With it the Worker is 775 KiB, 149 KiB compressed (the free plan takes 3 MB compressed).
+One check takes under 1 ms of CPU once warm; the first of a new instance took 5 to 7 ms in Node on
+a desktop computer (not read on Cloudflare).
+
+### Look at it on your computer
+
+```sh
+node dev/serve.ts        # http://localhost:8799/admin
+```
+
+It needs no Cloudflare account and no key: GitHub and the database are stand-ins in memory with
+invented reports, and everything is gone when it stops. It runs the same Worker, checks included,
+with its passkeys good for `localhost`, and prints a setup code: register one with your browser's
+own. `wrangler` does not build it.
+
+The fonts in `admin-ui/fonts` are the Latin files of the `@fontsource` packages Otea uses, each with
+its licence.
 
 ## Closing an issue
 
