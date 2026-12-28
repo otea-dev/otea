@@ -2573,7 +2573,7 @@ const next: Command = {
         // With the person's turns on, how to run something heavy: only with work in hand, and not
         // again on a brief read.
         ...(answer.item !== null && !answer.brief && turnsAreOn()
-          ? [nextTurnsLines(projectLanguage(project))]
+          ? [nextTurnsLines(projectLanguage(project), actor.name)]
           : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),

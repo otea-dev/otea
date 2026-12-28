@@ -9,8 +9,8 @@ import { setProjectLanguage } from '../app/project-language.ts';
 import { setTurns } from '../app/turns.ts';
 import { systemTurns } from '../app/turns-computer.ts';
 import { stateOf } from '../core/board/engine.ts';
-import { findItem, updateItemState } from '../store/queries.ts';
-import { STARTED_BY } from './owner.ts';
+import { clearLease, findItem, updateItemState } from '../store/queries.ts';
+import { STARTED_BY } from './started-by.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo, until } from './testing.ts';
 
 // An agent inside `otea run` (waiting for its turn, or its command running) makes no otea call for
@@ -134,12 +134,11 @@ describe('what the agent in otea run holds', () => {
         '2026-11-19T10:00:00Z',
       );
     });
+    // The session noted for the name, as its claim notes it: noted first, so the claim does not
+    // look for the real processes above this test.
+    look((project) => noteHarness(project.db, 'quill', STARTED_BY, undefined, true));
     const claimed = await agent('claim', item);
     expect(claimed.code, claimed.err).toBe(0);
-    // The session noted for the name, as its claim notes it.
-    look((project) =>
-      noteHarness(project.db, 'quill', STARTED_BY, undefined, true, undefined, () => true),
-    );
     setTurns(process.env, { enabled: true });
   }, 120_000);
 
@@ -172,8 +171,8 @@ describe('what the agent in otea run holds', () => {
     longBusy();
     run(callersOwn, '--as', 'quill');
     await until(renewed, 10_000);
-    const freed = await person('release', item);
-    expect(freed.code, freed.err).toBe(0);
+    // As the desk's «Liberar» leaves it.
+    look((project) => clearLease(project.db, item));
     await someBeats();
     expect(lease()).toBeNull();
     await finish();

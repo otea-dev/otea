@@ -96,7 +96,7 @@ describe.each(['en', 'es'] as const)('what an agent reads of the turns (%s)', (l
 
     expect(off).toEqual(never);
     expect(on.worker).toBe(never.worker);
-    const lines = nextTurnsLines(lang);
+    const lines = nextTurnsLines(lang, 'quill');
     expect(never.next).not.toContain('otea run');
     expect(on.next).toContain(lines);
     expect(on.next.replace(`${lines}\n\n`, '')).toBe(never.next);

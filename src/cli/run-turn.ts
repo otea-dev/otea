@@ -32,6 +32,7 @@ import { openTurns } from '../store/turns.ts';
 import { type Command, CommandFailure, type Input, UsageError } from './command.ts';
 import { isBusy } from './noted-sessions.ts';
 import { watchOwner } from './owner.ts';
+import { keepCaller } from './run-keep.ts';
 
 // `otea run -- <command>`: asks for room on the computer, waits for its turn, runs the command and
 // gives the turn back. With the switch off (or inside a turn) it only runs the command.
@@ -228,10 +229,13 @@ async function execute(input: Input) {
   let owner: ReturnType<typeof watchOwner> | undefined;
   let beat: NodeJS.Timeout | undefined;
   let deadline: NodeJS.Timeout | undefined;
+  let unkeep: (() => void) | undefined;
   try {
     let childEnv = env;
     const settings = await steadily(input, env, stop.signal, () => turnsSettings(env));
     if (settings?.enabled) {
+      // While it waits and while its command runs.
+      unkeep = keepCaller(input, env, input.turns?.keepMs);
       const token = env.OTEA_TURN;
       const outer = token
         ? await steadily(input, env, stop.signal, () => holdingTurn(env, token))
@@ -326,6 +330,7 @@ async function execute(input: Input) {
     // Its own code when it gave one.
     return done(killed ? signalCode(stoppedBy) : code);
   } finally {
+    unkeep?.();
     clearInterval(beat);
     clearTimeout(deadline);
     owner?.stop();
@@ -365,6 +370,7 @@ export const runCommand: Command = {
     'The command and its arguments come after --, and are passed as they are, with no shell (in this folder, with this environment, input and output). For a line with && or pipes, give your shell: -- bash -c "a && b".',
     'With no estimate it asks for 4 cores and 4 GB, and never more than a quarter of the computer; small is 1 core and 1 GB, medium 4 and 4, large half the computer. --cpu (cores) and --ram (GB) say it exactly, --gpu asks for the graphics card, which one task holds at a time. A request the computer can never give is refused at once (exit 2).',
     'While it waits, which can take long, it says why on stderr. Run it in the background where your environment tells you when it ends (with its longest time limit, if it has one), else in the foreground. Stopped while it waits, it leaves the queue and runs nothing: run the same command again, and within 3 minutes it keeps its place.',
+    'An agent gives its name (--as <name>, or OTEA_AGENT): while this waits or runs, what its session holds stays its own.',
     'It exits with the command\u2019s own code (127: not found, 126: could not start). A command already inside a turn starts at once, with no second turn (--gpu there needs the outer one to have the card). Stopped while it holds a turn, the command has 10 seconds to end before it and all it started are ended.',
   ].join('\n'),
   usage:

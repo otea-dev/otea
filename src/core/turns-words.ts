@@ -3,19 +3,20 @@
 // `otea run --help`. Pure and browser-safe.
 import type { Lang } from './board/template-words.ts';
 
-// What `otea next` adds when it gives work to do.
+// What `otea next` adds when it gives work to do. The name is in the command: it is what lets
+// `otea run` keep what the agent holds while it waits.
 const NEXT = {
-  en: [
-    'Turns for this computer are on. Before something heavy (a full test run, a build, end-to-end tests, a render, a model, anything with the video card), run it as `otea run [--size small|medium|large] [--gpu] --label "<what>" -- <command>`.',
+  en: (name: string) => [
+    `Turns for this computer are on. Before something heavy (a full test run, a build, end-to-end tests, a render, a model, anything with the video card), run it as \`otea run --as ${name} [--size small|medium|large] [--gpu] --label "<what>" -- <command>\`.`,
     'It waits for room by itself and may take long: run it in the background where your environment tells you when it ends, else in the foreground; if it is cut short, run it again. Quick commands go as always.',
   ],
-  es: [
-    'Los turnos de esta computadora están activados. Antes de algo pesado (todas las pruebas, una compilación, pruebas de punta a punta, un render, un modelo, cualquier cosa que use la placa de video), ejecútalo así: `otea run [--size small|medium|large] [--gpu] --label "<qué>" -- <comando>`.',
+  es: (name: string) => [
+    `Los turnos de esta computadora están activados. Antes de algo pesado (todas las pruebas, una compilación, pruebas de punta a punta, un render, un modelo, cualquier cosa que use la placa de video), ejecútalo así: \`otea run --as ${name} [--size small|medium|large] [--gpu] --label "<qué>" -- <comando>\`.`,
     'Espera solo a que haya lugar y puede tardar: ejecútalo en segundo plano si tu entorno te avisa cuando termina; si no, en primer plano; si se corta, ejecútalo de nuevo. Los comandos rápidos, como siempre.',
   ],
 } as const;
 
-export const nextTurnsLines = (lang: Lang): string => NEXT[lang].join('\n');
+export const nextTurnsLines = (lang: Lang, name: string): string => NEXT[lang](name).join('\n');
 
 // What the assistant's rule about keeping the work running ends with.
 export const ASSISTANT_TURNS = {

@@ -72,6 +72,8 @@ export type TurnsSystem = {
   committable(): Promise<number | undefined>;
   // How long a command that was stopped has to end by itself, where a test says so.
   graceMs?: number;
+  // How often `otea run` keeps what its caller holds, where a test says so.
+  keepMs?: number;
 };
 
 export type TurnRequest = {
