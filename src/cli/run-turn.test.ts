@@ -146,7 +146,8 @@ const script = (name: string) => join(dir, `${name}.cjs`);
 const node = process.execPath;
 
 const rows = () => {
-  const db = new DatabaseSync(turnsPath({ OTEA_HOME: home }), { readOnly: true });
+  // It waits for a writer to finish, as Otea's own reads do.
+  const db = new DatabaseSync(turnsPath({ OTEA_HOME: home }), { readOnly: true, timeout: 5000 });
   try {
     return db.prepare('SELECT * FROM requests ORDER BY id').all();
   } finally {
