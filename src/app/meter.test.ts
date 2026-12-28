@@ -25,6 +25,9 @@ let closed: number;
 let broken: boolean;
 let busy: number;
 let pid: number;
+// How long the reader takes, and when each of its reads began and ended.
+let slow: number;
+let reads: Array<{ began: number; ended?: number }>;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -37,6 +40,8 @@ beforeEach(() => {
   broken = false;
   busy = 8;
   pid = 9000;
+  slow = 0;
+  reads = [];
 });
 
 afterEach(() => {
@@ -84,6 +89,10 @@ function system(): MeterSystem {
       return {
         read: async () => {
           if (broken) throw new Error('gone');
+          const read: (typeof reads)[number] = { began: Date.now() };
+          reads.push(read);
+          if (slow) await new Promise((resolve) => setTimeout(resolve, slow));
+          read.ended = Date.now();
           return snapshot();
         },
         close: () => {
@@ -168,13 +177,47 @@ describe('a sampler that runs', () => {
     db.close();
   });
 
-  it('keeps ten minutes', async () => {
+  it('keeps ten minutes, and lets go of what is older', async () => {
     await started(meterOn());
     await passes(12 * 60_000);
     const view = readMeter(env);
-    expect(view.series.length).toBeLessThanOrEqual(121);
     expect(view.series.length).toBeGreaterThanOrEqual(119);
     expect(view.series.every((each) => each.cpu !== null)).toBe(true);
+    // Counted in the file: what is read is ten minutes whether or not anything was let go.
+    const db = openTurns(turnsPath(env));
+    const { rows } = db.prepare('SELECT count(*) AS rows FROM samples').get() as { rows: number };
+    db.close();
+    expect(rows).toBeLessThanOrEqual(121);
+  });
+
+  // A loaded computer is when listing its processes takes longest, and when the meter matters.
+  it('records with a reader slower than the gap between looks, resting between reads', async () => {
+    slow = 15_000;
+    await started(meterOn());
+    await passes(120_000);
+    const view = readMeter(env);
+    const shape = view.series.map((each) => (each.cpu === null ? '.' : 'x')).join('');
+    // Whole from the first one: a slow reading is no time nobody measured.
+    expect(shape).toMatch(/^\.x{4,}$/);
+    expect(view.last).not.toBeNull();
+    expect(reads.length).toBeGreaterThan(3);
+    for (let at = 1; at < reads.length; at++) {
+      const before = reads[at - 1]?.ended ?? 0;
+      expect((reads[at]?.began ?? 0) - before).toBeGreaterThanOrEqual(2000);
+    }
+  });
+
+  it('draws a gap where the computer slept in the middle of a read', async () => {
+    slow = 15_000;
+    await started(meterOn());
+    await passes(60_000);
+    expect(reads.at(-1)?.ended).toBeUndefined();
+    vi.setSystemTime(Date.now() + 300_000);
+    await passes(60_000);
+    const shape = readMeter(env)
+      .series.map((each) => (each.cpu === null ? '.' : 'x'))
+      .join('');
+    expect(shape).toMatch(/^\.x+\.x+$/);
   });
 
   it('leaves a moment nobody measured as a gap, never as nothing used', async () => {

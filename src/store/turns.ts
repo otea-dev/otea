@@ -80,6 +80,11 @@ export const TURNS_MIGRATIONS = [
     left_at INTEGER NOT NULL
   );
   `,
+  // How long before a sample the reading it is compared with was taken: on a loaded computer they are
+  // far apart, and that is no time nobody measured.
+  `
+  ALTER TABLE samples ADD COLUMN covers INTEGER;
+  `,
 ];
 
 export type TurnsSettings = { enabled: boolean; mode: Mode };
@@ -127,6 +132,8 @@ export type SampleRow = {
   ram_agents: number | null;
   gpu: number | null;
   gpu_agents: number | null;
+  // Milliseconds since the reading it is compared with; absent where not noted.
+  covers?: number | null;
 };
 
 // What a connection waits for a lock: short, since who waits for a turn tries again, and a wait here
@@ -336,9 +343,18 @@ export function deleteStaleMembers(db: DatabaseSync): void {
 export function insertSample(db: DatabaseSync, row: SampleRow, keptMs: number): void {
   db.prepare('DELETE FROM samples WHERE abs(? - at) > ?').run(row.at, keptMs);
   db.prepare(
-    `INSERT OR REPLACE INTO samples (at, cpu, cpu_agents, ram, ram_agents, gpu, gpu_agents)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(row.at, row.cpu, row.cpu_agents, row.ram, row.ram_agents, row.gpu, row.gpu_agents);
+    `INSERT OR REPLACE INTO samples (at, cpu, cpu_agents, ram, ram_agents, gpu, gpu_agents, covers)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    row.at,
+    row.cpu,
+    row.cpu_agents,
+    row.ram,
+    row.ram_agents,
+    row.gpu,
+    row.gpu_agents,
+    row.covers ?? null,
+  );
 }
 
 // The samples kept in `path` from `from` to `to`, without creating or changing anything; none where

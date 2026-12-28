@@ -4,17 +4,20 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ComputerView } from '../app/computer-view.ts';
 import { pairDevice } from '../app/devices.ts';
+import { createMeter, type MeterSystem, readMeter } from '../app/meter.ts';
 import { initProject, type Project } from '../app/project.ts';
 import {
   lookTurn,
   newTicket,
   noteChild,
+  setTurns,
   type TurnRequest,
   type TurnsSystem,
   turnsPath,
   turnsSettings,
 } from '../app/turns.ts';
-import { tempGitRepo } from '../cli/testing.ts';
+import { tempGitRepo, until } from '../cli/testing.ts';
+import { markListening, saveHarness } from '../store/queries.ts';
 import { insertSample, openTurns } from '../store/turns.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -27,6 +30,42 @@ const LAN_HOST = `${DESK}:4400`;
 const PHONE = '192.168.1.50';
 
 type From = 'desk' | 'phone' | 'nobody';
+
+// A computer for the sampler where one process runs: an agent's harness, started at `born`.
+const computerRunning = (born: number): MeterSystem => ({
+  now: Date.now,
+  computer: { cores: 16, ramGb: 32 },
+  cpuTimes: () => {
+    const passed = Date.now() - born;
+    return { total: 16 * passed, idle: 8 * passed };
+  },
+  freeGb: async () => 24,
+  collector: () => ({
+    read: async () => ({
+      processes: {
+        at: Date.now(),
+        list: [
+          {
+            pid: 100,
+            parent: 1,
+            name: 'node',
+            started: born,
+            ramGb: 4,
+            cpuMs: 4 * (Date.now() - born),
+          },
+        ],
+      },
+    }),
+    close: () => {},
+  }),
+  lock: {
+    pid: 77,
+    now: Date.now,
+    alive: () => true,
+    startOf: async () => born,
+    staleMs: 60_000,
+  },
+});
 
 let home: string;
 let env: { OTEA_HOME: string };
@@ -201,6 +240,39 @@ describe('what it says', () => {
       waiting: [{ project: null, label: 'vitest', why: 'card' }],
     });
     expect(JSON.stringify(view)).not.toMatch(/pid|token|program/i);
+  });
+
+  // The one that waits looks again within seconds; the page may be read before it does.
+  it('says no number of a mode that no longer stands', async () => {
+    await turnOn();
+    await ask(2, { cpu: 14 });
+    await ask(3, { cpu: 16 });
+    const changed = await request('/api/computer/mode', 'desk', { mode: 'all' });
+    const view = (await changed.json()) as Extract<ComputerView, { state: 'on' }>;
+    const [fits, over] = view.waiting;
+    // 14 of 16 cores are within what this mode gives: nothing is said until it looks.
+    expect(fits).toMatchObject({ why: null });
+    expect(fits?.needs ?? fits?.has ?? fits?.unit).toBeUndefined();
+    expect(over).toMatchObject({ why: 'mode', unit: 'cpu', needs: 16, has: 15 });
+  });
+
+  it('counts what an agent’s session of a served project takes as the agents’', async () => {
+    const born = Date.now();
+    markListening(project.db, 'ana', new Date().toISOString());
+    saveHarness(project.db, 'ana', 100, true, born);
+    setTurns(env, { enabled: true });
+    const measuring = createServer(project, {
+      token: TOKEN,
+      env,
+      turns: processNamed(9),
+      meter: (projects) =>
+        createMeter({ env, projects, system: computerRunning(born), everyMs: 50 }),
+    });
+    try {
+      await until(() => (readMeter(env).last?.ram?.agents ?? 0) > 0, 20_000);
+    } finally {
+      measuring.close();
+    }
   });
 
   it('gives one reading for now and the last ten minutes, with a gap where nobody measured', async () => {

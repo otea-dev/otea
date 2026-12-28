@@ -52,6 +52,8 @@ export type ComputerView =
       >;
     };
 
+type Said = { why: Why | null; needs?: number; has?: number; unit?: 'cpu' | 'ram' };
+
 const MINUTES_10 = 10 * 60_000;
 
 const percentOf = (part: number, whole: number) => Math.round((part / whole) * 100);
@@ -96,6 +98,22 @@ export async function computerView(
   }
   const { computer, mode } = state;
   const most = keptFor(computer, mode);
+  const limit = { cpu: computer.cores - most.cpu, ram: computer.ramGb - most.ram };
+  // Why one waits, as its last look said it. A reason of the mode is said with the limit of the mode
+  // that stands, and not at all where it now fits: the look may be from before the mode changed.
+  const reasonOf = (each: (typeof state.waiting)[number]): Said => {
+    if (each.why !== 'mode') {
+      return {
+        why: each.why,
+        ...(each.needs === undefined ? {} : { needs: each.needs }),
+        ...(each.has === undefined ? {} : { has: each.has }),
+      };
+    }
+    // As the judge says it: the cores where they are over, else the memory.
+    const unit = each.cpu > limit.cpu ? 'cpu' : each.ram > limit.ram ? 'ram' : undefined;
+    if (unit === undefined) return { why: null };
+    return { why: each.why, unit, needs: each[unit], has: Math.floor(limit[unit] * 10) / 10 };
+  };
   const turn = (each: (typeof state.working)[number] | (typeof state.waiting)[number]) => ({
     id: each.id,
     project: each.project === null ? null : nameOf(each.project),
@@ -127,13 +145,7 @@ export async function computerView(
     waiting: state.waiting.map((each) => ({
       ...turn(each),
       since: each.askedAt,
-      why: each.why,
-      ...(each.needs === undefined ? {} : { needs: each.needs }),
-      ...(each.has === undefined ? {} : { has: each.has }),
-      // As the judge says it: the cores where they are over, else the memory.
-      ...(each.why === 'mode'
-        ? { unit: each.cpu > computer.cores - most.cpu ? ('cpu' as const) : ('ram' as const) }
-        : {}),
+      ...reasonOf(each),
     })),
   };
 }
