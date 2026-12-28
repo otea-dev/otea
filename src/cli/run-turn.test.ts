@@ -232,6 +232,21 @@ describe('with the switch off', () => {
     expect(existsSync(turnsPath({ OTEA_HOME: home }))).toBe(false);
   });
 
+  // PowerShell takes the first -- out of what it gives a .ps1, which is how npm installs otea there.
+  it('runs the command after its own options when the -- is missing, and takes none of them from it', async () => {
+    const out = join(dir, 'out put.json');
+    const run = await otea(
+      ['run', '--label', 'a build', '--size=small', node, script('echo'), out, '3', ...ARGS],
+      { input: 'typed in' },
+    ).ended;
+    expect(run).toEqual({ code: 3, stdout: 'said on stdout', stderr: '' });
+    expect(JSON.parse(readFileSync(out, 'utf8')).args).toEqual(ARGS);
+    // With nothing to run it still says how.
+    const none = await otea(['run', '--size', 'small']).ended;
+    expect(none.code).toBe(2);
+    expect(none.stderr).toContain('after --');
+  });
+
   it('runs a command whose turn would be more than this computer can give', async () => {
     const run = await otea(['run', '--cpu', '500', '--', node, '-e', '']).ended;
     expect(run.code).toBe(0);
