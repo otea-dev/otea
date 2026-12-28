@@ -6,6 +6,7 @@ import type { Kind, Place, Platform, Report } from './report.ts';
 const KIND: Record<Kind, string> = {
   bug: 'error',
   suggestion: 'sugerencia',
+  question: 'duda',
   comment: 'comentario',
 };
 
@@ -28,6 +29,7 @@ const PLATFORM: Record<Platform, string> = {
 const COLOURS: Record<string, string> = {
   error: 'd73a4a',
   sugerencia: 'a371f7',
+  duda: 'd9a400',
   comentario: '1f9e8f',
   'desde:escritorio': '3d6fd8',
   'desde:navegador': '5aa9e6',

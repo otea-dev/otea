@@ -54,11 +54,13 @@ import { dataSaid, placeSaid, platformSaid } from './said.ts';
 const KIND_LABEL = {
   bug: 'report.kind.bug',
   suggestion: 'report.kind.suggestion',
+  question: 'report.kind.question',
   comment: 'report.kind.comment',
 } as const;
 const KIND_ASKS = {
   bug: 'report.text.bug',
   suggestion: 'report.text.suggestion',
+  question: 'report.text.question',
   comment: 'report.text.comment',
 } as const;
 

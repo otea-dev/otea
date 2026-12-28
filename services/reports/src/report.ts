@@ -2,7 +2,7 @@
 
 import { Refusal } from './answer.ts';
 
-export const KINDS = ['bug', 'suggestion', 'comment'] as const;
+export const KINDS = ['bug', 'suggestion', 'question', 'comment'] as const;
 export type Kind = (typeof KINDS)[number];
 
 // Where it was sent from.

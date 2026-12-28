@@ -1,4 +1,4 @@
-<!-- otea-es source=06e1d946ff7d sections=6a987d,124686,948466,8a0403,bb88c5,c12462,28abeb,37d553,04b43e -->
+<!-- otea-es source=d51ae30a55f0 sections=6a987d,124686,948466,8a0403,a719fe,c12462,28abeb,37d553,04b43e -->
 # Enviar comentarios
 
 Las personas que el autor de Otea invitó pueden enviar desde dentro de Otea lo que falla o lo que les gustaría, con una imagen que marcan. Cada comentario llega a un repositorio privado que solo lee el autor. Sin invitación no hay botón y no se envía nada.
@@ -27,7 +27,7 @@ Un comentario puede llevar hasta tres imágenes, o ninguna.
 
 Antes de **Enviar**, la ventana muestra **Esto es lo que se envía**, y solo se envía lo que está ahí:
 
-- qué es: un error, una sugerencia o un comentario;
+- qué es: un error, una sugerencia, una duda (algo que no te queda claro) o un comentario;
 - tu mensaje;
 - tus imágenes, tal como van a salir, y las notas de tus marcas como texto;
 - el nombre para el que es tu invitación;
