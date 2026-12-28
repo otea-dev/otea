@@ -48,6 +48,8 @@ describe('what a wake tells the assistant', () => {
   it('a note with no refiner is the assistant’s own, and a duplicate is closed', () => {
     const text = wakeText({ kind: 'note_item', ref: 'B-1', text: 'the points are wrong' });
     expect(text).toContain('no refiner session exists for');
+    // Asking the person to open a session is no reason to leave it: the wake would return for ever.
+    expect(text).toContain('even if you asked them to open a session');
     expect(text).toContain('otea notes take B-1');
     expect(text).toContain('otea notes close B-1 --reason');
   });
