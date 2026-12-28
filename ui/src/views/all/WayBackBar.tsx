@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
+import { projectIdOf } from '../../base.ts';
 import { t } from '../../i18n/i18n.ts';
 import { IconButton } from '../../kit/Button.tsx';
 import { Icon } from '../../kit/Icon.tsx';
-import type { Route } from '../../selection.ts';
+import { PROJECTS_HASH, type Route } from '../../selection.ts';
+import type { ProjectOverview } from '../../types.ts';
 import { forgetWayBack, type WayBack, wayBack } from './prefs.ts';
 
 // The way back to «Te toca, en todos» from the project you opened something of from it. It stands
@@ -11,6 +13,8 @@ import { forgetWayBack, type WayBack, wayBack } from './prefs.ts';
 export function useWayBack(
   project: string | undefined,
   route: Route,
+  // The projects as the desk has them, so a way back never leads to one that was deleted.
+  projects?: readonly Pick<ProjectOverview, 'id'>[],
 ): { back: WayBack | undefined; close: () => void } {
   const [closed, setClosed] = useState(false);
   const onList = route.view === 'projects' && !route.list;
@@ -22,7 +26,11 @@ export function useWayBack(
     forgetWayBack();
     setClosed(true);
   };
-  return { back: closed || onList ? undefined : wayBack(project), close };
+  const kept = closed || onList ? undefined : wayBack(project);
+  const from = kept && projectIdOf(kept.from);
+  const gone = !!from && !!projects && !projects.some((each) => each.id === from);
+  // Then this project's own list is the way.
+  return { back: kept && gone ? { ...kept, from: PROJECTS_HASH } : kept, close };
 }
 
 export function WayBackBar({ back, close }: { back: WayBack; close: () => void }) {

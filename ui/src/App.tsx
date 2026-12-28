@@ -173,7 +173,7 @@ export function Shell() {
   // A project nobody has set up opens on the assistant view, desk and phone alike.
   useFirstOpenLanding(app.firstOpen);
   const route = app.route;
-  const way = useWayBack(app.project?.id, route);
+  const way = useWayBack(app.project?.id, route, app.projects);
   return (
     <>
       <SkipLinks />
