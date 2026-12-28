@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ProjectStarting } from '../../../../src/server/projects.ts';
 import { agent, ago, item, moved, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { PendingEntry } from '../../pending.ts';
@@ -173,6 +174,35 @@ describe('the view', () => {
     expect(away).toContain('› Turtle');
     expect(here).toContain('>PED-9<');
     expect(here).toContain('› Lantern');
+  });
+
+  it('says who takes a board with no agent as that project’s Te toca says it', () => {
+    setLanguage('es');
+    const board: PendingEntry = {
+      kind: 'worker',
+      ref: 'Levels',
+      title: 'Levels',
+      since: ago(4),
+      items: ['PEN-1'],
+    };
+    const agents = { mode: 'yes' as const, max: null };
+    const mine = render([
+      project('game', { asking: [board], starting: { assistant: null, agents } }),
+    ]);
+    expect(mine).toContain('Abre una sesión<small>Te toca</small>');
+    const theirs = render([
+      project('game', {
+        asking: [board],
+        starting: {
+          assistant: { agent: 'sol', state: 'listening', since: ago(1) },
+          link: { mode: 'manual' },
+          agents,
+        } as ProjectStarting,
+      }),
+    ]);
+    expect(theirs).toContain('Tu asistente lo atiende');
+    expect(theirs).toContain('no tienes que pegar nada');
+    expect(theirs).not.toContain('<small>Te toca</small>');
   });
 
   it('lists what is no item with its project’s words, never another project’s command', () => {
