@@ -1,7 +1,9 @@
 import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { App } from '../app/context.tsx';
-import { t } from '../i18n/i18n.ts';
+import { language, t } from '../i18n/i18n.ts';
+import { syncedTime } from '../offline/OfflineBar.tsx';
+import { ComputerNavRow } from '../phone/NavSheet.tsx';
 import { renderIn, testApp } from '../shell/test-app.ts';
 import { ComputerBody } from './ComputerPage.tsx';
 import type { ComputerOn } from './model.ts';
@@ -83,6 +85,35 @@ describe('the line in the menu', () => {
   });
 });
 
+describe('the folded menu', () => {
+  // Folded, the head and the rows are not drawn: the button's name is all a reader hears.
+  it('is named with the title, what is used and how many wait', () => {
+    const one = on({ waiting: [{ ...turn(1, 'faro', 'e2e'), why: null }] });
+    const html = renderIn(
+      testApp(),
+      createElement(ComputerLine, { read: read(one), folded: true }),
+    );
+    const name = html.match(/<button[^>]*aria-label="([^"]*)"/)?.[1] ?? '';
+    expect(name).toContain(t('computer.title'));
+    expect(name).toContain(t('computer.percent', { n: 69 }));
+    expect(name).toContain(t('computer.waitingCount', { count: 1 }));
+  });
+});
+
+describe('the phone’s row in Panel', () => {
+  const row = (r: ComputerRead) =>
+    renderIn(testApp({ phone: true }), createElement(ComputerNavRow, { read: r, i: 0 }));
+
+  it('says how many wait, and that it is out of date instead when it is', () => {
+    const one = on({ waiting: [{ ...turn(1, 'faro', 'e2e'), why: null }] });
+    const waiting = t('computer.waitingCount', { count: 1 });
+    expect(row(read(one))).toContain(waiting);
+    const old = row(read(one, 60_000));
+    expect(old).toContain(t('computer.staleShort'));
+    expect(old).not.toContain(waiting);
+  });
+});
+
 describe('the page', () => {
   const turns = on({
     working: [turn(1, 'faro', 'render', true), { ...turn(2, null, 'train'), left: true }],
@@ -127,6 +158,21 @@ describe('the page', () => {
     const series = [at(30, 40), at(25, 50), at(20, null), at(15, 60), at(10, 70)];
     const html = body(read(on({ series })));
     expect(html.match(/pc-line-agents/g)).toHaveLength(2);
+  });
+
+  // The computer's own clock: what the page last received may be an older reading of it.
+  it('says the time of the reading it shows as out of date, not of when the page got it', () => {
+    const taken = AT - 3 * 3_600_000;
+    const html = body(read(on({ at: taken }), 60_000));
+    expect(html).toContain(
+      t('computer.stale', { time: syncedTime(taken, taken + 60_000, language()) }),
+    );
+  });
+
+  it('says it could not read, instead of reading for ever', () => {
+    const html = body({ ...read(undefined), failed: true });
+    expect(html).toContain(t('computer.unreached'));
+    expect(html).not.toContain(t('computer.loading'));
   });
 
   it('says it is off, and where it is turned on, by where it is read', () => {

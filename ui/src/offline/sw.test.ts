@@ -79,6 +79,8 @@ describe('swRoute', () => {
     '/api/version',
     // What the computer has to dictate with, and what it hears: never from a copy.
     '/api/voice',
+    // Who works and what the computer is doing now: a kept answer would be said as now.
+    '/api/computer',
     // The assistant's words as it writes them: a stream that never ends, which a copy would hold back.
     '/api/assistant/live',
   ])('leaves %s to the network', (path) => {

@@ -1235,16 +1235,33 @@ export async function fetchComputer(signal: AbortSignal): Promise<ComputerView> 
 }
 
 // The switch is the signed-in desk's; the mode and freeing a turn a paired phone's too.
+// The turns' own refusals, in the page's language and with none of the database's words.
+const TURNS_REFUSALS = {
+  turn_held: 'computer.refused.held',
+  turns_off: 'computer.refused.off',
+  turns_unreadable: 'computer.refused.unreadable',
+} as const;
+
+async function postTurns(path: string, payload: unknown): Promise<ComputerView> {
+  try {
+    return await post<ComputerView>(path, payload);
+  } catch (error) {
+    if (!(error instanceof Refused) || !(error.code && error.code in TURNS_REFUSALS)) throw error;
+    const key = TURNS_REFUSALS[error.code as keyof typeof TURNS_REFUSALS];
+    throw new Refused(t(key), error.kind, error.code);
+  }
+}
+
 export async function postComputerSwitch(on: boolean): Promise<ComputerView> {
-  return post<ComputerView>('/api/computer/switch', { on });
+  return postTurns('/api/computer/switch', { on });
 }
 
 export async function postComputerMode(mode: Mode): Promise<ComputerView> {
-  return post<ComputerView>('/api/computer/mode', { mode });
+  return postTurns('/api/computer/mode', { mode });
 }
 
 export async function postComputerFree(turn: number): Promise<ComputerView> {
-  return post<ComputerView>(`/api/computer/turns/${turn}/free`, {});
+  return postTurns(`/api/computer/turns/${turn}/free`, {});
 }
 
 // The one question to who used Otea before it had guides: `page` holds it while its box is up.

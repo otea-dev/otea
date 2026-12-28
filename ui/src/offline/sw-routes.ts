@@ -34,6 +34,8 @@ const LIVE_ONLY = [
   '/api/voice',
   // The words the assistant is writing: a stream that never ends.
   '/api/assistant/live',
+  // Who works and what the computer is doing now: a kept answer would be said as now.
+  '/api/computer',
 ];
 
 export function swRoute(

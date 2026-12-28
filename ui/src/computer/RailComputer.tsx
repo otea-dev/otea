@@ -2,6 +2,7 @@ import { useApp } from '../app/context.tsx';
 import { useWorkspace } from '../app/workspace.ts';
 import { t } from '../i18n/i18n.ts';
 import {
+  besideTitle,
   type ComputerOn,
   dotsOf,
   RESOURCES,
@@ -50,7 +51,14 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
   const title = t('computer.title');
   if (view.state === 'unreadable') {
     return (
-      <button type="button" className="pc" data-unreadable="" onClick={open}>
+      <button
+        type="button"
+        className="pc"
+        data-unreadable=""
+        // Folded, the words are not drawn and would not name the button.
+        aria-label={folded ? `${title}: ${t('computer.unreadableShort')}` : undefined}
+        onClick={open}
+      >
         <span className="pc-head">
           <span className="pc-name">{title}</span>
           <span className="pc-wait">{t('computer.unreadableShort')}</span>
@@ -63,13 +71,12 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
       </button>
     );
   }
-  const stale = read.now - read.at > STALE_MS;
-  const waiting = view.waiting.length;
-  const said = stale
-    ? t('computer.staleShort')
-    : waiting > 0
-      ? t('computer.waitingCount', { count: waiting })
-      : '';
+  const late = read.now - read.at;
+  const stale = late > STALE_MS;
+  const said = besideTitle(view, late);
+  const sentences = RESOURCES.map((each) =>
+    sentenceOf(t(WORDS[each]), view.now?.[each] ?? null, keptOf(view, each)),
+  ).join(' ');
   const tip = [
     title,
     ...RESOURCES.map((each) => `${t(SHORT[each])} ${totalText(view.now?.[each] ?? null)}`),
@@ -82,17 +89,14 @@ export function ComputerLine({ read, folded }: { read: ComputerRead; folded: boo
       data-stale={stale ? '' : undefined}
       // Folded, the rows are gone and the tip says them.
       data-tip={folded ? tip : undefined}
+      aria-label={folded ? [`${title}.`, sentences, said].filter(Boolean).join(' ') : undefined}
       onClick={open}
     >
       <span className="pc-head">
         <span className="pc-name">{title}</span>
         {said ? <span className="pc-wait">{said}</span> : null}
       </span>
-      <span className="visually-hidden">
-        {RESOURCES.map((each) =>
-          sentenceOf(t(WORDS[each]), view.now?.[each] ?? null, keptOf(view, each)),
-        ).join(' ')}
-      </span>
+      <span className="visually-hidden">{sentences}</span>
       <span className="pc-rows" aria-hidden="true">
         {RESOURCES.map((each) => {
           const share = view.now?.[each] ?? null;

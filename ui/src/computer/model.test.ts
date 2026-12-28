@@ -76,7 +76,7 @@ describe('the words', () => {
   it('says each resource in one sentence, and «sin lectura» rather than zero', () => {
     setLanguage('es');
     expect(sentenceOf('Procesador', { total: 69, agents: 56, you: 13 }, 25)).toBe(
-      'Procesador: 69 % en uso, agentes 56 %, lo demás 13 %. 25 % guardado para ti.',
+      'Procesador: 69 % en uso, agentes 56 %, lo demás 13 %. Los turnos dejan libre 25 %.',
     );
     expect(sentenceOf('Memoria', null, 0)).toBe('Memoria: sin lectura.');
   });
@@ -104,7 +104,7 @@ describe('the words', () => {
       'pide 4 núcleos: quedan 3 libres',
     );
     expect(said('mode', { needs: 12, has: 8, unit: 'ram' })).toBe(
-      'pide 12 GB y en este modo los agentes llegan hasta 8 GB: espera a que elijas «Usa todo»',
+      'pide 12 GB y en este modo los turnos llegan hasta 8 GB: espera a que elijas «Usa todo»',
     );
     expect(said('kept')).toBe('se está guardando lugar para una tarea que espera hace más');
     expect(said(null)).toBe('sin decidir todavía');
