@@ -1,7 +1,7 @@
 // A session: a random token in a cookie the page's scripts cannot read, its hash in the database.
 // It lasts 90 days from the last use, and the database is written at most once a day for that.
 
-import type { Database } from '../env.ts';
+import type { Database, Statement } from '../env.ts';
 import { sha256 } from '../invitation.ts';
 
 export const SESSION_MS = 90 * 24 * 60 * 60_000;
@@ -62,18 +62,23 @@ export async function sessionOf(
   return session;
 }
 
-// The cookie of a new session, for a passkey that has just been checked.
-export async function startSession(db: Database, passkey: string, now: number): Promise<string> {
+// A new session for a passkey that has just been checked: its cookie, and what writes it, in the
+// transaction that marks the challenge used.
+export async function newSession(passkey: string, now: number) {
   const token = random();
-  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now).run();
-  await db
-    .prepare(
-      'INSERT INTO sessions (hash, passkey_id, expires_at, slid_at, checked_at) ' +
-        'VALUES (?, ?, ?, ?, ?)',
-    )
-    .bind(await sha256(token), passkey, now + SESSION_MS, now, now)
-    .run();
-  return cookie(token, SESSION_MS / 1000);
+  const hash = await sha256(token);
+  return {
+    cookie: cookie(token, SESSION_MS / 1000),
+    statements: (db: Database, only: { where: string; values: string[] }): Statement[] => [
+      db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
+      db
+        .prepare(
+          'INSERT INTO sessions (hash, passkey_id, expires_at, slid_at, checked_at) ' +
+            `SELECT ?, ?, ?, ?, ? WHERE ${only.where}`,
+        )
+        .bind(hash, passkey, now + SESSION_MS, now, now, ...only.values),
+    ],
+  };
 }
 
 export async function endSession(request: Request, db: Database): Promise<void> {

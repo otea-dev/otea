@@ -27,8 +27,10 @@ export interface Env {
   GITHUB_APP_ID: string;
   GITHUB_INSTALLATION_ID: string;
   GITHUB_PRIVATE_KEY: string;
-  // The panel (`/admin`): without its host there is none.
+  // The panel (`/admin`): without its host and its key there is none.
   ADMIN_HOST?: string;
+  // A secret of 32 bytes or more, over which the passkey challenges are signed.
+  CHALLENGE_KEY?: string;
   LIMIT_SIGN_IN: Limiter;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }

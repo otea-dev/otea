@@ -299,6 +299,7 @@ export function environment() {
     LIMIT_ADDRESS: limiter('address'),
     LIMIT_INVITATION: limiter('invitation'),
     LIMIT_SIGN_IN: limiter('signIn'),
+    CHALLENGE_KEY: 'a test key of thirty-two bytes..',
     GITHUB_REPO: REPO,
     GITHUB_BRANCH: 'main',
     GITHUB_APP_ID: '1',

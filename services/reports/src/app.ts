@@ -256,16 +256,19 @@ export function createWorker({
     async fetch(request: Request, env: Env): Promise<Response> {
       const url = new URL(request.url);
       const owners = isPanel(url.pathname);
+      const ownHost = url.hostname === env.ADMIN_HOST?.trim().toLowerCase();
       let response: Response;
       try {
         const context = { env, github: new GitHub(env, sendToGitHub, now), now };
         if (owners) response = await panel(request, url, { ...context, origin: panelOrigin });
-        else if (url.pathname === '/' && url.hostname === env.ADMIN_HOST?.trim().toLowerCase()) {
-          response = Response.redirect(SITE, 302);
+        else if (url.pathname === '/' && ownHost) {
+          response = new Response(null, { status: 302, headers: { location: `${SITE}/` } });
         } else response = await route(request, context);
       } catch (error) {
         response = failure(error);
       }
+      // The browser never asks the panel's host without TLS again, for a year.
+      if (ownHost) response.headers.set('strict-transport-security', 'max-age=31536000');
       return owners ? secured(response) : response;
     },
   };

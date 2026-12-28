@@ -152,12 +152,18 @@ describe('the setup code', () => {
 
   it('is made by the command alone, and is the way back when every passkey is lost', async () => {
     const world = service();
-    await world.enter();
-    const lost = world.owner.cookie;
+    const lost = await world.enter();
+    // As the README says for a panel that cannot be reached.
+    world.sqlite.exec('DELETE FROM sessions; DELETE FROM passkeys');
+    await assertShut(world, world.owner.cookie);
+    expect((await world.signIn(lost)).status).toBe(401);
+
     const phone = world.device();
-    expect((await world.setup(phone)).status).toBe(200);
+    const back = await world.setup(phone);
+    expect(back.status).toBe(200);
+    expect((await world.raw('/admin/app.js', { cookie: back.cookie })).status).toBe(200);
     expect((await world.signIn(phone)).status).toBe(200);
-    expect(lost).not.toBeNull();
+    expect((await world.signIn(lost)).status).toBe(401);
     await expect(
       admin(
         ['access-code', 'x'],
@@ -229,16 +235,59 @@ describe('signing in', () => {
   it('uses a challenge once, and for five minutes', async () => {
     const world = service();
     const passkey = await world.enter();
-    const credential = passkey.assert(await world.options('sign-in/options'));
+    // Many passkeys never count: only the challenge tells an answer sent twice.
+    const credential = passkey.assert(await world.options('sign-in/options'), { count: 0 });
     const answer = () => world.auth('sign-in/verify', { cookie: null, body: { credential } });
-    expect((await answer()).status).toBe(200);
+    const both = await Promise.all([answer(), answer()]);
+    expect(both.map((each) => each.status).sort()).toEqual([200, 401]);
     const again = await answer();
-    expect([again.status, again.body]).toEqual([401, { error: 'bad_challenge' }]);
+    expect([again.status, again.body, again.set]).toEqual([401, { error: 'bad_challenge' }, null]);
+    expect(count(world, 'sessions')).toBe(2);
 
-    const slow = passkey.assert(await world.options('sign-in/options'));
+    const slow = passkey.assert(await world.options('sign-in/options'), { count: 0 });
     world.later(5 * MINUTE);
     const late = await world.auth('sign-in/verify', { cookie: null, body: { credential: slow } });
-    expect(late.status).toBe(401);
+    expect([late.status, late.body]).toEqual([401, { error: 'bad_challenge' }]);
+  });
+
+  it('takes no challenge that was made up or changed', async () => {
+    const world = service();
+    const passkey = await world.enter();
+    const { challenge } = await world.options('sign-in/options');
+    const bytes = Buffer.from(challenge, 'base64url');
+    // A later expiry, another nonce, another MAC.
+    for (const at of [0, 23, bytes.length - 1]) {
+      const changed = Buffer.from(bytes);
+      changed[at] = (changed[at] as number) ^ 1;
+      const response = await world.auth('sign-in/verify', {
+        cookie: null,
+        body: { credential: passkey.assert({ challenge: changed.toString('base64url') }) },
+      });
+      expect([at, response.status, response.body]).toEqual([at, 401, { error: 'bad_challenge' }]);
+    }
+  });
+
+  it('writes nothing for whoever proves nothing', async () => {
+    const world = service();
+    const passkey = await world.enter();
+    const code = await world.accessCode();
+    const rows = () =>
+      (world.sqlite.prepare('SELECT total_changes() AS many').get() as { many: number }).many;
+    const before = rows();
+    const asked = await world.options('sign-in/options', {}, { cookie: null });
+    const stranger = world.device();
+    const junk = [stranger.assert(asked), { ...stranger.assert(asked), id: passkey.id }, {}];
+    for (const credential of junk) {
+      await world.auth('sign-in/verify', { cookie: null, body: { credential } });
+    }
+    await world.setup(stranger, 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-23');
+    const coded = await world.options('setup/options', { code }, { cookie: null });
+    await world.auth('setup/verify', {
+      cookie: null,
+      body: { code, credential: stranger.register(coded, { origin: 'https://evil.example' }) },
+    });
+    await world.auth('sign-out', { cookie: `__Host-otea-panel=${'a'.repeat(43)}`, body: {} });
+    expect(rows()).toBe(before);
   });
 
   it('counts each address before doing anything', async () => {
@@ -251,13 +300,11 @@ describe('signing in', () => {
       });
     for (let n = 0; n < 3; n++) expect((await from('198.51.100.7')).status).toBe(200);
     expect((await from('198.51.100.7')).status).toBe(429);
-    const written = () => world.sqlite.prepare('SELECT COUNT(*) AS many FROM challenges').get();
-    const before = written();
     const guess = await world.auth('setup/options', {
       body: { code: await world.accessCode() },
       headers: { 'cf-connecting-ip': '198.51.100.7' },
     });
-    expect([guess.status, written()]).toEqual([429, before]);
+    expect(guess.status).toBe(429);
     expect((await from('198.51.100.8')).status).toBe(200);
   });
 });
@@ -340,6 +387,32 @@ describe('the passkeys', () => {
     expect(count(world, 'passkeys')).toBe(1);
   });
 
+  it('checks again with a challenge of the same session only', async () => {
+    const world = service();
+    const passkey = await world.enter();
+    const other = (await world.signIn(passkey)).cookie;
+    world.later(6 * MINUTE);
+    const theirs = await world.options('check/options', {}, { cookie: other });
+    const crossed = await world.auth('check/verify', {
+      body: { credential: passkey.assert(theirs) },
+    });
+    expect([crossed.status, crossed.body]).toEqual([401, { error: 'bad_challenge' }]);
+    expect((await world.auth('add/options', { body: {} })).status).toBe(403);
+  });
+
+  it('adds nothing for a session that ended while it was adding', async () => {
+    const world = service();
+    await world.enter();
+    const phone = world.device();
+    const asked = await world.options('add/options');
+    const [added] = await Promise.all([
+      world.auth('add/verify', { body: { credential: phone.register(asked) } }),
+      world.auth('sign-out', { body: {} }),
+    ]);
+    expect([added.status, added.body]).toEqual([401, { error: 'signed_out' }]);
+    expect(count(world, 'passkeys')).toBe(1);
+  });
+
   it('ends the sessions a removed passkey opened, and keeps the last one', async () => {
     const world = service();
     await world.enter();
@@ -389,6 +462,31 @@ describe('where the panel is', () => {
     for (const missing of [undefined, '']) {
       Object.assign(world.env, { ADMIN_HOST: missing });
       for (const path of addresses) expect((await world.raw(path)).status).toBe(404);
+    }
+  });
+
+  it('is closed without its key, or with a short one', async () => {
+    const world = service();
+    await world.enter();
+    for (const key of [undefined, '', 'k'.repeat(31)]) {
+      Object.assign(world.env, { CHALLENGE_KEY: key });
+      for (const path of [...PAGES, ...PRIVATE, '/admin/signin.js']) {
+        expect([key, path, (await world.raw(path)).status]).toEqual([key, path, 404]);
+      }
+      const asked = await world.raw('/admin/auth/sign-in/options', { body: {}, cookie: null });
+      expect(asked.status).toBe(404);
+    }
+    Object.assign(world.env, { CHALLENGE_KEY: 'k'.repeat(32) });
+    expect((await world.raw('/admin')).status).toBe(200);
+  });
+
+  it('asks for TLS from then on with every answer of its host, and of no other', async () => {
+    const world = service();
+    const header = async (path: string, host?: string) =>
+      (await world.raw(path, host ? { host } : {})).headers.get('strict-transport-security');
+    for (const path of ['/', '/admin', '/admin/app.js', '/admin/signin.js', '/v1/reports', '/x']) {
+      expect([path, await header(path)]).toEqual([path, 'max-age=31536000']);
+      expect([path, await header(path, 'reports.example')]).toEqual([path, null]);
     }
   });
 

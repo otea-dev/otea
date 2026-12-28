@@ -1,10 +1,24 @@
 // «Accesos», folded under the invitations: the passkeys that get into the panel, one more for this
 // device, and the way out.
 
-import { date, h, loading, unread, withSession } from './dom.js';
+import { date, enterAgain, h, loading, unread, withSession } from './dom.js';
 import { call, checkAgain, register, supported, UNSUPPORTED, whyNot } from './passkey.js';
 
-// Adding and removing ask for a passkey check of the last five minutes.
+// Adding is left for a new tap after getting in or checking again: a browser may refuse a second
+// passkey prompt in one tap. True when that was done.
+async function readyToAdd(error) {
+  if (error.message === 'signed_out') return enterAgain();
+  if (error.message !== 'check_required') return false;
+  try {
+    await checkAgain();
+  } catch (second) {
+    if (second.message !== 'signed_out') throw second;
+    return enterAgain();
+  }
+  return true;
+}
+
+// Removing asks for a passkey check of the last five minutes, and then has no prompt of its own.
 async function checked(change) {
   try {
     return await withSession(change);
@@ -108,18 +122,24 @@ export function access(view) {
   };
 
   const add = h('button', { type: 'button', class: 'button' }, 'Agregar este dispositivo');
+  const done = h('p', { class: 'quiet', role: 'status' });
   add.addEventListener('click', async () => {
-    problem.textContent = '';
+    problem.textContent = done.textContent = '';
     if (!supported()) {
       problem.textContent = UNSUPPORTED;
       return;
     }
     add.disabled = true;
     try {
-      await checked(() => register('add'));
+      await register('add');
       await read();
     } catch (error) {
-      problem.textContent = `No se agregó. ${whyNot(error)}`;
+      try {
+        if (await readyToAdd(error)) done.textContent = 'Confirmado. Toca Agregar otra vez.';
+        else problem.textContent = `No se agregó. ${whyNot(error)}`;
+      } catch (second) {
+        problem.textContent = `No se agregó. ${whyNot(second)}`;
+      }
     }
     add.disabled = false;
   });
@@ -142,6 +162,7 @@ export function access(view) {
     h('p', { class: 'quiet' }, 'Las passkeys que entran a este panel.'),
     list,
     h('div', { class: 'pair' }, add, leave),
+    done,
     problem,
   );
   fold.addEventListener('toggle', () => fold.open && read());

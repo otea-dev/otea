@@ -21,13 +21,16 @@ CREATE TABLE sessions (
   checked_at INTEGER NOT NULL
 );
 
-CREATE TABLE challenges (
-  challenge TEXT PRIMARY KEY,
-  purpose TEXT NOT NULL,
-  -- What it was asked with: the session, the setup code's hash, or nothing to sign in.
-  bound TEXT NOT NULL,
+-- The challenges already answered, until they would have expired. Asking for one writes nothing.
+CREATE TABLE used_challenges (
+  -- Its MAC.
+  id TEXT PRIMARY KEY,
+  -- The request that used it: what it brings about is written for that one alone.
+  taker TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+CREATE INDEX used_challenges_by_expiry ON used_challenges (expires_at);
 
 -- At most one row: a new code takes the place of the old.
 CREATE TABLE access_code (

@@ -18,7 +18,7 @@ let entering;
 
 // A session that ended while the page is open: asked to get in again over what is on screen, so
 // nothing typed is lost. Resolves to whether it was done.
-function enterAgain() {
+export function enterAgain() {
   entering ??= new Promise((done) => {
     const problem = h('p', { class: 'problem', role: 'alert' });
     const enter = h('button', { type: 'button', class: 'button primary' }, 'Entrar con passkey');

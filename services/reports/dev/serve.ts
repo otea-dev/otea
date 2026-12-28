@@ -4,6 +4,7 @@
 // passkeys do the rest. It is not part of the Worker (wrangler builds src/index.ts alone), and
 // listens on this computer only.
 
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { deflateSync } from 'node:zlib';
@@ -25,6 +26,7 @@ const github = fakeGitHub();
 const worker = createWorker({ send: github.send, now, panelOrigin: ORIGIN });
 Object.assign(world.env, {
   ADMIN_HOST: 'localhost',
+  CHALLENGE_KEY: randomBytes(32).toString('base64'),
   ASSETS: {
     fetch: async (request: Request) => {
       const file = new URL(`../admin-ui${new URL(request.url).pathname}`, import.meta.url);

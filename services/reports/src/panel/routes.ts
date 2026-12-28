@@ -9,6 +9,7 @@ import { answer, Refusal } from '../answer.ts';
 import type { Env } from '../env.ts';
 import type { GitHub } from '../github.ts';
 import { readBody } from '../report.ts';
+import { KEY_BYTES } from './challenges.ts';
 import { createInvitation, listInvitations, revokeInvitation } from './invitations.ts';
 import * as keys from './passkeys.ts';
 import { listReports, picture, preview, saveReport, showReport } from './reports.ts';
@@ -119,12 +120,13 @@ async function auth(
   path: string,
   { env, now }: PanelContext,
   party: keys.Party,
+  key: string,
 ): Promise<Response> {
   const address = request.headers.get('cf-connecting-ip') ?? 'unknown';
   if (!(await env.LIMIT_SIGN_IN.limit({ key: addressKey(address) })).success) {
     throw new Refusal(429, 'rate_limited', 60);
   }
-  const doing: keys.Doing = { db: env.DB, now, party };
+  const doing: keys.Doing = { db: env.DB, now, party, key };
   const name = path.slice(AUTH.length);
   const writing = request.method === 'POST';
   if (writing) {
@@ -190,7 +192,11 @@ async function owners(
 export async function panel(request: Request, url: URL, context: PanelContext): Promise<Response> {
   const { env, now } = context;
   const host = env.ADMIN_HOST?.trim().toLowerCase();
-  if (!host || url.hostname !== host) throw new Refusal(404, 'not_found');
+  const key = env.CHALLENGE_KEY ?? '';
+  // Without its key no challenge can be told from a made-up one: no panel.
+  if (!host || url.hostname !== host || new TextEncoder().encode(key).length < KEY_BYTES) {
+    throw new Refusal(404, 'not_found');
+  }
   const { method } = request;
   const writing = method === 'POST';
   if (!writing && method !== 'GET' && method !== 'HEAD') {
@@ -199,7 +205,8 @@ export async function panel(request: Request, url: URL, context: PanelContext): 
   if (writing) assertOwnWrite(request, url);
   const path = url.pathname;
   if (path.startsWith(AUTH)) {
-    return auth(request, path, context, { id: host, origin: context.origin ?? `https://${host}` });
+    const party = { id: host, origin: context.origin ?? `https://${host}` };
+    return auth(request, path, context, party, key);
   }
   const asset = path.slice('/admin/'.length);
   if (!writing && SIGN_IN_FILES.has(asset)) return file(env, url, asset);
