@@ -5,6 +5,7 @@ import { PHONE_QUERY } from '../../hooks.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { FileDraft } from '../../intake-files.ts';
 import { type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
+import type { Spot } from '../annotate/spot.ts';
 import { MarkEditor } from './MarkEditor.tsx';
 import type { Marking } from './marks.ts';
 
@@ -129,7 +130,42 @@ const open = async (initial: FileDraft[], at = initial[0]?.key as string) => {
   await later();
 };
 
+function Covered() {
+  const [covers, setCovers] = useState<readonly Spot[]>([]);
+  const [drafts] = useState([draft('a')]);
+  return (
+    <>
+      <output>{covers.length}</output>
+      <MarkEditor
+        drafts={drafts}
+        at="a"
+        onAt={() => undefined}
+        onMarks={() => undefined}
+        onClose={() => undefined}
+        covering={{ of: () => covers, set: (_, next) => setCovers(next) }}
+      />
+    </>
+  );
+}
+
 describe('the mark editor', () => {
+  it('covers a part with no note, takes it off again, and undoes that', async () => {
+    page = mount(<Covered />);
+    await later();
+    await tap('.zm-cover');
+    await tap('.zm-tools .btn:not(.zm-mark)');
+    const count = () => page?.root.querySelector('output')?.textContent;
+    expect(count()).toBe('1');
+    expect(one('.zm-note')).toBeNull();
+
+    await tap('.zm-covers button');
+    expect(count()).toBe('0');
+    await tap('.zm-undo');
+    expect(count()).toBe('1');
+    await tap('[data-bare="cover"]');
+    expect(count()).toBe('0');
+  });
+
   it('places a zone, numbered after the marks of the pictures before it', async () => {
     await open([draft('a', ONE), draft('b')], 'b');
     await addZone();

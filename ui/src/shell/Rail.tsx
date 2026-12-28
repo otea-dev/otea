@@ -24,6 +24,7 @@ import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount, waitingRead } from '../pending.ts';
 import { phoneDoor } from '../phone-offer.ts';
+import { ReportEntry } from '../report/ReportEntry.tsx';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
 import { focusContentSoon, livePlace } from './focus-content.ts';
@@ -521,6 +522,7 @@ export function Rail() {
       <QuotaLine />
       <RailComputer />
       <div className="rail-foot">
+        <ReportEntry />
         <PrefsButton />
         <PhoneDoor />
         <ProjectMenu on={key === 'studio' || key === 'settings' || key === 'performance'} />

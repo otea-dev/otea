@@ -11,6 +11,8 @@ import { Buddy } from '../kit/Marks.tsx';
 import { assistantUnknown } from '../listening.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount } from '../pending.ts';
+import { openReport } from '../report/flow.ts';
+import { useInvited, useWhere } from '../report/ReportEntry.tsx';
 import type { Route, ViewRoute } from '../selection.ts';
 import { AssistantDot, RowIcon } from '../shell/Rail.tsx';
 import { type BoardEntry, boardEntries } from '../shell/rail-model.ts';
@@ -59,6 +61,8 @@ export type NavBodyProps = {
   quota?: ReactNode;
   // «Recursos del equipo», while the turns are on: a row under the boards, by its place in the list.
   computer?: ((i: number) => ReactNode) | undefined;
+  // «Enviar comentario», while this computer is invited: a row over Preferencias.
+  report?: ((i: number) => ReactNode) | undefined;
 };
 
 type RowProps = {
@@ -88,7 +92,7 @@ function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps)
 }
 
 export function NavBody(props: NavBodyProps) {
-  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota, computer } = props;
+  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota, computer, report } = props;
   const on = navOn(route);
   let i = 0;
   return (
@@ -149,6 +153,7 @@ export function NavBody(props: NavBodyProps) {
       <div className="foot">
         <nav className="nav">
           {computer?.(i++)}
+          {report?.(i++)}
           <Row i={i++} icon={<Buddy />} label={t('phone.prefs')} onPress={onPrefs} />
         </nav>
         <p className="desk" data-i={i++}>
@@ -183,6 +188,12 @@ export function ComputerNavRow({
   );
 }
 
+// The way to «Enviar comentario», there only while this computer is invited.
+export function ReportNavRow({ i, onPress }: { i: number; onPress: () => void }) {
+  if (!useInvited()) return null;
+  return <Row i={i} icon={<Icon name="send" />} label={t('report.send')} onPress={onPress} />;
+}
+
 // It reads while the sheet is open, never while it is away.
 function ComputerRow(props: ComputerRowProps) {
   return <ComputerNavRow read={useComputer(useApp().version)} {...props} />;
@@ -197,6 +208,7 @@ export function NavSheet() {
   const phone = app.phone;
   const view = navOn(app.route) ?? app.route.view;
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
+  const where = useWhere();
 
   // Off the phone there is no sheet to keep open.
   useEffect(() => {
@@ -229,6 +241,10 @@ export function NavSheet() {
     >
       <NavBody
         quota={<QuotaLine />}
+        // The window opens once the sheet is away, so it names the view under it.
+        report={(i) => (
+          <ReportNavRow i={i} onPress={() => closeNow(() => void openReport(where()))} />
+        )}
         computer={(i) => (
           <ComputerRow
             i={i}

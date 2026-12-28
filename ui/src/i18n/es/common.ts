@@ -407,6 +407,13 @@ export const common = {
   'markup.removed': 'Marca {n} borrada.',
   'markup.list': 'Marcas',
   'markup.none': 'Todavía no hay marcas.',
+  'markup.cover': 'Tapar una parte',
+  'markup.coverHint':
+    'Arrastra sobre lo que no quieres que se vea. Toca un recuadro para quitarlo.',
+  'markup.covers': 'Partes tapadas',
+  'markup.covered': 'Parte tapada {n}',
+  'markup.uncover': 'Quitar la parte tapada {n}',
+  'markup.uncovered': 'Parte tapada {n} quitada.',
   'markup.pictures': 'Imágenes adjuntas',
   'markup.prev': 'Imagen anterior',
   'markup.next': 'Imagen siguiente',

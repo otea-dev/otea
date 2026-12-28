@@ -7,12 +7,25 @@ import type { Spot } from '../components/annotate/spot.ts';
 import { burned, type Mark } from '../components/mark/marks.ts';
 import { t } from '../i18n/i18n.ts';
 
-// `covers` and the marks' spots are in percent of the picture, as every zone of Otea.
-export type PictureInput = {
-  file: Blob;
-  marks?: readonly Mark[] | undefined;
-  covers?: readonly Spot[] | undefined;
-};
+// `covers` and the marks' spots are in percent of the picture, as every zone of Otea. `made` is one
+// already prepared (a kept draft's): it goes as it is, byte for byte.
+export type PictureInput =
+  | {
+      file: Blob;
+      marks?: readonly Mark[] | undefined;
+      covers?: readonly Spot[] | undefined;
+      made?: undefined;
+    }
+  | { made: ReportPicture };
+
+type Fresh = Extract<PictureInput, { file: Blob }>;
+
+const bytesOf = ({ data }: ReportPicture) =>
+  Math.floor((data.length * 3) / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+
+// The last number drawn on a prepared picture: those after it go on from there.
+export const numberedUpTo = (pictures: readonly ReportPicture[]): number =>
+  Math.max(0, ...pictures.flatMap(({ marks }) => (marks ?? []).map((mark) => mark.number)));
 
 const SIDES = [1600, 1280, 1024, 800, 640, 480];
 const QUALITIES = [0.85, 0.7, 0.55, 0.4];
@@ -41,7 +54,7 @@ async function drawn(from: Blob, side: number) {
   return { canvas, g };
 }
 
-async function painted(input: PictureInput, before: number): Promise<Blob> {
+async function painted(input: Fresh, before: number): Promise<Blob> {
   const { canvas, g } = await drawn(input.file, SIDES[0] as number);
   g.fillStyle = '#000';
   for (const { x, y, w, h } of input.covers ?? []) {
@@ -96,14 +109,21 @@ const base64 = (blob: Blob) =>
 export async function preparePictures(inputs: readonly PictureInput[]): Promise<ReportPicture[]> {
   if (inputs.length > REPORT_LIMITS.pictures) throw fail();
   const made: ReportPicture[] = [];
-  let before = 0;
-  let left = REPORT_LIMITS.allPicturesBytes;
-  for (const [at, input] of inputs.entries()) {
+  const kept = inputs.flatMap((input) => (input.made ? [input.made] : []));
+  let before = numberedUpTo(kept);
+  let left = REPORT_LIMITS.allPicturesBytes - kept.reduce((sum, each) => sum + bytesOf(each), 0);
+  let fresh = inputs.length - kept.length;
+  for (const input of inputs) {
+    if (input.made) {
+      made.push(input.made);
+      continue;
+    }
     const marks = input.marks ?? [];
     if (marks.length > REPORT_LIMITS.marks) throw fail();
     // A small picture leaves its room to those after it.
-    const picture = await within(await painted(input, before), left / (inputs.length - at));
+    const picture = await within(await painted(input, before), left / fresh);
     left -= picture.size;
+    fresh -= 1;
     const notes = marks.flatMap(({ text }, i) => {
       const note = text.trim().slice(0, REPORT_LIMITS.markText);
       return note ? [{ number: before + i + 1, text: note }] : [];

@@ -425,10 +425,13 @@
   }
 }
 @media (max-width: 720px) {
-  .dialog.zm-dialog {
+  .dialog.zm-dialog,
+  .dialog.rep-dialog {
     --dlg-top: calc(8px + env(safe-area-inset-top, 0px));
     --dlg-foot: max(8px, env(safe-area-inset-bottom, 0px));
     width: calc(100vw - 16px);
+    /* over the cap every pop has on a phone, which would leave one side wider than the other */
+    max-width: none;
     margin-left: calc((100vw - 16px) / -2);
   }
 }

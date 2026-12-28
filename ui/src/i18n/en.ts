@@ -13,6 +13,7 @@ import { link } from './en/link.ts';
 import { live } from './en/live.ts';
 import { phone } from './en/phone.ts';
 import { projects } from './en/projects.ts';
+import { reports } from './en/reports.ts';
 import { shell } from './en/shell.ts';
 import { studioEditor } from './en/studio-editor.ts';
 import { studioHome } from './en/studio-home.ts';
@@ -48,4 +49,5 @@ export const en = {
   ...link,
   ...live,
   ...computer,
+  ...reports,
 } as const;

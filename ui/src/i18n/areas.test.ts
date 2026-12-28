@@ -14,6 +14,7 @@ import { link as enLink } from './en/link.ts';
 import { live as enLive } from './en/live.ts';
 import { phone as enPhone } from './en/phone.ts';
 import { projects as enProjects } from './en/projects.ts';
+import { reports as enReports } from './en/reports.ts';
 import { shell as enShell } from './en/shell.ts';
 import { studioEditor as enStudioEditor } from './en/studio-editor.ts';
 import { studioHome as enStudioHome } from './en/studio-home.ts';
@@ -38,6 +39,7 @@ import { link as esLink } from './es/link.ts';
 import { live as esLive } from './es/live.ts';
 import { phone as esPhone } from './es/phone.ts';
 import { projects as esProjects } from './es/projects.ts';
+import { reports as esReports } from './es/reports.ts';
 import { shell as esShell } from './es/shell.ts';
 import { studioEditor as esStudioEditor } from './es/studio-editor.ts';
 import { studioHome as esStudioHome } from './es/studio-home.ts';
@@ -74,6 +76,7 @@ const AREAS = {
   link: [enLink, esLink],
   live: [enLive, esLive],
   computer: [enComputer, esComputer],
+  reports: [enReports, esReports],
 } as const;
 
 describe('i18n areas', () => {

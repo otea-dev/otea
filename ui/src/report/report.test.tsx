@@ -1,0 +1,276 @@
+// @vitest-environment happy-dom
+// «Enviar comentario» as the person uses it: the button, the window and what leaves. happy-dom draws
+// nothing, so the canvas is a stand-in that notes what was painted and encodes a mark of its own.
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppTestProvider } from '../app/context.tsx';
+import { setLanguage, t } from '../i18n/i18n.ts';
+import { testApp } from '../shell/test-app.ts';
+import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
+import { resetReports } from './flow.ts';
+import { ReportEntry } from './ReportEntry.tsx';
+import { ReportHost } from './ReportHost.tsx';
+
+type Server = {
+  invited: boolean;
+  // What the next sends answer, in turn.
+  answers: unknown[];
+  draft: unknown;
+  saved: unknown[];
+  sends: string[];
+};
+
+let server: Server;
+let page: Mounted | undefined;
+// What was on the page when the desktop app was asked for its picture.
+let dialogsAtCapture: number[];
+let fills: [string, number, number, number, number][];
+let keys: number;
+
+const DATA = {
+  version: '1.2.3',
+  system: 'Windows 11',
+  window: 'app 1440x900',
+  page: 'board',
+  errors: ['server TypeError at a.js'],
+};
+
+const later = async () => {
+  await new Promise((done) => setTimeout(done, 40));
+  await settle();
+};
+
+function stub() {
+  const json = (value: unknown) =>
+    new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const path = new URL(String(input), 'http://127.0.0.1').pathname;
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    if (path === '/api/reports')
+      return json(
+        server.invited
+          ? { available: true, invited: true, name: 'Ana' }
+          : { available: true, invited: false },
+      );
+    if (path === '/api/report-data') return json(DATA);
+    if (path === '/api/reports/draft/discard') {
+      server.draft = null;
+      return json({ draft: null });
+    }
+    if (path === '/api/reports/draft') {
+      if ((init.method ?? 'GET') === 'GET') return json({ draft: server.draft });
+      server.saved.push(body);
+      server.draft = { ...body, key: `key-${++keys}` };
+      return json({ draft: server.draft });
+    }
+    if (path === '/api/reports/send') {
+      server.sends.push(body.key);
+      const answer = server.answers.shift() as { outcome: string };
+      if (answer.outcome === 'sent') server.draft = null;
+      return json(answer);
+    }
+    return json({});
+  });
+}
+
+beforeEach(() => {
+  setLanguage('es');
+  resetReports();
+  server = { invited: true, answers: [], draft: null, saved: [], sends: [] };
+  dialogsAtCapture = [];
+  fills = [];
+  keys = 0;
+  stub();
+  vi.stubGlobal('oteaDesktopCapture', {
+    window: async () => {
+      dialogsAtCapture.push(document.querySelectorAll('[role="dialog"]').length);
+      return new Uint8Array([1, 2, 3]);
+    },
+  });
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close() {} }));
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 800;
+      naturalHeight = 600;
+      onload: (() => void) | null = null;
+      set src(_: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 800, 600),
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+    const context: Record<string, unknown> = {
+      drawImage: () => {},
+      fillRect(x: number, y: number, w: number, h: number) {
+        fills.push([String(context.fillStyle), x, y, w, h]);
+      },
+    };
+    for (const name of ['strokeRect', 'beginPath', 'arc', 'fill', 'stroke', 'fillText'])
+      context[name] = () => {};
+    return context as never;
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done, type = 'image/png') => {
+    done(new Blob(['drawn again'], { type }));
+  });
+});
+
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+const app = (version = 1) => (
+  <AppTestProvider value={testApp({ version, route: { view: 'board', board: 'bugs' } })}>
+    <ReportEntry />
+    <ReportHost />
+  </AppTestProvider>
+);
+
+const open = async () => {
+  page = mount(app());
+  await later();
+};
+const entry = () => document.querySelector<HTMLButtonElement>('.rep-btn');
+const dialog = () => document.querySelector<HTMLElement>('.rep-dialog:not([data-leaving])');
+const button = async (name: string) => {
+  await press(buttonNamed(document.body, name));
+  await later();
+};
+const pressEntry = async () => {
+  await press(entry());
+  await later();
+};
+const writeStep = async (text: string) => {
+  await pressEntry();
+  await button(t('report.next'));
+  await typeInto(dialog()?.querySelector('textarea'), text);
+  await later();
+};
+const chooseKind = async (kind: string) => {
+  const select = dialog()?.querySelector('select') as HTMLSelectElement;
+  await act(async () => {
+    select.value = kind;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await later();
+};
+
+describe('sending a comment', () => {
+  it('has a button only while the computer is invited, and loses it without a reload', async () => {
+    server.invited = false;
+    await open();
+    expect(entry()).toBeNull();
+
+    server.invited = true;
+    await act(async () => page?.render(app(2)));
+    await later();
+    expect(entry()?.textContent).toBe(t('report.send'));
+
+    server.invited = false;
+    await act(async () => page?.render(app(3)));
+    await later();
+    expect(entry()).toBeNull();
+  });
+
+  it('takes the picture of the page before anything of its own is in it', async () => {
+    await open();
+    await pressEntry();
+
+    expect(dialogsAtCapture).toEqual([0]);
+    expect(dialog()?.querySelector('img')?.getAttribute('src')).toMatch(/^data:image/);
+  });
+
+  it('attaches the internal data to an error alone, exactly as it lists it', async () => {
+    server.answers = [
+      { outcome: 'sent', number: 12 },
+      { outcome: 'sent', number: 13 },
+    ];
+    await open();
+    await writeStep('No abre');
+    const listed = dialog()?.querySelector('.rep-data')?.textContent ?? '';
+    for (const line of [DATA.version, DATA.system, DATA.window, DATA.errors[0] as string])
+      expect(listed).toContain(line);
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).toMatchObject({ kind: 'bug', text: 'No abre', data: DATA });
+    expect(dialog()?.textContent).toContain(t('report.sent', { n: 12 }));
+
+    await button(t('common.close'));
+    await writeStep('Una idea');
+    await chooseKind('suggestion');
+    expect(dialog()?.querySelector('.rep-data')).toBeNull();
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).not.toHaveProperty('data');
+  });
+
+  it('keeps everything when it is not sent, and tries again under the same key', async () => {
+    server.answers = [{ outcome: 'offline' }, { outcome: 'sent', number: 12 }];
+    await open();
+    await writeStep('No abre');
+    await button(t('report.submit'));
+
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+      t('report.fail.offline'),
+    );
+    expect(dialog()?.querySelector('textarea')?.value).toBe('No abre');
+    expect(dialog()?.querySelector('.rep-sending img')).not.toBeNull();
+
+    await button(t('report.submit'));
+    expect(server.sends).toEqual(['key-1', 'key-1']);
+    expect(server.saved).toHaveLength(1);
+    expect(dialog()?.textContent).toContain(t('report.sent', { n: 12 }));
+  });
+
+  it('keeps what was written when the window closes, and offers it back', async () => {
+    await open();
+    await writeStep('A medias');
+    await press(dialog()?.querySelector('.rep-x'));
+    await later();
+    expect(server.saved.at(-1)).toMatchObject({ text: 'A medias' });
+    expect(dialog()).toBeNull();
+
+    await pressEntry();
+    expect(dialog()?.textContent).toContain(t('report.kept.title'));
+    await button(t('report.kept.resume'));
+    expect(dialog()?.querySelector('textarea')?.value).toBe('A medias');
+
+    await press(dialog()?.querySelector('.rep-x'));
+    await later();
+    await pressEntry();
+    await button(t('report.kept.discard'));
+    expect(server.draft).toBeNull();
+    await button(t('report.next'));
+    expect(dialog()?.querySelector('textarea')?.value).toBe('');
+  });
+
+  it('paints a covered part into what leaves, never the captured bytes', async () => {
+    server.answers = [{ outcome: 'sent', number: 12 }];
+    await open();
+    await pressEntry();
+    await button(t('report.markCover'));
+    await press(document.querySelector('.zm-cover'));
+    fills = [];
+    await press(document.querySelector('.zm-tools .btn:not(.zm-mark)'));
+    await later();
+    await press(document.querySelector('.zm-done'));
+    await later();
+    await button(t('report.next'));
+    await typeInto(dialog()?.querySelector('textarea'), 'Con algo tapado');
+    await button(t('report.submit'));
+
+    // Black, over part of the picture, before it was encoded.
+    expect(fills.some(([ink, , , w, h]) => ink === '#000' && w > 0 && w < 800 && h < 600)).toBe(
+      true,
+    );
+    const sent = server.saved.at(-1) as { pictures: { data: string }[] };
+    expect(sent.pictures.map((p) => atob(p.data))).toEqual(['drawn again']);
+    expect(JSON.stringify(sent)).not.toContain(btoa(String.fromCharCode(1, 2, 3)));
+    expect(sent).not.toHaveProperty('covers');
+  });
+});
