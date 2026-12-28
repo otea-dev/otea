@@ -22,6 +22,9 @@ import { STARVED_MS } from './turns-judge.ts';
 // The queue through its public functions, on a database of its own, with the clock, the processes and
 // the computer's load passed in: each «process» is a system with its own id, and no test starts one.
 
+// Later than any system's doubt about when a process started.
+const REUSED_MS = 11 * 60_000;
+
 let env: { OTEA_HOME: string };
 let now = 1_800_000_000_000;
 // The processes that run, each with when it started.
@@ -225,7 +228,8 @@ describe('the queue', () => {
     running.delete(100);
     await waits(60_000, [second]);
     expect(await second.look()).toBe('waiting: card');
-    // Its id handed out again is not it.
+    // Its id handed out again is not it (far later: Linux and macOS say a start loosely).
+    await waits(REUSED_MS, [second]);
     running.set(101, now);
     expect(await second.look()).toBe('running');
   });
@@ -355,7 +359,7 @@ describe('the queue', () => {
     const second = await asker(2, { gpu: true });
     await first.look();
     await second.look();
-    now += 60_000;
+    await waits(REUSED_MS, [second]);
     // The holder ended and another program has its id.
     running.set(1, now);
     expect(await second.look()).toBe('running');

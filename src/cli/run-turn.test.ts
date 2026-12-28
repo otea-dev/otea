@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { getPriority, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -231,7 +231,9 @@ async function passesThrough() {
 describe('with the switch off', () => {
   it('only runs the command: arguments, input, output and exit code as they are, and makes no file', async () => {
     const seen = await passesThrough();
-    expect(seen).toMatchObject({ args: ARGS, input: 'typed in', turn: null, priority: 0 });
+    expect(seen).toMatchObject({ args: ARGS, input: 'typed in', turn: null });
+    // As the caller runs, whatever that is: a runner's own is below normal.
+    expect(seen.priority).toBe(getPriority());
     expect(existsSync(turnsPath({ OTEA_HOME: home }))).toBe(false);
   });
 
