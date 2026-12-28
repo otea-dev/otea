@@ -1,9 +1,10 @@
 // Who may start a heavy task now, by rules that are fixed and can be said in a sentence. Nothing here
 // reads the computer or a clock: the computer, its load and how long each one waited are passed in.
 //
-// A request enters when it fits what the running turns have not reserved AND what is really free. A
-// smaller one passes a big one that does not fit; one that waited STARVED_MS starts to have room kept,
-// so the small ones do not pass it for ever. The card is for one at a time.
+// A request enters when it fits what is left: of each resource, the smaller of what the running turns
+// have not reserved and what is really free. A smaller one passes a big one that does not fit; one that
+// waited STARVED_MS starts to have room kept, so the small ones do not pass it for ever. The card is for
+// one at a time.
 
 // How long a request waits before room is kept for it.
 export const STARVED_MS = 10 * 60_000;
@@ -30,7 +31,7 @@ export type Holder = Need & { used?: Amount };
 // A waiting request. `id` is the order it asked in; `silent`: it stopped looking.
 export type Candidate = Need & { id: number; waitedMs: number; silent?: boolean };
 
-export type Why = 'card' | 'cpu' | 'ram' | 'busy_cpu' | 'busy_ram' | 'mode' | 'kept';
+export type Why = 'card' | 'cpu' | 'ram' | 'mode' | 'kept';
 
 export type Reason = { why: Why; needs?: number; has?: number };
 
@@ -103,16 +104,14 @@ export function needOf(
 }
 
 const shown = (value: number): number => Math.max(0, round(value));
+// Cores are said whole: a measured processor leaves parts of one, which nobody asks for.
+const shownCores = (value: number): number => Math.max(0, Math.floor(value + EPSILON));
 
-// The room left in two accounts, and a request must fit both: what the turns did not reserve of what
+// What is left of each resource: the smaller of two accounts, what the turns did not reserve of what
 // the mode gives them, and what is really free. What the person uses counts only in the second, so it
-// counts inside what is kept for them and is not taken away twice.
-function roomFor(
-  computer: Computer,
-  mode: Mode,
-  running: readonly Holder[],
-  load: Load,
-): { reserved: Amount; real: Amount } {
+// counts inside what is kept for them and is not taken away twice. This is the one number that admits
+// and the one every surface says.
+function roomFor(computer: Computer, mode: Mode, running: readonly Holder[], load: Load): Amount {
   // What each takes: what it reserved, or what it uses when that is more.
   const taken = running.reduce(
     (sum, turn) => ({
@@ -130,36 +129,24 @@ function roomFor(
     }),
     { cpu: 0, ram: 0 },
   );
-  return {
-    reserved: minus(minus(whole(computer), keptFor(computer, mode)), taken),
-    // Cores have no headroom here: a busy processor slows, it breaks nothing, and the tasks run below
-    // normal priority. Memory has one: with none left everything crawls.
-    real: {
-      cpu:
-        load.cpuBusy === undefined
-          ? Number.POSITIVE_INFINITY
-          : computer.cores - load.cpuBusy - coming.cpu,
-      ram:
-        load.ramFreeGb === undefined
-          ? Number.POSITIVE_INFINITY
-          : load.ramFreeGb - headroom(computer).ram - coming.ram,
-    },
-  };
+  const reserved = minus(minus(whole(computer), keptFor(computer, mode)), taken);
+  // Cores have no headroom here: a busy processor slows, it breaks nothing, and the tasks run below
+  // normal priority. Memory has one: with none left everything crawls.
+  const freeCpu =
+    load.cpuBusy === undefined
+      ? Number.POSITIVE_INFINITY
+      : computer.cores - load.cpuBusy - coming.cpu;
+  const freeRam =
+    load.ramFreeGb === undefined
+      ? Number.POSITIVE_INFINITY
+      : load.ramFreeGb - headroom(computer).ram - coming.ram;
+  return { cpu: Math.min(reserved.cpu, freeCpu), ram: Math.min(reserved.ram, freeRam) };
 }
 
-function blocks(
-  need: Need,
-  reserved: Amount,
-  real: Amount,
-  cardTaken: boolean,
-): Reason | undefined {
+function blocks(need: Need, room: Amount, cardTaken: boolean): Reason | undefined {
   if (need.gpu && cardTaken) return { why: 'card' };
-  if (larger(need.cpu, reserved.cpu))
-    return { why: 'cpu', needs: need.cpu, has: shown(reserved.cpu) };
-  if (larger(need.ram, reserved.ram))
-    return { why: 'ram', needs: need.ram, has: shown(reserved.ram) };
-  if (larger(need.cpu, real.cpu)) return { why: 'busy_cpu', needs: need.cpu, has: shown(real.cpu) };
-  if (larger(need.ram, real.ram)) return { why: 'busy_ram', needs: need.ram, has: shown(real.ram) };
+  if (larger(need.cpu, room.cpu)) return { why: 'cpu', needs: need.cpu, has: shownCores(room.cpu) };
+  if (larger(need.ram, room.ram)) return { why: 'ram', needs: need.ram, has: shown(room.ram) };
   return undefined;
 }
 
@@ -178,15 +165,16 @@ export function judge(state: {
     .filter((candidate) => !candidate.silent)
     .sort((a, b) => Number(starved(b)) - Number(starved(a)) || a.id - b.id);
   const limit = minus(whole(computer), keptFor(computer, mode));
-  let { reserved, real } = roomFor(computer, mode, running, load);
+  // What is left now, and what is left once those ahead take their share.
+  const left = roomFor(computer, mode, running, load);
+  let room = left;
   let cardTaken = running.some((turn) => turn.gpu);
   let turns = running.length;
   // What is kept for those that waited long.
   const kept = { cpu: 0, ram: 0, gpu: false };
   const verdicts = new Map<number, Verdict>();
   const take = (need: Need) => {
-    reserved = minus(reserved, need);
-    real = minus(real, need);
+    room = minus(room, need);
     cardTaken ||= need.gpu;
   };
   for (const candidate of order) {
@@ -199,19 +187,17 @@ export function judge(state: {
       });
       continue;
     }
-    const reason = blocks(need, reserved, real, cardTaken);
+    const reason = blocks(need, room, cardTaken);
     if (reason === undefined) {
       verdicts.set(candidate.id, { admitted: true });
       take(need);
       turns++;
       continue;
     }
-    // It would fit but for what is kept: that is what it waits for.
-    const plus = (a: Amount) => ({ cpu: a.cpu + kept.cpu, ram: a.ram + kept.ram });
-    const onlyKept =
-      (kept.cpu > 0 || kept.gpu) &&
-      blocks(need, plus(reserved), plus(real), cardTaken && !kept.gpu) === undefined;
-    verdicts.set(candidate.id, { admitted: false, reason: onlyKept ? { why: 'kept' } : reason });
+    // Said with what is left now, the same for every one that waits. One that fits that waits for
+    // what those ahead of it are about to take, or is kept for them.
+    const said = blocks(need, left, cardTaken && !kept.gpu) ?? { why: 'kept' as const };
+    verdicts.set(candidate.id, { admitted: false, reason: said });
     // Room is kept only while turns run: with none, what holds it back is not Otea's to free, and
     // keeping room would stop everybody. One that waits for the card keeps its place for the card,
     // which its turn in the order gives it, and nothing else: cores kept for it would stay idle
@@ -232,13 +218,9 @@ export function reasonText({ why, needs, has }: Reason): string {
     case 'card':
       return 'another turn has the card';
     case 'cpu':
-      return `it needs ${needs} cores and ${has} are not taken by other turns`;
+      return `it needs ${needs} cores and ${has} can be given now`;
     case 'ram':
-      return `it needs ${needs} GB of memory and ${has} are not taken by other turns`;
-    case 'busy_cpu':
-      return `the computer is busy: it needs ${needs} cores and ${has} are free`;
-    case 'busy_ram':
-      return `the computer is busy: it needs ${needs} GB of memory and ${has} are free to use`;
+      return `it needs ${needs} GB of memory and ${has} GB can be given now`;
     case 'mode':
       return `it needs ${needs} and the person's mode leaves ${has}: it waits until they change the mode`;
     case 'kept':

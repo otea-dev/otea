@@ -85,6 +85,8 @@ export type Ticket = TurnRequest & {
   asked: number;
   waited: number;
   commit?: { key: string; at: number; value: number | undefined };
+  // What its own last look said it waits for.
+  why?: Why;
 };
 
 export type Look =
@@ -240,6 +242,20 @@ function decide(
 const withCommit = (load: Load, commit: number | undefined): Load =>
   commit === undefined ? load : { ...load, ramFreeGb: Math.min(load.ramFreeGb ?? commit, commit) };
 
+// What every one waits for, written for all of them from one look: rows that each wrote for itself,
+// with a load of its own, would say different amounts left of the same resource.
+function tell(db: DatabaseSync, rows: readonly RequestRow[], verdicts: Map<number, Verdict>): void {
+  for (const row of rows) {
+    if (row.state !== 'waiting') continue;
+    const verdict = verdicts.get(row.id);
+    const reason = verdict?.admitted === false ? verdict.reason : undefined;
+    updateWaiting(db, row.id, row.waited, reason?.why ?? null, row.beat, {
+      needs: reason?.needs ?? null,
+      has: reason?.has ?? null,
+    });
+  }
+}
+
 // The row this ticket would have, for a look made before it has one.
 const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   id: Number.MAX_SAFE_INTEGER,
@@ -311,12 +327,14 @@ export async function lookTurn(
   }
 
   const own = verdicts.get(mine?.id ?? Number.MAX_SAFE_INTEGER);
-  // A look that changes nothing takes no lock.
+  // A look that changes nothing takes no lock. It is held to what this one last said, never to what
+  // the row says now: another's look writes that too, and two that judge differently would write it
+  // in turns, each waking the other.
   if (
     mine?.state === 'waiting' &&
     dead.length === 0 &&
     own?.admitted === false &&
-    own.reason.why === mine.reason &&
+    own.reason.why === ticket.why &&
     Math.abs(system.now() - mine.beat) < BEAT_MS
   ) {
     return { kind: 'waiting', ...own.reason };
@@ -351,14 +369,17 @@ export async function lookTurn(
     const live = selectLive(db).map((each) =>
       each.token === ticket.token ? { ...each, waited, beat: now } : each,
     );
-    const verdict = decide(
-      live,
-      ticket.token,
-      now,
-      computer,
-      current.mode,
-      withCommit(load, ticket.commit?.value),
-    ).get(row.id) as Verdict;
+    const judgedNow = (rows: readonly RequestRow[]) =>
+      decide(
+        rows,
+        ticket.token,
+        now,
+        computer,
+        current.mode,
+        withCommit(load, ticket.commit?.value),
+      );
+    const verdicts = judgedNow(live);
+    const verdict = verdicts.get(row.id) as Verdict;
     if (verdict.admitted) {
       const turns = runningKey(live);
       if (!readFor(turns)) {
@@ -369,10 +390,15 @@ export async function lookTurn(
         return { kind: 'unread', key: turns };
       }
       updateStarted(db, row.id, waited, now);
+      // Those still waiting have less left from this moment.
+      const entered = live.map((each) =>
+        each.id === row.id ? { ...each, state: 'running' as const } : each,
+      );
+      tell(db, entered, judgedNow(entered));
       return { kind: 'running' };
     }
-    const { why, needs = null, has = null } = verdict.reason;
-    updateWaiting(db, row.id, waited, why, now, { needs, has });
+    ticket.why = verdict.reason.why;
+    tell(db, live, verdicts);
     return { kind: 'waiting', ...verdict.reason };
   };
   let decided = transaction(db, settle);

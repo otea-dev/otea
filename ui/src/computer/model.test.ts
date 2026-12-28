@@ -95,27 +95,23 @@ describe('the words', () => {
     setLanguage('es');
     const said = (why: Parameters<typeof whyText>[0]['why'], over = {}) =>
       whyText({ ...waiting, why, ...over }, 'present', 'faro');
-    expect(said('card')).toBe('espera la placa, que la está usando faro');
+    // Otea knows who holds the card's turn, not whether it is using the card.
+    expect(said('card')).toBe('espera la placa, que la tiene faro');
     expect(said('cpu', { needs: 4, has: 3 })).toBe('pide 4 núcleos: quedan 3 sin tocar lo tuyo');
     expect(said('cpu', { needs: 4, has: 1 })).toBe('pide 4 núcleos: queda 1 sin tocar lo tuyo');
     expect(said('ram', { needs: 4, has: 2.5 })).toBe('pide 4 GB: quedan 2,5 GB sin tocar lo tuyo');
-    expect(said('busy_cpu', { needs: 4, has: 1 })).toBe(
-      'la computadora está ocupada: pide 4 núcleos y queda 1 libre',
-    );
-    // What is measured free comes in parts of a core: only the whole ones are said.
-    expect(said('busy_cpu', { needs: 4, has: 1.6 })).toBe(
-      'la computadora está ocupada: pide 4 núcleos y queda 1 libre',
-    );
-    expect(said('busy_ram', { needs: 4, has: 1 })).toBe(
-      'falta memoria libre: pide 4 GB y hay 1 GB para usar',
+    expect(whyText({ ...waiting, why: 'cpu', needs: 4, has: 3 }, 'all', null)).toBe(
+      'pide 4 núcleos: quedan 3 libres',
     );
     expect(said('mode', { needs: 12, has: 8, unit: 'ram' })).toBe(
       'pide 12 GB y en este modo los agentes llegan hasta 8 GB: espera a que elijas «Usa todo»',
     );
     expect(said('kept')).toBe('se está guardando lugar para una tarea que espera hace más');
-    expect(said(null)).toBe('acaba de pedir lugar');
+    expect(said(null)).toBe('sin decidir todavía');
     expect(whyText({ ...waiting, why: 'card' }, 'present', null)).toBe(
-      'espera la placa, que está en uso',
+      'espera la placa, que la tiene otra tarea',
     );
+    setLanguage('en');
+    expect(said('card')).toBe('waits for the graphics card, which faro has');
   });
 });

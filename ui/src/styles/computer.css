@@ -419,6 +419,64 @@
   color: var(--ink-3);
 }
 
+/* Forced colours drop backgrounds: the marks keep their own, in the system's colours, each still
+   told from the others by being filled, hollow or small. */
+@media (forced-colors: active) {
+  .pc-dots > i,
+  .pc-folded > i,
+  .pc-folded > i > b,
+  .pc-folded > i > u,
+  .pc-legend li::before,
+  .pc-node {
+    forced-color-adjust: none;
+  }
+  .pc-dots > i {
+    background: GrayText;
+    transform: scale(0.4);
+  }
+  .pc-dots > i[data-dot="agents"] {
+    background: Highlight;
+    box-shadow: none;
+    transform: none;
+  }
+  .pc-dots > i[data-dot="rest"] {
+    background: CanvasText;
+    transform: none;
+  }
+  .pc-dots > i[data-dot="kept"] {
+    background: Canvas;
+    border-color: CanvasText;
+    transform: none;
+  }
+  .pc-folded > i {
+    background: Canvas;
+    outline: 1px solid GrayText;
+  }
+  .pc-folded > i > b {
+    background: CanvasText;
+  }
+  .pc-folded > i > u {
+    background: Highlight;
+  }
+  .pc-legend li[data-key="agents"]::before {
+    background: Highlight;
+  }
+  .pc-legend li[data-key="rest"]::before {
+    background: CanvasText;
+  }
+  .pc-legend li[data-key="limit"]::before {
+    border-top-color: CanvasText;
+  }
+  .pc-node {
+    background: Highlight;
+    box-shadow: none;
+  }
+  .pc-turn[data-waiting] .pc-node {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}
+
 /* The person's Motion choice, and the system's. */
 :root[data-motion="reduced"] .pc-rows,
 :root[data-motion="reduced"] .pc-dots > i,
