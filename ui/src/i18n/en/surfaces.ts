@@ -182,18 +182,13 @@ export const surfaces = {
   'projects.open': 'open project',
   'projects.notServed': 'not served · {command} there opens it',
   'projects.here': 'here',
-  'projects.agents.title': 'Agents',
-  'projects.agents.sub': 'across every project',
   'projects.agents.holding': { one: 'with {count} item', other: 'with {count} items' },
-  'projects.withAgents': {
-    one: 'Not listed here: {count} item with agents, in {projects}.',
-    other: 'Not listed here: {count} items with agents, in {projects}.',
+  'projects.agents.silent': 'quiet',
+  'projects.strangers': {
+    one: '{count} notice from an agent you did not start',
+    other: '{count} notices from agents you did not start',
   },
-  'projects.idle': {
-    one: '{projects} has nothing open.',
-    other: '{projects} have nothing open.',
-  },
-  'projects.nothing': 'Nothing waits for you in any project.',
+  'projects.nothing': 'Nothing is your turn in any project.',
   'projects.unavailable': '{name}: its items could not be read. {reason}',
   'projects.none':
     'No other project is registered on this machine. A project starts in a repo: {command}.',
@@ -620,15 +615,41 @@ export const surfaces = {
   'intake.files': 'Files',
   'projects.title': 'All projects',
   'projects.kicker': 'All projects',
-  'projects.display': 'Your turn, everywhere',
-  'projects.dek':
-    'What is your turn in every project on this machine. {name} is open; a row of another project opens it here.',
-  'projects.dekAlone':
-    'What is your turn in every project on this machine. Only {name} lives here; another project starts with {init} in its repo.',
   'projects.openNow': 'open now',
-  'projects.emptyHere': 'Nothing is your turn here.',
-  'projects.row.asks': '{agent} asks you',
-  'projects.row.review': 'to review',
+  // Your turn over every project (#/projects) and «Projects» (#/projects/list).
+  'all.title': 'Your turn, in every project',
+  'all.dek': '{things} in {projects}.',
+  'all.things': { one: '{count} thing', other: '{count} things' },
+  'all.inProjects': { one: '{count} project', other: '{count} projects' },
+  'all.unread': { one: '{projects} could not be read.', other: '{projects} could not be read.' },
+  'all.mode': 'How to read it',
+  'all.mode.project': 'By project',
+  'all.mode.all': 'All together',
+  'all.manage': 'Projects',
+  'all.here': 'Nothing is your turn here.',
+  'all.quiet': 'Nothing on your turn in {projects}.',
+  // Another project's board nobody works: who starts its workers is its own Your turn's to say.
+  'all.sum.preguntas': { one: '{count} question', other: '{count} questions' },
+  'all.sum.atasco': { one: '{count} stuck', other: '{count} stuck' },
+  'all.sum.revisiones': '{count} to review',
+  'all.sum.propios': { one: '{count} step of yours', other: '{count} steps of yours' },
+  'all.sum.avisos': { one: '{count} notice', other: '{count} notices' },
+  'all.sum.sinagente': {
+    one: '{count} board with no agent',
+    other: '{count} boards with no agent',
+  },
+  'all.sum.oldest': 'the oldest, {ago}',
+  'all.list.title': 'Projects',
+  'all.list.dek': 'How each project on this computer stands and who works in it.',
+  // Items on an agent's turn, whether or not one is there to take them.
+  'all.list.withAgents': {
+    one: '{count} on an agent’s turn',
+    other: '{count} on the agents’ turn',
+  },
+  'all.list.nobody': 'Nobody works here now.',
+  'all.back': 'Back to “Your turn, everywhere”',
+  'all.back.aria': 'Way back to the list of every project',
+  'all.back.close': 'Close the way back',
   'lan.dialogLead': 'Scan it with the phone on the same network. Each code lasts 10 minutes.',
   'lan.dialogLeadTailscale':
     'Scan it with the phone logged in to Tailscale. Each code lasts 10 minutes.',

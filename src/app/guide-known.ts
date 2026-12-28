@@ -173,6 +173,8 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   // A report sent is in no project's records, and «Mis reportes» is the service's list: the desk
   // says it when it has that list or has just sent one.
   report: () => false,
+  // Which views they opened is in no project's records: the desk says it when they open that one.
+  everywhere: () => false,
   // Nothing records that they read one: the desk says it once, on the first item that has one.
   progress: () => false,
 };

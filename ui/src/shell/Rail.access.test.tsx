@@ -5,7 +5,7 @@ import { AppTestProvider } from '../app/context.tsx';
 import { item } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
 import { type Mounted, mount, press, settle } from '../test-dom.tsx';
-import type { CollectionView } from '../types.ts';
+import type { CollectionView, ProjectOverview } from '../types.ts';
 import { Rail } from './Rail.tsx';
 import { testApp } from './test-app.ts';
 
@@ -98,6 +98,40 @@ describe('the rail for a screen reader', () => {
     expect(row('atasco')).toBeNull();
     expect(heard(row('board:Errores'))).toContain('Errores');
     expect(heard(row('board:Errores'))).not.toMatch(/\d \/ \d/);
+  });
+
+  // The number of every project's Te toca leaves out a project that cannot be read: it says so.
+  it('says which project the number of every one leaves out, and marks it', async () => {
+    const project = (id: string, over: Partial<ProjectOverview> = {}): ProjectOverview => ({
+      id,
+      name: id,
+      storage: 'common',
+      current: false,
+      paths: [],
+      waiting: [],
+      asking: [],
+      withAgents: 0,
+      open: 0,
+      ...over,
+    });
+    page = mount(
+      <AppTestProvider
+        value={testApp({
+          route: { view: 'toca' },
+          projects: [
+            project('shop', { current: true }),
+            project('Gone', { unavailable: 'The data is missing' }),
+          ],
+        })}
+      >
+        <Rail />
+      </AppTestProvider>,
+    );
+    await settle();
+    const all = page.root.querySelector('.nrow[data-k="all"]') as HTMLElement;
+    expect(heard(all)).toContain('No se pudo leer Gone.');
+    expect(all.getAttribute('data-tip')).toContain('No se pudo leer Gone.');
+    expect(all.querySelector('.unread-mark')).not.toBeNull();
   });
 
   it('has no control inside another: a row is one button, and its «+» stands beside it', async () => {

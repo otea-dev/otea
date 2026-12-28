@@ -279,12 +279,10 @@ function sortEntries(entries: PendingEntry[]): PendingEntry[] {
   );
 }
 
-function entriesOf(
-  ctx: Context,
-  items: readonly Item[],
-  now: Clock,
-  processes: (pid: number) => boolean = processAlive,
-): PendingEntry[] {
+// The items among `items` that wait for the person, each as `otea pending` says it: what it asks of
+// them and since when. The one reading of it: the projects' overview (server/projects.ts) lists the
+// items by it too.
+export function itemEntriesOf(ctx: Context, items: readonly Item[], now: Clock): PendingEntry[] {
   const entered = selectStateEntries(ctx.db);
   const out: PendingEntry[] = [];
   const nowMs = Date.parse(now());
@@ -349,7 +347,16 @@ function entriesOf(
       });
     }
   }
-  return sortEntries([...out, ...offItemOf(ctx, now, processes)]);
+  return out;
+}
+
+function entriesOf(
+  ctx: Context,
+  items: readonly Item[],
+  now: Clock,
+  processes: (pid: number) => boolean = processAlive,
+): PendingEntry[] {
+  return sortEntries([...itemEntriesOf(ctx, items, now), ...offItemOf(ctx, now, processes)]);
 }
 
 // What Otea says of its own checks beside a delivery that waits for the review (src/app/checks-notes.ts).

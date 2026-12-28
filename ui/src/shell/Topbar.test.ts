@@ -77,8 +77,8 @@ describe('the topbar', () => {
     expect(button.replace(/<!-- -->/g, '')).toMatch(
       /class="pelse"[^>]*>\+3<span class="pelse-w"> en otros</,
     );
-    expect(button).toMatch(/aria-label="[^"]*3 más te esperan en 2 proyectos/);
-    expect(html.replace(button, '')).not.toContain('más te esperan');
+    expect(button).toMatch(/aria-label="[^"]*3 más te tocan en 2 proyectos/);
+    expect(html.replace(button, '')).not.toContain('más te tocan');
     expect(topbar({ projects: [overview({ id: 'hm', current: true })] })).not.toContain(
       'class="pelse"',
     );
@@ -94,7 +94,7 @@ describe('the topbar', () => {
     ];
     const html = topbar({ projects, phone: true });
     expect(html.replace(/<!-- -->/g, '')).toMatch(/class="pelse"[^>]*>\+2</);
-    expect(html).toContain('2 más te esperan en 1 proyecto');
+    expect(html).toContain('2 más te tocan en 1 proyecto');
     expect(
       topbar({ projects: [overview({ id: 'hm', current: true })], phone: true }),
     ).not.toContain('class="pelse"');
@@ -284,9 +284,9 @@ describe('the project menu', () => {
     );
   };
 
-  it('leads with Todos los proyectos and the total waiting', () => {
+  it('leads with Te toca of them all and its total, then the projects', () => {
     const html = menu();
-    expect(html).toContain('Todos los proyectos');
+    expect(html.indexOf('Te toca, en todos')).toBeLessThan(html.indexOf('cómo está cada uno'));
     expect(html).toContain('lo que te toca, en todas partes');
     expect(html).toMatch(/<span class="pw"><i class="dot"><\/i>5<\/span>/);
   });
@@ -294,7 +294,7 @@ describe('the project menu', () => {
   it('ticks the project open now, opens another in this window, keeps an unreadable one inert', () => {
     const html = menu();
     expect(html).toMatch(/class="prow cur"[^>]*aria-current="page"/);
-    expect(html).toContain('3 te esperan');
+    expect(html).toContain('3 te tocan');
     expect(html).toContain('class="tick"');
     expect(html).toContain('<a class="prow" data-i="" href="/p/mirefall/#/">');
     expect(html).not.toContain('_blank');

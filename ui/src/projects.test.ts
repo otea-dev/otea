@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  inboxOf,
   itemHref,
   placeOf,
   projectHref,
@@ -9,6 +8,7 @@ import {
   whereOf,
 } from './projects.ts';
 import type { ProjectOverview, WaitingItem } from './types.ts';
+import { listed, totalWaiting, turnOf } from './views/all/model.ts';
 
 const item = (id: string): WaitingItem => ({
   id,
@@ -48,12 +48,13 @@ describe('what waits that is no item, across projects', () => {
     text: 'Which screen?',
   };
 
-  it('puts a project with only a question in the inbox and counts it', () => {
-    const quiet = project('quiet');
-    const asking = project('tandas', { asking: [asks] });
+  it('lists a project with only a question as waiting and counts it', () => {
+    const turns = [project('quiet'), project('tandas', { asking: [asks] })].map((each) =>
+      turnOf(each, Date.now()),
+    );
 
-    expect(inboxOf([quiet, asking]).groups).toEqual([asking]);
-    expect(inboxOf([quiet, asking]).waiting).toBe(1);
+    expect(listed(turns, []).map((turn) => turn.project.name)).toEqual(['tandas']);
+    expect(totalWaiting(turns)).toBe(1);
   });
 
   it('counts it beside the switcher, with the items', () => {
@@ -79,16 +80,6 @@ describe('the projects inbox', () => {
     project('dotfiles'),
     project('gone', { unavailable: 'The data is missing' }),
   ];
-
-  it('groups what waits for you by project and says what stays out', () => {
-    const inbox = inboxOf(projects);
-    expect(inbox.waiting).toBe(3);
-    expect(inbox.groups.map((group) => group.name)).toEqual(['api', 'web']);
-    expect(inbox.withAgents).toBe(4);
-    expect(inbox.agentProjects).toEqual(['api', 'web']);
-    expect(inbox.idle).toEqual(['dotfiles']);
-    expect(inbox.unavailable.map((group) => group.name)).toEqual(['gone']);
-  });
 
   it('counts what waits outside the project served here', () => {
     expect(waitingElsewhere(projects)).toEqual({ count: 1, projects: 1 });

@@ -116,6 +116,8 @@ describe('the direct connection', () => {
 const projectWith = (id: string, ...statuses: string[]) =>
   ({
     id,
+    waiting: [],
+    asking: [],
     agents: statuses.map((status, i) => ({ name: `a${i}`, status, holding: 1 })),
   }) as never;
 
@@ -698,6 +700,21 @@ describe('sending a comment', () => {
 
   it('comes after the start, never over it', () => {
     expect(report.due(of(true, { assistant: null }))).toBe(false);
+  });
+});
+
+describe('Te toca of every project', () => {
+  const moment = momentOf('everywhere');
+  const project = (id: string, waits: number) =>
+    ({ id, waiting: Array.from({ length: waits }, () => ({})), asking: [] }) as never;
+  const of = (projects: never[], route: { view: 'toca' | 'projects' } = { view: 'toca' }) =>
+    factsOf(testApp({ now: NOW, projects, route }));
+
+  it('is told once two projects have something that waits, not before nor on the list', () => {
+    expect(moment.due(of([project('a', 3), project('b', 0)]))).toBe(false);
+    const two = [project('a', 1), project('b', 1)];
+    expect(moment.due(of(two))).toBe(true);
+    expect(moment.due(of(two, { view: 'projects' }))).toBe(false);
   });
 });
 

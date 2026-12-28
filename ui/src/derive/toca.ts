@@ -1,8 +1,7 @@
-import { isClosed, positionOf, waysOf } from '../../../src/core/board/engine.ts';
-import type { BoardDefinition } from '../../../src/core/board/model.ts';
+import { positionOf } from '../../../src/core/board/engine.ts';
 import { legacyAsks } from '../../../src/core/board/questions.ts';
+import { boardThen } from '../../../src/core/board/then.ts';
 import { isStuck, landingWaitsForPerson, waitsForPerson } from '../../../src/core/waiting.ts';
-import { activeLease } from '../active-lease.ts';
 import type { FeedEvent } from '../activity.ts';
 import { onPublishedBoard } from '../board-studio/home/boards-store.ts';
 import type { Agent } from '../presence.ts';
@@ -51,17 +50,8 @@ export type TocaContext = {
   agents?: readonly Agent[] | null;
 };
 
-// Where a board item's step leads it by default, as the engine reads the item: the lead that
-// holds for it first (Pendientes' own to-dos lead to Hecho, P4-R3-6), else the next step. A state
-// name (done for Hecho); undefined off a step being done.
-export function boardThen(
-  def: BoardDefinition,
-  item: Pick<Item, 'state' | 'fields'>,
-): string | undefined {
-  const at = positionOf(item.state);
-  if (isClosed(at) || at.phase !== 'doing') return undefined;
-  return waysOf(def, at.step, { fields: item.fields })[0];
-}
+// Where a board item's step leads it by default: the server reads it too (all projects' Te toca).
+export { boardThen };
 
 // Closed work stays in Cerrados for a week.
 export const CLOSED_FOR = 7 * 24 * 60 * 60_000;
