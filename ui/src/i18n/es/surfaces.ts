@@ -191,6 +191,7 @@ export const surfaces = {
   'projects.notServed': 'sin servidor · {command} allí lo abre',
   'projects.here': 'aquí',
   'projects.agents.holding': { one: 'con {count} ítem', other: 'con {count} ítems' },
+  'projects.agents.silent': 'sin noticias',
   'projects.nothing': 'Nada te toca en ningún proyecto.',
   'projects.unavailable': '{name}: no se pudieron leer sus ítems. {reason}',
   'projects.none':

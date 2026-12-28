@@ -53,7 +53,12 @@ export function ProjectLine({ project }: { project: ProjectOverview }) {
             <li key={agent.name} data-status={agent.status}>
               <AgentMark name={agent.name} decorative />
               <b>{agent.name}</b>
-              <span className="st">{t(`agent.status.${agent.status}`)}</span>
+              <span className="st">
+                {/* As the stuck row and the switcher say it: without news, nothing more. */}
+                {agent.status === 'silent'
+                  ? t('projects.agents.silent')
+                  : t(`agent.status.${agent.status}`)}
+              </span>
               {agent.holding > 0 ? (
                 <span className="ct">{t('projects.agents.holding', { count: agent.holding })}</span>
               ) : null}
