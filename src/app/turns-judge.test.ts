@@ -242,7 +242,80 @@ describe('who goes next', () => {
   });
 });
 
+describe('a size of ours, when the computer has less', () => {
+  // 16 cores and 32 GB: a large one asks for 8 and 16; 2 GB of what is free stay free.
+  const large = (id: number, over: Partial<Candidate> = {}): Candidate => ({
+    id,
+    ...needOf(computer, { size: 'large' }),
+    waitedMs: 0,
+    ...over,
+  });
+  const given = (verdicts: Map<number, Verdict>, id: number) => {
+    const verdict = verdicts.get(id);
+    return verdict?.admitted ? verdict.given : undefined;
+  };
+  const reason = (verdicts: Map<number, Verdict>, id: number) => {
+    const verdict = verdicts.get(id);
+    return verdict?.admitted === false ? verdict.reason : undefined;
+  };
+
+  it('takes what is really there when no turn runs', () => {
+    const memory = judged([large(1)], { load: { cpuBusy: 0, ramFreeGb: 13 } });
+    expect(given(memory, 1)).toEqual({ cpu: 8, ram: 11 });
+    const cores = judged([large(1)], { load: { cpuBusy: 12.5, ramFreeGb: 32 } });
+    expect(given(cores, 1)).toEqual({ cpu: 3, ram: 16 });
+  });
+
+  it('never takes less than small: it waits for the other programs, and says so', () => {
+    const verdicts = judged([large(1)], { load: { ramFreeGb: 2.5 } });
+    expect(reason(verdicts, 1)).toEqual({ why: 'ram_others', needs: 1, has: 0.5 });
+  });
+
+  it('gives numbers asked for exactly as asked, or waits for the other programs', () => {
+    const exact = large(1, needOf(computer, { ram: 16, cpu: 2 }));
+    const verdicts = judged([exact], { load: { ramFreeGb: 13 } });
+    expect(reason(verdicts, 1)).toEqual({ why: 'ram_others', needs: 16, has: 11 });
+    const cores = judged([large(1, needOf(computer, { cpu: 4 }))], { load: { cpuBusy: 14 } });
+    expect(reason(cores, 1)).toEqual({ why: 'cpu_others', needs: 4, has: 2 });
+  });
+
+  it('shrinks only the first of several, and the others wait behind it and then for it', () => {
+    const load = { ramFreeGb: 13 };
+    const verdicts = judged([large(1), large(2), large(3)], { load });
+    expect(admitted(verdicts)).toEqual([1]);
+    for (const id of [2, 3]) expect(reason(verdicts, id)).toEqual({ why: 'behind' });
+    // Once it runs with what it was given, there is nothing left for the next.
+    const running = [{ cpu: 8, ram: 11, gpu: false, ageMs: 0 }];
+    const next = judged([large(2)], { running, load });
+    expect(reason(next, 2)).toEqual({ why: 'ram', needs: 16, has: 0 });
+  });
+
+  it('waits whole while a turn runs: the turn gives its room back', () => {
+    const running = [{ cpu: 1, ram: 1, gpu: false, used: { cpu: 1, ram: 1 } }];
+    const verdicts = judged([large(1)], { running, load: { ramFreeGb: 13 } });
+    expect(reason(verdicts, 1)).toEqual({ why: 'ram', needs: 16, has: 11 });
+  });
+});
+
 describe('the reason a waiting command is given', () => {
+  it('tells going after one that asked first from room kept for one that waited long', () => {
+    expect(why(judged([ask(1, { cpu: 15 }), ask(2)]), 2)).toBe('behind');
+    const running = [{ cpu: 1, ram: 1, gpu: false }];
+    const long = judged([ask(1, { cpu: 15, waitedMs: STARVED_MS }), ask(2)], { running });
+    expect(why(long, 2)).toBe('kept');
+    expect(reasonText({ why: 'behind' })).toBe('it goes after a task that asked before');
+    expect(reasonText({ why: 'kept' })).toContain('waited longer');
+  });
+
+  it('says when only other programs can free what it needs', () => {
+    expect(reasonText({ why: 'ram_others', needs: 16, has: 11 })).toContain(
+      'other programs to free memory',
+    );
+    expect(reasonText({ why: 'cpu_others', needs: 4, has: 2 })).toContain(
+      'other programs to free the processor',
+    );
+  });
+
   it('says one core as one', () => {
     expect(reasonText({ why: 'cpu', needs: 1, has: 0 })).toContain('needs 1 core and');
     expect(reasonText({ why: 'cpu', needs: 4, has: 1 })).toContain('needs 4 cores and');

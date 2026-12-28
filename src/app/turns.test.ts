@@ -490,6 +490,36 @@ describe('the queue', () => {
   });
 });
 
+describe('a size of ours, when the computer has less', () => {
+  beforeEach(() => {
+    on();
+  });
+
+  it('enters with what is there, and the row says those numbers', async () => {
+    load = { cpuBusy: 0, ramFreeGb: 13 };
+    const estimate = { cpu: 8, ram: 16, least: { cpu: 1, ram: 1 } };
+    const first = await asker(1, estimate);
+    const second = await asker(2, estimate);
+    expect(await first.look()).toBe('running');
+    expect(await second.look()).toBe('waiting: ram');
+    const state = await readTurns(env, first.system);
+    expect(state.working.map(({ cpu, ram }) => ({ cpu, ram }))).toEqual([{ cpu: 8, ram: 11 }]);
+    // The one waiting still says what it asks for.
+    expect(state.waiting.map(({ ram }) => ram)).toEqual([16]);
+  });
+
+  it('keeps numbers asked for exactly, and waits for the other programs', async () => {
+    load = { cpuBusy: 0, ramFreeGb: 13 };
+    const exact = await asker(1, { cpu: 8, ram: 16 });
+    expect(await exact.look()).toBe('waiting: ram_others');
+    load = { cpuBusy: 0, ramFreeGb: 32 };
+    now += 1000;
+    expect(await exact.look()).toBe('running');
+    const state = await readTurns(env, exact.system);
+    expect(state.working.map(({ ram }) => ram)).toEqual([16]);
+  });
+});
+
 describe('what the desk reads', () => {
   it('says who works and who waits, and why, without the dead', async () => {
     on();
