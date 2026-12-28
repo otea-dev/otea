@@ -25,7 +25,7 @@ import {
 } from '../app/turns-command.ts';
 import { systemTurns } from '../app/turns-computer.ts';
 import { againOf } from '../app/turns-hold.ts';
-import { type Need, needOf, reasonText, type Size, tooBig } from '../app/turns-judge.ts';
+import { coresSaid, type Need, needOf, reasonText, type Size, tooBig } from '../app/turns-judge.ts';
 import { onWrites } from '../store/database.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import { openTurns } from '../store/turns.ts';
@@ -113,7 +113,7 @@ async function waitFor(
   opened: { db?: DatabaseSync },
 ): Promise<boolean> {
   const { poke, sleep } = sleeper(stop);
-  const asked = `${need.cpu} cores, ${need.ram} GB${need.gpu ? ', the card' : ''}`;
+  const asked = `${coresSaid(need.cpu)}, ${need.ram} GB${need.gpu ? ', the card' : ''}`;
   let said: string | undefined;
   let unwatch: (() => void) | undefined;
   let failed = 0;

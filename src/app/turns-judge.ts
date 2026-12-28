@@ -222,13 +222,15 @@ export function judge(state: {
   return verdicts;
 }
 
+export const coresSaid = (cores: number): string => `${cores} ${cores === 1 ? 'core' : 'cores'}`;
+
 // The reason in words, for a waiting command.
 export function reasonText({ why, needs, has }: Reason): string {
   switch (why) {
     case 'card':
       return 'another turn has the card';
     case 'cpu':
-      return `it needs ${needs} cores and ${has} can be given now`;
+      return `it needs ${coresSaid(needs as number)} and ${has} can be given now`;
     case 'ram':
       return `it needs ${needs} GB of memory and ${has} GB can be given now`;
     case 'mode':
