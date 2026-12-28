@@ -382,12 +382,15 @@ export async function runChecks(ctx: Context, input: RunInput): Promise<ChecksOu
   // One turn for all this run starts, asked only once something is really about to run (what passed
   // on this commit before is not run again, and needs none).
   let turn: Hold | undefined;
+  // What of the budget went waiting for it.
+  let waitedMs = 0;
   const room = async (): Promise<Hold> => {
     if (turn) return turn;
     if (!input.turns) {
       turn = { kind: 'free' };
       return turn;
     }
+    const asked = Date.now();
     turn = await holdTurn(
       input.env ?? process.env,
       {
@@ -404,10 +407,21 @@ export async function runChecks(ctx: Context, input: RunInput): Promise<ChecksOu
           input.budgetMs === undefined ? TURN_WAIT_MS : Math.max(0, (deadline - Date.now()) / 2),
       },
     );
+    if (turn.kind === 'held' && turn.waited) waitedMs = Date.now() - asked;
     return turn;
   };
   try {
-    return await runLocked(ctx, input, accepted, runnable, manual, started, deadline, room);
+    return await runLocked(
+      ctx,
+      input,
+      accepted,
+      runnable,
+      manual,
+      started,
+      deadline,
+      room,
+      () => waitedMs,
+    );
   } finally {
     if (turn?.kind === 'held') turn.release();
     clearInterval(beat);
@@ -427,6 +441,7 @@ async function runLocked(
   started: number,
   deadline: number,
   room: () => Promise<Hold>,
+  waitedMs: () => number,
 ): Promise<ChecksOutcome> {
   const { id, tree, tip } = input;
   const { env, secrets } = checkEnv(input.env ?? process.env, accepted.config.env);
@@ -435,7 +450,6 @@ async function runLocked(
     env: turn.token === undefined ? env : { ...env, OTEA_TURN: turn.token },
     ...(turn.kind === 'held' ? { low: true } : {}),
   });
-  const waitedFor = (turn: Hold) => turn.kind === 'held' && turn.waited;
   const before = passedBefore(ctx, id, tip, accepted.hash);
   const results: CheckResult[] = [];
   const edits = editsOf(accepted.config, input.changedFiles, input.scriptsChanged, input.scripts);
@@ -462,7 +476,7 @@ async function runLocked(
     if (turn.kind === 'waiting') return queued(run, results, input, runnable, turn.why);
     const left = deadline - Date.now();
     if (left < MIN_START_MS)
-      return pause(run, results, input, started, runnable, undefined, waitedFor(turn));
+      return pause(run, results, input, started, runnable, undefined, waitedMs());
     writeFileSync(marked, 'started\n');
     const ran = await runTree(setup, [], {
       cwd: tree,
@@ -471,7 +485,7 @@ async function runLocked(
       timeoutMs: Math.min(SETUP_MS, left),
     });
     if (ran.timedOut && deadline - Date.now() <= 0)
-      return pause(run, results, input, started, runnable, undefined, waitedFor(turn));
+      return pause(run, results, input, started, runnable, undefined, waitedMs());
     if (ran.code !== 0 || ran.timedOut || !ran.started) {
       const why = redact(ran.output, secrets).split('\n').slice(-12).join('\n');
       return failed(
@@ -496,7 +510,7 @@ async function runLocked(
     if (turn.kind === 'waiting') return queued(run, results, input, runnable, turn.why);
     const left = deadline - Date.now();
     if (left < MIN_START_MS)
-      return pause(run, results, input, started, runnable, undefined, waitedFor(turn));
+      return pause(run, results, input, started, runnable, undefined, waitedMs());
     const limit = check.timeout ?? 600_000;
     const ran = await runTree(check.run, [], {
       cwd: tree,
@@ -506,7 +520,7 @@ async function runLocked(
     });
     // Cut by the budget, not by its own limit: no verdict, nothing recorded, and the run pauses.
     if (ran.timedOut && left < limit)
-      return pause(run, results, input, started, runnable, check, waitedFor(turn));
+      return pause(run, results, input, started, runnable, check, waitedMs());
     results.push(resultOf(check, ran, secrets));
     // Recorded as it ends, before the next begins.
     save(ctx, run, results);
@@ -549,15 +563,19 @@ function pause(
   started: number,
   runnable: readonly Check[],
   cut?: Check,
-  // Part of the time went waiting for a turn of the computer.
-  waited = false,
+  // What of the time went waiting for a turn of the computer.
+  waitedMs = 0,
 ): ChecksOutcome {
   const done = results.filter(passes).map(({ name }) => name);
   const left = runnable.filter(({ name }) => !done.includes(name)).map(({ name }) => name);
   const spent = Date.now() - started;
+  // What the checks had of the budget: not what went waiting.
+  const had = (input.budgetMs ?? spent) - waitedMs;
   const text = [
     `Not handed in yet: this command stopped after ${longer(spent)}, before the time limit of whatever runs it, and it is no failure.`,
-    waited ? 'Part of that time went waiting for a turn on this computer.' : '',
+    waitedMs > 0
+      ? `Part of that time went waiting for a turn on this computer: the checks had ${longer(had)}.`
+      : '',
     cut === undefined
       ? ''
       : `${cut.name} (${cut.run}) was still running and was stopped: it has no result yet.`,
@@ -565,7 +583,7 @@ function pause(
       ? `Passed on ${input.tip.slice(0, 7)} and kept: ${done.join(', ')}.`
       : 'Nothing has passed yet on this commit.',
     `Left: ${left.join(', ')}.`,
-    `Run the same command again: it goes on from there and pays nothing twice. If one check takes longer than ${longer(input.budgetMs ?? spent)}, run the same command again in the foreground with a longer --budget than that check needs, as long as your environment lets a command run; if it lets none that long, ask the person with otea ask.`,
+    `Run the same command again: it goes on from there and pays nothing twice. If one check takes longer than ${longer(had)}, run the same command again in the foreground with a longer --budget than that check needs, as long as your environment lets a command run; if it lets none that long, ask the person with otea ask.`,
   ]
     .filter((line) => line !== '')
     .join('\n');
