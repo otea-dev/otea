@@ -4,6 +4,7 @@ import { boardReview as enBoardReview } from './en/board-review.ts';
 import { boardStudio as enBoardStudio } from './en/board-studio.ts';
 import { catalog as enCatalog } from './en/catalog.ts';
 import { common as enCommon } from './en/common.ts';
+import { computer as enComputer } from './en/computer.ts';
 import { detail as enDetail } from './en/detail.ts';
 import { guide as enGuide } from './en/guide.ts';
 import { hablar as enHablar } from './en/hablar.ts';
@@ -27,6 +28,7 @@ import { boardReview as esBoardReview } from './es/board-review.ts';
 import { boardStudio as esBoardStudio } from './es/board-studio.ts';
 import { catalog as esCatalog } from './es/catalog.ts';
 import { common as esCommon } from './es/common.ts';
+import { computer as esComputer } from './es/computer.ts';
 import { detail as esDetail } from './es/detail.ts';
 import { guide as esGuide } from './es/guide.ts';
 import { hablar as esHablar } from './es/hablar.ts';
@@ -71,6 +73,7 @@ const AREAS = {
   voice: [enVoice, esVoice],
   link: [enLink, esLink],
   live: [enLive, esLive],
+  computer: [enComputer, esComputer],
 } as const;
 
 describe('i18n areas', () => {

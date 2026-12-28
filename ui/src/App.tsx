@@ -20,6 +20,7 @@ import { ProjectSettings } from './components/ProjectSettings.tsx';
 import { ProjectsInbox } from './components/ProjectsInbox.tsx';
 import { SignedOutGate } from './components/SignedOut.tsx';
 import { Triage } from './components/Triage.tsx';
+import { ComputerPage } from './computer/ComputerPage.tsx';
 import { GuideHost } from './guide/GuideHost.tsx';
 import { GuidePage } from './guide/GuidePage.tsx';
 import { useAttention, useRoute } from './hooks.ts';
@@ -126,6 +127,8 @@ function View({ route }: { route: Route }): ReactNode {
       return <PreferencesView />;
     case 'guide':
       return <GuidePage />;
+    case 'computer':
+      return <ComputerPage />;
     case 'hablar':
       return <HablarView turn={route.turn} bandeja={route.bandeja} topic={route.topic} />;
     case 'studio':

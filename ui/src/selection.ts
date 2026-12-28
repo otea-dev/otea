@@ -1,5 +1,6 @@
 // Routes live in the hash (SPEC §6.2): `#/` Te toca, `#/atasco`, `#/b/<board>` a board, `#/triage`,
-// `#/projects`, `#/settings`, `#/performance`, `#/preferences`, `#/hablar[/<turn>|/t<topic>]`, `#/lan` (the pairing dialog over Te toca; `#/settings/lan` over Configuración), `#/studio[/...]` (see
+// `#/projects`, `#/settings`, `#/performance`, `#/preferences`, `#/computer` (the turns for the
+// computer), `#/hablar[/<turn>|/t<topic>]`, `#/lan` (the pairing dialog over Te toca; `#/settings/lan` over Configuración), `#/studio[/...]` (see
 // StudioPage), `#/modules[/<name>]` and `#/brief/<id>,<id>`. An open item appends
 // `/i/<id>` to Te toca, Atasco, a board and Triage (`#/b/Errores/i/ERR-214`; `#/i/ERR-214` on
 // Te toca; `#/triage/i/ERR-214` over the pass, which goes on as it was once it closes). A
@@ -14,6 +15,7 @@ export type ViewRoute =
   | { view: 'performance' }
   | { view: 'preferences' }
   | { view: 'guide' }
+  | { view: 'computer' }
   | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string }
   | { view: 'lan'; over?: 'settings' }
   | { view: 'studio'; page: StudioPage }
@@ -36,6 +38,7 @@ const SETTINGS = '/settings';
 const PERFORMANCE = '/performance';
 const PREFERENCES = '/preferences';
 const GUIDE = '/guide';
+const COMPUTER = '/computer';
 const HABLAR = '/hablar';
 
 // LAN access: the pairing code for a phone and the paired devices.
@@ -55,6 +58,9 @@ export const PREFERENCES_HASH = `#${PREFERENCES}`;
 
 // The on-screen guide's page, reached from Preferences: every moment it tells, in the order they come.
 export const GUIDE_HASH = `#${GUIDE}`;
+
+// «Tu computadora»: who works, who waits for room, and what the agents use of the computer.
+export const COMPUTER_HASH = `#${COMPUTER}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
 // that began it) or at a Bandeja note (B-3).
@@ -114,6 +120,7 @@ export function routeFromHash(hash: string): Route {
   if (path === PERFORMANCE) return { view: 'performance' };
   if (path === PREFERENCES) return { view: 'preferences' };
   if (path === GUIDE) return { view: 'guide' };
+  if (path === COMPUTER) return { view: 'computer' };
   if (path === HABLAR || path.startsWith(`${HABLAR}/`)) {
     const at = decode(path.slice(HABLAR.length + 1));
     if (!at) return { view: 'hablar' };
@@ -180,6 +187,8 @@ export function hashOf(route: Route): string {
       return PREFERENCES_HASH;
     case 'guide':
       return GUIDE_HASH;
+    case 'computer':
+      return COMPUTER_HASH;
     case 'hablar':
       return hablarHash(route);
     case 'lan':

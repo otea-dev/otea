@@ -40,6 +40,7 @@ export function tabOn(route: Route): Tab | null {
     case 'hablar':
       return 'hablar';
     case 'board':
+    case 'computer':
       return 'panel';
     default:
       return null;
