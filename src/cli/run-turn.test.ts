@@ -15,6 +15,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { processAlive } from '../app/presence.ts';
+import { openProject } from '../app/project.ts';
 import { setTurns, turnsPath } from '../app/turns.ts';
 import { until } from './testing.ts';
 
@@ -288,6 +289,17 @@ describe('with the switch on', () => {
     expect(seen.turn).toMatch(/^[0-9a-f]{24}$/);
     expect(seen.priority).toBeGreaterThan(0);
     expect(rows()).toMatchObject([{ state: 'ended', program: 'node', cpu: 2, ram: 4, gpu: 0 }]);
+  });
+
+  // A project kept in its folder is in no list of the computer's, and the person still reads which
+  // one a turn is of.
+  it('says the project of a command run in a folder that keeps its own', async () => {
+    expect((await otea(['init', '--local', '--template', 'none']).ended).code).toBe(0);
+    await otea(['run', '--', node, '-e', '']).ended;
+    const project = openProject(dir, { OTEA_HOME: home });
+    const { id } = project.identity;
+    project.db.close();
+    expect(rows()).toMatchObject([{ project: id }]);
   });
 
   it('keeps the program and the label, and nothing of the arguments', async () => {
