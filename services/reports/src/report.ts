@@ -1,0 +1,187 @@
+// What a client may send. Anything else is refused.
+
+import { Refusal } from './answer.ts';
+
+export const KINDS = ['bug', 'suggestion', 'comment'] as const;
+export type Kind = (typeof KINDS)[number];
+
+// The pictures are what costs CPU, about 6 ms a MiB where a request of the free plan has 10
+// (README, «Cost and limits»): the client sends them small.
+export const LIMITS = {
+  body: 2.5 * 1024 * 1024,
+  text: 8000,
+  pictures: 3,
+  pictureBytes: 1024 * 1024,
+  allPicturesBytes: 1.5 * 1024 * 1024,
+  errors: 10,
+  errorText: 500,
+  marks: 20,
+  markText: 500,
+} as const;
+
+export interface InternalData {
+  version?: string;
+  system?: string;
+  window?: string;
+  page?: string;
+  errors?: string[];
+}
+
+// The note of one mark drawn on a picture, as the number drawn there.
+export interface Mark {
+  number: number;
+  text: string;
+}
+
+export interface Picture {
+  base64: string;
+  extension: 'png' | 'jpg' | 'webp';
+  marks: Mark[];
+}
+
+export interface Report {
+  kind: Kind;
+  text: string;
+  pictures: Picture[];
+  data: InternalData | undefined;
+}
+
+const bad = (code = 'bad_request') => new Refusal(400, code);
+
+// Reads the body and stops as soon as it is over the limit, whatever its headers say.
+export async function readBody(request: Request, limit: number): Promise<string> {
+  if (Number(request.headers.get('content-length') ?? 0) > limit) {
+    throw new Refusal(413, 'too_large');
+  }
+  if (!request.body) return '';
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      throw new Refusal(413, 'too_large');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+// Line ends are one kind, and control characters and the marks that reorder text are dropped:
+// what is shown is what was written.
+export function cleanText(text: string): string {
+  return (
+    text
+      .toWellFormed()
+      .replace(/\r\n?|[\u2028\u2029]/g, '\n')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is taken out
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '')
+  );
+}
+
+function record(value: unknown, keys: string[]): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw bad();
+  if (Object.keys(value).some((key) => !keys.includes(key))) throw bad('unknown_field');
+  return value as Record<string, unknown>;
+}
+
+function short(value: unknown, max: number): string {
+  if (typeof value !== 'string' || value.length > max) throw bad();
+  return cleanText(value);
+}
+
+function internalData(value: unknown): InternalData {
+  const given = record(value, ['version', 'system', 'window', 'page', 'errors']);
+  const data: InternalData = {};
+  if (given.version !== undefined) {
+    const version = short(given.version, 40);
+    if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.]{1,20})?$/.test(version)) throw bad();
+    data.version = version;
+  }
+  for (const [key, max] of [
+    ['system', 80],
+    ['window', 40],
+    ['page', 120],
+  ] as const) {
+    if (given[key] !== undefined) data[key] = short(given[key], max).replace(/\s+/g, ' ');
+  }
+  if (given.errors !== undefined) {
+    if (!Array.isArray(given.errors) || given.errors.length > LIMITS.errors) throw bad();
+    data.errors = given.errors.map((each) => short(each, LIMITS.errorText));
+  }
+  return data;
+}
+
+function mark(given: unknown): Mark {
+  const { number, text } = record(given, ['number', 'text']);
+  if (typeof number !== 'number' || !Number.isInteger(number) || number < 1 || number > 99) {
+    throw bad();
+  }
+  // One line each, so a note cannot pass for the note of another number.
+  const note = short(text, LIMITS.markText).replace(/\s+/g, ' ').trim();
+  if (!note) throw bad();
+  return { number, text: note };
+}
+
+// The bytes say what a picture is; no declared type is asked for.
+function picture(given: unknown): Picture & { bytes: number } {
+  const { data: value, marks = [] } = record(given, ['data', 'marks']);
+  if (!Array.isArray(marks) || marks.length > LIMITS.marks) throw bad();
+  const notes = marks.map(mark);
+  if (typeof value !== 'string') throw bad('bad_picture');
+  if (value.length > Math.ceil(LIMITS.pictureBytes / 3) * 4) throw new Refusal(413, 'too_large');
+  if (value.length % 4 !== 0) throw bad('bad_picture');
+  const bytes = (value.length / 4) * 3 - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
+  if (bytes > LIMITS.pictureBytes) throw new Refusal(413, 'too_large');
+  // Decoding is how the characters are checked: a regular expression over megabytes costs more CPU
+  // than a request has. It passes over spaces, which then do not add up to the length.
+  let head: string;
+  try {
+    head = atob(value);
+  } catch {
+    throw bad('bad_picture');
+  }
+  if (head.length !== bytes) throw bad('bad_picture');
+  const extension = head.startsWith('\x89PNG\r\n\x1a\n')
+    ? 'png'
+    : head.startsWith('\xff\xd8\xff')
+      ? 'jpg'
+      : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'
+        ? 'webp'
+        : undefined;
+  if (!extension) throw bad('bad_picture');
+  return { base64: value, extension, marks: notes, bytes };
+}
+
+export function parseReport(body: string): Report {
+  let given: unknown;
+  try {
+    given = JSON.parse(body);
+  } catch {
+    throw bad();
+  }
+  const fields = record(given, ['kind', 'text', 'pictures', 'data']);
+  const kind = KINDS.find((each) => each === fields.kind);
+  if (!kind) throw bad();
+  const text = short(fields.text, LIMITS.text).trim();
+  if (!text) throw bad();
+  const list = fields.pictures ?? [];
+  if (!Array.isArray(list)) throw bad();
+  if (list.length > LIMITS.pictures) throw new Refusal(413, 'too_large');
+  const pictures = list.map(picture);
+  if (pictures.reduce((sum, each) => sum + each.bytes, 0) > LIMITS.allPicturesBytes) {
+    throw new Refusal(413, 'too_large');
+  }
+  // Internal data goes with an error only.
+  if (fields.data !== undefined && kind !== 'bug') throw bad('unknown_field');
+  const data = fields.data === undefined ? undefined : internalData(fields.data);
+  return {
+    kind,
+    text,
+    pictures: pictures.map(({ bytes, ...kept }) => kept),
+    data,
+  };
+}
