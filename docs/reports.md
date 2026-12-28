@@ -59,7 +59,7 @@ The kept comment needs a message: pictures with no words stay only while the pag
 
 ## My reports and the notice
 
-Once you have sent something, the window offers **My reports**: your own reports, each with its first line and how it stands: **Received**, **In progress**, **Done** (with the version, when it is known) or **Will not be done**. If they cannot be read, Otea shows how they stood the last time and says when.
+Once you have sent something, the window offers **My reports**: your own reports, each with its first line and how it stands: **Received**, **In progress** (with the version it is meant for, when there is one), **Done** (with the version, when it is known) or **Will not be done**. When the author wrote you an answer, such as why something will not be done, it stands under it. If they cannot be read, Otea shows how they stood the last time and says when.
 
 When the version you run brings something you reported, Otea says **This version includes something you reported** on Your turn and on the assistant's view (after an update, as a notice elsewhere). It is said once for a version, and only for reports closed as done in that version or an earlier one. It is in no count or badge.
 

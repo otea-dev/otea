@@ -59,8 +59,9 @@ export type InvitationResult =
   | { outcome: 'mistyped' | 'refused' | 'offline' | 'unavailable' }
   | { outcome: 'too_many' | 'service'; retryAfter?: number };
 
-// How a report the person sent stands, as the service reads it from its issue. `version` comes with
-// `done` only, and not always.
+// How a report the person sent stands, as the service reads it from its issue. `version`
+// comes with `done` (where it is) or `in_progress` (where it is meant to be), and not always. `reply`:
+// what the author wrote for the person, such as why it will not be done.
 export const REPORT_STANDINGS = ['received', 'in_progress', 'done', 'not_planned'] as const;
 export type ReportStanding = (typeof REPORT_STANDINGS)[number];
 export type MyReport = {
@@ -68,6 +69,7 @@ export type MyReport = {
   title: string;
   state: ReportStanding;
   version?: string | undefined;
+  reply?: string | undefined;
 };
 
 // «Mis reportes». `ok`: as the service says it now. `offline` and `service`: it could not be read,

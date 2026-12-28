@@ -87,6 +87,8 @@ export interface IssueState {
   stateReason: string | null;
   milestone: { title: string } | null;
   labels: { nodes: { name: string }[] };
+  // The last ones, oldest first.
+  comments: { nodes: { body: string }[] };
 }
 
 export class GitHub {
@@ -227,7 +229,8 @@ export class GitHub {
         (number) =>
           `i${number}: issue(number: ${Math.trunc(number)}) ` +
           `{ number state ${reason} ` +
-          'milestone { title } labels(first: 30) { nodes { name } } }',
+          'milestone { title } labels(first: 30) { nodes { name } } ' +
+          'comments(last: 20) { nodes { body } } }',
       )
       .join(' ');
     const response = await this.call(
