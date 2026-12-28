@@ -49,7 +49,9 @@ describe('what waits that is no item, across projects', () => {
   };
 
   it('lists a project with only a question as waiting and counts it', () => {
-    const turns = [project('quiet'), project('tandas', { asking: [asks] })].map(turnOf);
+    const turns = [project('quiet'), project('tandas', { asking: [asks] })].map((each) =>
+      turnOf(each, Date.now()),
+    );
 
     expect(listed(turns, []).map((turn) => turn.project.name)).toEqual(['tandas']);
     expect(totalWaiting(turns)).toBe(1);

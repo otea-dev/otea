@@ -1,12 +1,13 @@
 import type { AskedEntry } from '../../../../src/server/projects.ts';
+import { type TocaContext, tocaSection } from '../../derive/toca.ts';
 import type { PendingEntry } from '../../pending.ts';
 import { rowKeyOf } from '../../pending.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { byPriority } from '../board/matrix.ts';
 
 // Te toca of every project (#/projects): each project's waiting work, as the server read it
-// (src/server/projects.ts, the same rules as `otea pending`), in the sections of Te toca. Nothing
-// here judges what waits: it only places it and orders it.
+// (src/server/projects.ts, the same rules as `otea pending`), each row in the section that
+// project's own Te toca puts it (derive/toca.ts). Nothing here judges what waits.
 
 export const ALL_SECTIONS = [
   'preguntas',
@@ -36,12 +37,24 @@ export type ProjectTurn = {
   oldest: string | null;
 };
 
-const ITEM_SECTION: Record<NonNullable<WaitingItem['waitsAs']>, AllSection> = {
-  question: 'preguntas',
-  stuck: 'atasco',
-  review: 'revisiones',
-  step: 'propios',
-};
+// What Te toca reads a row with, over one project's own items.
+export function contextOf(project: ProjectOverview, now: number): TocaContext {
+  return {
+    now,
+    feed: project.waiting.flatMap((item) => item.moves ?? []),
+    types: (item) => (item as WaitingItem).typeView,
+    onBoard: (item) => !!(item as WaitingItem).onBoard,
+    leadsTo: (item) => (item as WaitingItem).leadsTo,
+    find: (id) => project.waiting.find((item) => item.id === id),
+    agents: null,
+  };
+}
+
+// The section of that project's Te toca: one of yours, since only what waits for you is here.
+function sectionOf(item: WaitingItem, ctx: TocaContext): AllSection {
+  const section = tocaSection(item, ctx);
+  return ALL_SECTIONS.find((each) => each === section) ?? 'revisiones';
+}
 
 // What is no item, in the section of Te toca that holds it: the questions that are no item stand
 // with the questions, an agent's report and a board nobody works under their own headings.
@@ -65,13 +78,14 @@ export function inSection(rows: readonly AllRow[], section: AllSection): AllRow[
   );
 }
 
-export function rowsOf(project: ProjectOverview): AllRow[] {
+export function rowsOf(project: ProjectOverview, now: number): AllRow[] {
   if (project.unavailable !== undefined) return [];
   const keyOf = (own: string) => (project.current ? own : `${project.id}:${own}`);
+  const ctx = contextOf(project, now);
   const items: AllRow[] = project.waiting.map((item) => ({
     key: keyOf(item.id),
     project,
-    section: ITEM_SECTION[item.waitsAs ?? 'review'],
+    section: sectionOf(item, ctx),
     since: item.since ?? item.enteredAt ?? item.updatedAt,
     item,
   }));
@@ -85,8 +99,8 @@ export function rowsOf(project: ProjectOverview): AllRow[] {
   return [...items, ...off];
 }
 
-export function turnOf(project: ProjectOverview): ProjectTurn {
-  const rows = rowsOf(project);
+export function turnOf(project: ProjectOverview, now: number): ProjectTurn {
+  const rows = rowsOf(project, now);
   const sections = ALL_SECTIONS.map((section) => ({
     section,
     rows: inSection(rows, section),

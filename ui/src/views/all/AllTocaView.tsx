@@ -12,7 +12,7 @@ import { type App, useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
 import { projectPage } from '../../base.ts';
 import { AskedText, closedNote } from '../../components/Asked.tsx';
-import type { TocaContext, TocaSection } from '../../derive/toca.ts';
+import type { TocaSection } from '../../derive/toca.ts';
 import { agoText, waitedText } from '../../derive/when.ts';
 import { useBeat, useThrottled } from '../../hooks.ts';
 import { listOf, type PlainKey, t } from '../../i18n/i18n.ts';
@@ -32,6 +32,7 @@ import {
   ALL_SECTIONS,
   type AllRow,
   type AllSection,
+  contextOf,
   inSection,
   listed,
   type ProjectTurn,
@@ -111,19 +112,6 @@ const tagOf = (name: string): ReactNode => (
     <span className="pid">{name}</span>
   </span>
 );
-
-// What Te toca reads a row with, over one project's own items.
-function contextOf(project: ProjectOverview, now: number): TocaContext {
-  return {
-    now,
-    feed: project.waiting.flatMap((item) => item.moves ?? []),
-    types: (item) => (item as WaitingItem).typeView,
-    onBoard: (item) => !!(item as WaitingItem).onBoard,
-    leadsTo: (item) => (item as WaitingItem).leadsTo,
-    find: (id) => project.waiting.find((item) => item.id === id),
-    agents: null,
-  };
-}
 
 // What waits in another project that is no item: the words Te toca says it with. It is answered in
 // its project.
@@ -378,7 +366,7 @@ export function AllTocaView() {
   const app = useApp();
   const [prefs, setPrefs] = useState(readPrefs);
   const [place] = useState(() => takePlace());
-  const turns = (app.projects ?? []).map(turnOf);
+  const turns = (app.projects ?? []).map((project) => turnOf(project, app.now));
   // The order you came in with stays while you look.
   const order = useRef<string[]>(place?.order ?? []);
   const shown = listed(turns, order.current);

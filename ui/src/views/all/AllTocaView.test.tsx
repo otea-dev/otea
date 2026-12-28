@@ -17,7 +17,16 @@ const waiting = (
   since: string,
   over: Partial<WaitingItem> = {},
 ): WaitingItem => ({
-  ...item({ id, title: `Title of ${id}`, turn: waitsAs === 'stuck' ? 'agent' : 'human' }),
+  ...item({
+    id,
+    title: `Title of ${id}`,
+    turn: waitsAs === 'stuck' ? 'agent' : 'human',
+    // As a board names them: a step handed in for review, or one of your own being done.
+    state: waitsAs === 'review' ? 'do__review' : 'do',
+  }),
+  ...(waitsAs === 'question'
+    ? { asks: { question: 1, by: 'quill', text: 'Which one?', at: since } }
+    : {}),
   waitsAs,
   since,
   onBoard: true,
@@ -54,11 +63,12 @@ describe('the order and number of the projects', () => {
   });
   const blog = project('blog');
   const gone = project('gone', { unavailable: 'no data' });
-  const turns = [shop, game, blog, gone].map(turnOf);
+  const turnsOf = (all: ProjectOverview[]) => all.map((each) => turnOf(each, NOW));
+  const turns = turnsOf([shop, game, blog, gone]);
 
   it('counts what Te toca counts and orders its sections as it does', () => {
     expect(totalWaiting(turns)).toBe(4);
-    expect(turnOf(game).sections.map((s) => [s.section, s.rows.length])).toEqual([
+    expect(turnOf(game, NOW).sections.map((s) => [s.section, s.rows.length])).toEqual([
       ['preguntas', 2],
       ['revisiones', 1],
     ]);
@@ -70,7 +80,7 @@ describe('the order and number of the projects', () => {
   // With no `otea ask`, the project's Te toca still reads a handoff that ends in «?» as a question.
   it('puts a row in the section that project’s Te toca puts it', () => {
     const asked = waiting('PED-3', 'review', ago(5), {
-      moves: [moved('PED-3', 'verify', agent('quill'), { reason: '¿Lo publico?' })],
+      moves: [moved('PED-3', 'do__review', agent('quill'), { reason: '¿Lo publico?' })],
     } as Partial<WaitingItem>);
     const turn = turnOf(project('shop', { waiting: [asked] }), NOW);
     expect(turn.sections.map((each) => each.section)).toEqual(['preguntas']);
@@ -84,7 +94,7 @@ describe('the order and number of the projects', () => {
     const after = [shop, project('game', { waiting: [waiting('PED-1', 'review', ago(5))] }), blog];
     expect(
       listed(
-        after.map(turnOf),
+        turnsOf(after),
         shown.map((t) => t.project.id),
       ).map((t) => t.project.id),
     ).toEqual(['game', 'shop']);
