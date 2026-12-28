@@ -236,6 +236,22 @@ export function wireUpdate(ipc: Ipc, desk: UpdateDesk): void {
   });
 }
 
+// What a report's capture reaches (`oteaDesktopCapture`).
+export type CaptureDesk = {
+  fromServerPage(url: string | undefined): boolean;
+  // A PNG of what Otea's own window shows, or null when there is nothing to draw (a hidden window).
+  captureWindow(): Promise<Uint8Array | null>;
+};
+
+// One call with no argument: the page chooses no screen, window or region.
+export function wireCapture(ipc: Ipc, desk: CaptureDesk): void {
+  ipc.handle('report:capture', (event, arg) => {
+    if (!desk.fromServerPage(event.senderFrame?.url)) throw new Error('not the desk');
+    if (arg !== undefined) throw new Error('no argument is expected');
+    return desk.captureWindow();
+  });
+}
+
 // The desk's project calls: adding one through the system's chooser, and forgetting what the app
 // remembers of one that was deleted. The page of the project's own server only; the add takes no
 // argument, and a folder to forget counts only when it is one of the recent roots (recentRoot).

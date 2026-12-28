@@ -251,6 +251,7 @@ import { addPath, forgetPath, installGitHooks, projectOverviews, relinkPath } fr
 import { projectsApi, removalApi } from './projects-api.ts';
 import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } from './push.ts';
 import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
+import { reportsApi } from './reports-api.ts';
 import { roundSame } from './round-same.ts';
 import {
   type Client,
@@ -619,6 +620,10 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
   return (
     new Hono<OteaEnv>()
       .route('/', faultsApi(doors.env, auth, doors.uiDir))
+      .route(
+        '/',
+        reportsApi(doors.env, auth, () => doors.changed()),
+      )
       .get('/session', (c) => {
         auth.renew(c);
         return c.json({

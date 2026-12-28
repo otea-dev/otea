@@ -1,0 +1,286 @@
+// A stand-in for the reports service over HTTP, judging what arrives with the service's own reading,
+// and Otea's server between it and the pages. Nothing leaves this computer.
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer as createHttp, type IncomingMessage } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LIMITS, parseReport } from '../../services/reports/src/report.ts';
+import { pairDevice } from '../app/devices.ts';
+import { memoryMachine } from '../app/machine.ts';
+import { DRAFT_FILE, INVITATION_FILE } from '../app/reports.ts';
+import { REPORT_LIMITS } from '../core/reports.ts';
+import { createServer, type OteaServer } from './server.ts';
+import { anonymous, LOCAL_HOST, memoryProject, request, SESSION_COOKIE, TOKEN } from './testing.ts';
+
+const CODE = 'ABCD1234EFGH5678JKMN9PQRSTVW';
+
+type Seen = { path: string; key: string | undefined; authorization: string; body: string };
+type Say = { status: number; body?: unknown; headers?: Record<string, string> };
+
+const seen: Seen[] = [];
+let next: Say | 'drop' | undefined;
+
+const read = async (incoming: IncomingMessage) => {
+  let text = '';
+  for await (const chunk of incoming) text += chunk;
+  return text;
+};
+
+const service = createHttp(async (incoming, response) => {
+  const body = await read(incoming);
+  const path = incoming.url ?? '';
+  seen.push({
+    path,
+    key: incoming.headers['idempotency-key'] as string | undefined,
+    authorization: incoming.headers.authorization ?? '',
+    body,
+  });
+  if (next === 'drop') {
+    next = undefined;
+    incoming.socket.destroy();
+    return;
+  }
+  let say = next;
+  next = undefined;
+  if (!say) {
+    if (path === '/v1/invitation') say = { status: 200, body: { active: true, name: 'Ana' } };
+    else {
+      parseReport(body);
+      say = { status: 201, body: { number: 12 } };
+    }
+  }
+  response.writeHead(say.status, { 'content-type': 'application/json', ...say.headers });
+  response.end(JSON.stringify(say.body ?? {}));
+});
+
+const home = mkdtempSync(join(tmpdir(), 'otea-reports-'));
+const env: Record<string, string> = { OTEA_HOME: home };
+const project = memoryProject();
+const machine = memoryMachine();
+let server: OteaServer;
+let phoneCookie: string;
+
+beforeAll(async () => {
+  await new Promise<void>((done) => service.listen(0, '127.0.0.1', done));
+  env.OTEA_REPORTS_URL = `http://127.0.0.1:${(service.address() as AddressInfo).port}`;
+  server = createServer(project, {
+    token: TOKEN,
+    env,
+    machine,
+    lan: { addresses: ['192.168.1.24'] },
+  });
+  phoneCookie = `otea_device_4400=${pairDevice(machine, 'Phone').token}`;
+});
+
+afterAll(() => {
+  server.close();
+  project.db.close();
+  service.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  seen.length = 0;
+  next = undefined;
+  rmSync(join(home, INVITATION_FILE), { force: true });
+  rmSync(join(home, DRAFT_FILE), { force: true });
+});
+
+const base = '/api/reports';
+
+async function post(path: string, body: unknown, who: 'desk' | 'phone' | 'nobody' = 'desk') {
+  const host = who === 'phone' ? '192.168.1.24:4400' : LOCAL_HOST;
+  const response = await server.app.request(
+    `${base}${path}`,
+    {
+      method: 'POST',
+      headers: {
+        host,
+        origin: `http://${host}`,
+        'content-type': 'application/json',
+        ...(who === 'desk' ? { cookie: SESSION_COOKIE } : {}),
+        ...(who === 'phone' ? { cookie: phoneCookie } : {}),
+      },
+      body: JSON.stringify(body),
+    },
+    { incoming: { socket: { remoteAddress: who === 'phone' ? '192.168.1.50' : '127.0.0.1' } } },
+  );
+  return { status: response.status, body: (await response.json()) as Answer };
+}
+
+type Answer = { outcome?: string; retryAfter?: number; draft: { key: string } };
+
+const state = async () => (await request(server, base)).json();
+const draft = async () =>
+  ((await (await request(server, `${base}/draft`)).json()) as { draft: unknown }).draft;
+const invite = () => post('/invitation', { code: CODE });
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString(
+  'base64',
+);
+const BUG = {
+  kind: 'bug',
+  text: 'It broke',
+  pictures: [{ data: PNG, marks: [{ number: 1, text: 'This button' }] }],
+  data: { version: '0.36.0', system: 'Windows 11', window: 'desktop', errors: ['TypeError: x'] },
+};
+
+describe('the invitation', () => {
+  it('is kept once the service takes it and is never given back', async () => {
+    next = { status: 401, body: { error: 'code_refused' } };
+    expect((await invite()).body).toEqual({ outcome: 'refused' });
+    expect(await state()).toEqual({ available: true, invited: false });
+
+    expect((await invite()).body).toEqual({ outcome: 'saved', name: 'Ana' });
+    expect(seen.at(-1)?.authorization).toBe(`Bearer ${CODE}`);
+    const answers = JSON.stringify([await state(), await draft()]);
+    expect(await state()).toEqual({ available: true, invited: true, name: 'Ana' });
+    expect(answers).not.toContain(CODE);
+    // The only file that holds it is its own.
+    const holding = readdirSync(home, { recursive: true, withFileTypes: true })
+      .filter((each) => each.isFile())
+      .filter((each) => readFileSync(join(each.parentPath, each.name), 'utf8').includes(CODE))
+      .map((each) => each.name);
+    expect(holding).toEqual([INVITATION_FILE]);
+
+    await post('/invitation/remove', {});
+    expect(await state()).toEqual({ available: true, invited: false });
+  });
+
+  it('is saved and removed on the signed-in desk only, and nobody unsigned sends', async () => {
+    expect((await post('/invitation', { code: CODE }, 'phone')).status).toBe(403);
+    await invite();
+    expect((await post('/invitation/remove', {}, 'phone')).status).toBe(403);
+    expect((await anonymous(server, base)).status).toBe(401);
+    expect((await post('/send', { key: 'x' }, 'nobody')).status).toBe(401);
+
+    const saved = await post('/draft', BUG, 'phone');
+    expect(saved.status).toBe(200);
+    expect((await post('/send', { key: saved.body.draft.key }, 'phone')).body).toEqual({
+      outcome: 'sent',
+      number: 12,
+    });
+  });
+
+  it('goes, with its button, when the service says it was revoked', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 401, body: { error: 'code_revoked' } };
+
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'revoked' });
+    expect(await state()).toEqual({ available: true, invited: false, revoked: true });
+    expect(await draft()).toMatchObject({ key, text: 'It broke' });
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'not_invited' });
+  });
+
+  it('is not there at all with no service to send to', async () => {
+    const url = env.OTEA_REPORTS_URL as string;
+    // Anything but a stand-in on this computer is not taken.
+    env.OTEA_REPORTS_URL = 'https://example.com';
+    expect(await state()).toEqual({ available: false });
+    expect((await invite()).body).toEqual({ outcome: 'unavailable' });
+    env.OTEA_REPORTS_URL = url;
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('sending', () => {
+  it('retries the same bytes under the same key until it arrives, then drops the draft', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    seen.length = 0;
+
+    next = 'drop';
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'service' });
+    next = { status: 503, body: { error: 'unavailable' } };
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'service' });
+    // Saved again with nothing changed: the same report.
+    expect((await post('/draft', BUG)).body.draft.key).toBe(key);
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'sent', number: 12 });
+
+    expect(new Set(seen.map((each) => `${each.key}\n${each.body}`)).size).toBe(1);
+    expect(seen).toHaveLength(3);
+    expect(JSON.parse(seen[0]?.body ?? '')).toEqual(BUG);
+    expect(await draft()).toBeNull();
+  });
+
+  it('sends nothing but what is kept now, and follows no redirect', async () => {
+    await invite();
+    const first = (await post('/draft', BUG)).body.draft.key;
+    const second = (await post('/draft', { ...BUG, text: 'It broke twice' })).body.draft.key;
+    expect(second).not.toBe(first);
+    seen.length = 0;
+
+    expect((await post('/send', { key: first })).body).toEqual({ outcome: 'changed' });
+    next = { status: 307, headers: { location: '/elsewhere' } };
+    expect((await post('/send', { key: second })).body).toEqual({ outcome: 'service' });
+    expect(seen.map((each) => each.path)).toEqual(['/v1/reports']);
+  });
+
+  it('waits as long as it was told before asking again', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 429, body: { error: 'daily_limit' }, headers: { 'retry-after': '3600' } };
+    expect((await post('/send', { key })).body).toEqual({
+      outcome: 'too_many',
+      retryAfter: 3600,
+    });
+    seen.length = 0;
+
+    const again = (await post('/send', { key })).body;
+    expect(again.outcome).toBe('too_many');
+    expect(again.retryAfter).toBeGreaterThan(3500);
+    expect(seen).toEqual([]);
+  });
+
+  it('says offline only when the request never left, and refused what the service will not take', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 413, body: { error: 'too_large' } };
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'refused' });
+
+    const url = env.OTEA_REPORTS_URL as string;
+    // A port that was free a moment ago: nothing answers there.
+    const closed = createHttp();
+    await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
+    env.OTEA_REPORTS_URL = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
+    await new Promise((done) => closed.close(done));
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'offline' });
+    env.OTEA_REPORTS_URL = url;
+    expect(await draft()).toMatchObject({ key });
+  });
+
+  it('keeps only what the service would take', async () => {
+    expect(REPORT_LIMITS).toEqual(LIMITS);
+    const big = Buffer.alloc(200 * 1024);
+    Buffer.from(PNG, 'base64').copy(big);
+    const refused = [
+      { ...BUG, kind: 'comment' },
+      { ...BUG, text: '   ' },
+      { ...BUG, extra: 1 },
+      { ...BUG, pictures: [{ data: Buffer.from('<svg/>').toString('base64') }] },
+      { ...BUG, pictures: Array(3).fill({ data: big.toString('base64') }) },
+      { ...BUG, data: { user: 'me' } },
+    ];
+    for (const body of refused) expect((await post('/draft', body)).status).toBe(400);
+    expect(await draft()).toBeNull();
+  });
+});
+
+// What an agent runs is a command or a tool in its own process: none of them can load this.
+it('is nowhere in what an agent can run', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const touches = ['../cli', '../mcp'].flatMap((folder) =>
+    readdirSync(join(here, folder))
+      .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
+      .filter((name) =>
+        /app\/reports|reports-service|core\/reports/.test(
+          readFileSync(join(here, folder, name), 'utf8'),
+        ),
+      ),
+  );
+  expect(touches).toEqual([]);
+});

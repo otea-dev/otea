@@ -1,0 +1,103 @@
+// The only calls Otea's server makes to the reports service (services/reports). Nothing here logs,
+// and no answer's or error's words are passed on: the invitation code travels in a header.
+import type { InvitationResult, SendResult } from '../core/reports.ts';
+import type { Env } from './project.ts';
+
+// Set at deploy to the address of the Worker (services/reports/README.md, «Set it up»). While it is
+// empty the feature reads as not available and nothing of it is shown.
+const REPORTS_URL = '';
+
+// OTEA_REPORTS_URL is for tests only: it takes a stand-in on this computer and nothing else, so it
+// can never send a code anywhere.
+export function reportsUrl(env: Env): string | undefined {
+  const test = env.OTEA_REPORTS_URL;
+  if (test && /^http:\/\/127\.0\.0\.1:\d+$/.test(test)) return test;
+  return REPORTS_URL || undefined;
+}
+
+const CHECK_MS = 15_000;
+// Longer than the service's usual work (up to eleven calls to GitHub). Giving up is safe: a retry
+// has the same key and bytes.
+const SEND_MS = 60_000;
+
+const NOT_REACHED = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+type Answer =
+  | { status: number; body: Record<string, unknown>; retryAfter: number | undefined }
+  // `offline` only when the request surely never left; any other failure may have arrived.
+  | { failed: 'offline' | 'service' };
+
+async function call(url: string, code: string, ms: number, init: RequestInit): Promise<Answer> {
+  try {
+    const response = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, authorization: `Bearer ${code}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(ms),
+    });
+    const body: unknown = await response.json().catch(() => undefined);
+    const seconds = Number(response.headers.get('retry-after') ?? '');
+    return {
+      status: response.status,
+      body: typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {},
+      retryAfter: Number.isInteger(seconds) && seconds > 0 ? Math.min(seconds, 86_400) : undefined,
+    };
+  } catch (error) {
+    const cause = (error as { cause?: { code?: unknown; errors?: { code?: unknown }[] } }).cause;
+    const reason = String(cause?.code ?? cause?.errors?.[0]?.code ?? '');
+    return { failed: NOT_REACHED.has(reason) ? 'offline' : 'service' };
+  }
+}
+
+const later = <T extends 'too_many' | 'service'>(outcome: T, retryAfter: number | undefined) => ({
+  outcome,
+  ...(retryAfter ? { retryAfter } : {}),
+});
+
+const gone = (body: Record<string, unknown>) =>
+  body.error === 'code_revoked' || body.error === 'code_refused';
+
+export async function checkInvitation(base: string, code: string): Promise<InvitationResult> {
+  const answer = await call(`${base}/v1/invitation`, code, CHECK_MS, { method: 'GET' });
+  if ('failed' in answer) return { outcome: answer.failed };
+  const { status, body, retryAfter } = answer;
+  if (status === 200 && body.active === true && typeof body.name === 'string') {
+    return { outcome: 'saved', name: body.name.slice(0, 40) };
+  }
+  if (status === 400 && body.error === 'code_mistyped') return { outcome: 'mistyped' };
+  if (status === 401 && gone(body)) return { outcome: 'refused' };
+  return later(status === 429 ? 'too_many' : 'service', retryAfter);
+}
+
+export async function postReport(
+  base: string,
+  code: string,
+  key: string,
+  bytes: string,
+): Promise<SendResult> {
+  const answer = await call(`${base}/v1/reports`, code, SEND_MS, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'idempotency-key': key },
+    body: bytes,
+  });
+  if ('failed' in answer) return { outcome: answer.failed };
+  const { status, body, retryAfter } = answer;
+  if ((status === 200 || status === 201) && Number.isInteger(body.number)) {
+    return { outcome: 'sent', number: body.number as number };
+  }
+  if (status === 401 && gone(body)) return { outcome: 'revoked' };
+  if (status === 429) return later('too_many', retryAfter);
+  if (status === 400 || status === 413 || (status === 409 && body.error !== 'in_progress')) {
+    return { outcome: 'refused' };
+  }
+  return later('service', retryAfter);
+}

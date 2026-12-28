@@ -4,6 +4,7 @@ import type { ItemPicture } from '../../src/app/diagram-looks.ts';
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
+import type { ReportData } from '../../src/app/report-data.ts';
 import type { TopicActResult } from '../../src/app/topics.ts';
 import type { Mode } from '../../src/app/turns-judge.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
@@ -30,6 +31,13 @@ import type { HandInItem, Progress, Verdict } from '../../src/core/hand-in.ts';
 import type { Reason } from '../../src/core/landing-reason.ts';
 import type { MarksInput } from '../../src/core/marks.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
+import type {
+  InvitationResult,
+  ReportContent,
+  ReportDraft,
+  ReportsState,
+  SendResult,
+} from '../../src/core/reports.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
 import type { NoteCode } from '../../src/core/topics.ts';
 import type { DiffFilesOff } from '../../src/server/diff-files.ts';
@@ -1512,4 +1520,49 @@ export async function setAssistantAgents(
   mode: 'yes' | 'ask' | 'no',
 ): Promise<{ assistantAgents: 'yes' | 'ask' | 'no' }> {
   return post('/api/project/assistant-agents', { mode });
+}
+
+// An invited person's reports (src/core/reports.ts; server/reports-api.ts). The invitation is saved
+// and removed on the desk only; the rest is the desk's and a paired phone's.
+export async function fetchReports(signal: AbortSignal): Promise<ReportsState> {
+  return (await get('/api/reports', signal)).json();
+}
+
+export function saveReportsInvitation(code: string): Promise<InvitationResult> {
+  return post('/api/reports/invitation', { code });
+}
+
+export function removeReportsInvitation(): Promise<ReportsState> {
+  return post('/api/reports/invitation/remove', {});
+}
+
+// What would go with a report of an error, as it stands now.
+export async function fetchReportData(
+  query: { view?: string; item?: boolean; width?: number; height?: number },
+  signal: AbortSignal,
+): Promise<ReportData> {
+  const params = new URLSearchParams();
+  if (query.view) params.set('view', query.view);
+  if (query.item) params.set('item', '1');
+  if (query.width) params.set('width', String(query.width));
+  if (query.height) params.set('height', String(query.height));
+  return (await get(`/api/report-data?${params}`, signal)).json();
+}
+
+export async function fetchReportDraft(signal: AbortSignal): Promise<ReportDraft | null> {
+  const response = await get('/api/reports/draft', signal);
+  return ((await response.json()) as { draft: ReportDraft | null }).draft;
+}
+
+export async function saveReportDraft(content: ReportContent): Promise<ReportDraft> {
+  return (await post<{ draft: ReportDraft }>('/api/reports/draft', content)).draft;
+}
+
+export async function discardReportDraft(): Promise<void> {
+  await post('/api/reports/draft/discard', {});
+}
+
+// Sends the kept draft, only if it is still the one with this key.
+export function sendReport(key: string): Promise<SendResult> {
+  return post('/api/reports/send', { key });
 }
