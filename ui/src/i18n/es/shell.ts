@@ -261,7 +261,11 @@ export const shell = {
   'rail.waiting': 'te toca',
   'rail.official': 'oficial',
   'rail.projects': 'Proyectos',
-  'rail.everywhere': 'Te toca, en todos',
+  'shell.allProjects': 'Todos los proyectos',
+  // Te toca's switch: this project, or every one.
+  'scope.label': 'Qué proyectos',
+  'scope.here': 'Este proyecto',
+  'scope.all': 'Todos',
 
   // El riel
   'nav.toca': 'Te toca',

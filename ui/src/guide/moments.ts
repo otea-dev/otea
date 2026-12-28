@@ -436,11 +436,11 @@ export const MOMENTS: readonly Moment[] = [
   {
     id: 'everywhere',
     group: 'news',
-    // The sidebar's entry; on a phone it is a row of the Panel's sheet: the Panel button.
-    lights: { desk: ['everywhere'], phone: ['prefs'] },
-    canBe: (p) => p.route.view !== 'projects',
-    due: (f) => f.twoWaiting && !view(f.route, 'projects'),
-    where: (f) => (f.severalProjects ? { route: { view: 'projects' } } : null),
+    // The switch at the top of Te toca, so it is told there and nowhere else.
+    lights: { desk: ['everywhere'], phone: ['everywhere'] },
+    canBe: (p) => p.route.view === 'toca',
+    due: (f) => f.twoWaiting && view(f.route, 'toca'),
+    where: (f) => (f.severalProjects ? { route: { view: 'toca' } } : null),
     asks: true,
   },
 ];

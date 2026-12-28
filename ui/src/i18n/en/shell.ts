@@ -260,7 +260,11 @@ export const shell = {
   'rail.waiting': 'your turn',
   'rail.official': 'official',
   'rail.projects': 'Projects',
-  'rail.everywhere': 'Your turn, everywhere',
+  'shell.allProjects': 'All projects',
+  // Your turn's switch: this project, or every one.
+  'scope.label': 'Which projects',
+  'scope.here': 'This project',
+  'scope.all': 'All',
 
   // The rail
   'nav.toca': 'Your turn',

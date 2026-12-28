@@ -50,6 +50,10 @@ export function waitingElsewhere(projects: readonly ProjectOverview[]): {
   };
 }
 
+// What waits in every project: this one's number as its own Te toca says it, plus the others'.
+export const everywhereCount = (yours: number, projects: readonly ProjectOverview[]): number =>
+  yours + waitingElsewhere(projects).count;
+
 // The projects no number of every one can count, said beside that number; none when all were read.
 export function leftOutOf(projects: readonly ProjectOverview[]): string | undefined {
   const unread = projects.filter((project) => project.unavailable !== undefined);

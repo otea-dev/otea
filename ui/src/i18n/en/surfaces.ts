@@ -623,7 +623,7 @@ export const surfaces = {
   'projects.kicker': 'All projects',
   'projects.openNow': 'open now',
   // Your turn over every project (#/projects) and «Projects» (#/projects/list).
-  'all.title': 'Your turn, in every project',
+  'all.link': 'Your turn · All',
   'all.dek': '{things} in {projects}.',
   'all.things': { one: '{count} thing', other: '{count} things' },
   'all.inProjects': { one: '{count} project', other: '{count} projects' },
@@ -653,7 +653,7 @@ export const surfaces = {
     other: '{count} on the agents’ turn',
   },
   'all.list.nobody': 'Nobody works here now.',
-  'all.back': 'Back to “Your turn, everywhere”',
+  'all.back': 'Back to Your turn · All',
   'all.back.aria': 'Way back to the list of every project',
   'all.back.close': 'Close the way back',
   'lan.dialogLead': 'Scan it with the phone on the same network. Each code lasts 10 minutes.',

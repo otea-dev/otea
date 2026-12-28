@@ -124,7 +124,7 @@ describe('the view', () => {
       }),
       project('blog', { withAgents: 1, open: 1 }),
     ]);
-    expect(html).toContain('Te toca, en todos los proyectos');
+    expect(html).toMatch(/<h1[^>]*>Te toca<\/h1>/);
     expect(html).toContain('3 cosas en 2 proyectos.');
     // The game holds an agent up: it is first, and open, with its question in the row.
     expect(html).toContain('Preguntas para ti');

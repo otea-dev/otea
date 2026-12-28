@@ -7,7 +7,7 @@ import { PROJECTS_HASH, type Route } from '../../selection.ts';
 import type { ProjectOverview } from '../../types.ts';
 import { forgetWayBack, type WayBack, wayBack } from './prefs.ts';
 
-// The way back to «Te toca, en todos» from the project you opened something of from it. It stands
+// The way back to every project's Te toca from the project you opened something of from it. It stands
 // until you take it, close it, or reach the list by another road.
 
 export function useWayBack(

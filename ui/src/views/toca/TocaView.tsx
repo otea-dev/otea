@@ -47,6 +47,7 @@ import {
 import { useReportNote } from '../../report/news.tsx';
 import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
+import { ScopeSwitch } from '../all/ScopeSwitch.tsx';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
 import { takeSectionRequest } from './focus-section.ts';
@@ -314,6 +315,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
           <div className="kicker" data-leaf="">
             <b>{app.project?.name ?? ''}</b> &nbsp;·&nbsp; {dayLine(app.now)}
           </div>
+          {atasco ? null : <ScopeSwitch scope="here" />}
           <h1 className="display" data-leaf="">
             {atasco ? t('toca.atasco') : t('toca.title')}
           </h1>

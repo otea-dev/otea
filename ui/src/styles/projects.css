@@ -35,6 +35,28 @@
   gap: 8px 12px;
   margin-top: 14px;
 }
+/* Te toca's two scopes, over its title, and inside every project's the quieter way to read it */
+.toca-scope {
+  margin: 12px 0 10px;
+}
+.seg2.quiet {
+  background: none;
+  box-shadow: none;
+  padding-left: 0;
+}
+.seg2.quiet .knob {
+  left: 0;
+}
+/* the mark of a project left out, on the selector's chip and its row */
+.pill,
+.prow .tile {
+  position: relative;
+}
+.pill > .unread-mark {
+  right: auto;
+  left: 25px;
+  bottom: 6px;
+}
 .all-bar .btn {
   display: inline-flex;
   align-items: center;

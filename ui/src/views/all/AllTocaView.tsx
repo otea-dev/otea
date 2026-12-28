@@ -45,8 +45,9 @@ import {
   turnOf,
 } from './model.ts';
 import { type AllMode, keepPrefs, leaveFor, readPrefs, takePlace } from './prefs.ts';
+import { ScopeSwitch } from './ScopeSwitch.tsx';
 
-// «Te toca, en todos los proyectos» (#/projects): what waits for you in every project on this
+// «Te toca», every project's (#/projects): what waits for you in every project on this
 // computer, with the words, sections and number of each project's own Te toca. A question is
 // answered in its row, in its project; anything else opens where it is, with a way back here.
 
@@ -497,8 +498,9 @@ export function AllTocaView() {
           <div className="kicker" data-leaf="">
             <b>{t('projects.kicker')}</b> &nbsp;·&nbsp; {dayLine(app.now)}
           </div>
+          <ScopeSwitch scope="all" />
           <h1 className="display" data-leaf="">
-            {t('all.title')}
+            {t('toca.title')}
           </h1>
           <p className="dek" data-leaf="">
             {!read
@@ -521,6 +523,7 @@ export function AllTocaView() {
           </p>
           <div className="all-bar" data-leaf="">
             <Seg<AllMode>
+              className="quiet"
               label={t('all.mode')}
               value={prefs.mode}
               onChange={(mode) => save({ ...prefs, mode })}

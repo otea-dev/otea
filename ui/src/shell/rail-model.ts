@@ -8,7 +8,7 @@ import type { CollectionView, Item } from '../types.ts';
 // What the rail lists (SPEC §7.2, mock:1420-1458), worked out from the data alone.
 
 export type RailKey =
-  'toca' | 'all' | `board:${string}` | 'studio' | 'settings' | 'performance' | 'hablar' | null;
+  'toca' | `board:${string}` | 'studio' | 'settings' | 'performance' | 'hablar' | null;
 
 // The row the selection pill sits on: the view in sight, if the rail lists it.
 export function railKey(route: Route): RailKey {
@@ -29,8 +29,9 @@ export function railKey(route: Route): RailKey {
       return 'performance';
     case 'hablar':
       return 'hablar';
+    // Every project's Te toca is Te toca; the projects themselves have no row.
     case 'projects':
-      return route.list ? null : 'all';
+      return route.list ? null : 'toca';
     default:
       return null;
   }

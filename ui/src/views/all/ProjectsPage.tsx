@@ -103,7 +103,7 @@ export function ProjectsPage() {
           <div className="all-bar" data-leaf="">
             {projects.length > 1 ? (
               <a className="btn quiet sm" href={PROJECTS_HASH}>
-                {t('rail.everywhere')}
+                {t('all.link')}
               </a>
             ) : null}
             <a className="btn quiet sm" href={COMPUTER_HASH}>

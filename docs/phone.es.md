@@ -1,4 +1,4 @@
-<!-- otea-es source=e78e3b4ec802 sections=d25f05,1ca899,fe4394 -->
+<!-- otea-es source=20d47a43058c sections=d25f05,21f7b6,fe4394 -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -11,15 +11,15 @@ cd ~/code/web && otea serve      # Otea ya corre en este equipo: abre en él la 
 cd ~/code/web && otea open       # lo mismo, sin intentar iniciar nada
 ```
 
-- **Una sola sesión para todos.** El navegador inicia sesión una vez (`otea serve` u `otea open` desde cualquier proyecto); la sesión sirve en la página de todos los proyectos. El menú de proyectos, arriba a la izquierda, **Te toca, en todos** y **Proyectos** abren otro proyecto en la misma ventana, nunca en una pestaña nueva, y nada pasa a solo lectura.
+- **Una sola sesión para todos.** El navegador inicia sesión una vez (`otea serve` u `otea open` desde cualquier proyecto); la sesión sirve en la página de todos los proyectos. El menú de proyectos, arriba a la izquierda, **Te toca** de todos y **Proyectos** abren otro proyecto en la misma ventana, nunca en una pestaña nueva, y nada pasa a solo lectura.
 - **Un solo emparejamiento de teléfono para todos.** Abrir la red local, elegir Tailscale y emparejar un teléfono son cosas del equipo, no de un proyecto: un teléfono emparejado y su acceso directo en la pantalla de inicio abren todos los proyectos, y el acceso directo abre el último proyecto que tenías abierto. Un dispositivo emparejado es tuyo: ve todos tus proyectos, y revocarlo (Configuración › Teléfono, `otea devices revoke`) es lo que los protege.
-- **Los ids se repiten entre proyectos**: cada proyecto numera sus propios ítems, así que `PED-1` existe en cada uno. Las vistas que abarcan varios proyectos (Te toca, en todos) muestran el nombre del proyecto junto a cada id.
+- **Los ids se repiten entre proyectos**: cada proyecto numera sus propios ítems, así que `PED-1` existe en cada uno. Las vistas que abarcan varios proyectos (Te toca con **Todos**) muestran el nombre del proyecto junto a cada id.
 - **Los agentes no cambian**: la CLI y el servidor MCP encuentran el proyecto por la carpeta desde la que corren, con servidor o sin él. El servidor MCP que imprime `otea connect` está fijado al proyecto (`otea mcp --project <id>`): el servidor MCP de un agente que se encuentra en la carpeta de otro proyecto se niega a escribir allí (salida 7, `forbidden`) y dice a qué proyecto está fijado.
 - El servidor guarda su propio estado en la carpeta de Otea: `ui-token` (la clave de inicio de sesión), `machine.db` (dispositivos emparejados, los navegadores con tu sesión, la conexión del teléfono, si la red local está abierta, los destinos de los avisos y los proyectos locales que sirve), `push-keys.json` y, mientras corre, `serve.json`. En Linux la carpeta guarda además `boot.json` (cuándo arrancó el equipo esta vez, según la primera lectura), para que el inicio de un proceso se lea igual aunque se cambie el reloj. Los agentes que usan otra carpeta de Otea (`OTEA_HOME=…`) tienen su propio servidor; dale otro puerto (`otea serve --port 4401`).
 
-### Te toca, en todos
+### Te toca, de todos los proyectos
 
-Con más de un proyecto, **Te toca, en todos** (en la barra lateral, en **Panel** en un teléfono y en el menú de proyectos) junta lo que te toca en todos, con las palabras, las secciones y los números del **Te toca** de cada proyecto:
+Con más de un proyecto, **Te toca** tiene arriba un cambio, **Este proyecto** o **Todos**, cada uno con su número. Desde el menú se abre en este proyecto; **Todos los proyectos**, en el menú de proyectos, lo abre en todos. El selector de proyecto, arriba, dice cuántas cosas esperan en los otros. Con **Todos** junta lo que te toca en cada proyecto, con las palabras, las secciones y los números del **Te toca** de cada uno:
 
 - **Una sección por proyecto**, que puedes plegar. Plegada dice cuántas cosas de cada tipo tiene y desde cuándo espera la más antigua. **Todo junto** las lee como una sola lista, cada fila con su proyecto. El dispositivo recuerda cuál elegiste y qué dejaste abierto.
 - Va primero el proyecto cuyos agentes están frenados (una pregunta, un atasco), y el orden no cambia mientras miras. Los que no tienen nada que te toque se nombran en una línea al final; el que no se puede leer lo dice.

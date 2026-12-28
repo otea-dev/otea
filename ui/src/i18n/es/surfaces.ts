@@ -631,7 +631,7 @@ export const surfaces = {
   'projects.kicker': 'Todos los proyectos',
   'projects.openNow': 'abierto ahora',
   // Te toca de todos los proyectos (#/projects) y «Proyectos» (#/projects/list).
-  'all.title': 'Te toca, en todos los proyectos',
+  'all.link': 'Te toca · Todos',
   'all.dek': '{things} en {projects}.',
   'all.things': { one: '{count} cosa', other: '{count} cosas' },
   'all.inProjects': { one: '{count} proyecto', other: '{count} proyectos' },
@@ -659,7 +659,7 @@ export const surfaces = {
     other: '{count} les tocan a agentes',
   },
   'all.list.nobody': 'Nadie trabaja aquí ahora.',
-  'all.back': 'Volver a «Te toca, en todos»',
+  'all.back': 'Volver a Te toca · Todos',
   'all.back.aria': 'Vuelta a la lista de todos los proyectos',
   'all.back.close': 'Cerrar el aviso de vuelta',
   'lan.dialogLead': 'Escanéalo con el teléfono en la misma red. Cada código dura 10 minutos.',

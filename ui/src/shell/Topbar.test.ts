@@ -284,9 +284,17 @@ describe('the project menu', () => {
     );
   };
 
-  it('leads with Te toca of them all and its total, then the projects', () => {
+  // The number of every project leaves out one that cannot be read: the chip says so, closed.
+  it('marks the selector’s chip and names the project it cannot read', () => {
+    setLanguage('es');
+    const html = topbar({ projects });
+    expect(html).toContain('unread-mark');
+    expect(html).toMatch(/aria-label="[^"]*No se pudo leer Quiet\./);
+  });
+
+  it('leads with every project’s row and its total, then the projects', () => {
     const html = menu();
-    expect(html.indexOf('Te toca, en todos')).toBeLessThan(html.indexOf('cómo está cada uno'));
+    expect(html.indexOf('Todos los proyectos')).toBeLessThan(html.indexOf('cómo está cada uno'));
     expect(html).toContain('lo que te toca, en todas partes');
     expect(html).toMatch(/<span class="pw"><i class="dot"><\/i>5<\/span>/);
   });
