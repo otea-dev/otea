@@ -8,8 +8,7 @@
     {
       "binding": "DB",
       "database_name": "otea-reports",
-      // Replace with the id `wrangler d1 create otea-reports` prints.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "0e77c53e-d441-4c27-9693-96e183099b96",
       "migrations_dir": "migrations"
     }
   ],
