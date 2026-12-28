@@ -22,6 +22,7 @@ import { boxHeight, boxWidth } from './box-size.ts';
 import {
   COLUMN_MOST,
   clampK,
+  clearHeading,
   fitClear,
   fitView,
   type Inset,
@@ -441,6 +442,8 @@ export function DiagramCanvas({
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
+  const headingNow = useRef(captions.title);
+  headingNow.current = captions.title;
   // What no control may cover: the zones' names, and each box, with the name it had before when
   // that stands under it.
   const shownNow = useRef<Rect[]>([]);
@@ -642,11 +645,12 @@ export function DiagramCanvas({
         fitted.current = false;
         const first_ = changedNow.current[0];
         const below = first_ && (first_.y + first_.h - r.y) * k > size.current.h - i.top - i.bottom;
-        return {
+        const top = {
           k,
           x: i.left + (free - r.w * k) / 2 - r.x * k,
           y: i.top - (below ? first_.y - 8 : r.y) * k,
         };
+        return clearHeading(top, headingNow.current, first_, size.current, i);
       }
     }
     // Clear of the controls over the top and the bottom edge.
@@ -659,7 +663,8 @@ export function DiagramCanvas({
     const at = fits ? changed : (changedNow.current[0] ?? startNow.current);
     fitted.current = all.k >= OPENS || !at || !size.current.w;
     if (fitted.current) return all;
-    return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
+    const on = viewOn(allNow.current, at as Rect, size.current, room, OPENS);
+    return clearHeading(on, headingNow.current, at as Rect, size.current, room);
   }, [fitted_, still, floor]);
   const go = useCallback(
     (to: View) => {
