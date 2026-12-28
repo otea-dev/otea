@@ -2,13 +2,10 @@ import type { AgentStatus } from '../../src/core/agent-status.ts';
 import { projectPage } from './base.ts';
 import { listOf, t } from './i18n/i18n.ts';
 import { hashFor } from './selection.ts';
-import type { ProjectOverview, WaitingItem } from './types.ts';
+import type { ProjectAgent, ProjectOverview, WaitingItem } from './types.ts';
 
 // An agent in one of the projects, with the server's status for it there (core/agent-status.ts).
-export type AcrossAgent = {
-  name: string;
-  status: AgentStatus;
-  holding: number;
+export type AcrossAgent = ProjectAgent & {
   project: Pick<ProjectOverview, 'id' | 'name' | 'current'>;
 };
 
@@ -24,9 +21,7 @@ export function agentsAcross(projects: readonly ProjectOverview[]): AcrossAgent[
     .filter((project) => project.unavailable === undefined)
     .flatMap((project) =>
       (project.agents ?? []).map((agent) => ({
-        name: agent.name,
-        status: agent.status,
-        holding: agent.holding,
+        ...agent,
         project: { id: project.id, name: project.name, current: project.current },
       })),
     )
