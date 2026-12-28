@@ -371,7 +371,8 @@ export function AllTocaView() {
   // The order you came in with stays while you look.
   const order = useRef<string[]>(place?.order ?? []);
   const shown = listed(turns, order.current);
-  order.current = shown.map((turn) => turn.project.id);
+  // Not before the projects are read: that would forget the order you came back to.
+  if (app.projects) order.current = shown.map((turn) => turn.project.id);
 
   const beat = useBeat(READ_MS);
   const changed = useThrottled(app.version, 1_000);
