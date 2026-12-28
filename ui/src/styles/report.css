@@ -469,9 +469,9 @@ button.rep-shot:hover {
   position: relative;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   column-gap: 12px;
-  grid-template-rows: 40px;
+  min-height: 40px;
 }
 /* One line down the nodes, as a lane: each report a stop on it. The node stands on the first line,
    whatever the author's answer under it takes. */
@@ -487,6 +487,7 @@ button.rep-shot:hover {
 .rm-row i {
   position: relative;
   justify-self: center;
+  margin-top: 14px;
   width: 11px;
   height: 11px;
   border: 1.5px solid var(--ink-3);
@@ -500,6 +501,7 @@ button.rep-shot:hover {
   background: var(--ink-2);
 }
 .rm-row[data-state="done"] i {
+  margin-top: 13px;
   width: 13px;
   height: 13px;
   border-color: var(--you);
@@ -520,6 +522,7 @@ button.rep-shot:hover {
   border-style: dashed;
 }
 .rep-title {
+  margin: 9px 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -532,6 +535,7 @@ button.rep-shot:hover {
   color: var(--ink-3);
 }
 .rep-state {
+  margin-top: 12px;
   font: 400 12px / 1.4 var(--mono);
   color: var(--ink-3);
   text-align: right;
