@@ -1,4 +1,4 @@
-<!-- otea-es source=009ddd7d416c sections=bcdf86,895ee3,238a2e,9fa199,cd432d,073ba8,22abca,c9dbca,14b9c3,4628d0,a01141,fce0e1 -->
+<!-- otea-es source=45b5aaf9178d sections=bcdf86,895ee3,96d38e,9fa199,cd432d,073ba8,22abca,c9dbca,14b9c3,4628d0,a01141,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
@@ -30,10 +30,13 @@ Todo está bajo la carpeta de Otea: `$OTEA_HOME`, que por defecto es `~/.otea` (
 | Enlaces de inicio de sesión de un solo uso | `<home>/signin-links/` | Lo que `serve --no-open`, `serve start --no-open`, `start --no-open` y `open --no-open` imprimen para la persona, en lugar de la clave (a un agente se le rechazan): un archivo por enlace, nombrado con el hash de su token, que guarda cuándo termina (10 minutos). Se elimina al usarse; los que ya terminaron se van cuando se crea el siguiente enlace. Una transcripción que conserve un enlace impreso no contiene nada que inicie sesión después de un uso o pasados 10 minutos. Canjear un enlace le da al navegador una sesión propia (mira [Leer desde este equipo](#leer-desde-este-equipo-también-necesita-la-clave)). |
 | Lo que imprime el servidor en segundo plano | `<home>/serve.log` | Lo escribe `otea serve start`. No contiene ningún enlace de inicio de sesión, y se vacía en el siguiente inicio una vez que pasa de 256 KB. |
 | Las preferencias de la app de escritorio y los proyectos recientes | La carpeta de datos de usuario de Electron para `Otea` | `settings.json`, `recent-projects.json` e íconos en caché. |
+| Los errores recientes del propio Otea | `<home>/errors/` | Mira abajo. Borra la carpeta para vaciarlo. |
 
 Otea restringe `ui-token`, `push-keys.json` y `serve.log` a tu usuario (modo `0600`; en Windows, que ignora el modo, una ACL solo para tu cuenta). No cambia los permisos de las bases de datos ni de los archivos de evidencia: tienen los permisos de la carpeta en la que están, que para una carpeta personal suele ser solo la de tu usuario. Las bases de datos no están cifradas. Si tu disco necesita protección en reposo, usa el cifrado de disco de tu sistema operativo.
 
 Otea no saca nada de esto del equipo por su cuenta. Respaldar la carpeta de Otea (o el `data/<id>/` de un proyecto) es una simple copia de esos archivos.
+
+Para que puedas reportar una falla junto con lo que pasó, Otea guarda un registro corto de sus propios errores en `<home>/errors/`: lo que su servidor, sus páginas (en el escritorio o en un teléfono emparejado) y el proceso de la app de escritorio no esperaban, 200 como máximo y durante 14 días. Cada entrada tiene la hora, la versión de Otea, la clase y el código del error, una frase fija que Otea elige según la forma del mensaje, la ruta del servidor o la vista de la página por su nombre, y números de línea del código de Otea. El mensaje en sí, cualquier otra ruta de archivo, el nombre o el texto de un proyecto o de un ítem, una dirección y un token no se escriben. Lo que aún puede decir algo: las horas muestran cuándo usaste Otea, y la clase o el código de un error se copian cuando tienen forma de serlo. Solo lo leen el escritorio con tu sesión y un dispositivo emparejado; ningún comando ni herramienta de un agente lo hace.
 
 ## Qué escucha, y dónde
 

@@ -10,6 +10,7 @@ import { currentProjectId, homeTarget, rememberProject } from './base.ts';
 import { PageBoundary } from './components/PageBoundary.tsx';
 import { PairScreen } from './components/PairScreen.tsx';
 import { holdsWords } from './components/review/unsent.ts';
+import { watchPageFaults } from './faults.ts';
 import { applyGround } from './ground.ts';
 import { startLanguage } from './i18n/i18n.ts';
 import { sweepKept, wipeIfUnpaired } from './kept-device.ts';
@@ -95,6 +96,8 @@ import './styles/mark.css';
 import { watchProjectSwitch } from './projects/switch-cord.ts';
 import { applyChoice, loadChoice } from './theme-dom.ts';
 
+// What breaks in this page is kept on the computer, for a report (faults.ts).
+watchPageFaults();
 watchProjectSwitch();
 applyChoice(loadChoice());
 applyMotionPref();

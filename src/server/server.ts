@@ -221,6 +221,7 @@ import {
   toErrorResponse,
 } from './errors.ts';
 import { serveEvidence, serveStored } from './evidence.ts';
+import { faultsApi, keepRouteFault } from './faults-api.ts';
 import { itemFilesApi } from './files-api.ts';
 import { type Harnesses, NO_HARNESSES } from './harnesses.ts';
 import { DEFAULT_PORT, isAllowedHost, isApiPath } from './hosts.ts';
@@ -615,6 +616,7 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
     projectBytes(project) >= NOTICE_BYTES;
   return (
     new Hono<OteaEnv>()
+      .route('/', faultsApi(doors.env, auth))
       .get('/session', (c) => {
         auth.renew(c);
         return c.json({
@@ -2294,6 +2296,8 @@ export function createServer(
       return c.html(wrongAddressPage(c.req.header('accept-language')), 403);
     }
     const { status, body } = toErrorResponse(error);
+    // Only what nothing expected: a refusal is an answer, not a fault (server/faults-api.ts).
+    if (body.error.code === 'unexpected') keepRouteFault(options.env ?? process.env, c, error);
     return c.json(body, status);
   };
   const doors: Doors = {

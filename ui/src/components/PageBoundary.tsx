@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { reportFault } from '../faults.ts';
 import { t } from '../i18n/i18n.ts';
 
 // The last net, round the whole page: a part that throws with no net of its own would take the
@@ -9,6 +10,10 @@ export class PageBoundary extends Component<{ children: ReactNode }, { failed: b
 
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    reportFault(error);
   }
 
   override render(): ReactNode {
