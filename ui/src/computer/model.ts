@@ -178,3 +178,13 @@ export function sizeText(view: ComputerOn, resource: Resource): string {
 
 // How old a reading may be before the page says it is not being updated.
 export const STALE_MS = 15_000;
+
+// What the menu's line and the phone's row say beside the title: that it is out of date, else how
+// many wait, else nothing.
+export function besideTitle(view: ComputerView, late: number): string {
+  if (view.state === 'unreadable') return t('computer.unreadableShort');
+  if (view.state === 'off') return '';
+  if (late > STALE_MS) return t('computer.staleShort');
+  const count = view.waiting.length;
+  return count > 0 ? t('computer.waitingCount', { count }) : '';
+}

@@ -13,6 +13,7 @@ const answer = async (index: number, view: unknown) => {
   await act(async () => {
     pending[index]?.(view);
     await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
   });
 };
 
@@ -24,7 +25,7 @@ beforeEach(() => {
     vi.fn(
       () =>
         new Promise((resolve) => {
-          pending.push((view) => resolve(Response.json(view)));
+          pending.push((view) => resolve(view instanceof Response ? view : Response.json(view)));
         }),
     ),
   );
@@ -37,11 +38,19 @@ afterEach(() => {
 });
 
 function Shows({ version }: { version: number }) {
-  return <p>{useComputer(version).view?.state ?? 'none'}</p>;
+  const read = useComputer(version);
+  return <p>{read.view?.state ?? (read.failed ? 'failed' : 'none')}</p>;
 }
+
+// A page still shown would keep the timer of the test that made it.
+const shown: ReturnType<typeof createRoot>[] = [];
+afterEach(() => {
+  for (const root of shown.splice(0)) act(() => root.unmount());
+});
 
 function mount() {
   const root = createRoot(document.body.appendChild(document.createElement('div')));
+  shown.push(root);
   const show = (version: number) => act(() => root.render(<Shows version={version} />));
   show(1);
   return { show, off: () => act(() => root.unmount()) };
@@ -65,6 +74,23 @@ describe('reading the computer', () => {
     await answer(0, { state: 'off' });
     await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 3));
     expect(pending).toHaveLength(1);
+  });
+
+  it('keeps asking after a first read that failed, and says that it failed', async () => {
+    mount();
+    await answer(0, new Response('{}', { status: 500 }));
+    expect(document.body.textContent).toBe('failed');
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(pending).toHaveLength(2);
+    await answer(1, ON);
+    expect(document.body.textContent).toBe('on');
+  });
+
+  it('asks again about a file that could not be read', async () => {
+    mount();
+    await answer(0, { state: 'unreadable' });
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+    expect(pending).toHaveLength(2);
   });
 
   it('keeps a slow answer while nothing newer came, and drops it after one did', async () => {

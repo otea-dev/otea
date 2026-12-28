@@ -174,7 +174,7 @@ function On({ view, read }: { view: ComputerOn; read: ComputerRead }) {
     <>
       {stale ? (
         <p className="pc-notice" role="status">
-          {t('computer.stale', { time: syncedTime(read.at, read.now, language()) })}
+          {t('computer.stale', { time: syncedTime(view.at, view.at + passed, language()) })}
         </p>
       ) : null}
       <div className="pc-mode">
@@ -234,7 +234,13 @@ function On({ view, read }: { view: ComputerOn; read: ComputerRead }) {
 export function ComputerBody({ read }: { read: ComputerRead }) {
   const app = useApp();
   const { view } = read;
-  if (!view) return <p className="pc-empty">{t('computer.loading')}</p>;
+  if (!view) {
+    return (
+      <p className="pc-empty" role="status">
+        {t(read.failed ? 'computer.unreached' : 'computer.loading')}
+      </p>
+    );
+  }
   if (view.state === 'unreadable') {
     return (
       <p className="pc-notice" role="status">

@@ -36,6 +36,11 @@ export function TurnsSwitch({ read }: { read: ComputerRead }) {
           <small>{t('computer.setting.hint')}</small>
         </span>
       </button>
+      {state === undefined && read.failed ? (
+        <p className="gnote nproblem" role="status">
+          {t('computer.unreached')}
+        </p>
+      ) : null}
       {state === 'unreadable' ? (
         <p className="gnote nproblem" role="status">
           {t('computer.unreadable')}

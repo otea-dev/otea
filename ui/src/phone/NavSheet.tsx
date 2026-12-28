@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { QuotaLine } from '../components/Quota.tsx';
-import { useComputer } from '../computer/store.ts';
+import { besideTitle } from '../computer/model.ts';
+import { type ComputerRead, useComputer } from '../computer/store.ts';
 import type { AssistantStatus } from '../conversation.ts';
 import { t } from '../i18n/i18n.ts';
 import { Count } from '../kit/Count.tsx';
@@ -159,22 +160,32 @@ export function NavBody(props: NavBodyProps) {
   );
 }
 
-// The way to «Tu computadora» from the Panel, there only while the turns are on. It reads while the
-// sheet is open, never while it is away.
-function ComputerRow({ i, on, onPress }: { i: number; on: boolean; onPress: () => void }) {
-  const { view } = useComputer(useApp().version);
+type ComputerRowProps = { i: number; on?: boolean; onPress?: () => void };
+
+// The way to «Tu computadora», over what was read: there only while the turns are on.
+export function ComputerNavRow({
+  read,
+  i,
+  on = false,
+  onPress = () => {},
+}: ComputerRowProps & { read: ComputerRead }) {
+  const { view } = read;
   if (!view || view.state === 'off') return null;
-  const waiting = view.state === 'on' ? view.waiting.length : 0;
   return (
     <Row
       i={i}
       on={on}
       icon={<Icon name="perf" />}
       label={t('computer.title')}
-      pair={waiting ? t('computer.waitingCount', { count: waiting }) : undefined}
+      pair={besideTitle(view, read.now - read.at) || undefined}
       onPress={onPress}
     />
   );
+}
+
+// It reads while the sheet is open, never while it is away.
+function ComputerRow(props: ComputerRowProps) {
+  return <ComputerNavRow read={useComputer(useApp().version)} {...props} />;
 }
 
 export function NavSheet() {

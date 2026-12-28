@@ -4,11 +4,13 @@ import { fetchComputer } from '../api.ts';
 
 // The computer's view, read once for whatever on the page shows it (the menu's line, its page, the
 // switch) and only while one does: again on every change of the project, and every few seconds while
-// turns are on and the page is in sight.
+// the page is in sight, unless turns are known to be off.
 
 export type ComputerRead = {
   // Undefined until the first answer.
   view: ComputerView | undefined;
+  // The last read did not answer.
+  failed?: true;
   // When the last answer came, and the time this state was last looked at (both this device's).
   at: number;
   now: number;
@@ -47,10 +49,11 @@ export async function refreshComputer(): Promise<void> {
   const mine = ++asked;
   try {
     const view = await fetchComputer(abort.signal);
-    if (typeof view?.state === 'string') land(mine, view);
+    if (typeof view?.state !== 'string') throw new Error('not a view');
+    land(mine, view);
   } catch {
     // The computer did not answer: what was read stays, and grows old (`now` moves on).
-    if (mine === asked) set({ ...read, now: Date.now() });
+    if (mine === asked) set({ ...read, now: Date.now(), failed: true });
   }
 }
 
@@ -59,7 +62,8 @@ const visible = () => document.visibilityState === 'visible';
 function tick(): void {
   if (!visible()) return;
   set({ ...read, now: Date.now() });
-  if (read.view?.state === 'on') void refreshComputer();
+  // Off is the one state nothing here changes: the switch comes as a change of the project.
+  if (read.view?.state !== 'off') void refreshComputer();
 }
 
 function front(): void {
