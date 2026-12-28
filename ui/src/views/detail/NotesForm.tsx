@@ -78,6 +78,9 @@ export function NotesForm({
     gone.current();
   }, []);
   useLayoutEffect(() => tell, [tell]);
+  // The focus that waits for the form to open goes with it.
+  const focusing = useRef(0);
+  useLayoutEffect(() => () => window.clearTimeout(focusing.current), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on open and close
   useLayoutEffect(() => {
@@ -87,7 +90,7 @@ export function NotesForm({
       owed.current = false;
       if (!ch.current) {
         ch.current = new Choreo(notesParts(node, button, belowTop));
-        window.setTimeout(() => {
+        focusing.current = window.setTimeout(() => {
           node.querySelector('textarea')?.focus({ preventScroll: true });
           // The box opens under the button that was pressed: in a short window (a laptop at 150%
           // zoom) that is below the edge, and the press seemed to do nothing but mark the button
