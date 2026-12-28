@@ -455,7 +455,7 @@ describe('with the switch on', () => {
   it('starts at once inside a turn, and refuses to ask there for a card the outer one has not', async () => {
     // The inner run of the same worker, from inside the outer one's command.
     const inner = (extra: string[]) =>
-      `const { status, stderr } = require('node:child_process').spawnSync(process.execPath, ${JSON.stringify([WORKER, 'run', ...extra, '--', node, '-e', ''])}, { encoding: 'utf8' }); process.stderr.write(stderr); process.exit(status);`;
+      `const { status, stderr } = require('node:child_process').spawnSync(process.execPath, ${JSON.stringify(['--disable-warning=ExperimentalWarning', WORKER, 'run', ...extra, '--', node, '-e', ''])}, { encoding: 'utf8' }); process.stderr.write(stderr); process.exit(status);`;
     const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
     await idsIn(join(dir, 'ids'));
     // Everything the holder left: 5 of 8 cores. An inner one asking for more than the rest starts at
