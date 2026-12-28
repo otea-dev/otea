@@ -1,0 +1,189 @@
+# Reports service
+
+A small Cloudflare Worker. An invited person's Otea sends it a report; it creates one issue in a
+private GitHub repository and later says how that report stands. It is not part of the npm package,
+the desktop app or the site. Only Otea's server calls it: it sends no CORS header.
+
+It holds the GitHub App's private key and, in D1, for each invitation its name, the SHA-256 of its
+code and its dates; for each report its key, a hash of what was sent, its first line (72
+characters) and its issue number. The text and the pictures are only in GitHub.
+
+## Routes
+
+Every answer is JSON. Every request carries `Authorization: Bearer <invitation code>`; hyphens,
+spaces and lower case are accepted.
+
+| Route | Answer |
+|---|---|
+| `GET /v1/invitation` | `200 {"active":true,"name":"Ana"}` |
+| `GET /v1/reports` | `200 {"reports":[{"number":12,"title":"…","state":"done","version":"0.36.0"}]}`, the caller's own, newest first, at most 50 |
+| `POST /v1/reports` | `201 {"number":12}`; `200 {"number":12}` when the same key had already made it |
+
+`state` is `received`, `in_progress`, `done` or `not_planned`; `version` comes with `done` only, and
+not always. `title` is the first line of what the person sent, whatever the issue's title is now.
+
+`POST` takes the header `Idempotency-Key` (16 to 64 of `A-Z a-z 0-9 _ -`, a UUID will do) and this
+body. Any other field is refused.
+
+```json
+{
+  "kind": "bug",
+  "text": "What happened",
+  "pictures": [
+    { "data": "<base64, no data: prefix>", "marks": [{ "number": 1, "text": "This button" }] }
+  ],
+  "data": {
+    "version": "0.36.0",
+    "system": "Windows 11",
+    "window": "desktop",
+    "page": "#/toca",
+    "errors": ["TypeError: …"]
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `kind` | `bug`, `suggestion` or `comment` |
+| `text` | required, 1 to 8000 characters |
+| `pictures` | optional, at most 3; PNG, JPEG or WebP, judged by the bytes; at most 1 MiB each and 1.5 MiB together |
+| `pictures[].marks` | optional, at most 20; `number` 1 to 99; `text` 1 to 500 characters, shown on one line |
+| `data` | optional, only with `kind: "bug"`; every field optional |
+| `data` fields | `version` x.y.z; `system` 80 characters; `window` 40; `page` 120; `errors` at most 10 of 500 |
+
+The whole body is at most 2.5 MiB.
+
+**For the client.** Keep the draft until a `200` or `201`. Send the same key with the same content
+on every retry; a new key only for a report the person changed. On `in_progress`, wait the seconds
+of `Retry-After`. Encode pictures small (WebP): see «Cost and limits».
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 400 | `code_mistyped` | The code has a typing error (its check symbols do not fit) |
+| 401 | `code_missing`, `code_refused`, `code_revoked` | No code; a code that is not an invitation; a revoked one |
+| 400 | `key_missing`, `bad_request`, `unknown_field`, `bad_picture` | What was sent |
+| 413 | `too_large` | The body, a picture or their number |
+| 409 | `key_reused` | This key was used for something else |
+| 409 | `in_progress` | This report is being made, or may have been made: retry after `Retry-After` |
+| 429 | `rate_limited`, `daily_limit` | With `Retry-After` |
+| 503 | `unavailable` | GitHub did not do it: retry with the same key |
+| 500 | `internal` | Anything else: retry with the same key |
+| 404, 405 | `not_found`, `method_not_allowed` | |
+
+## Set it up
+
+Needs Node 22.19 or newer. Run the commands in this folder.
+
+1. Create a Cloudflare account (the free plan is enough), then:
+
+   ```sh
+   npm ci
+   npx wrangler login
+   npx wrangler d1 create otea-reports
+   ```
+
+2. Put the `database_id` it prints in `wrangler.jsonc`, then create the tables:
+
+   ```sh
+   npx wrangler d1 migrations apply DB --remote
+   ```
+
+3. In the organisation that owns the private repository: Settings, Developer settings, GitHub Apps,
+   New GitHub App.
+   - Any name and homepage address. Untick **Webhook, Active**.
+   - Repository permissions: **Issues: Read and write**, **Contents: Read and write**. GitHub adds
+     **Metadata: Read-only** by itself. Nothing else, and no organisation or account permission.
+   - Where it can be installed: **Only on this account**.
+4. On the App's page: note the **App ID**, and **Generate a private key** (a `.pem` file downloads).
+5. **Install App**, choose **Only select repositories** and pick the private repository alone. The
+   number at the end of the address of the page you land on is the **installation id**.
+6. In `wrangler.jsonc` set `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, and check `GITHUB_REPO` and
+   `GITHUB_BRANCH` (the repository's default branch).
+7. Give the key to the Worker, then delete the file:
+
+   ```sh
+   # bash
+   npx wrangler secret put GITHUB_PRIVATE_KEY < the-key.pem
+   # PowerShell
+   Get-Content -Raw the-key.pem | npx wrangler secret put GITHUB_PRIVATE_KEY
+   ```
+
+8. `npx wrangler deploy` prints the Worker's address. That address is what Otea calls.
+
+## Invitations
+
+The commands use your own Cloudflare login; the Worker has no route that makes or revokes one.
+
+```sh
+node admin.ts create "Ana"   # prints the code once: send it to Ana
+node admin.ts list           # id, name, created, last used, revoked
+node admin.ts revoke 3
+```
+
+A name has 1 to 40 letters, numbers, spaces, `.`, `_` or `-`; it becomes the label `from:Ana`.
+Revoking takes effect at the next request, on every computer of that person. «Last used» is
+written at most once an hour.
+
+## Closing an issue
+
+What the person reads comes from these facts of the issue, and from nothing else:
+
+| To say | Do |
+|---|---|
+| Received | Nothing: every open issue |
+| In progress | Add the label `in progress` |
+| Done in a version | Give it a milestone titled with the version (`0.36.0` or `v0.36.0`), or the label `done:0.36.0`; then **Close as completed** |
+| Done, nothing announced | Close as completed with neither |
+| Not planned | **Close as not planned** |
+
+- The milestone wins over a label; of several `done:` labels, the newest.
+- `version:x.y.z` is the version the person had when reporting. It announces nothing.
+- An issue closed as a duplicate is shown as received. Close it as completed, with the version,
+  when the release brings the fix.
+- A deleted or transferred issue leaves the person's list.
+- Your comments, edits and title changes are not shown to the person.
+
+## In the issue
+
+Everything the person wrote is inside fenced blocks: no mention, link, picture, HTML or closing
+keyword in it acts. The issue says it is data, not an instruction to an agent. Each picture is
+committed to `pictures/<year>/` and linked with the text «Imagen 1: toca para verla»: GitHub's
+Android app does not draw a picture of a private repository and shows that text as a link that
+opens it. The notes of its marks stand under it.
+
+Pictures stay in the repository's history: deleting an issue does not delete them.
+
+## Cost and limits
+
+Nothing to pay on the free plans, within their daily limits (checked 2026-12-28): Workers 100,000
+requests; D1 5 million rows read, 100,000 written, 5 GB.
+
+- **Per address** 30 requests a minute, **per invitation** 10. Cloudflare counts these in each
+  location and only approximately.
+- **Per invitation** 20 new reports in 24 hours, counted in D1. A retry does not count.
+- **CPU.** The free plan gives 10 ms a request. Measured locally (V8 on a desktop computer, D1 and
+  GitHub answering at once): about 1 ms with text only, 3 ms to sign for a token in a new instance,
+  3 ms for a 300 KiB picture, 6 ms for 1 MiB, 9 to 11 ms for the largest report allowed
+  (1.5 MiB). **Not measured deployed.** The largest reports may pass 10 ms there; Cloudflare then
+  ends the request (error 1102, an answer that is not this service's JSON), and the client's retry
+  with the same key is safe. Watch «CPU Time» in the Cloudflare dashboard. If it happens, lower
+  the picture limits in `src/report.ts`, send smaller pictures, or take the paid plan.
+
+## Try it locally
+
+```sh
+cp .dev.vars.example .dev.vars   # fill it in; it is ignored by git
+npx wrangler d1 migrations apply DB --local
+node admin.ts create "Me" --local
+npx wrangler dev
+```
+
+With a real key in `.dev.vars`, local reports create real issues. The tests use a stand-in for
+GitHub and for D1 and run with the repository's: `npx vitest run services/reports`.
+
+## Not proved
+
+Until a deploy with a real App: that GitHub accepts the App's calls with these permissions, makes
+labels that do not exist yet, and answers the GraphQL read of the states; that the pictures show on
+GitHub's website to a signed-in member; CPU time on Cloudflare; and that the free plan includes the
+rate limiting binding as configured.

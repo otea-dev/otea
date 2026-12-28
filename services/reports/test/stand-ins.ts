@@ -1,0 +1,164 @@
+// What the worker stands on, in memory: D1 over node:sqlite with the real migration, the two
+// limiters, and a GitHub that keeps files and issues and checks the App's signature.
+
+import { generateKeyPairSync, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import type { Database, Env, Statement } from '../src/env.ts';
+import type { IssueState } from '../src/github.ts';
+
+export const REPO = 'someone/inbox';
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  // What GitHub hands out.
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+});
+
+export function database() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  // Statements that fail once when their text holds this.
+  const failing: string[] = [];
+  const statement = (sql: string, values: (string | number | null)[]): Statement => {
+    const guard = () => {
+      const at = failing.findIndex((part) => sql.includes(part));
+      if (at >= 0) {
+        failing.splice(at, 1);
+        throw new Error('D1_ERROR');
+      }
+    };
+    return {
+      bind: (...more) => statement(sql, more),
+      first: async <T>() => {
+        guard();
+        return (sqlite.prepare(sql).get(...values) as T | undefined) ?? null;
+      },
+      all: async <T>() => {
+        guard();
+        return { results: sqlite.prepare(sql).all(...values) as T[] };
+      },
+      run: async () => {
+        guard();
+        return { meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } };
+      },
+    };
+  };
+  const db: Database = { prepare: (sql) => statement(sql, []) };
+  return { db, sqlite, failing };
+}
+
+export interface FakeIssue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  state: 'OPEN' | 'CLOSED';
+  stateReason: string | null;
+  milestone: string | null;
+}
+
+// `picture`, `issue`: refused with nothing done. `issue-lost`: done, and the answer never comes.
+export type Fault = 'token' | 'picture' | 'issue' | 'issue-lost' | 'states';
+
+export function fakeGitHub() {
+  const files = new Map<string, Buffer>();
+  const issues: FakeIssue[] = [];
+  const faults: Fault[] = [];
+  const calls: string[] = [];
+  const fault = (name: Fault) => {
+    const at = faults.indexOf(name);
+    if (at >= 0) faults.splice(at, 1);
+    return at >= 0;
+  };
+  const reply = (status: number, body: unknown = {}) =>
+    new Response(JSON.stringify(body), { status });
+
+  async function send(url: string, init: RequestInit): Promise<Response> {
+    const { pathname, searchParams } = new URL(url);
+    const method = init.method ?? 'GET';
+    calls.push(`${method} ${pathname}`);
+    const auth = new Headers(init.headers).get('authorization')?.slice(7) ?? '';
+
+    if (pathname === '/app/installations/7/access_tokens') {
+      const [head, claims, signature] = auth.split('.');
+      const signed = verify(
+        'sha256',
+        Buffer.from(`${head}.${claims}`),
+        publicKey,
+        Buffer.from(signature ?? '', 'base64url'),
+      );
+      if (fault('token') || !signed) return reply(500);
+      return reply(201, {
+        token: 'installation-token',
+        expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+    }
+    if (auth !== 'installation-token') return reply(401);
+
+    const file = pathname.split(`/repos/${REPO}/contents/`)[1];
+    if (file) {
+      if (method === 'GET') return reply(files.has(file) ? 200 : 404);
+      if (fault('picture')) return reply(502);
+      if (files.has(file)) return reply(422);
+      const { content } = JSON.parse(init.body as string) as { content: string };
+      files.set(file, Buffer.from(content, 'base64'));
+      return reply(201);
+    }
+    if (pathname === `/repos/${REPO}/issues` && method === 'POST') {
+      if (fault('issue')) return reply(403, { message: 'a detail of GitHub' });
+      const given = JSON.parse(init.body as string) as Pick<FakeIssue, 'title' | 'body' | 'labels'>;
+      issues.push({
+        ...given,
+        number: issues.length + 1,
+        state: 'OPEN',
+        stateReason: null,
+        milestone: null,
+      });
+      if (fault('issue-lost')) throw new TypeError('connection reset');
+      return reply(201, { number: issues.length });
+    }
+    if (pathname === `/repos/${REPO}/issues`) {
+      const page = Number(searchParams.get('page'));
+      return reply(200, page === 1 ? [...issues].reverse() : []);
+    }
+    if (pathname === '/graphql') {
+      if (fault('states')) return reply(502);
+      const { query } = JSON.parse(init.body as string) as { query: string };
+      const repository: Record<string, IssueState | null> = {};
+      for (const [, number] of query.matchAll(/issue\(number: (\d+)\)/g)) {
+        const issue = issues.find((each) => each.number === Number(number));
+        repository[`i${number}`] = issue
+          ? {
+              number: issue.number,
+              state: issue.state,
+              stateReason: issue.stateReason,
+              milestone: issue.milestone ? { title: issue.milestone } : null,
+              labels: { nodes: issue.labels.map((name) => ({ name })) },
+            }
+          : null;
+      }
+      return reply(200, { data: { repository } });
+    }
+    return reply(404);
+  }
+
+  return { send, files, issues, faults, calls };
+}
+
+export function environment() {
+  const { db, sqlite, failing } = database();
+  const limited = new Set<'address' | 'invitation'>();
+  const env: Env = {
+    DB: db,
+    LIMIT_ADDRESS: { limit: async () => ({ success: !limited.has('address') }) },
+    LIMIT_INVITATION: { limit: async () => ({ success: !limited.has('invitation') }) },
+    GITHUB_REPO: REPO,
+    GITHUB_BRANCH: 'main',
+    GITHUB_APP_ID: '1',
+    GITHUB_INSTALLATION_ID: '7',
+    GITHUB_PRIVATE_KEY: privateKey,
+  };
+  return { env, sqlite, failing, limited };
+}

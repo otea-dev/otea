@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev`; that file is ignored by git. Never put a key here.
+# One line, with \n for each line end of the .pem file.
+GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----\n"
+GITHUB_APP_ID="0"
+GITHUB_INSTALLATION_ID="0"

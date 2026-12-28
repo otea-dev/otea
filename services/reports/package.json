@@ -1,0 +1,17 @@
+{
+  "name": "otea-reports",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "admin": "node admin.ts"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}
