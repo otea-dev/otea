@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
 import { QuotaLine } from '../components/Quota.tsx';
+import { useComputer } from '../computer/store.ts';
 import type { AssistantStatus } from '../conversation.ts';
 import { t } from '../i18n/i18n.ts';
 import { Count } from '../kit/Count.tsx';
@@ -35,6 +36,8 @@ export function navOn(route: Route): string | null {
       return `board:${route.board}`;
     case 'hablar':
       return 'hablar';
+    case 'computer':
+      return 'computer';
     default:
       return null;
   }
@@ -53,6 +56,8 @@ export type NavBodyProps = {
   onNew?: (() => void) | undefined;
   // The plan's quota, over the foot.
   quota?: ReactNode;
+  // «Tu computadora», while the turns are on: a row under the boards, by its place in the list.
+  computer?: ((i: number) => ReactNode) | undefined;
 };
 
 type RowProps = {
@@ -82,7 +87,7 @@ function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps)
 }
 
 export function NavBody(props: NavBodyProps) {
-  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota } = props;
+  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota, computer } = props;
   const on = navOn(route);
   let i = 0;
   return (
@@ -142,6 +147,7 @@ export function NavBody(props: NavBodyProps) {
       {quota}
       <div className="foot">
         <nav className="nav">
+          {computer?.(i++)}
           <Row i={i++} icon={<Buddy />} label={t('phone.prefs')} onPress={onPrefs} />
         </nav>
         <p className="desk" data-i={i++}>
@@ -150,6 +156,24 @@ export function NavBody(props: NavBodyProps) {
         </p>
       </div>
     </>
+  );
+}
+
+// The way to «Tu computadora» from the Panel, there only while the turns are on. It reads while the
+// sheet is open, never while it is away.
+function ComputerRow({ i, on, onPress }: { i: number; on: boolean; onPress: () => void }) {
+  const { view } = useComputer(useApp().version);
+  if (!view || view.state === 'off') return null;
+  const waiting = view.state === 'on' ? view.waiting.length : 0;
+  return (
+    <Row
+      i={i}
+      on={on}
+      icon={<Icon name="perf" />}
+      label={t('computer.title')}
+      pair={waiting ? t('computer.waitingCount', { count: waiting }) : undefined}
+      onPress={onPress}
+    />
   );
 }
 
@@ -194,6 +218,16 @@ export function NavSheet() {
     >
       <NavBody
         quota={<QuotaLine />}
+        computer={(i) => (
+          <ComputerRow
+            i={i}
+            on={view === 'computer'}
+            onPress={() => {
+              closeNow();
+              app.go({ view: 'computer' });
+            }}
+          />
+        )}
         route={app.route}
         toca={waitingCount(app)}
         assistant={assistant}

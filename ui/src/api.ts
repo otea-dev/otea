@@ -1,9 +1,11 @@
 import type { ChecksSettings } from '../../src/app/checks-settings.ts';
+import type { ComputerView } from '../../src/app/computer-view.ts';
 import type { ItemPicture } from '../../src/app/diagram-looks.ts';
 import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
 import type { TopicActResult } from '../../src/app/topics.ts';
+import type { Mode } from '../../src/app/turns-judge.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import type {
@@ -1224,6 +1226,25 @@ export async function postGuideOn(on: boolean): Promise<GuideView> {
 // The guide's page was opened: who opened it is not asked about the guides.
 export async function postGuideOpened(): Promise<GuideView> {
   return post<GuideView>('/api/guide/opened', {});
+}
+
+// Turns for the computer (src/server/computer-api.ts): each write answers with the view as it
+// stands after it.
+export async function fetchComputer(signal: AbortSignal): Promise<ComputerView> {
+  return (await get('/api/computer', signal)).json() as Promise<ComputerView>;
+}
+
+// The switch is the signed-in desk's; the mode and freeing a turn a paired phone's too.
+export async function postComputerSwitch(on: boolean): Promise<ComputerView> {
+  return post<ComputerView>('/api/computer/switch', { on });
+}
+
+export async function postComputerMode(mode: Mode): Promise<ComputerView> {
+  return post<ComputerView>('/api/computer/mode', { mode });
+}
+
+export async function postComputerFree(turn: number): Promise<ComputerView> {
+  return post<ComputerView>(`/api/computer/turns/${turn}/free`, {});
 }
 
 // The one question to who used Otea before it had guides: `page` holds it while its box is up.

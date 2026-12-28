@@ -6,6 +6,7 @@ import {
   relinkProjectPath,
 } from '../api.ts';
 import { useApp } from '../app/context.tsx';
+import { TurnsSetting } from '../computer/TurnsSetting.tsx';
 import { type Connection, useRemote, useWrite } from '../hooks.ts';
 import { t, tx } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
@@ -399,6 +400,7 @@ export function ProjectSettings({ version, connection, canWrite }: ProjectSettin
           />
         }
         onPreferences={() => app.go({ view: 'preferences' })}
+        turns={canWrite ? <TurnsSetting /> : null}
         about={<VersionLine />}
         checks={<ChecksSetting canWrite={canWrite} version={version} connection={connection} />}
         browsers={canWrite ? <BrowsersSetting version={version} connection={connection} /> : null}
@@ -424,6 +426,7 @@ export function SettingsBody({
   onChanged,
   onPreferences,
   assistant,
+  turns,
   phone,
   checks,
   browsers,
@@ -436,6 +439,8 @@ export function SettingsBody({
   onPreferences: () => void;
   // How the assistant is connected and what it may start.
   assistant?: ReactNode;
+  // Turns for the computer: one switch for every project, the signed-in desk's alone.
+  turns?: ReactNode;
   phone: ReactNode;
   // What Otea runs when an agent hands in: a live panel that reads the server itself.
   checks?: ReactNode;
@@ -468,6 +473,11 @@ export function SettingsBody({
           </div>
         </div>
       </Section>
+      {turns ? (
+        <Section name={t('computer.setting.section')} sub={t('computer.setting.sub')} stack>
+          {turns}
+        </Section>
+      ) : null}
       <Section
         name={t('settings.sec.project')}
         sub={t('settings.pathCount', { count: value.paths.length })}

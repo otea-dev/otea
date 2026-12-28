@@ -3,6 +3,7 @@ import { boardReview } from './es/board-review.ts';
 import { boardStudio } from './es/board-studio.ts';
 import { catalog } from './es/catalog.ts';
 import { common } from './es/common.ts';
+import { computer } from './es/computer.ts';
 import { detail } from './es/detail.ts';
 import { guide } from './es/guide.ts';
 import { hablar } from './es/hablar.ts';
@@ -97,4 +98,5 @@ export const es: Catalog = {
   ...itemV2,
   ...link,
   ...live,
+  ...computer,
 };

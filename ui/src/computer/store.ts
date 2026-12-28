@@ -1,0 +1,104 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import type { ComputerView } from '../../../src/app/computer-view.ts';
+import { fetchComputer } from '../api.ts';
+
+// The computer's view, read once for whatever on the page shows it (the menu's line, its page, the
+// switch) and only while one does: again on every change of the project, and every few seconds while
+// turns are on and the page is in sight.
+
+export type ComputerRead = {
+  // Undefined until the first answer.
+  view: ComputerView | undefined;
+  // When the last answer came, and the time this state was last looked at (both this device's).
+  at: number;
+  now: number;
+};
+
+export const POLL_MS = 5000;
+
+const EMPTY: ComputerRead = { view: undefined, at: 0, now: 0 };
+
+let read = EMPTY;
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let abort = new AbortController();
+// An older answer never goes over a newer one, or over a write's; and a slow one still counts while
+// nothing newer has come, so changes faster than the answers never leave the page with none.
+let asked = 0;
+let taken = 0;
+
+function set(next: ComputerRead): void {
+  read = next;
+  for (const tell of listeners) tell();
+}
+
+function land(mine: number, view: ComputerView): void {
+  if (mine <= taken) return;
+  taken = mine;
+  set({ view, at: Date.now(), now: Date.now() });
+}
+
+// A view a write answered with.
+export function takeComputer(view: ComputerView): void {
+  land(++asked, view);
+}
+
+export async function refreshComputer(): Promise<void> {
+  const mine = ++asked;
+  try {
+    const view = await fetchComputer(abort.signal);
+    if (typeof view?.state === 'string') land(mine, view);
+  } catch {
+    // The computer did not answer: what was read stays, and grows old (`now` moves on).
+    if (mine === asked) set({ ...read, now: Date.now() });
+  }
+}
+
+const visible = () => document.visibilityState === 'visible';
+
+function tick(): void {
+  if (!visible()) return;
+  set({ ...read, now: Date.now() });
+  if (read.view?.state === 'on') void refreshComputer();
+}
+
+function front(): void {
+  if (!visible()) return;
+  set({ ...read, now: Date.now() });
+  void refreshComputer();
+}
+
+function subscribe(tell: () => void): () => void {
+  listeners.add(tell);
+  if (listeners.size === 1) {
+    timer = setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', front);
+  }
+  return () => {
+    listeners.delete(tell);
+    if (listeners.size > 0) return;
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', front);
+    abort.abort();
+    abort = new AbortController();
+  };
+}
+
+const snapshot = () => read;
+
+// `version`: the project's changes, which include the switch and the mode.
+export function useComputer(version: number): ComputerRead {
+  const value = useSyncExternalStore(subscribe, snapshot, snapshot);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again on each change
+  useEffect(() => {
+    void refreshComputer();
+  }, [version]);
+  return value;
+}
+
+export function resetComputer(): void {
+  abort.abort();
+  abort = new AbortController();
+  taken = ++asked;
+  set(EMPTY);
+}

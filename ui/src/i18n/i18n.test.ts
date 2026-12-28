@@ -139,6 +139,11 @@ describe('the catalogs', () => {
     'guide.language.toEs',
     // The permission mode's own name.
     'live.perm.auto',
+    // The parts of a computer, by their short names, and a size with its unit.
+    'computer.cpu',
+    'computer.ram',
+    'computer.gpu',
+    'computer.gb',
   ]);
 
   it('leave no English message untranslated in Spanish', () => {

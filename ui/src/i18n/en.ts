@@ -3,6 +3,7 @@ import { boardReview } from './en/board-review.ts';
 import { boardStudio } from './en/board-studio.ts';
 import { catalog } from './en/catalog.ts';
 import { common } from './en/common.ts';
+import { computer } from './en/computer.ts';
 import { detail } from './en/detail.ts';
 import { guide } from './en/guide.ts';
 import { hablar } from './en/hablar.ts';
@@ -46,4 +47,5 @@ export const en = {
   ...itemV2,
   ...link,
   ...live,
+  ...computer,
 } as const;

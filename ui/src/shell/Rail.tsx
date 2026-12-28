@@ -8,6 +8,7 @@ import { useBoards } from '../board-studio/home/boards-store.ts';
 import { freshlyLive } from '../board-studio/home/home-model.ts';
 import { openNewBoard } from '../board-studio/home/studio-dialogs.ts';
 import { QuotaLine } from '../components/Quota.tsx';
+import { RailComputer } from '../computer/RailComputer.tsx';
 import type { AssistantStatus } from '../conversation.ts';
 import { t } from '../i18n/i18n.ts';
 import { TypeIcon } from '../icons/TypeIcon.tsx';
@@ -518,6 +519,7 @@ export function Rail() {
       </div>
       <UpdateRow />
       <QuotaLine />
+      <RailComputer />
       <div className="rail-foot">
         <PrefsButton />
         <PhoneDoor />
