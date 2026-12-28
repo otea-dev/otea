@@ -898,3 +898,37 @@
     outline: 3px solid Highlight;
   }
 }
+
+/* What the outlines' colours mean: quiet, beside the count. */
+.vw-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 12px var(--sans);
+  color: var(--ink-3);
+}
+.vw-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.vw-legend li::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1.5px solid var(--plus);
+}
+.vw-legend li[data-tone="gone"]::before {
+  border-color: var(--minus);
+}
+.rvp-tools ~ .vw-legend,
+.vw-foot > .vw-legend,
+.rv-card-pic > .vw-legend {
+  justify-content: center;
+  margin: 6px auto 0;
+}
