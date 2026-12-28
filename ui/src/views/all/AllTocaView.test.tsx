@@ -148,6 +148,15 @@ describe('the view', () => {
             since: ago(2),
             text: 'rm -rf build',
           },
+          // Its line from the server is the one `otea pending` prints for an agent.
+          {
+            kind: 'worker',
+            ref: 'Levels',
+            title: 'Levels',
+            since: ago(4),
+            items: ['PEN-1'],
+            text: 'no worker is connected: paste the worker text (otea prompt --role worker)',
+          },
           {
             kind: 'assistant',
             ref: '23',
@@ -163,6 +172,8 @@ describe('the view', () => {
     ]);
     expect(html).toContain('Tu asistente te pide permiso');
     expect(html).not.toContain('rm -rf');
+    expect(html).toContain('Levels: 1 ítem espera y no hay');
+    expect(html).not.toContain('otea prompt');
     expect(html.indexOf('Shall I hand them on?')).toBeLessThan(
       html.indexOf('Your answers were saved'),
     );
