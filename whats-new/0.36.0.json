@@ -1,0 +1,40 @@
+{
+  "version": "0.36.0",
+  "date": "2026-12-28",
+  "en": {
+    "title": "Tell us what fails",
+    "news": [
+      {
+        "title": "Send feedback from Otea",
+        "text": "For invited people only: tell the author what fails or what you would like. With an invitation, the button is above Preferences, or in Panel on a phone."
+      },
+      {
+        "title": "Show it with a picture",
+        "text": "Capture Otea's window or add a picture, mark it and cover what you do not want to send. You see everything that leaves before you press Send."
+      },
+      {
+        "title": "Follow what you sent",
+        "text": "My reports says how each one stands, and Otea tells you when a version brings something you reported."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Cuéntanos qué falla",
+    "news": [
+      {
+        "title": "Enviar comentario desde Otea",
+        "text": "Solo para personas invitadas: cuéntale al autor qué falla o qué te gustaría. Con invitación, el botón está encima de Preferencias, o en Panel en un teléfono."
+      },
+      {
+        "title": "Muéstralo con una imagen",
+        "text": "Captura la ventana de Otea o agrega una imagen, márcala y tapa lo que no quieras enviar. Ves todo lo que sale antes de presionar Enviar."
+      },
+      {
+        "title": "Sigue lo que enviaste",
+        "text": "Mis reportes dice cómo va cada uno, y Otea te avisa cuando una versión trae algo que reportaste."
+      }
+    ],
+    "fixes": []
+  }
+}
