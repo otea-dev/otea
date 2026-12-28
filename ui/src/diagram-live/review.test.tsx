@@ -661,3 +661,16 @@ describe('how the drawing looks, in the person’s hands', () => {
     expect(styled.root.querySelector('[data-hue="rose"]')).toBeNull();
   });
 });
+
+describe('«Rearrange»', () => {
+  const button = (root: HTMLElement) =>
+    [...root.querySelectorAll('.dl-zoom button')].find((b) => b.textContent === 'Rearrange');
+
+  it('is offered for a place the person gave a box, not for one kept for a box that is gone', async () => {
+    const placed = await open({ changes: [], saved: { db: { x: 900, y: 500 } } });
+    expect(button(placed.root)).toBeDefined();
+    page?.unmount();
+    const gone = await open({ changes: [], saved: { gone: { x: 900, y: 500 } } });
+    expect(button(gone.root)).toBeUndefined();
+  });
+});

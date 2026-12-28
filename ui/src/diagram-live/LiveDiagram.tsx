@@ -662,6 +662,10 @@ export default function LiveDiagram({
       void keep(before.places, shapesThen, 'live.moveFailed', before.sent, forgotten);
     }
   };
+  // Something of the person's own to undo: a place in use of a box of the file, or a shape drawn. A
+  // place kept for a box that is gone, or set aside, changes nothing on screen.
+  const rearrangeable =
+    shapes.size > 0 || Object.keys({ ...kept, ...local }).some((id) => ofFile.has(id));
   const rearrange = () => {
     past.current = [];
     setLocal({});
@@ -1099,12 +1103,15 @@ export default function LiveDiagram({
           : [],
       )
     : [];
+  // On its side (live.css) there is one row on top, the card stands at the side and the pill below.
+  const low =
+    phone && window.matchMedia?.('(orientation: landscape) and (max-height: 520px)').matches;
   const inset: Inset = phone
     ? {
         // under the switch and, when there is one, the pill to the panel
-        top: compares ? (final && !onRemoved.length ? 114 : 166) : 64,
-        right: 10,
-        bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
+        top: low ? 64 : compares ? (final && !onRemoved.length ? 114 : 166) : 64,
+        right: low && cardOpen ? Math.min(370, Math.round(window.innerWidth * 0.48) + 10) : 10,
+        bottom: low ? 66 : cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
         left: 10,
       }
     : {
@@ -1405,7 +1412,7 @@ export default function LiveDiagram({
         <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
           {t('live.fit')}
         </button>
-        {movable && onPlace && (Object.keys(stored).length || Object.keys(local).length) ? (
+        {movable && onPlace && rearrangeable ? (
           <button type="button" className="dl-fit" onClick={rearrange}>
             {t('live.rearrange')}
           </button>
