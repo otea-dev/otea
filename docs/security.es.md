@@ -1,4 +1,4 @@
-<!-- otea-es source=c588a7685efd sections=bcdf86,895ee3,f9f9af,9fa199,cd432d,073ba8,22abca,c9dbca,14b9c3,4628d0,a01141,fce0e1 -->
+<!-- otea-es source=009ddd7d416c sections=bcdf86,895ee3,238a2e,9fa199,cd432d,073ba8,22abca,c9dbca,14b9c3,4628d0,a01141,fce0e1 -->
 # Seguridad y datos
 
 Qué guarda Otea en tu equipo, en qué escucha, qué envía, qué escribe en tus repositorios y cómo quitarlo. Todo lo que dice esta página se leyó del código; si encuentras una línea que ya no coincide con lo que hace Otea, es un error que vale la pena reportar (mira [SECURITY.md](../SECURITY.md)).
