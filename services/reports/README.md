@@ -145,6 +145,8 @@ What the person reads comes from these facts of the issue, and from nothing else
   when the release brings the fix.
 - A deleted or transferred issue leaves the person's list.
 - Your comments, edits and title changes are not shown to the person.
+- After publishing a release, `node scripts/reports-done.mjs <version>` (in the Otea repository)
+  closes the reports its commits name, as above (`docs/development.md`).
 
 ## In the issue
 
