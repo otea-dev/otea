@@ -320,6 +320,8 @@ import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
 import { deletedAt, deletedMessage, keptProjects, tidyTrash } from '../app/trash.ts';
+import { turnsAreOn } from '../app/turns.ts';
+import { systemTurns } from '../app/turns-computer.ts';
 import { validateProject } from '../app/validate.ts';
 import { POLL_INTERVAL_MS, type Watched, type WatchOptions, watch } from '../app/watch.ts';
 import { AGENT_GUIDE } from '../core/agent-guide.ts';
@@ -369,6 +371,7 @@ import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
 import { timeText } from '../core/time.ts';
+import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
 import { TURNS, type Turn } from '../core/workflow.ts';
 import { branchDiffOf } from '../server/diff-files.ts';
@@ -2290,7 +2293,7 @@ function projectPrompt(cwd: string, kind: PromptKind | undefined, asked: Lang | 
   } catch (error) {
     if (error instanceof OteaError && error.code === 'not_found' && kind !== 'join')
       return kind === undefined
-        ? rolePrompt('assistant', asked ?? defaultLang(), {})
+        ? rolePrompt('assistant', asked ?? defaultLang(), turnsAreOn() ? { turns: true } : {})
         : agentPrompt(kind, asked ?? defaultLang(), { boards: [], working: [] });
     throw error;
   }
@@ -2316,7 +2319,11 @@ function projectRolePrompt(
   } catch (error) {
     // No project: an assistant's or a refiner's text needs none, a worker's board cannot exist.
     if (error instanceof OteaError && error.code === 'not_found' && !roleTakesBoard(role))
-      return rolePrompt(role, asked ?? defaultLang(), facts);
+      return rolePrompt(
+        role,
+        asked ?? defaultLang(),
+        turnsAreOn() ? { ...facts, turns: true } : facts,
+      );
     throw error;
   }
   try {
@@ -2563,6 +2570,11 @@ const next: Command = {
         ...(fromLine ? [fromLine] : []),
         ...(shared ? [shared] : []),
         ...(remote ? [remote] : []),
+        // With the person's turns on, how to run something heavy: only with work in hand, and not
+        // again on a brief read.
+        ...(answer.item !== null && !answer.brief && turnsAreOn()
+          ? [nextTurnsLines(projectLanguage(project))]
+          : []),
         // A brief next leaves out what the agent already read, the profile line too.
         ...(answer.brief ? [] : [profileReminder(profile, actor.name, channel)]),
         // With an item in hand no line to wait here: the handoff or the question gives it when due.
@@ -3543,7 +3555,10 @@ const handoffCommand: Command = {
             let checked: Awaited<ReturnType<typeof checksStep>>;
             try {
               checked = await withAgentWhile(input, (project) =>
-                checksStep(project, staged, limit),
+                checksStep(project, staged, limit, {
+                  system: input.turns ?? systemTurns(),
+                  signal: input.signal,
+                }),
               );
             } catch (error) {
               if (error instanceof PausedChecks) throw new CommandFailure('timeout', error.message);

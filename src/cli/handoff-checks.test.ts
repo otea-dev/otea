@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
@@ -8,6 +8,8 @@ import { getItem } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
+import { readTurns, setTurns } from '../app/turns.ts';
+import { systemTurns } from '../app/turns-computer.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { selectEvents, updateItemState } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
@@ -155,6 +157,70 @@ describe('otea handoff in a project where Otea runs the checks', () => {
     const again = await hand();
     expect(again.code, `${again.out}${again.err}`).toBe(0);
     expect(inReview()).toBe(true);
+  }, 120_000);
+
+  it('runs the checks in a turn when the person’s turns are on, and hands nothing in while there is no room', async () => {
+    const seen = join(repo.dir, '.otea', 'seen.json').replace(/\\/g, '/');
+    writeFileSync(
+      join(tree, 'seen.mjs'),
+      "import { writeFileSync } from 'node:fs';\nimport { getPriority } from 'node:os';\nwriteFileSync(process.argv[2], JSON.stringify({ turn: process.env.OTEA_TURN ?? null, priority: getPriority() }));\n",
+    );
+    writeFileSync(join(tree, 'shared.txt'), 'two\n');
+    accept([{ name: 'tests', run: `node seen.mjs "${seen}"` }]);
+    let busy = 8;
+    const computer = {
+      ...systemTurns(),
+      computer: () => ({ cores: 8, ramGb: 16 }),
+      load: async () => ({ cpuBusy: busy, ramFreeGb: 16 }),
+      committable: async () => undefined,
+    };
+    const given = cliAt(
+      tree,
+      { OTEA_AGENT: 'quill' },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      { turns: computer },
+    );
+    const inTurns = () =>
+      given(
+        'handoff',
+        id,
+        '--commit',
+        '--note',
+        'cambié lo que pedían; probé; nada más',
+        '--field',
+        'Esfuerzo=pequeño',
+        '--field',
+        'Impacto=media',
+        '--budget',
+        '10s',
+      );
+    setTurns(process.env, { enabled: true, mode: 'all' });
+    try {
+      const refused = await inTurns();
+      expect(refused.code, `${refused.out}${refused.err}`).toBe(13);
+      expect(refused.err).toContain('no room to run the checks in time (it needs');
+      expect(refused.err).toContain('it keeps its place');
+      expect(existsSync(seen)).toBe(false);
+      expect(inReview()).toBe(false);
+
+      busy = 0;
+      const done = await inTurns();
+      expect(done.code, `${done.out}${done.err}`).toBe(0);
+      const ran = JSON.parse(readFileSync(seen, 'utf8')) as { turn: string; priority: number };
+      // Inside the turn (an `otea run` in the check asks for no second one) and below normal.
+      expect(ran.turn).toMatch(/^[0-9a-f]{24}$/);
+      expect(ran.priority).toBeGreaterThan(0);
+      expect(inReview()).toBe(true);
+      // And the turn was given back.
+      const state = await readTurns(process.env, computer);
+      expect([state.working, state.waiting]).toEqual([[], []]);
+    } finally {
+      setTurns(process.env, { enabled: false });
+    }
   }, 120_000);
 
   it('says a check that failed on this commit and passes on it again may not be reliable', async () => {

@@ -11,6 +11,7 @@ import { paperworkOf } from '../app/paperwork.ts';
 import { processAlive } from '../app/presence.ts';
 import type { Project } from '../app/project.ts';
 import { repoNameAt, UnknownRepo } from '../app/repos.ts';
+import type { TurnsSystem } from '../app/turns.ts';
 import { isClosed, isLandStep, positionOf } from '../core/board/engine.ts';
 import { type BoardDefinition, DONE, guardedBranch, stepIndex } from '../core/board/model.ts';
 import { stateByName } from '../core/board/reading.ts';
@@ -280,7 +281,9 @@ export { DEFAULT_BUDGET_MS };
 export async function checksStep(
   project: Project,
   staged: Staged,
-  budgetMs?: number,
+  budgetMs: number | undefined,
+  // What the checks ask of the computer while the person's turns are on.
+  turns: { system: TurnsSystem; signal: AbortSignal },
 ): Promise<{ lines: string[]; checked?: NonNullable<OneCommand['checked']> }> {
   if (checksFor(project, staged.repo) === undefined) return { lines: [NO_CHECKS_LINE] };
   // A commit in a folder that is not Otea's copy of the item is checked in a copy of Otea's, made at
@@ -316,6 +319,7 @@ export async function checksStep(
       scriptsChanged: staged.scriptsChanged,
       depsChanged: staged.depsChanged,
       scripts: staged.scripts,
+      turns,
       ...(budgetMs === undefined ? {} : { budgetMs }),
     });
   } finally {

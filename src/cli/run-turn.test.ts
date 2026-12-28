@@ -342,6 +342,44 @@ describe('with the switch on', () => {
     expect(rows()).toMatchObject([{ state: 'ended' }]);
   });
 
+  it('takes a killed waiter out of the queue, and the same command asked again gets its place', async () => {
+    const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
+    await idsIn(join(dir, 'ids'));
+    const log = join(dir, 'order.log');
+    const same = ['run', '--gpu', '--', node, script('card'), log];
+    const queued = async (args: string[]) => {
+      const run = otea(args);
+      await until(() => run.stderr().includes('waiting for a turn'), 40_000);
+      return run;
+    };
+    const cut = await queued(same);
+    expect(cut.stderr()).toContain('it keeps its place');
+    const place = rows()[1]?.id;
+    const other = await queued([
+      'run',
+      '--gpu',
+      '--',
+      node,
+      '-e',
+      "require('node:fs').appendFileSync(process.argv[1], 'other\\n')",
+      log,
+    ]);
+    cut.child.kill('SIGKILL');
+    await cut.ended;
+    const back = await queued(same);
+    await until(() => rows().filter(({ state }) => state === 'waiting').length === 2, 20_000);
+    // The killed one's row is gone, and the same command has its order; the other keeps its own.
+    expect(rows().map(({ id, state }) => [id, state])).toEqual([
+      [1, 'running'],
+      [place, 'waiting'],
+      [Number(place) + 1, 'waiting'],
+    ]);
+    holder.child.kill('SIGKILL');
+    expect((await back.ended).code).toBe(0);
+    expect((await other.ended).code).toBe(0);
+    expect(readFileSync(log, 'utf8').trim().split('\n').at(-1)).toBe('other');
+  });
+
   it('leaves the queue when it is stopped while it waits, running nothing', async () => {
     const holder = otea(['run', '--gpu', '--', node, script('stays'), join(dir, 'ids')]);
     await idsIn(join(dir, 'ids'));

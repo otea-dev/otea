@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { constants, setPriority } from 'node:os';
 import { StringDecoder } from 'node:string_decoder';
 import { identityOf, systemProgram } from './process-start.ts';
 
@@ -42,6 +43,8 @@ export type RunOptions = {
   tail?: number;
   // The most characters kept, in all (a line longer than this is cut).
   maxChars?: number;
+  // Below normal priority, it and what it starts: a command that holds a turn of the computer.
+  low?: boolean;
 };
 
 const LONGEST_LINE = 2_000;
@@ -493,6 +496,14 @@ export function runTree(
     }
     if (shell && args.length === 0) watchdogs.add(child);
     track(child);
+    if (options.low && child.pid !== undefined) {
+      try {
+        // Right after the start, before it starts anything of its own, which inherits it.
+        setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+      } catch {
+        // It ended already, or the system will not: it runs as it is.
+      }
+    }
     let timedOut = false;
     let settled = false;
     let exitCode: number | null = null;

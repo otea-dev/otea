@@ -7,6 +7,7 @@ import {
   deleteOldEnded,
   deleteRequest,
   deleteStaleMembers,
+  insertPlace,
   insertRequest,
   openTurns,
   type RequestRow,
@@ -16,6 +17,7 @@ import {
   selectMembers,
   selectSettings,
   type TurnsSettings,
+  takePlace,
   updateBeat,
   updateChild,
   updateEnded,
@@ -53,6 +55,9 @@ const USED_FRESH_MS = 12_000;
 const ENDED_KEPT_MS = 60 * 60_000;
 // How long a reading of the memory that can be committed stands, while the same turns run.
 const COMMIT_KEPT_MS = 10_000;
+// How long the place of one that left the queue without getting in (its command was cut) is kept for
+// the same request asking again.
+export const PLACE_KEPT_MS = 3 * 60_000;
 
 // What the queue asks of the computer it runs on (app/turns-computer.ts; tests give their own).
 export type TurnsSystem = {
@@ -76,6 +81,8 @@ export type TurnRequest = {
   cpu: number;
   ram: number;
   gpu: boolean;
+  // What makes it the same request when asked again (a hash), so that it keeps its place.
+  again?: string;
 };
 
 export type Ticket = TurnRequest & {
@@ -101,6 +108,16 @@ export const turnsPath = (env: Env = process.env): string => join(oteaHome(env),
 // The switch and the mode. Reading them makes no file.
 export const turnsSettings = (env: Env = process.env): TurnsSettings =>
   readSettings(turnsPath(env));
+
+// Whether the person's switch is on, for what an agent is told: a file that cannot be read says
+// nothing (`otea run` is what says so, when it is asked to run something).
+export function turnsAreOn(env: Env = process.env): boolean {
+  try {
+    return turnsSettings(env).enabled;
+  } catch {
+    return false;
+  }
+}
 
 // Sets the switch or the mode. They are the person's: only the desk may call this, never an agent's
 // command or tool. Turning off what was never on makes no file.
@@ -188,9 +205,15 @@ function bury(db: DatabaseSync, dead: readonly RequestRow[], now: number): void 
     if (row === undefined || row.state !== judged.state || row.beat !== judged.beat) continue;
     // Its command noted meanwhile holds the room while it runs.
     if (row.child_pid !== judged.child_pid) continue;
-    if (row.state === 'waiting') deleteRequest(db, row.id);
+    if (row.state === 'waiting') leaveQueue(db, row);
     else updateEnded(db, row.id, now);
   }
+}
+
+// One that waited and is gone: out of the queue, its place kept for the same request asking again.
+function leaveQueue(db: DatabaseSync, row: RequestRow): void {
+  insertPlace(db, row);
+  deleteRequest(db, row.id);
 }
 
 // What a running turn's processes take, while the measure is recent; nothing else is said of it.
@@ -282,6 +305,7 @@ const unsaved = (ticket: Ticket, now: number): RequestRow => ({
   used_at: null,
   reason_needs: null,
   reason_has: null,
+  again: ticket.again ?? null,
 });
 
 // One look of a request that waits: it enters if it may now. Throws what the database says (busy, or
@@ -353,11 +377,18 @@ export async function lookTurn(
       row = undefined;
     }
     if (row === undefined) {
+      // After the dead were buried: one cut a moment ago and asking again is found here.
+      const place = ticket.again ? takePlace(db, ticket.again, now, PLACE_KEPT_MS) : undefined;
+      // What had that order before is over: a waiting one is gone, only its place was left.
+      if (place) deleteRequest(db, place.request);
       insertRequest(db, {
         ...ticket,
+        ...(place ? { id: place.request } : {}),
         gpu: ticket.gpu ? 1 : 0,
-        asked: ticket.asked,
+        asked: place?.asked ?? ticket.asked,
+        waited: place?.waited ?? ticket.waited,
         pid_start: ticket.start,
+        again: ticket.again ?? null,
       });
       row = selectByToken(db, ticket.token) as RequestRow;
       updateBeat(db, row.id, now);
@@ -444,7 +475,7 @@ export function beatTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
 export function endTurn(db: DatabaseSync, ticket: Ticket, now: number): void {
   transaction(db, () => {
     const row = own(db, ticket);
-    if (row?.state === 'waiting') deleteRequest(db, row.id);
+    if (row?.state === 'waiting') leaveQueue(db, row);
     else if (row?.state === 'running') updateEnded(db, row.id, now);
     deleteStaleMembers(db);
     deleteOldEnded(db, now, ENDED_KEPT_MS);

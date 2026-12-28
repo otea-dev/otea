@@ -1229,7 +1229,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             prompt: rolePrompt(role, projectLanguage(project, env), {
               ...(board ? roleFacts(project, board) : {}),
               ...(name ? { name } : {}),
-              ...(role === 'assistant' ? assistantFacts(project) : {}),
+              ...(role === 'assistant' ? assistantFacts(project, env) : {}),
             }),
           });
         }
@@ -1238,7 +1238,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         if (moment === 'assistant')
           return c.json({
             kind: moment,
-            prompt: promptFor(project, moment, projectLanguage(project, env)),
+            prompt: promptFor(project, moment, projectLanguage(project, env), undefined, env),
           });
         // The pasted prompt and the list beside it name each board and step as the agent reads them
         // (`otea next`, `otea board`: each in the language it was made in), whatever the desk's
@@ -2404,16 +2404,17 @@ export function createServer(
       harnesses: doors.harnesses,
       otea: options.assistant?.otea,
       instructions: (name) => {
-        const facts = assistantFacts(project);
+        const facts = assistantFacts(project, doors.env);
         const lang = projectLanguage(project, doors.env);
         const say = (with_: typeof facts) =>
           rolePrompt('assistant', lang, { ...with_, name, direct: true });
         // Neither begins a new session, which would end the agents inside the one that runs: the
         // first board published takes the onboarding out of the text, and the session that has it was
-        // told to skip it then; the person's maximum of agents is enforced by Otea itself.
+        // told to skip it then; the person's maximum of agents is enforced by Otea itself. Nor does
+        // the switch of the turns: the workers read how from `otea next`.
         return {
           text: say({ ...facts, ownBoards: facts.ownBoards === true }),
-          rules: say({ ...facts, ownBoards: true, max: undefined }),
+          rules: say({ ...facts, ownBoards: true, max: undefined, turns: false }),
         };
       },
       changed: () => held.changed(),
