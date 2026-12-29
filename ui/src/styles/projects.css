@@ -183,6 +183,13 @@
   color: var(--ink-2);
   white-space: nowrap;
 }
+/* As the h2 of one project's Te toca on the phone: it wraps, never runs off the screen. */
+@media (max-width: 720px) {
+  .lanes[data-list="projects"] .sec h3 {
+    white-space: normal;
+    min-width: 0;
+  }
+}
 .row .m .mpt[data-project] .pid {
   color: var(--ink-2);
 }
