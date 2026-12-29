@@ -777,9 +777,92 @@
 }
 .view.narrow .sec h2 {
   font-size: 18px;
+  /* Beside an open item a long title is wider than the list: it wraps, never cut at its edge. */
+  white-space: normal;
+  min-width: min-content;
 }
 .view.narrow .sec .gloss {
   display: none;
+}
+/* The list beside an open item can be 220 px wide: every word is read whole, from its first letter,
+   inside its box (scripts/toast-check/narrow-rows-check.mjs). The phone has no such list. */
+@media (min-width: 721px) {
+  /* The title takes the row less the age, two lines and then «…». A table row keeps its one line. */
+  .view.narrow .row:not(.trow) .t {
+    white-space: normal;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .view.narrow .row:not(.trow) .lift {
+    column-gap: 8px;
+  }
+  .view.narrow .row .age,
+  .view.narrow .panel .row .age {
+    min-width: 0;
+    max-width: 8em;
+  }
+  /* The board and the step are a part like the others, with its dot: where the line wraps, the dot
+     is what the clipped strip takes, never the first letters. */
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    padding-left: 14px;
+  }
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd::before {
+    content: "·";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 7px;
+    text-align: center;
+    color: var(--rule-2);
+  }
+  /* Whole words: the step goes to a line of its own before anything is cut. */
+  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd > :is(.bdc, .bds) {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  /* «open an agent in…» wraps, two lines at most. */
+  .view.narrow .row .m > .mpt[data-unheard],
+  .view.narrow .row .m > .mpt[data-aside] {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .view.narrow .row .m > .mpt[data-unheard] > :last-child,
+  .view.narrow .row .m > .mpt[data-aside] > :last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+  }
+  /* A board's name goes first and whole; its count and its button wrap under it. */
+  .view.narrow .wboards li {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .view.narrow .wboards a {
+    max-width: 100%;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .view.narrow .lanes .sec h3 {
+    min-width: 0;
+    white-space: normal;
+  }
 }
 .tailg {
   pointer-events: none;
