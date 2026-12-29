@@ -84,6 +84,17 @@ export type History = {
 
 const words = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
+// Where a state stands among the board's states, its steps in order and each one's work before its
+// review; -1 with no board or no such step.
+export function rankOf(def: BoardDefinition | undefined): (state: string) => number {
+  return (state) => {
+    const position = positionOf(state);
+    if (!def || isClosed(position)) return -1;
+    const step = stepIndex(def, position.step);
+    return step < 0 ? -1 : step * 2 + (position.phase === 'doing' ? 0 : 1);
+  };
+}
+
 // Whether a move went back from a step's review to the work of that step or of an earlier one: a
 // send-back, whatever it carries (with comments on its files only it records no reason). `rank`:
 // where a state stands among the board's states in order, -1 when unknown; then the reason a
