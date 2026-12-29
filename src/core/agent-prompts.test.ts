@@ -456,7 +456,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         expect(rolePrompt('assistant', lang, facts)).not.toContain('@otea start');
       }
       // One word about an agent it starts, in the answer itself, not a notice after it.
-      expect(direct).not.toMatch(/Each time you launch one, say so|Cada vez que lances uno, dilo/);
+      expect(direct).not.toMatch(/Only once one runs|Solo cuando ya corra/);
       // Nothing sends the answer ahead of a command: what is written there is not read whole.
       expect(direct).not.toMatch(
         /before any other command|only then start an agent|Write your whole answer first|add nothing/,

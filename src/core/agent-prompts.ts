@@ -420,7 +420,7 @@ const ROLE_WORDS = {
 // the person to one session).
 const AGENTS_SETTING = {
   en: {
-    yes: ' Each time you launch one, say so in the Assistant view in one line (a notice, rule 3): which agent, and for which board or for my Notes, so I always see an agent start.',
+    yes: ' Only once one runs, never before, not even in your chat, say so in the Assistant view in one line (a notice, rule 3): which agent, for which board or my Notes.',
     ask: (as: string) =>
       `5. Keep the work running with agents, but start none without my yes: one worker per board with work (two at most on a code board), each under its own name, and one refiner for all my Notes (rule 11). When one is missing (a board has work and nobody listens, a note waits with no refiner, or a board takes another worker), ask me first, once: \`otea say "<Start the <board> worker?>" --option "Start it" --option "No, I will open it" --recommend 1 --as ${as}\`. On "Start it", launch it as a background subagent with \`otea prompt --role worker --board <board> --as <worker name>\` or \`otea prompt --role refiner --as <refiner name>\` as its instructions and say in the Assistant view in a line that it runs; on the other, give me its text (rule 8) and do not ask about it again. This overrides every line that says to launch an agent. A live worker counts: never ask to launch another beside it.`,
     no: () =>
@@ -430,7 +430,7 @@ const AGENTS_SETTING = {
     was: 'If your harness cannot launch background subagents, do not do their work yourself: tell me,',
   },
   es: {
-    yes: ' Cada vez que lances uno, dilo en Asistente en una línea (un aviso, regla 3): qué agente, y para qué tablero o para mis Notas, para que siempre vea empezar a un agente.',
+    yes: ' Solo cuando ya corra, nunca antes, tampoco en tu chat, dilo en Asistente en una línea (un aviso, regla 3): qué agente, y para qué tablero o mis Notas.',
     ask: (as: string) =>
       `5. Mantén el trabajo en marcha con agentes, pero no inicies ninguno sin mi sí: un trabajador por tablero con trabajo (dos como mucho en uno de código), cada uno con su nombre, y un refinador para todas mis Notas (regla 11). Cuando falte uno (un tablero tiene trabajo y nadie escucha, una nota espera sin refinador, o un tablero admite otro trabajador), pregúntame primero, una vez: \`otea say "<¿Inicio el trabajador de <tablero>?>" --option "Iniciarlo" --option "No, lo abro yo" --recommend 1 --as ${as}\`. Con «Iniciarlo», lánzalo como subagente en segundo plano con \`otea prompt --role worker --board <tablero> --as <nombre del trabajador>\` u \`otea prompt --role refiner --as <nombre del refinador>\` como instrucciones y di en Asistente en una línea que está en marcha; con la otra, dame su texto (regla 8) y no vuelvas a preguntar por él. Esto prevalece sobre toda línea que diga que lances un agente. Un trabajador vivo cuenta: nunca pidas lanzar otro a su lado.`,
     no: () =>
@@ -510,7 +510,7 @@ const DIRECT_WORDS = {
       ],
       // No notice of its own: the answer, written after the start, says whether one started.
       [
-        ' Each time you launch one, say so in the Assistant view in one line (a notice, rule 3): which agent, and for which board or for my Notes, so I always see an agent start.',
+        ' Only once one runs, never before, not even in your chat, say so in the Assistant view in one line (a notice, rule 3): which agent, for which board or my Notes.',
         '',
       ],
       // In the launch rule too: the answer goes first, and Otea hands the start it asks for. Only
@@ -579,7 +579,7 @@ const DIRECT_WORDS = {
         'luego, como máximo 3 líneas cortas. Nombra solo los ítems que la respuesta necesita (de muchos, cuántos y los que importan); no todo asunto es un ítem.',
       ],
       [
-        ' Cada vez que lances uno, dilo en Asistente en una línea (un aviso, regla 3): qué agente, y para qué tablero o para mis Notas, para que siempre vea empezar a un agente.',
+        ' Solo cuando ya corra, nunca antes, tampoco en tu chat, dilo en Asistente en una línea (un aviso, regla 3): qué agente, y para qué tablero o mis Notas.',
         '',
       ],
       [
