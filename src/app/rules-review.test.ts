@@ -320,6 +320,26 @@ describe('the review of the person’s rules for clashes', () => {
     expect(readFileSync(join(repo.dir, 'AGENTS.md'), 'utf8')).toBe(AGENTS);
   });
 
+  it('quotes a line of a list without its marker, and still finds that line on the tap', async () => {
+    await otea('board', 'add', 'Cambios', '--template', 'changes');
+    writeFileSync(
+      join(repo.dir, 'AGENTS.md'),
+      '- Never write tests for small changes.\n1. Use spaces.\n',
+    );
+    rule('Always write tests');
+    rule('Use tabs');
+    const first = await ask('p1 || AGENTS.md: Never write tests');
+    const second = await ask('p2 || AGENTS.md: Use spaces');
+
+    expect(reviewView(project).open.map(({ sides }) => sides[1]?.text)).toEqual([
+      'Never write tests for small changes.',
+      'Use spaces.',
+    ]);
+    const response = await tap(first, { option: 1 });
+    expect(response.status, await response.clone().text()).toBeLessThan(300);
+    expect(openCards()).toEqual([second]);
+  });
+
   it('says there is no board to put the change on, and changes nothing', async () => {
     rule('Always write tests');
     const card = await ask(CLASH);

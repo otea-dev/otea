@@ -60,8 +60,9 @@ export function ruleFilesOf(project: Project, env: Env = process.env): RuleFile[
   return readRuleFiles([...new Set(roots)].sort());
 }
 
-// The line of a file as a side shows it.
-export const fileLine = (line: string): string => cutText(line.trim(), LINE_CUT);
+// The line of a file as a side shows it: a line of a list without its marker.
+export const fileLine = (line: string): string =>
+  cutText(line.trim().replace(/^(?:[-*+]|\d{1,9}[.)])\s+/, ''), LINE_CUT);
 
 // Whether what a side names still says it: the rule in its list, the line in its file.
 export function stands(side: ClashSide, snapshot: Snapshot): boolean {
