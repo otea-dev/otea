@@ -15,6 +15,7 @@ export type ViewRoute =
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
+  | { view: 'rules' }
   | { view: 'guide' }
   | { view: 'computer' }
   | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string }
@@ -38,6 +39,7 @@ const PROJECTS = '/projects';
 const SETTINGS = '/settings';
 const PERFORMANCE = '/performance';
 const PREFERENCES = '/preferences';
+const RULES = '/rules';
 const GUIDE = '/guide';
 const COMPUTER = '/computer';
 const HABLAR = '/hablar';
@@ -59,6 +61,9 @@ export const PERFORMANCE_HASH = `#${PERFORMANCE}`;
 
 // What is yours on this browser, not the project's: theme, language, notifications, the window.
 export const PREFERENCES_HASH = `#${PREFERENCES}`;
+
+// The person's rules and the log of their comments, reached from Configuración and an item's page.
+export const RULES_HASH = `#${RULES}`;
 
 // The on-screen guide's page, reached from Preferences: every moment it tells, in the order they come.
 export const GUIDE_HASH = `#${GUIDE}`;
@@ -127,6 +132,7 @@ export function routeFromHash(hash: string): Route {
   if (path === PERFORMANCE) return { view: 'performance' };
   if (path === PREFERENCES) return { view: 'preferences' };
   if (path === GUIDE) return { view: 'guide' };
+  if (path === RULES) return { view: 'rules' };
   if (path === COMPUTER) return { view: 'computer' };
   if (path === HABLAR || path.startsWith(`${HABLAR}/`)) {
     const at = decode(path.slice(HABLAR.length + 1));
@@ -192,6 +198,8 @@ export function hashOf(route: Route): string {
       return PERFORMANCE_HASH;
     case 'preferences':
       return PREFERENCES_HASH;
+    case 'rules':
+      return RULES_HASH;
     case 'guide':
       return GUIDE_HASH;
     case 'computer':

@@ -53,6 +53,10 @@ export function DeskOnly({ page }: { page: DeskPage }) {
           <Button variant="primary" onClick={() => app.go({ view: 'toca' })}>
             {t('boardView.missing.home')}
           </Button>
+          {/* The rules are read on the phone, though the page that leads to them is not. */}
+          {page === 'settings' ? (
+            <Button onClick={() => app.go({ view: 'rules' })}>{t('rules.see')}</Button>
+          ) : null}
         </div>
       </div>
     </div>

@@ -57,11 +57,12 @@ const split = (html: string) => {
 const JARGON = ['--join', '--to', 'tailnet', 'pre-push', 'otea projects add', 'otea migrate'];
 
 describe('Configuración in sections', () => {
-  it('reads Asistente, Tú, Este proyecto, Teléfono, Avanzado and, last, Borrar este proyecto', () => {
+  it('reads Asistente, Tú, Reglas, Este proyecto, Teléfono, Avanzado and, last, Borrar este proyecto', () => {
     setLanguage('es');
     expect(headings(render())).toEqual([
       'Asistente',
       'Tú',
+      'Reglas',
       'Este proyecto',
       'Teléfono',
       'Avanzado',
@@ -71,6 +72,7 @@ describe('Configuración in sections', () => {
     expect(headings(render())).toEqual([
       'Assistant',
       'You',
+      'Rules',
       'This project',
       'Phone',
       'Advanced',

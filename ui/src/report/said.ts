@@ -14,6 +14,7 @@ const PLACES = {
   settings: 'nav.settings',
   performance: 'nav.performance',
   preferences: 'prefs.title',
+  rules: 'rules.title',
   guide: 'report.place.guide',
   hablar: 'hablar.nav',
   lan: 'lan.title',

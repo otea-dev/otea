@@ -5,6 +5,9 @@ import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
 import type { ReportData } from '../../src/app/report-data.ts';
+import type { RuleUndo, RuleWrite, rulesView } from '../../src/app/rules.ts';
+import type { Comment as LogComment } from '../../src/app/rules-log.ts';
+import type { ItemRules } from '../../src/app/task-rules.ts';
 import type { TopicActResult } from '../../src/app/topics.ts';
 import type { Mode } from '../../src/app/turns-judge.ts';
 import type { LocalBehind } from '../../src/cli/local-behind.ts';
@@ -40,6 +43,7 @@ import type {
   ReportsState,
   SendResult,
 } from '../../src/core/reports.ts';
+import type { RuleList } from '../../src/core/rules.ts';
 import { SURFACE_HEADER } from '../../src/core/surface.ts';
 import type { NoteCode } from '../../src/core/topics.ts';
 import type { DiffFilesOff } from '../../src/server/diff-files.ts';
@@ -293,10 +297,11 @@ async function post<T>(
   path: string,
   payload: unknown,
   extra: Record<string, string> = {},
+  method: 'POST' | 'PUT' | 'DELETE' = 'POST',
 ): Promise<T> {
   const form = payload instanceof FormData;
   const response = await fetch(apiUrl(path), {
-    method: 'POST',
+    method,
     // Every write says it comes from the page (core/surface.ts), so the history can tell it from a
     // direct call made with the same session.
     headers: form
@@ -1591,4 +1596,63 @@ export async function fetchReportNews(signal: AbortSignal): Promise<ReportNews> 
 // The person saw these: no tab, app or phone tells them again.
 export async function tellReportNews(numbers: number[]): Promise<void> {
   await post('/api/reports/news/told', { numbers });
+}
+
+// The person's rules (server/rules-api.ts): both lists, the log and what each agent was given.
+export type RulesView = ReturnType<typeof rulesView>;
+export type RuleView = RulesView['project'][number];
+export type RuleSaid = RulesView['said'][number];
+export type { ItemRules, LogComment, RuleList, RuleUndo, RuleWrite };
+export type RuleWhereInput = { boards?: string[]; topics?: string[] };
+
+// A server with no such read answers 404, which `get` lets through: said as a failed read.
+async function getRules<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await get(path, signal);
+  if (!response.ok) throw new Error(t('error.getFailed', { path, status: response.status }));
+  return (await response.json()) as T;
+}
+
+export function fetchRules(signal: AbortSignal): Promise<RulesView> {
+  return getRules('/api/rules', signal);
+}
+
+export async function fetchRuleLog(signal: AbortSignal): Promise<LogComment[]> {
+  return (await getRules<{ comments: LogComment[] }>('/api/rules/log', signal)).comments;
+}
+
+export async function fetchItemRules(id: string, signal: AbortSignal): Promise<ItemRules[]> {
+  const response = await get(`/api/items/${encodeURIComponent(id)}/rules`, signal);
+  if (response.status === 404) return [];
+  return ((await response.json()) as { received: ItemRules[] }).received;
+}
+
+export function addRule(input: {
+  list: RuleList;
+  text: string;
+  where: RuleWhereInput;
+}): Promise<RuleWrite> {
+  return post<RuleWrite>('/api/rules', input);
+}
+
+export function editRule(
+  ref: string,
+  change: { text: string; where: RuleWhereInput },
+): Promise<RuleWrite> {
+  return post<RuleWrite>(`/api/rules/${ref}`, change, {}, 'PUT');
+}
+
+export function removeRule(ref: string): Promise<RuleWrite> {
+  return post<RuleWrite>(`/api/rules/${ref}`, {}, {}, 'DELETE');
+}
+
+export function moveRule(ref: string): Promise<RuleWrite> {
+  return post<RuleWrite>(`/api/rules/${ref}/move`, {});
+}
+
+export function undoRule(undo: RuleUndo): Promise<unknown> {
+  return post('/api/rules/undo', undo);
+}
+
+export function setRuleBatch(batchAt: number): Promise<unknown> {
+  return post('/api/rules/settings', { batchAt });
 }

@@ -56,6 +56,7 @@ import { useWayBack, WayBackBar } from './views/all/WayBackBar.tsx';
 import { BoardView } from './views/board/BoardView.tsx';
 import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
+import { RulesPage } from './views/rules/RulesPage.tsx';
 import { AtascoRedirect } from './views/toca/AtascoRedirect.tsx';
 import { TocaView } from './views/toca/TocaView.tsx';
 import { VoiceShell } from './voice/VoiceShell.tsx';
@@ -129,6 +130,8 @@ function View({ route }: { route: Route }): ReactNode {
       return <ModelPerformance />;
     case 'preferences':
       return <PreferencesView />;
+    case 'rules':
+      return <RulesPage />;
     case 'guide':
       return <GuidePage />;
     case 'computer':

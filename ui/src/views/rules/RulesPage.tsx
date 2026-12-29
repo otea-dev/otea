@@ -1,0 +1,388 @@
+import { useState } from 'react';
+import {
+  addRule,
+  editRule,
+  fetchRuleLog,
+  fetchRules,
+  type LogComment,
+  moveRule,
+  Refused,
+  type RuleList,
+  type RulesView,
+  type RuleUndo,
+  type RuleView,
+  type RuleWhereInput,
+  type RuleWrite,
+  removeRule,
+  setRuleBatch,
+  undoRule,
+} from '../../api.ts';
+import { useApp } from '../../app/context.tsx';
+import { PageSection } from '../../components/PageSection.tsx';
+import { SettingsSignIn } from '../../components/ProjectSettings.tsx';
+import { useRemote } from '../../hooks.ts';
+import { t } from '../../i18n/i18n.ts';
+import { Button } from '../../kit/Button.tsx';
+import { toast } from '../../kit/index.ts';
+import { MenuItem } from '../../kit/pop/Menu.tsx';
+import { Pop } from '../../kit/pop/Pop.tsx';
+import { hablarHash, hashFor } from '../../selection.ts';
+import { RuleEditor } from './RuleEditor.tsx';
+import { dayWords, onNoBoard, refusalWords, whereWords, writerWords } from './words.ts';
+
+// «Reglas» (`#/rules`): what the person said once about how they like to work, in two lists, and the
+// log of the comments they left on tasks. This computer's signed-in browser changes it; the phone
+// and a browser without a session read it.
+
+const failed = (error: unknown) => toast({ msg: refusalWords(error), fail: 'rules' });
+
+// A move the two lists cannot join (the same rule, for other boards or topics) names no kind of
+// refusal: said in the page's words.
+const moveFailed = (error: unknown) =>
+  toast({
+    msg:
+      error instanceof Refused && error.code === 'invalid_fields' && error.kind === undefined
+        ? t('rules.move.scopes')
+        : refusalWords(error),
+    fail: 'rules',
+  });
+
+// Where each rule came from, as a link: the message in the conversation, or the item commented.
+function Source({ rule, log }: { rule: RuleView; log: readonly LogComment[] }) {
+  const [source] = rule.sources;
+  if (!source) return null;
+  if (!source.here) return <span>{t('rules.from.elsewhere')}</span>;
+  if (source.ref.startsWith('m'))
+    return (
+      <a href={hablarHash({ turn: Number(source.ref.slice(1)) })}>{t('rules.from.message')}</a>
+    );
+  const comment = log.find((each) => each.ref === source.ref);
+  return comment ? (
+    <a href={hashFor(comment.item)}>{t('rules.from.comment', { item: comment.item })}</a>
+  ) : null;
+}
+
+type ListProps = {
+  list: RuleList;
+  view: RulesView;
+  log: readonly LogComment[];
+  canEdit: boolean;
+  changed: () => void;
+};
+
+function Row({ rule, view, log, canEdit, changed }: ListProps & { rule: RuleView }) {
+  const app = useApp();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+
+  // One write of this rule, told with what it did and the way back.
+  const write = (
+    run: () => Promise<RuleWrite>,
+    told: string,
+    done?: () => void,
+    refused: (error: unknown) => void = failed,
+  ) => {
+    setBusy(true);
+    run().then(
+      ({ undo }) => {
+        setBusy(false);
+        done?.();
+        changed();
+        toast({ msg: told, undo: () => back(undo) });
+      },
+      (error: unknown) => {
+        setBusy(false);
+        refused(error);
+      },
+    );
+  };
+  const back = (undo: RuleUndo) => void undoRule(undo).then(changed, failed);
+
+  if (editing)
+    return (
+      <li className="rl-rule">
+        <RuleEditor
+          rule={rule}
+          withBoards={rule.list === 'project'}
+          boards={view.boards}
+          busy={busy}
+          onCancel={() => setEditing(false)}
+          onSave={(text, where) =>
+            write(
+              () => editRule(rule.ref, { text, where }),
+              t('rules.done.edited'),
+              () => setEditing(false),
+            )
+          }
+        />
+      </li>
+    );
+  return (
+    <li className="rl-rule">
+      <p className="rl-text">{rule.text}</p>
+      <p className="rl-meta">
+        <span className={onNoBoard(rule.where) ? 'rl-where warn-t' : 'rl-where'}>
+          {whereWords(rule.where, view.boards)}
+        </span>
+        {writerWords(rule, app.now).map((words) => (
+          <span key={words}>{words}</span>
+        ))}
+        {rule.sources.length ? (
+          <span>
+            <Source rule={rule} log={log} />
+          </span>
+        ) : null}
+      </p>
+      {canEdit && onNoBoard(rule.where) ? (
+        <button type="button" className="rl-fix" onClick={() => setEditing(true)}>
+          {t('rules.noBoard.change')}
+        </button>
+      ) : null}
+      {canEdit ? (
+        <>
+          <button
+            type="button"
+            className="rl-more"
+            aria-haspopup="menu"
+            aria-expanded={menu !== null}
+            aria-label={`${t('rules.menu')}: ${rule.text}`}
+            onClick={(event) => setMenu(menu ? null : event.currentTarget)}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M3.5 8h.01M8 8h.01M12.5 8h.01" />
+            </svg>
+          </button>
+          <Pop
+            open={menu !== null}
+            anchor={menu}
+            place="below-right"
+            label={t('rules.menu')}
+            onClose={() => setMenu(null)}
+          >
+            <MenuItem onPick={() => setEditing(true)}>{t('rules.edit')}</MenuItem>
+            <MenuItem
+              onPick={() =>
+                write(
+                  () => moveRule(rule.ref),
+                  t(rule.list === 'project' ? 'rules.done.toGeneral' : 'rules.done.toProject'),
+                  undefined,
+                  moveFailed,
+                )
+              }
+            >
+              {t(rule.list === 'project' ? 'rules.toGeneral' : 'rules.toProject')}
+            </MenuItem>
+            <MenuItem onPick={() => write(() => removeRule(rule.ref), t('rules.done.removed'))}>
+              {t('rules.delete')}
+            </MenuItem>
+          </Pop>
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+function RuleLines(props: ListProps) {
+  const { list, view, canEdit, changed } = props;
+  const rules = view[list];
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const full = rules.length >= view.limit;
+  const add = (text: string, where: RuleWhereInput) => {
+    setBusy(true);
+    addRule({ list, text, where }).then(
+      () => {
+        setBusy(false);
+        setAdding(false);
+        changed();
+      },
+      (error: unknown) => {
+        setBusy(false);
+        failed(error);
+      },
+    );
+  };
+  return (
+    <>
+      {rules.length === 0 ? (
+        adding ? null : (
+          <p className="rl-empty">{t(`rules.${list}.empty`)}</p>
+        )
+      ) : (
+        <ul className="rl-list">
+          {rules.map((rule) => (
+            <Row key={rule.ref} {...props} rule={rule} />
+          ))}
+        </ul>
+      )}
+      {!canEdit ? null : adding ? (
+        <RuleEditor
+          withBoards={list === 'project'}
+          boards={view.boards}
+          busy={busy}
+          onSave={add}
+          onCancel={() => setAdding(false)}
+        />
+      ) : full ? (
+        <p className="rl-empty">{t('rules.full', { limit: view.limit })}</p>
+      ) : (
+        <Button size="sm" className="rl-add" onClick={() => setAdding(true)}>
+          {t('rules.add')}
+        </Button>
+      )}
+    </>
+  );
+}
+
+// How many comments the log shows before the rest is asked for.
+const FIRST = 8;
+const STEP = 20;
+
+function Batch({
+  batchAt,
+  canEdit,
+  changed,
+}: {
+  batchAt: number;
+  canEdit: boolean;
+  changed: () => void;
+}) {
+  const set = (next: number) => void setRuleBatch(next).then(changed, failed);
+  return (
+    <div className="rl-batch">
+      <p>{canEdit ? t('rules.log.every') : t('rules.log.everyN', { count: batchAt })}</p>
+      {canEdit ? (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset keeps its own min width beside the number
+        <div className="rl-stepper" role="group" aria-label={t('rules.log.batch')}>
+          <button
+            type="button"
+            aria-label={t('rules.log.less')}
+            disabled={batchAt <= 1}
+            onClick={() => set(batchAt - 1)}
+          >
+            −
+          </button>
+          <output>{batchAt}</output>
+          <button
+            type="button"
+            aria-label={t('rules.log.moreOne')}
+            disabled={batchAt >= 100}
+            onClick={() => set(batchAt + 1)}
+          >
+            +
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Said({ comment }: { comment: LogComment }) {
+  const app = useApp();
+  const said = [
+    comment.step,
+    ...(comment.round > 1 ? [t('rules.log.round', { n: comment.round })] : []),
+    t(`rules.log.kind.${comment.kind}`),
+    ...(comment.file ? [t('rules.log.onFile', { file: comment.file })] : []),
+    dayWords(comment.at, app.now),
+  ];
+  return (
+    <li className="rl-said">
+      <blockquote>{comment.text}</blockquote>
+      <p className="rl-meta">
+        <a href={hashFor(comment.item)}>
+          <span className="id">{comment.item}</span> {comment.title}
+        </a>
+        {said.map((words) => (
+          <span key={words}>{words}</span>
+        ))}
+      </p>
+      <p className="rl-out" data-outcome={comment.outcome ?? 'none'}>
+        {t(`rules.log.out.${comment.outcome ?? 'none'}`)}
+      </p>
+    </li>
+  );
+}
+
+function Log({ log }: { log: readonly LogComment[] }) {
+  const [shown, setShown] = useState(FIRST);
+  if (log.length === 0) return <p className="rl-empty">{t('rules.log.empty')}</p>;
+  const left = log.length - shown;
+  return (
+    <>
+      <ul className="rl-list">
+        {log.slice(0, shown).map((comment) => (
+          <Said key={comment.ref} comment={comment} />
+        ))}
+      </ul>
+      {left > 0 ? (
+        <Button size="sm" className="rl-add" onClick={() => setShown(shown + STEP)}>
+          {t('rules.log.more', { count: Math.min(left, STEP) })}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+export function RulesPage() {
+  const app = useApp();
+  const [writes, setWrites] = useState(0);
+  const changed = () => setWrites((n) => n + 1);
+  const version = app.version * 1000 + writes;
+  const rules = useRemote(fetchRules, version, app.connection);
+  const comments = useRemote(fetchRuleLog, version, app.connection);
+  const canEdit = app.session.canConfigure && !app.phone;
+  const head = (
+    <header className="head" data-enter="head">
+      <div className="kicker">
+        <b>{t('rules.kicker')}</b>
+        {/* On the phone the bar above already names the project. */}
+        {app.project?.name && !app.phone ? <> &nbsp;·&nbsp; {app.project.name}</> : null}
+      </div>
+      <h1 className="display">{t('rules.title')}</h1>
+      <p className="dek">{t('rules.dek')}</p>
+    </header>
+  );
+  if (rules.status !== 'ready' || comments.status !== 'ready') {
+    const failure =
+      rules.status === 'failed'
+        ? rules.message
+        : comments.status === 'failed'
+          ? comments.message
+          : undefined;
+    return (
+      <div className="page pj-settings rules-page">
+        {head}
+        <p className={failure ? 'pane-message action-error' : 'pane-message t-small'}>
+          {failure ?? t('common.loading')}
+        </p>
+      </div>
+    );
+  }
+  const view = rules.value;
+  const log = comments.value;
+  const list = (name: RuleList) => (
+    <PageSection name={t(`rules.${name}`)} sub={t(`rules.${name}.sub`)}>
+      <RuleLines list={name} view={view} log={log} canEdit={canEdit} changed={changed} />
+    </PageSection>
+  );
+  return (
+    <div className="page pj-settings rules-page">
+      {head}
+      {app.phone ? (
+        <p className="rl-note">{t('rules.onComputer')}</p>
+      ) : (
+        <SettingsSignIn canConfigure={app.session.canConfigure} canWrite={app.session.canWrite} />
+      )}
+      <div className="pj-body" data-enter="fade">
+        {list('general')}
+        {list('project')}
+        <PageSection name={t('rules.log')} sub={t('rules.log.sub')}>
+          <Batch batchAt={view.batchAt} canEdit={canEdit} changed={changed} />
+          <Log log={log} />
+        </PageSection>
+      </div>
+    </div>
+  );
+}
