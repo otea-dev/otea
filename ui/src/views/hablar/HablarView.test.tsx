@@ -785,6 +785,15 @@ describe('a question that needs your words, a question that is over, an assistan
     expect(text(q(root, '.hb-closed'))).toContain('retiró esta pregunta');
   });
 
+  it('says a card about two texts no longer asks once one of them changed', async () => {
+    const { root } = await open(
+      conversation({ messages: asked({ closed: { at: ago(1), why: 'moot' } }) }),
+    );
+
+    expect(q(root, '.hb-opt')).toBeNull();
+    expect(text(q(root, '.hb-closed'))).toContain('Uno de esos dos textos cambió');
+  });
+
   it('marks a message of the assistant that Otea could not tie to its session', async () => {
     const { root } = await open(
       conversation({

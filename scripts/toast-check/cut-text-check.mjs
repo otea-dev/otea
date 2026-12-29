@@ -91,6 +91,7 @@ const W = {
       board: 'El costo de envío se prueba con tres provincias distintas antes de entregarlo.',
       added: 'El costo de envío se muestra antes de pedir los datos de la tarjeta.',
       proposed: 'El costo se ve en el teléfono sin abrir nada.',
+      file: 'El costo de envío se prueba con una sola provincia antes de entregarlo.',
     },
   },
   en: {
@@ -138,6 +139,7 @@ const W = {
       board: 'Try the shipping cost with three different provinces before you hand it in.',
       added: 'The shipping cost shows before the card details are asked for.',
       proposed: 'The cost shows on the phone without opening anything.',
+      file: 'Try the shipping cost with a single province before you hand it in.',
     },
   },
 };
@@ -571,6 +573,12 @@ async function history(story, lang, seeded, page) {
     agent: s.boss,
     added: { text: s.rules.added, from: [`m${n}`], replyTo: Number(n) },
     proposed: { text: s.rules.proposed, from: [comment] },
+  });
+  // Two clashes to answer: a rule of theirs against a rule file, and against another of theirs.
+  writeFileSync(join(story.project, 'AGENTS.md'), `# Agents\n\n- ${s.rules.file}\n`);
+  await seedRules(story, {
+    agent: s.boss,
+    clashes: [`p1 || AGENTS.md: ${s.rules.file}`, 'g1 || p2'],
   });
   await post(page, '/bandeja', { text: s.jot });
   await post(page, `/items/${ids.done}/move`, { to: 'done' }).catch(async () => {

@@ -40,7 +40,8 @@ export function ReviewLine({
       ? t('rules.review.running')
       : review.state === 'waiting'
         ? t(connected ? 'rules.review.waiting' : 'rules.review.noAssistant')
-        : review.asked
+        : // Handed out as often as it is and never answered.
+          review.notDone || review.asked
           ? t('rules.review.unanswered')
           : review.changed
             ? t('rules.review.changed')

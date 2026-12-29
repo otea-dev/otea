@@ -110,6 +110,7 @@ export const hablar = {
     'Otea could not check which session wrote this. If it asks for a decision of yours, check first.',
   'hablar.ask.withdrawn': 'The assistant took this question back.',
   'hablar.ask.settled': 'Settled some other way: it no longer waits for you.',
+  'hablar.ask.moot': 'One of those two texts changed: there is nothing to answer now.',
   'hablar.ask.explain': 'Tell it how for “{text}”',
   'hablar.re': 'about “{snippet}”',
   'hablar.chose.option': 'You chose: {text}',

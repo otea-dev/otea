@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ItemRules, LogComment, RulesView, RuleView } from '../../api.ts';
+import type { ItemRules, LogComment, ReviewView, RulesView, RuleView } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { ago, NOW, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
@@ -147,6 +147,55 @@ describe('the page of rules', () => {
     expect(lines(root)).toHaveLength(4);
     expect([...root.querySelectorAll('button, textarea, input')]).toEqual([]);
     expect(root.textContent).toContain('en el equipo');
+  });
+});
+
+describe('the review of the rules', () => {
+  const review = (o: Partial<ReviewView>): ReviewView => ({
+    reviewed: { at: ago(5), by: 'quill' },
+    changed: true,
+    asked: false,
+    notDone: false,
+    state: 'waiting',
+    open: [],
+    files: [],
+    ...o,
+  });
+  const line = async (o: Partial<ReviewView>, app: Partial<App> = {}) => {
+    server({
+      '/api/rules': view,
+      '/api/rules/log': { comments: [] },
+      '/api/rules/review': review(o),
+    });
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW, ...app })}>
+        <RulesPage />
+      </AppTestProvider>,
+    );
+    await settle();
+    return page.root.querySelector('.rl-review')?.textContent ?? '';
+  };
+
+  it('says it waits for an assistant when none is connected', async () => {
+    expect(await line({})).toContain('cuando conectes un asistente');
+  });
+
+  it('says what it could not read and links what is left to answer', async () => {
+    const said = await line({
+      state: 'none',
+      open: [
+        {
+          message: 7,
+          sides: [
+            { kind: 'rule', ref: 'g1', list: 'general', text: 'a' },
+            { kind: 'file', path: 'AGENTS.md', text: 'b' },
+          ],
+        },
+      ],
+      files: [{ path: 'CLAUDE.md', problem: 'unreadable' }],
+    });
+    expect(said).toContain('No se pudo leer CLAUDE.md');
+    expect(said).toContain('tu regla general contra AGENTS.md');
   });
 });
 

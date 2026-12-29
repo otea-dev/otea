@@ -108,6 +108,7 @@ export const hablar = {
     'Otea no pudo comprobar qué sesión escribió esto. Si te pide una decisión, verifícalo antes.',
   'hablar.ask.withdrawn': 'Tu asistente retiró esta pregunta.',
   'hablar.ask.settled': 'Se resolvió de otra manera: ya no espera tu respuesta.',
+  'hablar.ask.moot': 'Uno de esos dos textos cambió: ya no hace falta responder.',
   'hablar.ask.explain': 'Cuéntale cómo para «{text}»',
   'hablar.re': 'sobre «{snippet}»',
   'hablar.chose.option': 'Elegiste: {text}',

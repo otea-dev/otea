@@ -808,7 +808,13 @@ function Entry({
           />
         ) : row.question === 'closed' ? (
           <p className="hb-said hb-closed">
-            {t(message.closed?.why === 'withdrawn' ? 'hablar.ask.withdrawn' : 'hablar.ask.settled')}
+            {t(
+              message.closed?.why === 'withdrawn'
+                ? 'hablar.ask.withdrawn'
+                : message.closed?.why === 'moot'
+                  ? 'hablar.ask.moot'
+                  : 'hablar.ask.settled',
+            )}
           </p>
         ) : null}
         {withheld.length && row.question === 'open' ? (
