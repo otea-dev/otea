@@ -338,8 +338,10 @@
   .hb:not([data-none]) .hb-away-toggle {
     min-height: 44px;
   }
+  /* two lines stand in those 44 px: one clamped the sentence to «Tu asistente está…» beside free
+     room, and lost the count of what waits */
   .hb:not([data-none]) .hb-away-line {
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
   }
   .hb:not([data-none]) .hb-away-body {
     /* the three steps of the connection need more than a line's worth of room, never so much that the
