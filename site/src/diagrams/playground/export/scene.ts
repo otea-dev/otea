@@ -328,7 +328,8 @@ function trailOps(moment: Moment, paint: Paint): Op[] {
   });
 }
 
-// Where the traveller is: on its arrow; with no arrow between two boxes, above the box.
+// Where the traveller is: on its arrow; with no arrow between two boxes, above the box, and in a
+// timeline near its end, clear of the date that stands over the middle.
 export function iconSpot(picture: Picture, moment: Moment): Point | undefined {
   const { icon } = moment.frame;
   if (!icon) return undefined;
@@ -336,7 +337,9 @@ export function iconSpot(picture: Picture, moment: Moment): Point | undefined {
   if (leg) return pointAt(leg.trail, icon.p);
   const step = moment.on.route.steps[icon.leg + (icon.p > 0.5 ? 1 : 0)];
   const box = step && picture.boxes.get(step.box);
-  return box ? { x: box.x + box.w / 2, y: box.y } : undefined;
+  if (!box) return undefined;
+  const x = picture.drawn.form === 'timeline' ? box.x + box.w - 24 : box.x + box.w / 2;
+  return { x, y: box.y };
 }
 
 // What moves over the drawing: the lit way, the quiet ring, the traveller.
