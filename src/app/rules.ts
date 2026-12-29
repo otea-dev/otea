@@ -800,6 +800,51 @@ export function setRuleBatch(project: Project, batchAt: unknown): number {
   return batchAt as number;
 }
 
+// What became of a rule the assistant's card saved, followed through its moves from one list to the
+// other: the one reading the thread's line says.
+export type SaidNow =
+  | { state: 'there' | 'edited' | 'moved'; list: RuleList }
+  // It left the list of all projects for another project.
+  | { state: 'left' | 'undone' | 'removed' };
+
+function whatBecame(
+  project: Project,
+  machine: DatabaseSync,
+  from: { list: RuleList; id: number; text: string },
+): SaidNow {
+  let { list, id } = from;
+  const seen = new Set<string>();
+  while (!seen.has(ruleRef(list, id))) {
+    seen.add(ruleRef(list, id));
+    const db = dbOf(list, project, machine);
+    const found = selectRule(db, list, id);
+    if (!found) break;
+    if (!found.removed) {
+      if (list !== from.list) return { state: 'moved', list };
+      return { state: found.rule.text === from.text ? 'there' : 'edited', list };
+    }
+    const last = selectRuleAct(db, lastRuleAct(db, id));
+    if (found.row.removed_why !== 'moved' || last?.act !== 'moved_out')
+      return { state: last?.act === 'undone' ? 'undone' : 'removed' };
+    const moved = JSON.parse(last.other ?? 'null') as Moved;
+    const to: RuleList = list === 'general' ? 'project' : 'general';
+    // The list of all projects is one; a project's is this one only if the move was made here:
+    // another project's ids mean nothing in this database.
+    if (to === 'project') {
+      const act = selectRuleAct(project.db, moved.at);
+      const here =
+        act?.rule_id === moved.id &&
+        (moved.made === null
+          ? selectRule(project.db, to, moved.id)?.rule.text === found.rule.text
+          : act.at === last.at);
+      if (!here) return { state: 'left' };
+    }
+    list = to;
+    id = moved.id;
+  }
+  return { state: 'removed' };
+}
+
 // Whether there is a rule here or one was ever proposed: when the guide tells of them.
 export function hasRuleOrProposal(project: Project, machine: DatabaseSync): boolean {
   const { general, project: own } = listRules(project, machine);
@@ -831,7 +876,14 @@ export function rulesView(project: Project, machine: DatabaseSync) {
       text: card.text,
       outcome: card.outcome,
       ...(card.list !== null && card.rule_id !== null
-        ? { rule: ruleRef(card.list, card.rule_id) }
+        ? {
+            rule: ruleRef(card.list, card.rule_id),
+            now: whatBecame(project, machine, {
+              list: card.list,
+              id: card.rule_id,
+              text: card.text,
+            }),
+          }
         : {}),
       // The act the line's Undo sends, while it can still be undone.
       ...(card.kind === 'added' &&

@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SaidNow } from '../../../../src/app/rules.ts';
 import type { ItemRules, LogComment, ReviewView, RulesView, RuleView } from '../../api.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
+import type { Message } from '../../conversation.ts';
 import { ago, NOW, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { ToastHost } from '../../kit/pop/toast.tsx';
@@ -9,6 +12,7 @@ import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle } from '../../test-dom.tsx';
 import type { CollectionView, ItemView } from '../../types.ts';
 import { ItemSheet } from '../detail/ItemSheet.tsx';
+import { RuleSaid, RulesRead } from './RuleSaid.tsx';
 import { RulesPage } from './RulesPage.tsx';
 
 // «Reglas» as the person meets it: the two lists and the log, what they may change here and on the
@@ -266,5 +270,35 @@ describe('the rules an item’s agent was given', () => {
     expect(page.root.textContent).toContain('Muéstrame capturas.');
     expect(page.root.textContent).toContain('2 reglas no se le dieron');
     expect(calls.read.filter((path) => path === '/api/items/ERR-214/rules')).toHaveLength(1);
+  });
+});
+
+describe('what the thread says became of a saved rule', () => {
+  const line = async (now: SaidNow) => {
+    server({
+      '/api/rules': {
+        ...view,
+        said: [{ message: 5, kind: 'added', text: 'x', outcome: 'project', rule: 'p1', now }],
+        made: [],
+      },
+    });
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <RulesRead need clash={false}>
+          <RuleSaid message={{ id: 5, asks: 'rule_added' } as Message} />
+        </RulesRead>
+      </AppTestProvider>,
+    );
+    await settle();
+    return page.root.textContent ?? '';
+  };
+
+  it.each([
+    [{ state: 'moved', list: 'general' }, 'Ahora está en todos tus proyectos.'],
+    [{ state: 'removed' }, 'La quitaste de tus reglas.'],
+    [{ state: 'edited', list: 'project' }, 'La cambiaste después.'],
+    [{ state: 'undone' }, 'Deshecha'],
+  ] as const)('says %o', async (now, words) => {
+    expect(await line(now)).toContain(words);
   });
 });

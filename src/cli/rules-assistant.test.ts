@@ -6,7 +6,7 @@ import { openMachine } from '../app/machine.ts';
 import { hearAgent } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { answerQuestion } from '../app/questions.ts';
-import { answerRuleTap, listRules, rulesView, setRuleBatch } from '../app/rules.ts';
+import { answerRuleTap, editRule, listRules, moveRule, removeRule, rulesView, setRuleBatch } from '../app/rules.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { createServer, type OteaServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
@@ -138,6 +138,33 @@ describe('the assistant and the rules of the person', () => {
     // Taken back by the person: not added again from those words.
     expect((await add('Capturas en claro y oscuro', message)).text).toMatch(/removed or refused/);
     expect(lists().project).toEqual([]);
+  });
+
+  it('says where a saved rule is now: reworded, moved, taken back or removed', async () => {
+    const now = () => said()[0]?.now;
+    const person = <T>(act: (machine: ReturnType<typeof openMachine>) => T) => withMachine(act);
+    await add('Capturas en claro y oscuro', says('Siempre capturas en claro y oscuro'));
+    expect(now()).toEqual({ state: 'there', list: 'project' });
+
+    person((machine) => editRule(project, machine, 'p1', { text: 'Capturas en claro' }));
+    expect(now()).toEqual({ state: 'edited', list: 'project' });
+
+    const up = person((machine) => moveRule(project, machine, 'p1'));
+    expect(now()).toEqual({ state: 'moved', list: 'general' });
+
+    const down = person((machine) => moveRule(project, machine, up.rule.ref));
+    expect(now()).toEqual({ state: 'edited', list: 'project' });
+
+    person((machine) => removeRule(project, machine, down.rule.ref));
+    expect(now()).toEqual({ state: 'removed' });
+  });
+
+  it('says a saved rule was undone when its line’s Undo took it back', async () => {
+    await add('Capturas en claro y oscuro', says('Siempre capturas en claro y oscuro'));
+
+    await post('/rules/undo', said()[0]?.undo);
+
+    expect(said()[0]?.now).toEqual({ state: 'undone' });
   });
 
   it('takes a rule only from words of the person’s', async () => {

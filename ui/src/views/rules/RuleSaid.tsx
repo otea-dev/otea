@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import type { SaidNow } from '../../../../src/app/rules.ts';
 import {
   fetchRules,
   fetchRulesReview,
@@ -71,6 +72,22 @@ export function useGeneralChoices(message: Message): number[] {
   });
 }
 
+// What the line says became of the rule (app/rules.ts `whatBecame`). A rule the assistant added
+// and nobody touched has its own words above: the line only offers its Undo and the list.
+function saidWords(kind: string, now: SaidNow): string {
+  if (now.state === 'moved')
+    return t(now.list === 'general' ? 'rules.said.movedGeneral' : 'rules.said.movedProject');
+  if (now.state === 'left') return t('rules.said.left');
+  if (now.state === 'undone') return t('rules.said.undone');
+  if (now.state === 'removed') return t('rules.said.removed');
+  const saved =
+    kind === 'proposal'
+      ? t(now.list === 'general' ? 'rules.said.savedGeneral' : 'rules.said.savedProject')
+      : '';
+  const edited = now.state === 'edited' ? t('rules.said.edited') : '';
+  return [saved, edited].filter(Boolean).join(' ');
+}
+
 export function RuleSaid({ message }: { message: Message }) {
   const app = useApp();
   const { view, refresh } = useContext(Read);
@@ -89,7 +106,8 @@ export function RuleSaid({ message }: { message: Message }) {
   // A proposal shows its own card until it is answered; «No» and words of their own need no line.
   if (said.kind === 'proposal' && said.outcome !== 'project' && said.outcome !== 'general')
     return null;
-  const live = [...view.general, ...view.project].some((rule) => rule.ref === said.rule);
+  const { now } = said;
+  if (!now) return null;
   const back = said.undo;
   const undo = () => {
     if (!back) return;
@@ -106,14 +124,10 @@ export function RuleSaid({ message }: { message: Message }) {
       },
     );
   };
+  const words = saidWords(said.kind, now);
   return (
     <p className="rl-note-line" data-guide="rules">
-      {!live && !back ? <span>{t('rules.said.undone')}</span> : null}
-      {live && said.kind === 'proposal' ? (
-        <span>
-          {t(said.outcome === 'general' ? 'rules.said.savedGeneral' : 'rules.said.savedProject')}
-        </span>
-      ) : null}
+      {words ? <span>{words}</span> : null}
       {back && app.session.canWrite ? (
         <button type="button" disabled={busy || app.sync.offline} onClick={undo}>
           {t('toast.undo')}
