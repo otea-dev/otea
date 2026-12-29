@@ -118,6 +118,25 @@ describe('the motion of a step', () => {
     }
   });
 
+  it('covers a box before an arrow’s words where no place is free', () => {
+    const box = { x: 300, y: 200, w: 216, h: 64 };
+    const size = { w: 147, h: 52 };
+    // A dense flow: the arrow's words over the box, and boxes close on both sides and below it.
+    const words = { x: 358, y: 168, w: 100, h: 24 };
+    const around = [
+      { x: 30, y: 200, w: 262, h: 64, box: true },
+      { x: 524, y: 200, w: 262, h: 64, box: true },
+      { x: 300, y: 272, w: 216, h: 64, box: true },
+    ];
+    const dense: Geometry = { ...geo, box: () => box, taken: () => [words, ...around] };
+    const p = restAt(dense, 'server', undefined, size);
+    const covers = (r: typeof words) =>
+      Math.min(p.x + size.w / 2, r.x + r.w) > Math.max(p.x - size.w / 2, r.x) &&
+      Math.min(p.y + size.h / 2, r.y + r.h) > Math.max(p.y - size.h / 2, r.y);
+    expect(covers(words)).toBe(false);
+    expect(around.some(covers)).toBe(true);
+  });
+
   it('keeps clear of what is written over a box', () => {
     const box = places.db as { x: number; y: number; w: number; h: number };
     const top = restAt(geo, 'db', undefined, size());
