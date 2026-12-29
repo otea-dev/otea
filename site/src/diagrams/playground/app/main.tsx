@@ -203,6 +203,9 @@ function App() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the faces change what is measured
   const picture = useMemo(() => pictureOf(doc, phone), [doc, fonts, phone]);
+  // What is downloaded is the desk's drawing, on a phone too: the same one while nothing changes,
+  // or the film's size would be worked out again each time the page is drawn.
+  const taken = useMemo(() => (phone ? pictureOf(doc) : picture), [doc, picture, phone]);
   // In a sequence, a timeline and a comparison the order of the file places the boxes and draws
   // the arrows: nothing there is moved or shaped by hand.
   const form = !!picture.scene;
@@ -733,7 +736,7 @@ function App() {
       {side === 'download' ? (
         <DownloadPanel
           // A file is the drawing as a wide window shows it.
-          picture={phone ? pictureOf(doc) : picture}
+          picture={taken}
           text={s.good}
           theme={theme}
           routeId={route?.id}
