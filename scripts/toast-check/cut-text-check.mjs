@@ -145,6 +145,11 @@ const MEANT = [
     where: /-item[^@]*@1024f$/,
     why: 'a table in a 360 px pane: two lines of the title, the whole in its tooltip',
   },
+  {
+    kinds: /^stub$/,
+    sel: /button\.tm-row>span\.tm-l2$/,
+    why: "a topic's last message is a two-line preview: the whole in its tooltip and in the thread",
+  },
 ];
 const meant = (f, where) =>
   MEANT.some((m) => m.kinds.test(f.kind) && m.sel.test(f.sel) && (!m.where || m.where.test(where)));
