@@ -142,6 +142,13 @@ const MEANT = [
     why: "the thread's messages scroll under the phone assistant's sticky header",
   },
   {
+    // Seen only once the seed is some 35 minutes old, when its assistant reads offline.
+    kinds: /^overlap$/,
+    with: /(section\.hb-away|div\.hb-away-head)>/,
+    where: /^phone-(talk|topic)@/,
+    why: "the thread and a topic's title scroll under the opaque line that says the assistant is offline",
+  },
+  {
     kinds: /^early-wrap$/,
     sel: /div\.md\.brief-md>/,
     why: 'the brief is a document: its lines keep a readable measure (72ch)',
