@@ -1,4 +1,4 @@
-<!-- otea-es source=2791d809ede3 sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,9d37af,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
+<!-- otea-es source=be9dc4b38ea3 sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,d54380,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -211,6 +211,7 @@ otea rules --log                 # your comments on tasks that no rule came from
 otea rules add "<line>" --from m12        # the assistant: what you said plainly, saved in this project
 otea rules propose "<line>" --from c34    # the assistant: what it only infers, asked with a card you tap
 otea rules settle --task c35,c36          # the assistant: comments that were only about that task
+otea rules review                         # the assistant: your rules and the rule files, to look for clashes
 ```
 
 - `otea next` (y su herramienta MCP) lleva una sección corta, «How the person likes to work», con las reglas que tocan el ítem: primero las generales y luego las del proyecto. Cuando dos se contradicen, mandan los archivos de este proyecto, después su lista y después la general. Una regla nunca permite a un agente aprobar, integrar ni descartar nada. Sin reglas, no se imprime nada. Otea registra en el ítem lo que recibió cada agente. Eso dice qué se le dio, nunca que lo haya cumplido.
@@ -218,6 +219,7 @@ otea rules settle --task c35,c36          # the assistant: comments that were on
 - El asistente del proyecto, desde su propia sesión, guarda en la lista del proyecto lo que dijiste con claridad, te lo cuenta en una línea que se puede deshacer y pregunta antes de guardar lo que solo deduce. Tiene que nombrar tus palabras (`--from`: un mensaje tuyo o un comentario), y las palabras de una regla que quitaste, o que rechazaste, no vuelven a usarse.
 - Tus comentarios al devolver, aprobar o descartar una tarea, y tus notas, se leen del historial del ítem. Cuando hay 10 nuevos (el número se puede cambiar), la espera del asistente se los entrega cuando no tiene nada más pendiente. Si no los cierra, se le entregan de nuevo a los 10 minutos, tres veces como máximo.
 - Cada lista admite 30 reglas de hasta 200 caracteres.
+- Tu asistente también busca choques entre tus reglas y los archivos de reglas del proyecto (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/rules`, `.cursor/rules`): cuando una lista o un archivo cambió y lleva cinco minutos sin cambios, o cuando lo pides con «Revisar mis reglas», en el equipo o en el teléfono. Pregunta por tres como máximo cada vez, con una tarjeta por cada uno: quedarte con uno, con el otro o explicar. Un toque quita o reescribe la regla que perdió (una regla para todos tus proyectos solo desde el equipo), o crea una tarea en uno de tus tableros cuando lo que debe cambiar es el archivo. Otea nunca escribe esos archivos. Los archivos se leen solo dentro del proyecto, con un límite de tamaño, y se dice lo que no se leyó.
 
 ## El perfil con el que corre un agente
 

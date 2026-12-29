@@ -210,6 +210,7 @@ otea rules --log                 # your comments on tasks that no rule came from
 otea rules add "<line>" --from m12        # the assistant: what you said plainly, saved in this project
 otea rules propose "<line>" --from c34    # the assistant: what it only infers, asked with a card you tap
 otea rules settle --task c35,c36          # the assistant: comments that were only about that task
+otea rules review                         # the assistant: your rules and the rule files, to look for clashes
 ```
 
 - `otea next` (and its MCP tool) carries a short section, «How the person likes to work», with the rules that touch the item: the general ones, then the project's. Where two differ, this project's files come first, then its list, then the general one. A rule never lets an agent approve, land or drop anything. With no rules, nothing is printed. Otea records on the item what each agent was given. That says what was given, never that it was followed.
@@ -217,6 +218,7 @@ otea rules settle --task c35,c36          # the assistant: comments that were on
 - The project's assistant, from its own session, saves to the project's list what you said plainly, tells you in one line that can be undone, and asks before saving what it only infers. It must name your words (`--from`: a message of yours or a comment), and words you removed a rule from, or refused, are not used again.
 - Your comments when you send a task back, approve it or drop it, and your notes, are read from the item's history. After 10 new ones (the number can be changed) the assistant's wait hands them to it when nothing else waits for it. If it does not end them, they are handed again after 10 minutes, three times at most.
 - A list holds 30 rules of up to 200 characters.
+- Your assistant also looks for clashes between your rules and the project's rule files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.claude/rules`, `.cursor/rules`): when a list or a file changed and has been still for five minutes, or when you ask with «Review my rules», on the computer or the phone. It asks about at most three at a time, each with a card: keep one, keep the other, or explain. A tap removes or rewords the rule that lost (a rule for all your projects only on the computer), or makes a task on one of your boards when the file is what must change. Otea never writes those files. Files are read inside the project only, with a size limit, and what was not read is said.
 
 ## The profile an agent runs as
 
