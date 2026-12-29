@@ -161,8 +161,9 @@ export type AgentPresence = {
   // While the board reads it as working on what is known of its session alone and it gave no sign
   // for QUIET_AFTER_MS: when it last did (isQuiet); null otherwise, and while it announced a step.
   quietSince: string | null;
-  // Every process it was heard listening through (its MCP server, its wait) has ended: Otea knows
-  // its session ended. Never for one heard through none, such as one at the command line.
+  // Every process it was heard listening through (its MCP server, its wait) has ended: it hears
+  // nothing. Never for one heard through none, such as one at the command line. It does not say the
+  // agent is gone: that is `ended`.
   sessionEnded: boolean;
   // Its session is known to be over, and it gave no sign since: its harness is gone with no listener
   // of it running, or it was last heard through a listener now gone and did nothing since, or it is
@@ -797,20 +798,33 @@ export function sessionAlive(
   return calledLately(findAgent(db, agent)?.actedAt, now());
 }
 
+// Whether the agent is not there any more: what every path that asks «is it there?» reads (the desk's
+// items, a claim or an offer of its item, its wait). It is the session's judgement (`ended`, the one
+// that makes it «away» on the pill), stricter than `sessionEnded`, which only says that it hears
+// nothing: a wait its harness killed leaves that true while the agent goes on calling Otea. Read
+// through that quick check first: the agents are listed only for one whose listeners ended.
+export function sessionOver(
+  db: DatabaseSync,
+  agent: string,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+  sure = false,
+): boolean {
+  if (!sessionEnded(db, agent, now, alive, sure)) return false;
+  return listAgents(db, now, alive).find(({ name }) => name === agent)?.ended !== false;
+}
+
 // When an agent that holds work was last there, once its session is known to be over: its last sign
-// (a call, a beat of its wait). Null while its session runs, or when Otea cannot tell it ended. The
-// judgement is the session's (`ended`, the one that makes it «away» on the pill), and a claim of its
-// item by another agent takes the lease over on it too (lease-take.ts), so what the desk says of who
-// is on an item and what a claim does never disagree (D-448242). Read through the quick check of
-// the listeners first: the agents are listed only for a holder whose listeners ended.
+// (a call, a beat of its wait). Null while its session runs, or when Otea cannot tell it ended. A
+// claim of its item by another agent takes the lease over on the same judgement (lease-take.ts), so
+// what the desk says of who is on an item and what a claim does never disagree (D-448242).
 export function leftAt(
   db: DatabaseSync,
   agent: string,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
 ): string | null {
-  if (!sessionEnded(db, agent, now, alive)) return null;
-  if (!listAgents(db, now, alive).find(({ name }) => name === agent)?.ended) return null;
+  if (!sessionOver(db, agent, now, alive)) return null;
   const record = findAgent(db, agent);
   const signs = [record?.lastSeen, record?.actedAt, selectListening(db).get(agent)].filter(
     (each): each is string => typeof each === 'string' && each !== '',

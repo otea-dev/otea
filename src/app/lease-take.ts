@@ -22,7 +22,7 @@ import {
 } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { assertNotBehindInQueue } from './next.ts';
-import { sessionEnded, sessionRuns } from './presence.ts';
+import { sessionOver, sessionRuns } from './presence.ts';
 
 // Why a claim of an item whose lease ran out is refused while its holder's session runs.
 function stillWorking(id: string, lease: Lease): OteaError {
@@ -53,7 +53,7 @@ export function takeItem(
   const held = activeLease(item.lease, at);
   const other = held && held.holder !== actor.name ? held : null;
   // The lease is cleared on it for good: the start of a quiet session is asked for surely.
-  const ended = other !== null && sessionEnded(db, other.holder, () => at, undefined, true);
+  const ended = other !== null && sessionOver(db, other.holder, () => at, undefined, true);
   if (other && !ended) throw leaseHeld(item.id, other);
   // A lease that ran out is no proof its holder stopped (P1-R3-6): while its session runs, the item
   // stays its own.
