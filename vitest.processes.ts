@@ -22,6 +22,7 @@ export const SPAWNS_PROCESSES = [
   'src/server/projects.test.ts',
   'src/server/computer.test.ts',
   'src/server/desk-only.test.ts',
+  'src/server/rules-stream.test.ts',
   'src/server/disk.test.ts',
   'src/server/harnesses.test.ts',
   'src/server/held-bin.test.ts',
