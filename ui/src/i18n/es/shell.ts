@@ -17,7 +17,6 @@ export const shell = {
   'shell.newProject': 'proyecto nuevo: {command} en un repo',
   'shell.allProjectsLine': 'en todos los proyectos',
   'shell.nobodyWorking': 'nadie trabajando',
-  'shell.unavailable': 'no se puede leer ahora',
   'shell.waitingThere': { one: '{count} te toca', other: '{count} te tocan' },
   'shell.nothingThere': 'nada te toca',
   'shell.projectsLine': 'quién trabaja en cada uno',

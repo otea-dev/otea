@@ -134,7 +134,7 @@ export function machineProjects(env: Env, machine: DatabaseSync): ProjectSource 
         id,
         name: id,
         storage: 'local',
-        paths: [{ path: root, kind: 'folder', missing: true }],
+        paths: [{ path: root, kind: kindOf(root), missing: !existsSync(root) }],
         unavailable: unreadOf(id, error),
         ...newer(error),
       };

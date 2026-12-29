@@ -91,17 +91,19 @@ export function projectRows(
     const href = each.unavailable ? undefined : projectHref(each, stay);
     const where = whereOf(each) ?? '';
     // A folder that is gone is said with its path, in the line itself: a tooltip is nothing on the
-    // phone. It outranks the rest of the state, which the row's number still carries.
+    // phone. It outranks the rest of the state, which the row's number still carries. A project that
+    // cannot be read says why, in the words «Todos» says it.
     const gone = each.paths.find((path) => path.missing)?.path;
     const waits = waitingIn(each);
-    const state = href
-      ? (stateLine(each) ?? t(waits > 0 ? 'shell.nobodyWorking' : 'shell.nothingThere'))
-      : t('shell.unavailable');
+    const state =
+      gone !== undefined
+        ? `${t('shell.pathMissing')} · ${gone}`
+        : (stateLine(each) ?? t(waits > 0 ? 'shell.nobodyWorking' : 'shell.nothingThere'));
     return {
       id: each.id,
       name: each.name,
       current: false,
-      line: gone !== undefined ? `${t('shell.pathMissing')} · ${gone}` : state,
+      line: each.unavailable ? t(`projects.why.${each.unavailable}`) : state,
       ...(where && !phone ? { where } : {}),
       waiting: waits,
       ...(href ? { href } : {}),
