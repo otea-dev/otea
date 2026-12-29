@@ -10,7 +10,7 @@
 //   node scripts/toast-check/cut-text-check.mjs --clean            remove what was seeded
 //   [--out <dir>]     where <part>.json and the captures go (default: .local/cut-texts)
 //   [--light] [--capture]    the light theme; a capture of every view at every width
-//   [--widths 1024,1920] [--only <state name, a regex>] [--shots 30] [--jobs 2]
+//   [--widths 1024,1920] [--only <state names, a final * for the rest>] [--shots 30] [--jobs 2]
 //
 // The projects (long and short names, every state of an item) are seeded once per language in the
 // system's temp folder, never ~/.otea (about three minutes: every step is a real `otea` command); each
@@ -38,7 +38,9 @@ const arg = (name, fallback) => {
 const OUT = resolve(arg('out', join(repo, '.local', 'cut-texts')));
 const WIDTHS = arg('widths', '1024,1280,1440,1600,1920,2560').split(',').map(Number);
 const PHONE_WIDTHS = [360, 390];
-const ONLY = arg('only') && new RegExp(arg('only'));
+const ONLY = arg('only')?.split(',');
+const wanted = (name) =>
+  !ONLY || ONLY.some((o) => (o.endsWith('*') ? name.startsWith(o.slice(0, -1)) : name === o));
 const SHOTS = Number(arg('shots', '30'));
 const GROUPS = ['toca', 'board', 'item', 'wide', 'review', 'talk', 'chrome', 'setup', 'phone'];
 const PARTS = GROUPS.flatMap((g) => ['es', 'en'].map((l) => `${g}-${l}`));
@@ -777,7 +779,7 @@ async function part(name) {
     const ctx = { ids: data.ids, neighbours: data.neighbours };
 
     for (const state of states(group, lang, ctx)) {
-      if (ONLY && !ONLY.test(state.name)) continue;
+      if (!wanted(state.name)) continue;
       const widths = state.once ? [1440] : phone ? PHONE_WIDTHS : WIDTHS;
       const folds = phone || state.once ? ['open'] : ['open', 'folded'];
       for (const fold of folds) {
