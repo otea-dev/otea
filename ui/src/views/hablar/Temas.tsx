@@ -112,7 +112,7 @@ function Row({
             {lastWord(topic.lastAt, now)}
           </time>
         </span>
-        <span className="tm-l2" data-key={topic.standing.key}>
+        <span className="tm-l2" data-key={topic.standing.key} title={standingWords(topic.standing)}>
           {standingWords(topic.standing)}
         </span>
         <span className="tm-l3">

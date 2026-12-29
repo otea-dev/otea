@@ -210,10 +210,10 @@ describe('Te toca', () => {
     ];
     const blocks = tocaBlocks({ ...app([item({ id: 'A' }), working], [handed]), agents }, false);
     expect(html(blocks.find((b) => b.key === 'A'))).toContain(
-      '<small>entrega <b>Mender</b> <span class="pw">· <span class="prof">opus <i>·</i> high</span></span></small>',
+      '<small>entrega <b>Mender</b> <span class="pw"><span class="prof">opus <i>·</i> high</span></span></small>',
     );
     expect(html(blocks.find((b) => b.key === 'W'))).toContain(
-      '<small>lo hace <b>Kiln</b> <span class="pw">· <span class="prof">sonnet <i>·</i> medium</span></span></small>',
+      '<small>lo hace <b>Kiln</b> <span class="pw"><span class="prof">sonnet <i>·</i> medium</span></span></small>',
     );
   });
 

@@ -48,7 +48,7 @@ export function amendedNoteOf(
 
 // Moves the board made itself, not the work: a publish or a restore placing the item, and the
 // reading of a preset collection as a board.
-const BOARD_MOVES = new Set(['publish', 'restore', 'migrate']);
+export const BOARD_MOVES = new Set(['publish', 'restore', 'migrate']);
 const MIGRATE = 'migrate';
 
 // What a move said and who made it, by the move's index: its note, else its reason (a send-back's

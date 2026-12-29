@@ -189,7 +189,9 @@ export function BriefView({ ids, items, version }: BriefViewProps) {
                   {entry.id}
                 </a>
                 <span className="brief-tx">
-                  <span className="brief-ttl">{byId.get(entry.id)?.title ?? entry.title}</span>
+                  <span className="brief-ttl" title={byId.get(entry.id)?.title ?? entry.title}>
+                    {byId.get(entry.id)?.title ?? entry.title}
+                  </span>
                   <span className="brief-after" data-warn={entry.missing.length > 0 || undefined}>
                     {after(entry)}
                   </span>

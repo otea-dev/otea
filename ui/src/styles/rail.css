@@ -150,6 +150,17 @@
   text-overflow: ellipsis;
   transition: opacity 360ms var(--o-drift);
 }
+/* A board's name takes two lines inside the row's own 36 px before an «…». Folded, the label has
+   faded and the strip is too narrow to wrap in: it stays on one line. */
+.app:not([data-folded]) .nav.boards .lb {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.2;
+}
 .nav .add {
   color: var(--ink-3);
   font-weight: 400;

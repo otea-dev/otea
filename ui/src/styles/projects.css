@@ -65,33 +65,33 @@
 .inbox.all .dek {
   line-height: 1.4;
 }
-/* Te toca, this project's and every one's: the words get the room. The call to act narrows with the
-   column (whole from a list of 938 px on); under 600 px the list's own rule narrows it (toca.css). */
-@container list (min-width: 600px) {
-  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .a {
-    width: clamp(148px, calc(100cqw - 650px), 288px);
-  }
-}
 /* What the second line cannot hold goes whole to a third, never cut to a letter of the board or a
    round with no number. A wrapped line starts on a part's dot, so the line reaches 14 px left of the
    words and clips that strip (lanes.css; the phone does this in phone.css). */
 @media (min-width: 721px) {
-  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m {
     flex-wrap: wrap;
     row-gap: 1px;
     margin-left: -14px;
     clip-path: inset(-4px -4px -4px 14px);
   }
-  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row.child .m {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row.child
+    .m {
     clip-path: inset(-4px -4px -4px 36px);
   }
-  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
     .row
     .m
     > :first-child {
     margin-left: 14px;
   }
-  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m .sep {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m
+    .sep {
     width: 7px;
     flex: none;
     text-align: center;
@@ -213,66 +213,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Where an item is (board and step) is one part, cut only when it is wider than what it may take. */
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .bd {
-  display: flex;
-  gap: 7px;
-  align-items: baseline;
-  min-width: 0;
-  /* without a dot it never starts a second line: what the id leaves of the first is all it takes */
-  max-width: calc(100% - 21px - var(--idch, 8) * 7px);
-}
-/* Inside it a long board name gives way first, never to a letter; then the step. A short one is
-   whole and as wide as its letters: a minimum width would leave a gap after it. */
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .bd
-  > .bdc {
-  flex-shrink: 0;
-}
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .bd
-  > .bdc[data-long] {
-  flex-shrink: 1000;
-  min-width: 4em;
-}
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .bd
-  > .bds {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* After a project's name it may start a line, so it has a dot there for the line's strip to hide. */
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .mpt[data-project]
-  + .bd {
-  max-width: 100%;
-}
-.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
-  .row
-  .m:not(.pw-sub, :has(> .ask-kind))
-  > .mpt[data-project]
-  + .bd::before {
-  content: "·";
-  width: 7px;
-  flex: none;
-  text-align: center;
-  color: var(--rule-2);
-}
-
 /* the way back from another project to that list, over the page */
 .app[data-back] {
   grid-template-rows: 60px auto minmax(0, 1fr);

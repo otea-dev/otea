@@ -47,9 +47,10 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* the board's name takes the bar's room; it is cut only once there is none */
 .se-crumb-n {
+  min-width: 0;
   overflow: hidden;
-  max-width: 24ch;
   text-overflow: ellipsis;
 }
 .se-dchip {

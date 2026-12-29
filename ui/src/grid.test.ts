@@ -201,7 +201,8 @@ describe('the grid width tiers', () => {
     const long = gridColumns({ ...bugs, prefix: 'CREATURES' })[0];
     expect(long && columnWidth(long, false)).toBe(107);
     expect(columnWidth(column('severity'), false)).toBe(112);
-    expect(columnWidth(column('severity'), true)).toBe(52);
+    // Compact, it still holds its head's word whole («severity»: 58 px of mono) and its caret.
+    expect(columnWidth(column('severity'), true)).toBe(86);
     expect(columnWidth(column('who'), false)).toBe(52);
     // The longest age, 'yesterday', and its 12 px of padding: the column says an age only, never
     // the time left on a lease.

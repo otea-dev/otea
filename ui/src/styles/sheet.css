@@ -172,7 +172,9 @@
 .crumb > .swin,
 .crumb > span[aria-hidden="true"] {
   display: flex !important;
-  gap: 9px;
+  /* the kind and the board take a line of their own before they are cut */
+  flex-wrap: wrap;
+  gap: 3px 9px;
   align-items: center;
   min-width: 0;
   overflow: hidden;
@@ -189,17 +191,22 @@
   font: 400 12px / 1 var(--mono);
   color: var(--you-ink);
 }
+/* The kind and the board: two lines in the room the bar leaves them, then an «…». */
 .crumb .ttag {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  font: 400 11.5px / 1 var(--mono);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font: 400 11.5px / 1.3 var(--mono);
   color: var(--ink-3);
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+}
+.crumb .ttag > svg {
+  vertical-align: -2px;
+  margin-right: 5px;
 }
 .bar-r {
   display: flex;
@@ -808,11 +815,22 @@ section.evidence,
   height: 1px;
   background: var(--ink-3);
 }
+/* The label stands over the field, whom the notes are about beside it: in a 96 px margin that line
+   went one word at a time with the whole width free. */
 .notes .nsurf {
   padding: 16px 0 6px;
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  column-gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 10px;
+}
+.notes .nsurf > .margin-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.notes .nsurf > .margin-label span {
+  margin-top: 0;
 }
 .notes .nbtns {
   display: flex;

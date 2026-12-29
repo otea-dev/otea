@@ -176,12 +176,9 @@
   transform-origin: 0 100%;
 }
 .sec .gloss {
-  font: 400 italic 14px / 1 var(--serif);
+  font: 400 italic 14px / 1.3 var(--serif);
   color: var(--ink-3);
   margin-left: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   min-width: 0;
 }
 .sec .rl {
@@ -318,6 +315,11 @@
   line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+/* A list grows down the page, so a row's title has a third line before its «…». */
+.row .t {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 /* The row of a board no worker serves says «ningún agente de trabajo conectado» and what to do: on a
    phone that is four lines, and the phrase is not cut mid-word. */
@@ -531,7 +533,9 @@
   color: var(--ink);
   font-weight: 500;
   padding-top: 3px;
-  width: 196px;
+  /* As wide as what it says, up to a cap from the list's own width (the list's shared columns below
+     keep every row aligned). */
+  max-width: clamp(184px, 28cqw, 340px);
 }
 .row .a small {
   display: block;
@@ -558,12 +562,89 @@
   white-space: normal;
   overflow-wrap: anywhere;
   min-width: 0;
-  width: 108px;
+}
+/* A table's cell has its column's width and gap instead (table.css). */
+.row:not(.trow) .age {
+  max-width: 11ch;
+  /* «desde hace / 12 min», never a unit alone on the second line */
+  text-wrap: balance;
+}
+/* The columns after the title are one set for the whole list: each as wide as the widest thing any
+   row says in it, and the title takes all the rest. The phone has its own (phone.css) and a table
+   its cells (table.css). */
+@media (min-width: 721px) {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+    align-content: start;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > * {
+    grid-column: 1 / -1;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost, .folded) {
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row
+    > .lift {
+    grid-column: 1 / -1;
+    column-gap: 0;
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost)
+    > .lift {
+    grid-template-columns: subgrid;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > .main-c {
+    grid-area: 1 / 1;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > .sev {
+    grid-area: 1 / 2;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > .who {
+    grid-area: 1 / 3;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > .a {
+    grid-area: 1 / 4;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > .age {
+    grid-area: 1 / 5;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > :is(.sev, .who, .a, .age) {
+    margin-left: 20px;
+  }
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    > .lift
+    > :is(.sev, .who, .a, .age) {
+    margin-left: 8px;
+  }
 }
 /* Beside an item the age keeps its whole words ("quedan 1 h 42"); the title gives way instead. */
 .view.narrow .row .age {
-  width: auto;
-  min-width: 64px;
   /* A long one («se le acabó el tiempo · vuelve a la cola») wraps in its own column, whole words,
      and never takes the row from the title (D-2644ae) */
   max-width: 11em;
@@ -665,11 +746,7 @@
   }
   /* The title keeps room for its words: the call to act and the age give way first. */
   .row .a {
-    width: 148px;
-  }
-  .row .age {
-    width: auto;
-    min-width: 48px;
+    max-width: clamp(148px, 30cqw, 196px);
   }
 }
 @container list (max-width: 479px) {
@@ -753,6 +830,8 @@
     display: block;
     flex: 1 1 12em;
     min-width: 0;
+    /* never wider than its words: what kind of question follows them, not at the column's far end */
+    max-width: max-content;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -802,15 +881,25 @@
     max-width: 8em;
   }
   /* The board and the step are a part like the others, with its dot: where the line wraps, the dot
-     is what the clipped strip takes, never the first letters. */
-  .view.narrow .lanes .row .m:not(.pw-sub) > .bd {
+     is what the clipped strip takes, never the first letters. In every list of items. */
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd:not(:empty),
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd {
     position: relative;
+    display: inline-flex;
+    gap: 0.3em;
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
     padding-left: 14px;
   }
-  .view.narrow .lanes .row .m:not(.pw-sub) > .bd::before {
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd:not(:empty)::before,
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd::before {
     content: "·";
     position: absolute;
     left: 0;
@@ -820,27 +909,48 @@
     color: var(--rule-2);
   }
   /* Whole words: the step goes to a line of its own before anything is cut. */
-  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd {
+  :is(
+      .view.narrow .lanes,
+      .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    )
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd {
     display: flex;
     flex-wrap: wrap;
     row-gap: 1px;
   }
-  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd > :is(.bdc, .bds) {
+  :is(
+      .view.narrow .lanes,
+      .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    )
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd
+    > :is(.bdc, .bds) {
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+    margin-left: 0;
     overflow: visible;
     white-space: normal;
     overflow-wrap: break-word;
   }
-  /* «open an agent in…» wraps, two lines at most. */
-  .view.narrow .row .m > .mpt[data-unheard],
-  .view.narrow .row .m > .mpt[data-aside] {
+  /* What a part says in a sentence (the question asked, why nobody has it, what the agent said of a
+     long step) takes a line of its own if it must, and two lines before an «…». */
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m:not(.pw-sub)
+    > .mpt:is([data-asks], [data-unheard], [data-notice], [data-aside]):not([data-lines]) {
     flex: 0 1 auto;
     min-width: 0;
+    max-width: 100%;
   }
-  .view.narrow .row .m > .mpt[data-unheard] > :last-child,
-  .view.narrow .row .m > .mpt[data-aside] > :last-child {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m:not(.pw-sub)
+    > .mpt:is([data-asks], [data-unheard], [data-notice], [data-aside]):not([data-lines])
+    > :last-child {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
