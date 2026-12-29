@@ -97,9 +97,10 @@ import { readDefinition } from '../core/board/schema.ts';
 import { boardLang, type Lang } from '../core/board/templates.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
-import { type Actor, OTEA_ACTOR } from '../core/item.ts';
+import { type Actor, OTEA_ACTOR, PERSON_READER } from '../core/item.ts';
 import { type Reason, reasonText } from '../core/landing-reason.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
+import { RULES_HEADING } from '../core/rules.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
 import { findBoardOfCollection, findVersion, listBoards } from '../store/boards.ts';
@@ -149,6 +150,7 @@ import { priorityOf } from './priority.ts';
 import { acceptedResponsive } from './responsive.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { earlierCaptures } from './shots.ts';
+import { alreadyGiven, recordGiven, rulesFor } from './task-rules.ts';
 import { approvedTipOf, type Recorded } from './tips.ts';
 
 // What agents meet on a published board: the facts the step engine reads of an item, `next` (the
@@ -960,6 +962,8 @@ function textFor(
   at: string,
   me?: string,
   look?: Look,
+  // next offers or claims it to `me`: what it says is what the agent is given.
+  offered?: true,
 ): string {
   const def = withHandIn(ctx, item, live, me);
   const on = itemOnBoard(ctx, item, def);
@@ -1032,7 +1036,17 @@ function textFor(
   // And the diagrams to start from (app/diagram-since.ts).
   const drawn =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierDiagrams(ctx, item);
-  return nextText(def, {
+  // The person's rules that touch it, for the step and round it stands in; a brief read leaves out
+  // what the agent was already given.
+  const step = isClosed(on.position) ? undefined : on.position.step;
+  const found = step === undefined ? undefined : rulesFor(ctx, item, def.name);
+  const given =
+    found && me !== undefined && step !== undefined
+      ? { item: item.id, agent: me, step, round: on.round, rules: found }
+      : undefined;
+  const rules = look?.brief && given && alreadyGiven(ctx, given) ? undefined : found;
+  const text = nextText(def, {
+    ...(rules === undefined ? {} : { rules }),
     ...(selectEvidence(ctx.db, item.id).some(({ kind }) => kind === 'diagram')
       ? { hasDiagram: true as const }
       : {}),
@@ -1091,6 +1105,15 @@ function textFor(
     ...(retaken === undefined ? {} : { retaken }),
     ...look,
   });
+  // Kept on the item when the text that says them goes to the agent that has it.
+  if (
+    given &&
+    me !== PERSON_READER.name &&
+    (offered || lease?.holder === me) &&
+    text.includes(`\n${RULES_HEADING}\n`)
+  )
+    recordGiven(ctx, { ...given, at });
+  return text;
 }
 
 // The agent whose question the person answered in this round, while it has done nothing on the
@@ -1705,7 +1728,7 @@ export function nextFor(
       item: item.id,
       collection: board.collection,
       text: [
-        textFor(ctx, item, board.def, at, agent, look),
+        textFor(ctx, item, board.def, at, agent, look, true),
         ...mergeFirstLines(ctx, item),
         ...mergeLines(toMerge),
         ...(later === undefined ? [] : [later]),
