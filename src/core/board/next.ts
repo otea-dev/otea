@@ -1173,7 +1173,6 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
   if (!reviewing && input.sentBack) lines.push(...sentBackLines(input.sentBack));
   if (!reviewing && input.approved) lines.push(...approvedLines(input.approved));
   if (!reviewing) lines.push(...answersBlock(input.questions ?? [], input.me));
-  lines.push(...rulesSection(input.rules));
   if (!input.brief) lines.push(...section('About this board', indent(aboutBrief(def))));
   if (input.chosen) lines.push(...section('The person chose', choiceLines(input.chosen)));
   if (input.parent) lines.push(...section('Part of', [`  ${parentLine(input.parent)}`]));
@@ -1270,6 +1269,7 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
   if (handIn) {
     lines.push(...section('Next', [`  ${handIn.after}`]));
     lines.push(...section('When you finish', [`  ${handIn.command}`]));
+    lines.push(...rulesSection(input.rules));
     if (input.brief) lines.push('', briefPointer(def));
     return lines.join('\n');
   }
@@ -1288,6 +1288,8 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
         `${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(def, step, input)}`,
       );
   lines.push(...section('When you finish', finish));
+  // After Otea's own lines, which stand whatever the person's rules say and however many they are.
+  lines.push(...rulesSection(input.rules));
   if (input.brief) lines.push('', briefPointer(def));
   return lines.join('\n');
 }

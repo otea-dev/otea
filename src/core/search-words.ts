@@ -29,6 +29,10 @@ function formsOf(word: string): string[] {
   return forms;
 }
 
+// The words of a text that tell it from others.
+export const tellingWords = (text: string) =>
+  wordsOf(text).filter((word) => !COMMON_WORDS.has(word));
+
 // The words searched, each with its forms: none for a blank search.
 export type Searched = readonly (readonly string[])[];
 

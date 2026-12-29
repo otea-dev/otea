@@ -14,6 +14,7 @@ import {
   selectOpenClashes,
   selectReview,
   selectRule,
+  selectRules,
   updateClash,
   updateReview,
 } from '../store/rules.ts';
@@ -32,7 +33,7 @@ import {
   snapshotNow,
   stands,
 } from './review-due.ts';
-import { editRule, removeRule, undoRuleAct } from './rules.ts';
+import { addAssistantRule, correctionAt, editRule, removeRule, undoRuleAct } from './rules.ts';
 
 // The assistant's answer to a clash review (app/review-due.ts) and the person's tap on its cards.
 // A tap is the person's own act: the rule that lost is removed, or reworded in their words; where a
@@ -146,6 +147,74 @@ const cardText = ([one, other]: readonly [ClashSide, ClashSide], lang: Lang) =>
     lang === 'es' ? '¿Cuál vale?' : 'Which one holds?',
   ].join('\n');
 
+// One clash asked of the person: the card and what it names.
+function askCard(
+  project: Project,
+  agent: string,
+  key: string,
+  sides: readonly [ClashSide, ClashSide],
+  now: Clock,
+): number {
+  const lang = projectLanguage(project);
+  const said = sayAsAssistant(
+    project,
+    {
+      agent,
+      text: cardText(sides, lang),
+      options: optionsOf(sides, lang),
+      // «I will explain» asks for their words.
+      optionText: [3],
+      asks: 'rule_clash',
+    },
+    now,
+  );
+  insertClash(project.db, {
+    message_id: said.message.id,
+    key,
+    sides: JSON.stringify(sides),
+    outcome: null,
+    list: null,
+    act_id: null,
+    item: null,
+  });
+  return said.message.id;
+}
+
+// They corrected a rule of all their projects in the chat: that list is changed by them alone, so
+// the new words are kept for this project and they are asked which holds.
+export function askGeneralChange(
+  project: Project,
+  machine: DatabaseSync,
+  input: Parameters<typeof addAssistantRule>[2] & { ref: string },
+  now: Clock = systemClock,
+): ReturnType<typeof addAssistantRule> & { card?: number } {
+  requireAssistant(project.db, input.agent, 'replaces a rule (rules add --replaces)');
+  const old = selectRules(machine, 'general').find(({ ref }) => ref === input.ref);
+  if (!old)
+    throw new OteaError('not_found', `No rule ${input.ref} (it may have been removed)`, {
+      kind: 'rule',
+      why: 'gone',
+    });
+  return joinTransaction(project.db, () => {
+    if (selectOpenClashes(project.db).length >= MAX_CLASHES)
+      throw new OteaError(
+        'invalid_fields',
+        `Not added: ${MAX_CLASHES} clashes already wait for the person; ask them to answer one first`,
+      );
+    const written = addAssistantRule(project, machine, input, now);
+    correctionAt(project, written.rule.sources);
+    const sides: [ClashSide, ClashSide] = [
+      { kind: 'rule', ref: old.ref, list: 'general', text: old.text },
+      { kind: 'rule', ref: written.rule.ref, list: 'project', text: written.rule.text },
+    ];
+    const key = keyOf(sides);
+    const settled = selectClashStates(project.db).some(
+      (clash) => clash.key === key && (clash.outcome !== null || clash.answered),
+    );
+    return settled ? written : { ...written, card: askCard(project, input.agent, key, sides, now) };
+  });
+}
+
 // The assistant ends the review it was handed: nothing, or up to three clashes, each a card.
 export function answerReview(
   project: Project,
@@ -186,31 +255,7 @@ export function answerReview(
         'invalid_fields',
         `Not asked: at most ${MAX_CLASHES} clashes wait for the person at a time; ask the clearest ones, the rest at a later review`,
       );
-    const lang = projectLanguage(project);
-    const cards = asking.map(([key, sides]) => {
-      const said = sayAsAssistant(
-        project,
-        {
-          agent: input.agent,
-          text: cardText(sides, lang),
-          options: optionsOf(sides, lang),
-          // «I will explain» asks for their words.
-          optionText: [3],
-          asks: 'rule_clash',
-        },
-        now,
-      );
-      insertClash(project.db, {
-        message_id: said.message.id,
-        key,
-        sides: JSON.stringify(sides),
-        outcome: null,
-        list: null,
-        act_id: null,
-        item: null,
-      });
-      return said.message.id;
-    });
+    const cards = asking.map(([key, sides]) => askCard(project, input.agent, key, sides, now));
     const at = now();
     // What was reviewed is what was handed out: a change made meanwhile is reviewed again.
     updateReview(project.db, {

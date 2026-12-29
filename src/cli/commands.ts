@@ -318,9 +318,9 @@ import {
   UnknownRepo,
 } from '../app/repos.ts';
 import { takeReview } from '../app/review-due.ts';
-import { addAssistantRule, listRules, proposeRule } from '../app/rules.ts';
+import { addAssistantRule, listRules, proposeRule, replaceAssistantRule } from '../app/rules.ts';
 import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
-import { answerReview } from '../app/rules-review.ts';
+import { answerReview, askGeneralChange } from '../app/rules-review.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { shotAdvice } from '../app/shots.ts';
@@ -380,7 +380,7 @@ import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
-import type { Rule } from '../core/rules.ts';
+import { closeRules, type Rule } from '../core/rules.ts';
 import { timeText } from '../core/time.ts';
 import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
@@ -7988,8 +7988,7 @@ const logLine = (comment: Comment) =>
 
 const rulesCommand: Command = {
   name: 'rules',
-  summary:
-    "The person's rules, how they like to work: the list for all their projects and this project's. --log: their comments on tasks that no rule came from yet",
+  summary: "The person's rules, both lists. --log: comments no rule came from",
   args: [],
   options: {
     all: { flag: true, about: 'every rule (the default)' },
@@ -8032,10 +8031,10 @@ const RULE_OPTIONS = {
   from: {
     multiple: true,
     placeholder: 'ref',
-    about: "the person's words it comes from: m<message id> or c<comment>",
+    about: 'their words: m<id> or c<comment>',
   },
-  board: { multiple: true, placeholder: 'name', about: 'only for this board' },
-  topic: { multiple: true, placeholder: 'word', about: 'only for tasks that say this word' },
+  board: { multiple: true, placeholder: 'name', about: 'only this board' },
+  topic: { multiple: true, placeholder: 'word', about: 'only tasks saying it' },
 } as const;
 
 // Only the assistant's own proven session writes a rule.
@@ -8061,25 +8060,60 @@ const ruleInput = (input: Input) => ({
 
 const rulesAdd: Command = {
   name: 'rules add',
-  summary:
-    'For the assistant: keep what the person said plainly as a rule of this project (never the list for all their projects). --from their words; Otea tells them in one line with Undo',
+  summary: 'Assistant: save as a rule of this project what the person said',
   args: ['text'],
   options: {
     ...RULE_OPTIONS,
-    'reply-to': { placeholder: 'id', about: 'that line answers this message of theirs' },
+    replaces: { placeholder: 'ref', about: 'the rule it corrects (p3, g3)' },
+    'reply-to': { placeholder: 'id', about: 'answers this message' },
   },
   execute: (input) =>
     asBoundAssistant(input, 'adds a rule (rules add)', (project) => {
       const machine = openMachine();
       try {
         const replyTo = input.option('reply-to');
-        const { rule, said } = addAssistantRule(project, machine, {
+        const replaces = input.option('replaces');
+        const rules = {
           ...ruleInput(input),
           ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
-        });
+        };
+        if (replaces?.startsWith('g')) {
+          const asked = askGeneralChange(project, machine, { ...rules, ref: replaces });
+          const data = { rule: asked.rule, message: asked.said.message.id, card: asked.card };
+          return {
+            data,
+            text: `Added ${asked.rule.ref} to this project's rules. ${replaces} is the person's list for all projects and stays: ${asked.card === undefined ? 'they already settled those two' : `asked which holds in message ${asked.card}`}.`,
+          };
+        }
+        if (replaces !== undefined) {
+          const { rule, said } = replaceAssistantRule(project, machine, {
+            ...rules,
+            ref: replaces,
+          });
+          return {
+            data: { rule, message: said.message.id },
+            text: `Replaced ${rule.ref} and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
+          };
+        }
+        const { rule, said } = addAssistantRule(project, machine, rules);
+        const lists = listRules(project, machine);
+        const close = closeRules(
+          rule.text,
+          [...lists.project, ...lists.general].filter(({ ref }) => ref !== rule.ref),
+        ).slice(0, 3);
+        const named = close.map(({ ref, text }) => `${ref} "${text}"`).join(', ');
+        const like =
+          close.length === 0
+            ? ''
+            : ` Still in force and close to it: ${named}. If ${rule.ref} corrects one, run: otea rules add "<line>" --replaces <ref> --from m<id> (until then both hold: do not say you replaced it).`;
         return {
-          data: { rule, message: said.message.id },
-          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
+          data: {
+            rule,
+            message: said.message.id,
+            ...(close.length === 0 ? {} : { close: close.map(({ ref }) => ref) }),
+          },
+          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.${like}`,
+          theirs: close.map(({ text }) => text),
         };
       } finally {
         machine.close();
@@ -8089,8 +8123,7 @@ const rulesAdd: Command = {
 
 const rulesPropose: Command = {
   name: 'rules propose',
-  summary:
-    'For the assistant: ask the person to keep as a rule what you only infer: a card they tap (yes, for all their projects, or no). --from their words',
+  summary: 'Assistant: ask before saving a rule you only infer',
   args: ['text'],
   options: RULE_OPTIONS,
   execute: (input) =>
@@ -8111,7 +8144,7 @@ const rulesPropose: Command = {
 const rulesSettle: Command = {
   name: 'rules settle',
   summary:
-    'For the assistant: end comments of the batch that became no rule: --task (only that task) and --asked (you asked them in the chat), comma separated',
+    'Assistant: end comments that became no rule: --task (only that task), --asked (you asked)',
   args: [],
   options: {
     task: { multiple: true, placeholder: 'refs' },
@@ -8134,14 +8167,14 @@ const rulesSettle: Command = {
 const rulesReview: Command = {
   name: 'rules review',
   summary:
-    'For the assistant: look over the person\'s rules and the project\'s rule files for clashes. With no option, the texts to look over; --none when nothing clashes; --clash "<side> || <side>" for each one (at most 3), a card the person taps. It changes no file',
+    'Assistant: find clashes of rules and rule files. No option shows the texts; then --none or --clash (at most 3)',
   args: [],
   options: {
     none: { flag: true },
     clash: {
       multiple: true,
       placeholder: 'sides',
-      about: 'two texts that ask for opposite things: p1 || AGENTS.md: <words of one of its lines>',
+      about: 'p1 || AGENTS.md: <words of a line>',
     },
   },
   execute: (input) => {

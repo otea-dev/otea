@@ -354,7 +354,7 @@ async function main() {
   const TASK = 'Cambiar la pantalla de envíos';
   let item;
   await step(
-    "3 a worker's next prints the project and general rules; the API one is left out and counted",
+    "3 a worker's next prints the project and general rules; the API one is shown apart",
     async () => {
       await addOnPage(PROJECT, API_RULE, 'API');
       item = (
@@ -374,11 +374,14 @@ async function main() {
       const text = await otea(['next', '--collection', BOARD, '--claim'], WORKER);
       must(text.includes(RULE), `the project rule is not there:\n${text}`);
       must(text.includes(GENERAL_RULE), `the general rule is not there:\n${text}`);
-      must(!text.includes(API_RULE), `the API rule was given:\n${text}`);
-      const left = text.split('\n').find((line) => line.includes('otea rules --all'));
-      must(left && /\b1\b/.test(left), `no count with its command: ${left}`);
+      // A topic rule the task's words do not reach is shown apart, for the agent to judge.
+      const [said, maybe] = text.split('Only if your task touches it:');
+      must(
+        maybe?.includes(API_RULE) && !said.includes(API_RULE),
+        `the API rule is not apart:\n${text}`,
+      );
       must((await otea(['rules', '--all'], WORKER)).includes(API_RULE), 'rules --all hides it');
-      return left.trim();
+      return maybe.trim().split('\n')[0];
     },
   );
 

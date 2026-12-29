@@ -1,6 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { assistantWording, type Rule, ruleTouches, type TaskRules } from '../core/rules.ts';
+import {
+  assistantWording,
+  fitRules,
+  type Rule,
+  ruleTouches,
+  type TaskRules,
+} from '../core/rules.ts';
 import type { ItemRecord } from '../store/queries.ts';
 import { selectGiven, selectRules, upsertGiven } from '../store/rules.ts';
 import type { Context } from './context.ts';
@@ -49,13 +55,26 @@ export function rulesFor(
     collection: item.collection,
     words: [item.title, ...textsOf(item.fields), boardName].join('\n'),
   };
-  const given = (rules: Rule[]) =>
-    rules
-      .filter((rule) => ruleTouches(rule, task))
-      .map((rule) => ({ ref: rule.ref, text: rule.text, assistant: assistantWording(rule) }));
-  const touched = { general: given(general), project: given(project) };
-  const left = general.length + project.length - touched.general.length - touched.project.length;
-  return { ...touched, left };
+  const shown = (rule: Rule) => ({
+    ref: rule.ref,
+    text: rule.text,
+    assistant: assistantWording(rule),
+  });
+  const given = (rules: Rule[]) => rules.filter((rule) => ruleTouches(rule, task)).map(shown);
+  // A topic rule the task does not say is shown too: the matcher reads words, the agent the task.
+  const maybe = [...project, ...general].flatMap((rule) =>
+    rule.where.kind === 'topics' && !ruleTouches(rule, task)
+      ? [{ ...shown(rule), topics: rule.where.topics }]
+      : [],
+  );
+  const touched = { general: given(general), project: given(project), maybe };
+  const left =
+    general.length +
+    project.length -
+    touched.general.length -
+    touched.project.length -
+    maybe.length;
+  return fitRules({ ...touched, left });
 }
 
 export type ItemRules = {
@@ -63,20 +82,29 @@ export type ItemRules = {
   step: string;
   round: number;
   at: string;
+  // The rules that went with the task, and apart the topic rules shown in case it touches them.
   given: TaskRules['general'];
+  maybe?: TaskRules['general'];
   left: number;
 };
 
+const allOf = ({ general, project, maybe = [] }: TaskRules) => [...general, ...project, ...maybe];
+
 // What each agent was given on an item, as it was given then (a later edit does not change it).
 export function itemRules(ctx: Pick<Context, 'db'>, item: string): ItemRules[] {
-  return selectGiven(ctx.db, item).map((row) => ({
-    agent: row.agent,
-    step: row.step,
-    round: row.round,
-    at: row.at,
-    given: JSON.parse(row.given) as TaskRules['general'],
-    left: row.left_out,
-  }));
+  return selectGiven(ctx.db, item).map((row) => {
+    const all = JSON.parse(row.given) as TaskRules['general'];
+    const maybe = all.filter(({ topics }) => topics);
+    return {
+      agent: row.agent,
+      step: row.step,
+      round: row.round,
+      at: row.at,
+      given: all.filter(({ topics }) => !topics),
+      ...(maybe.length > 0 ? { maybe } : {}),
+      left: row.left_out,
+    };
+  });
 }
 
 export function recordGiven(
@@ -89,7 +117,7 @@ export function recordGiven(
     step: what.step,
     round: what.round,
     at: what.at,
-    given: JSON.stringify([...what.rules.general, ...what.rules.project]),
+    given: JSON.stringify(allOf(what.rules)),
     left_out: what.rules.left,
   });
 }
@@ -103,10 +131,9 @@ export function alreadyGiven(
   const before = itemRules(ctx, what.item).find(
     ({ agent, step, round }) => agent === what.agent && step === what.step && round === what.round,
   );
-  const now = [...what.rules.general, ...what.rules.project];
   return (
     before !== undefined &&
     before.left === what.rules.left &&
-    JSON.stringify(before.given) === JSON.stringify(now)
+    JSON.stringify([...before.given, ...(before.maybe ?? [])]) === JSON.stringify(allOf(what.rules))
   );
 }

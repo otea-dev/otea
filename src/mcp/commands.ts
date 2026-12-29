@@ -154,6 +154,8 @@ export const OMITTED_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   next: ['harness'],
   create: ['field-file'],
   update: ['field-file'],
+  // The default, which every agent would pay to read.
+  rules: ['all'],
 };
 
 // Options whose mention in a text is not turned into a parameter: the tool has none to name

@@ -245,7 +245,7 @@ describe('the assistant and the rules of the person', () => {
     const done = await add('Capturas solo en claro', message);
 
     expect(done.text).toContain('p1 "Capturas en claro y oscuro"');
-    expect(done.text).toContain('--replaces');
+    expect(done.text).toContain('replaces');
     expect(texts()).toHaveLength(2);
 
     const replaced = await replace('Capturas solo en claro', 'p1', message);

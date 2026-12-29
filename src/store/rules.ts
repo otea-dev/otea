@@ -81,7 +81,9 @@ function toRule(list: RuleList, row: RuleRow): Rule {
           },
         }
       : {}),
-    ...(row.reworded ? { reworded: true as const } : {}),
+    // -1: the assistant's words written over a rule the person had added.
+    ...(row.reworded > 0 ? { reworded: true as const } : {}),
+    ...(row.reworded < 0 ? { assistantWords: true as const } : {}),
     sources: JSON.parse(row.sources) as RuleSource[],
   };
 }
@@ -98,7 +100,10 @@ export function selectRule(db: DatabaseSync, list: RuleList, id: number) {
 
 export function insertRule(
   db: DatabaseSync,
-  rule: Pick<Rule, 'text' | 'where' | 'added' | 'changed' | 'reworded' | 'sources'>,
+  rule: Pick<
+    Rule,
+    'text' | 'where' | 'added' | 'changed' | 'reworded' | 'assistantWords' | 'sources'
+  >,
 ): number {
   const result = db
     .prepare(
@@ -117,7 +122,7 @@ export function insertRule(
       changedAt: rule.changed?.at ?? null,
       changedKind: rule.changed?.by.kind ?? null,
       changedName: rule.changed?.by.name ?? null,
-      reworded: rule.reworded ? 1 : 0,
+      reworded: rule.reworded ? 1 : rule.assistantWords ? -1 : 0,
       sources: JSON.stringify(rule.sources),
     });
   return Number(result.lastInsertRowid);

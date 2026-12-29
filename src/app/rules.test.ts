@@ -63,7 +63,8 @@ describe('the rules of the person', () => {
     expect(task('Una pantalla nueva')).toMatchObject({
       general: [{ ref: 'g1', text: 'Responde en español', assistant: false }],
       project: [{ text: 'Capturas en claro y oscuro' }],
-      left: 1,
+      maybe: [{ text: 'Nada de colores nuevos', topics: ['logo'] }],
+      left: 0,
     });
     expect(task('Otra cosa', { 'Qué quiero': 'cambiar el LOGO' })?.project).toMatchObject([
       { text: 'Nada de colores nuevos' },

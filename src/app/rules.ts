@@ -285,6 +285,7 @@ function arrive(target: DatabaseSync, to: RuleList, rule: Rule, at: string): Mov
       added: rule.added,
       changed: { at, by: PERSON_RULE },
       ...(rule.reworded ? { reworded: true as const } : {}),
+      ...(rule.assistantWords ? { assistantWords: true as const } : {}),
       sources: rule.sources,
     });
     const made = note(target, id, 'added', at, PERSON_RULE, null, 'move');
@@ -475,6 +476,12 @@ export function undoRuleAct(
   const written = joinTransaction(db, () => {
     if (lastRuleAct(db, act.rule_id) !== id)
       throw notUndoable('The rule was changed since: change it where it is');
+    // A replacement of the assistant's the person takes back: not made again from those words.
+    if (act.by_kind === 'assistant' && act.act === 'edited' && why === 'removed') {
+      const at = now();
+      for (const { ref } of selectRule(db, list, act.rule_id)?.rule.sources ?? [])
+        insertRefusal(db, ref, at);
+    }
     return putBack(db, list, act, now(), why, String(id));
   });
   closeGone(project, machine, now());
@@ -613,6 +620,118 @@ export function addAssistantRule(
     });
     settleComments(project.db, comments, 'rule');
     return { ...written, said };
+  });
+}
+
+const CHANGED_LINE = {
+  en: (before: string, after: string) => `I changed this rule: before "${before}", now "${after}"`,
+  es: (before: string, after: string) => `Cambié esta regla: antes «${before}», ahora «${after}»`,
+};
+
+// What of the sources is a message of theirs: the newest, or a refusal when none is.
+export function correctionAt(project: Project, sources: readonly RuleSource[]): string {
+  const said = sources.flatMap(({ ref }) => {
+    const message = ref.startsWith('m')
+      ? selectMessage(project.db, Number(ref.slice(1)))
+      : undefined;
+    return message ? [message.at] : [];
+  });
+  const newest = said.sort().at(-1);
+  if (newest === undefined)
+    throw new OteaError(
+      'forbidden',
+      "Not replaced: a rule is replaced only on a message of the person's (--from m<id>)",
+    );
+  return newest;
+}
+
+// The person corrected a rule of this project in plain words: the new words take its place in one
+// act, told in one line with what it said before, and the Undo of that line puts the old one back as
+// it was. Never over what the person wrote themselves after that message.
+export function replaceAssistantRule(
+  project: Project,
+  machine: DatabaseSync,
+  input: AssistantRule & { ref: string; replyTo?: number | undefined },
+  now: Clock = systemClock,
+): RuleWrite & { said: Said } {
+  requireAssistant(project.db, input.agent, 'replaces a rule (rules add --replaces)');
+  const { list, id } = parseRuleRef(input.ref);
+  if (list !== 'project')
+    throw new OteaError('forbidden', 'Not replaced: only a rule of this project is replaced');
+  const text = checkedRuleText(input.text);
+  const elsewhere = (input.where?.boards?.length ?? 0) + (input.where?.topics?.length ?? 0) > 0;
+  const where = elsewhere ? whereFor(project, 'project', input.where ?? {}) : undefined;
+  const { db } = project;
+  return joinTransaction(db, () => {
+    const { sources, comments } = personSources(project, machine, input.from);
+    const message = correctionAt(project, sources);
+    const { rule, row } = liveRule(db, 'project', id);
+    const theirs = [rule.added, rule.changed].some(
+      (by) => by && by.by.kind === 'person' && by.at > message,
+    );
+    if (theirs)
+      throw new OteaError(
+        'forbidden',
+        `Not replaced: the person wrote ${rule.ref} after that message; ask them, or wait for their next words`,
+      );
+    const at = now();
+    const by: RuleBy = { kind: 'assistant', name: input.agent };
+    // The same words saved a moment ago from the same message (the answer of that add said to
+    // replace): that copy leaves, so the old rule's place is the one that says it.
+    const copy = selectRules(db, 'project').find(
+      (other) =>
+        other.id !== id &&
+        other.text === text &&
+        other.added.by.kind === 'assistant' &&
+        other.sources.some(({ ref }) => sources.some((source) => source.ref === ref)),
+    );
+    if (copy) {
+      const before = snapshotOf(liveRule(db, 'project', copy.id).row);
+      updateRule(db, copy.id, { ...before, removed_at: at, removed_why: 'retracted' });
+      note(db, copy.id, 'removed', at, by, before);
+    }
+    assertRoom(db, 'project', text, id);
+    const before = snapshotOf(row);
+    updateRule(db, id, {
+      ...before,
+      text,
+      ...(where
+        ? { where_kind: where.kind, where_values: JSON.stringify(whereValues(where)) }
+        : {}),
+      changed_at: at,
+      changed_kind: 'assistant',
+      changed_name: input.agent,
+      reworded: rule.added.by.kind === 'person' ? -1 : 0,
+      sources: JSON.stringify(sources),
+    });
+    const act = note(db, id, 'edited', at, by, before);
+    closeGone(project, machine, at);
+    const next = ruleOf(db, 'project', id);
+    const said = sayAsAssistant(
+      project,
+      {
+        agent: input.agent,
+        text: CHANGED_LINE[projectLanguage(project)](rule.text, text),
+        asks: 'rule_added',
+        ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+      },
+      now,
+    );
+    insertRuleCard(db, {
+      message_id: said.message.id,
+      kind: 'added',
+      text,
+      where_kind: next.where.kind,
+      where_values: JSON.stringify(whereValues(next.where)),
+      sources: JSON.stringify(sources),
+      options: '[]',
+      outcome: 'project',
+      list: 'project',
+      rule_id: id,
+      act_id: act,
+    });
+    settleComments(db, comments, 'rule');
+    return { rule: next, undo: { list: 'project', act }, said };
   });
 }
 
@@ -858,6 +977,13 @@ function whatBecame(
   return { state: 'removed' };
 }
 
+// Whether the line's own act was undone: a replacement undone leaves a rule there, with other words.
+function takenBack(project: Project, card: RuleCardRow): boolean {
+  if (card.kind !== 'added' || card.list !== 'project' || card.act_id === null) return false;
+  const last = selectRuleAct(project.db, lastRuleAct(project.db, card.rule_id ?? 0));
+  return last?.act === 'undone' && last.other === String(card.act_id);
+}
+
 // What the guide has of the rules here: one saved or ever proposed (when it tells of them), and one
 // listed (what its page can show).
 export function ruleFacts(project: Project, machine: DatabaseSync) {
@@ -911,11 +1037,13 @@ export function rulesView(project: Project, machine: DatabaseSync) {
       ...(card.list !== null && card.rule_id !== null
         ? {
             rule: ruleRef(card.list, card.rule_id),
-            now: whatBecame(project, machine, {
-              list: card.list,
-              id: card.rule_id,
-              text: card.text,
-            }),
+            now: takenBack(project, card)
+              ? { state: 'undone' as const }
+              : whatBecame(project, machine, {
+                  list: card.list,
+                  id: card.rule_id,
+                  text: card.text,
+                }),
           }
         : {}),
       // The act the line's Undo sends, while it can still be undone.
