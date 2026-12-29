@@ -20,6 +20,6 @@ export const nextTurnsLines = (lang: Lang, name: string): string => NEXT[lang](n
 
 // What the assistant's rule about keeping the work running ends with.
 export const ASSISTANT_TURNS = {
-  en: ' Turns for heavy tasks are on: your workers read how from `otea next`. Heavy work of your own (full tests, a build, a render, a model, the video card) goes through `otea run --label "<what>" -- <command>`, in the background where your environment tells you when it ends. This changes nothing about how many agents work.',
-  es: ' Los turnos para tareas pesadas están activados: tus trabajadores leen cómo en `otea next`. El trabajo pesado que hagas tú (todas las pruebas, una compilación, un render, un modelo, la placa de video) va por `otea run --label "<qué>" -- <comando>`, en segundo plano si tu entorno te avisa cuando termina. Esto no cambia cuántos agentes trabajan.',
+  en: ' Turns for heavy tasks are on: your own (full tests, a build, a render, a model) goes through `otea run --label "<what>" -- <command>`, in the background where you are told when it ends.',
+  es: ' Turnos para tareas pesadas activados: lo tuyo (todas las pruebas, una compilación, un render, un modelo) va por `otea run --label "<qué>" -- <comando>`, en segundo plano si te avisan al terminar.',
 } as const;

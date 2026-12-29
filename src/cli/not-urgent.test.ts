@@ -66,7 +66,7 @@ describe('a note that says it is not urgent', () => {
         const text = rolePrompt(role, lang, { name: 'quill' });
 
         expect(text).toMatch(
-          /--later --quote "[^"]*"` (to (the same )?|a |al mismo )`otea create`/,
+          /--later --quote "[^"]*"` (to (the |that )same|al mismo|a ese mismo) (create|`otea create`)/,
         );
         expect(text).not.toMatch(/otea release <[^>]*> --later --quote "<(my words|the note)/);
       });

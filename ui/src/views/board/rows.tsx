@@ -391,7 +391,7 @@ export function tablaBlocks(
           {columns.map((c) =>
             c.kind === 'title' ? (
               <span key={c.key} className="c tcell" data-leaf="" data-title="">
-                <span className="tt" data-s={`${it.id}:t`}>
+                <span className="tt clamp" data-s={`${it.id}:t`}>
                   {it.title}
                 </span>
                 {e.kids > 0 ? (

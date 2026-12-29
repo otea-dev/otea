@@ -212,6 +212,7 @@ function describeAction({ type, data }: Event): string {
     return describeRelation(data as Relation);
   }
   if (type === 'handoff_amended') return JSON.stringify(String(data.note ?? ''));
+  if (type === 'progress') return `progress note: ${JSON.stringify(String(data.text ?? ''))}`;
   if (type === 'note_withdrawn') return `note ${String(data.note)}`;
   if (type === 'note_left' || type === 'note_answered' || type === 'note_edited') {
     const anchor = anchorOf(data.anchor);

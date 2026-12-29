@@ -277,7 +277,9 @@ function ProjectPill() {
       >
         <ProjectTile name={name} icon={project?.icon} />
         {leftOut ? <i className="unread-mark" title={leftOut} /> : null}
-        <span className="nm">{name}</span>
+        <span className="nm" title={name}>
+          {name}
+        </span>
         {elsewhereText ? (
           // Never a bare number: beside this project's name it reads as this project's.
           <span className="pelse" title={elsewhereText}>

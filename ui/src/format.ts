@@ -88,6 +88,7 @@ export function describeEvent(
   }
   if (type === 'evidence_detached') return t('event.detached', { file: String(data.filename) });
   if (type === 'note_left') return t('event.noteLeft');
+  if (type === 'progress') return t('event.progress');
   if (type === 'note_answered') return t('event.noteAnswered', { n: String(data.note) });
   if (type === 'handoff_amended') return t('event.handoffAmended');
   if (type === 'note_edited') return t('event.noteEdited', { n: String(data.note) });

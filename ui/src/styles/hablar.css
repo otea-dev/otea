@@ -1451,10 +1451,13 @@ button.hb-chip:hover {
 }
 .hb-foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
+/* A button's words stay on one line: where the three do not fit, one goes to a second row. */
 .hb-foot > button:not(.btn) {
-  flex: 1;
+  flex: 1 1 auto;
+  white-space: nowrap;
   min-height: 44px;
   padding: 7px;
   border: 1px dashed var(--rule-2);

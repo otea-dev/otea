@@ -63,6 +63,7 @@ export const detail = {
   'event.linked': 'Vinculado: {relation}',
   'event.unlinked': 'Desvinculado: {relation}',
   'event.noteLeft': 'Dejó una nota',
+  'event.progress': 'Dejó una nota de avance',
   'event.noteAnswered': 'Contestó la nota {n}',
   'event.noteEdited': 'Cambió la nota {n}',
   'event.handoffAmended': 'Cambió la nota de la entrega',
@@ -679,6 +680,9 @@ export const detail = {
   'sheet.says': '{agent} dice',
   // El agente corrigió la nota de su entrega mientras la revisión esperaba: esta reemplaza a la primera.
   'sheet.says.amended': 'corregida {ago}, reemplaza su primer informe',
+  'sheet.progress': 'Nota de avance de {agent}',
+  'sheet.progressAfter': 'después lo tuvo {agents}',
+  'sheet.progressAfterMany': 'después lo tuvieron {agents}',
   'sheet.mine': 'Lo que pediste',
   'sheet.answers': 'Lo que respondiste',
   'sheet.answersTo': 'a {agent}, en esta ronda',

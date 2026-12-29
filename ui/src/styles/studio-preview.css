@@ -1537,9 +1537,7 @@ button.st-offscreen .icon:last-child {
 .bsp-bl .margin-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .bsp-bl .from {
   font: 400 11px / 1 var(--mono);
@@ -2393,10 +2391,11 @@ button.st-offscreen .icon:last-child {
   padding: 9px 12px 11px;
   border-radius: 8px;
   background: var(--well);
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   column-gap: 8px;
   align-items: baseline;
+  align-content: start;
 }
 .bsp-rounds .rd.on {
   background: var(--you-wash);
@@ -2407,6 +2406,7 @@ button.st-offscreen .icon:last-child {
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 .bsp-rounds .rd.on .rk {
   color: var(--you-ink);
@@ -2415,8 +2415,12 @@ button.st-offscreen .icon:last-child {
   font: 400 italic 12.5px / 1.3 var(--serif);
   color: var(--ink-3);
 }
+/* two rounds side by side while each has a sentence's room, else one under the other */
+.bsp-rounds {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
 .bsp-rounds p {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   margin-top: 5px;
   font: 400 14.5px / 1.4 var(--serif);
 }

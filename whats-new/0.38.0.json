@@ -1,0 +1,48 @@
+{
+  "version": "0.38.0",
+  "date": "2026-12-29",
+  "en": {
+    "title": "Notes between agents, shorter instructions",
+    "news": [
+      {
+        "title": "What was tried and what is left",
+        "text": "An agent can leave a note on its item. You read it on the item's page, under its name, and whoever takes the item next gets it too."
+      },
+      {
+        "title": "The assistant reads less to start",
+        "text": "The assistant's instructions are about half as long, and an agent that asks for the boards a second time gets a short answer."
+      },
+      {
+        "title": "Long text files",
+        "text": "With a text file over 32 KB, Otea asks the assistant to have a helper read it, where it has one."
+      }
+    ],
+    "fixes": [
+      "When you answer the assistant's question by typing instead of tapping, Otea now reminds it to take the question back.",
+      "Names, titles and buttons now use the room they have before they wrap or end in \"…\", on the computer and the phone.",
+      "An agent's search now finds the reason you gave when you sent an item back or dropped it."
+    ]
+  },
+  "es": {
+    "title": "Notas entre agentes, instrucciones más cortas",
+    "news": [
+      {
+        "title": "Qué se probó y qué falta",
+        "text": "Un agente puede dejar una nota en su ítem. La lees en la página del ítem, con su nombre, y quien tome el ítem después también la recibe."
+      },
+      {
+        "title": "El asistente lee menos para empezar",
+        "text": "Las instrucciones del asistente son cerca de la mitad de largas, y un agente que pide los tableros por segunda vez recibe una respuesta corta."
+      },
+      {
+        "title": "Archivos de texto largos",
+        "text": "Con un archivo de texto de más de 32 KB, Otea le pide al asistente que lo lea un ayudante, si tiene uno."
+      }
+    ],
+    "fixes": [
+      "Cuando respondes una pregunta del asistente escribiendo en vez de tocar una opción, Otea ahora le recuerda que la retire.",
+      "Nombres, títulos y botones ahora usan el espacio que tienen antes de partirse o terminar en «…», en la computadora y el teléfono.",
+      "La búsqueda de los agentes ahora encuentra el motivo que escribiste al devolver o descartar un ítem."
+    ]
+  }
+}

@@ -198,8 +198,9 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // Raised for say's `--diagram-style`, how the assistant asks once how the person likes their
   // diagrams (measured at 9018). Raised for the diagram tool, how to pick a form, an example of
   // each and the look at a file: the next step's text names it, so it has the room of no other tool
-  // (measured at 9140).
-  tools: { mcp: 9150 },
+  // (measured at 9140). Raised to 9175 for heartbeat's and release's --note, the holder's progress
+  // note (what was tried, what is left) for whoever takes the item over (measured at 9173).
+  tools: { mcp: 9175 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to

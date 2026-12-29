@@ -3,6 +3,7 @@ import { hasOwnBoards } from '../app/boards.ts';
 import {
   choiceHeads,
   fileLine,
+  openQuestionsBefore,
   type ReadCommit,
   readAsAssistant,
   unreadFromPerson,
@@ -22,6 +23,7 @@ import {
   stateLines,
   WAKE_MESSAGE_CHARS,
 } from '../cli/wake-carry.ts';
+import { noBoardFitsLine } from '../core/agent-prompts.ts';
 import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import { asksForDiagram } from '../core/diagram-asked.ts';
@@ -276,11 +278,21 @@ export function directMessage(
     }
   }
 
+  // What the wait by hand is told with each message, in this way's words.
+  const links = mine.flatMap(({ context }) => context?.items ?? []);
+  const typed = [...new Set(mine.flatMap(({ id }) => openQuestionsBefore(project, id, links)))];
+  const left = typed.map(
+    (id) =>
+      `Your question in message ${id} still waits for me: if what I wrote answers it, take it back: otea say --withdraw ${id} --as ${name}`,
+  );
+
   return {
     text: [
       words,
       '',
       '--- Otea ---',
+      noBoardFitsLine(false),
+      ...left,
       ...head,
       ...(asksForDiagram(mine.map(({ text }) => text)) ? [DRAWN_ANSWER_LINE] : []),
       ...states.lines,

@@ -1810,7 +1810,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           {/* A question to answer leads; the thread and the checklists stand under it. */}
           {leadsWithActs ? actsEl : null}
           {sections
-            .filter(({ key }) => key === 'notes')
+            .filter(({ key }) => key === 'notes' || key === 'progress')
             .map(({ key, node }) => (
               <div key={key}>{node}</div>
             ))}
@@ -1918,6 +1918,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
           'asked',
           'answer',
           'notes',
+          'progress',
           'evidence',
           'structure',
         ];
@@ -1979,7 +1980,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                 {stateShown}
               </StepPill>
               {yours ? <span className="turn">{t('sheet.yourTurn')}</span> : null}
-              <span className="ttag">
+              <span
+                className="ttag"
+                title={t('sheet.typeBoard', {
+                  type: typeWord(type, item.type),
+                  board: item.collection,
+                })}
+              >
                 <TypeIcon name={type?.icon} size={13} />
                 {t('sheet.typeBoard', {
                   type: typeWord(type, item.type),

@@ -1,5 +1,7 @@
+import { BOARD_MOVES, withoutUndone } from '../core/board/history.ts';
 import { type Searched, searchWords, wordsHeld } from '../core/search-words.ts';
 import type { Context } from './context.ts';
+import { droppedOnAnswer } from './questions.ts';
 
 // otea search looks in the items: a decision is often made in an item's thread (a note and its
 // answer, a question to the person, a handoff or send-back note), not in the item's own fields
@@ -38,12 +40,19 @@ const short = (text: string) => {
   return line.length <= SAID_MAX ? line : `${line.slice(0, SAID_MAX - 1).trimEnd()}…`;
 };
 
-// What an event of the item's thread says: its text, or its note when that is words (a handoff's
-// or a send-back's), never a note's number.
-function textOf(data: Record<string, unknown>): string | undefined {
+// What an event of the item's thread says: its text, or its note when that is words (a handoff's),
+// never a note's number, or why the person moved it (a send-back's, a drop's). Not the reasons Otea
+// writes on their moves: a board's publish or restore, the Request it closes, the drop that an
+// answer of theirs made (the answer itself is searched). An agent's reason is no handoff note.
+function textOf(type: string, person: boolean, data: Record<string, unknown>): string | undefined {
   if (typeof data.text === 'string' && data.text.trim() !== '') return data.text;
   if (typeof data.note === 'string' && data.note.trim() !== '') return data.note;
-  return undefined;
+  const { reason } = data;
+  if (type !== 'transitioned' || !person || typeof reason !== 'string') return undefined;
+  if (reason.trim() === '' || BOARD_MOVES.has(reason) || 'board_version' in data) return undefined;
+  if (Object.values(droppedOnAnswer).some((said) => reason.startsWith(`${said}: `)))
+    return undefined;
+  return reason;
 }
 
 function kindOf(type: string, person: boolean): SaidKind {
@@ -86,8 +95,9 @@ export function searchItems(ctx: Pick<Context, 'db'>, search: string): ItemHit[]
   }[];
   const threads = new Map<string, Said[]>();
   const events = ctx.db
-    .prepare('SELECT item_id, type, actor_kind, actor_name, at, data FROM events ORDER BY id')
+    .prepare('SELECT id, item_id, type, actor_kind, actor_name, at, data FROM events ORDER BY id')
     .all() as {
+    id: number;
     item_id: string;
     type: string;
     actor_kind: string;
@@ -95,11 +105,15 @@ export function searchItems(ctx: Pick<Context, 'db'>, search: string): ItemHit[]
     at: string;
     data: string;
   }[];
-  for (const event of events) {
-    const data = JSON.parse(event.data) as Record<string, unknown>;
-    const text = textOf(data);
-    if (text === undefined) continue;
+  const read = events.map((event) => ({
+    ...event,
+    data: JSON.parse(event.data) as Record<string, unknown>,
+  }));
+  // A move the person took back says nothing.
+  for (const { data, ...event } of withoutUndone(read)) {
     const person = event.actor_kind === 'human';
+    const text = textOf(event.type, person, data);
+    if (text === undefined) continue;
     const via = typeof data.via === 'string' ? { via: data.via } : {};
     const kind = kindOf(event.type, person);
     const thread = threads.get(event.item_id) ?? [];
@@ -146,7 +160,10 @@ function whoSaid({ by, kind, via }: ItemSaid): string | undefined {
   if (kind === 'answer')
     return via ? `the person's answer (noted from the chat by ${via})` : "the person's answer";
   if (kind === 'note') return "the person's note";
-  if (kind === 'move') return "the person's note on a move";
+  if (kind === 'move')
+    return via
+      ? `the person's note on a move (noted from the chat by ${via})`
+      : "the person's note on a move";
   if (kind === 'question') return `${by}'s question`;
   if (kind === 'reply') return `${by}'s reply`;
   if (kind === 'handoff') return `${by}'s handoff note`;

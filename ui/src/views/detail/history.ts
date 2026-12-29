@@ -166,6 +166,9 @@ export function historyOf(
         who: said.join(' · '),
       };
     }
+    // What the holder left for whoever takes it over, in its own words.
+    if (e.type === 'progress')
+      return { ...base, text: describeEvent(e, fieldWords), quote: String(e.data.text ?? '') };
     // An agent's question (otea ask) and your answer: neither moves the item.
     if (e.type === QUESTION_ASKED)
       return { ...base, text: t('sheet.h.askedYou'), quote: String(e.data.text ?? '') };

@@ -31,17 +31,10 @@
   background: var(--rule);
   transform: translateY(-3px);
 }
-/* the call to act names who does it and the profile it acts with: room for both on one line */
-.panel .row .a {
-  width: 288px;
-}
-/* a narrow window: the title keeps room for its words, the call to act wraps instead */
-@container list (max-width: 599px) {
-  .panel .row .a {
-    width: 148px;
-  }
-}
+/* The agent's profile takes its own line: the action column is then as wide as its widest line, never
+   a cap it wraps inside with the rest left empty. */
 .row .a small .pw {
+  display: block;
   white-space: nowrap;
 }
 .row .a small .prof {
@@ -231,6 +224,10 @@
   flex: 1 1 240px;
   gap: 2px;
   min-width: 0;
+}
+/* this card's title is a whole sentence: the buttons go under it before it wraps beside them */
+aside.phonenote.paperwork-card .pn-words {
+  flex-basis: 540px;
 }
 .pn-words b {
   font: 500 14px / 1.35 var(--sans);
@@ -469,9 +466,4 @@
 .view.narrow .panel {
   grid-template-columns: minmax(0, 1fr);
   padding-right: 22px;
-}
-/* beside the detail the age column narrows to 64 px, but a lease's time left ("quedan 1 h 42") keeps its words */
-.view.narrow .panel .row .age {
-  width: auto;
-  min-width: 64px;
 }

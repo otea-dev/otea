@@ -172,12 +172,16 @@
   color: var(--ink);
   letter-spacing: -0.003em;
 }
-/* the title gives way before its fold button does */
+/* the title gives way before its fold button does: two lines inside the 40 px row, then an «…» */
 .trow .tcell .tt {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  line-height: 17px;
 }
 .trow .tcell .fold {
   flex: none;

@@ -9,6 +9,7 @@ import {
 import { type ItemView, showItem } from '../app/items.ts';
 import { roundNotesOf } from '../app/notes.ts';
 import { pendingText } from '../app/pending.ts';
+import { progressPrinted } from '../app/progress.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { readTopic, topicsAbout } from '../app/topics.ts';
@@ -83,6 +84,8 @@ export type Carried = {
   given?: { messages: Message[]; paths: ReadonlyMap<number, string> };
   // It could not be read: `text` is the bare wake, which is not enough to answer from.
   failed?: boolean;
+  // Agents' words printed in the text, kept as written over MCP (Output.theirs).
+  theirs?: readonly string[];
 };
 
 // The items a wake is about, in order, as many as exist.
@@ -112,12 +115,14 @@ export function stateLines(
   me: string,
   view: View,
   talk: 'direct' | undefined,
-): { lines: string[]; shown: string[]; left: string[] } {
-  if (ids.length === 0) return { lines: [], shown: [], left: [] };
+): { lines: string[]; shown: string[]; left: string[]; theirs: string[] } {
+  if (ids.length === 0) return { lines: [], shown: [], left: [], theirs: [] };
   // Over MCP the server is the agent's: its commands name no `--as`.
   const flag = performer.channel === 'mcp' ? '' : ` --as ${me}`;
   const blocks: string[] = [];
   const shown: string[] = [];
+  // The holders' progress notes as printed, which leave over MCP as they were written.
+  const theirs: string[] = [];
   let used = 0;
   for (const id of ids) {
     if (shown.length >= WAKE_ITEMS || (shown.length > 0 && used > WAKE_STATE_CHARS)) break;
@@ -131,6 +136,7 @@ export function stateLines(
       blocks.push(block);
       shown.push(id);
       used += block.length;
+      if (item.progress) theirs.push(progressPrinted(item.progress));
     } catch {
       // Not read now: said, never silent. `otea show` reads it.
       blocks.push(`${id}: its state could not be read here; otea show ${id}${flag}`);
@@ -152,6 +158,7 @@ export function stateLines(
     ],
     shown,
     left,
+    theirs,
   };
 }
 
@@ -325,6 +332,7 @@ export function carryWake(
           : []),
       ].join('\n'),
       items: states.shown,
+      ...(states.theirs.length === 0 ? {} : { theirs: states.theirs }),
       ...(read === undefined ? {} : { read }),
       ...(commit === undefined ? {} : { commit }),
       ...(wholeList ? { listed: true } : {}),

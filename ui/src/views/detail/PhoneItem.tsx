@@ -90,6 +90,7 @@ import {
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
 import { takePick } from './pick-intent.ts';
+import { progressAfter } from './progress-after.ts';
 import { ResponsiveCard } from './ResponsiveCard.tsx';
 import { ReviewNotices } from './ReviewNotices.tsx';
 import type { ReviewNotice } from './review-notices.ts';
@@ -1269,6 +1270,19 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* A question, a stuck item or one set aside: the action leads, as on the desk; the request and the
           checklists stand under it. */}
         {leadsWithActs ? actsNode : null}
+        {/* What the holder left for whoever takes it over, where the person decides who does. */}
+        {item.progress ? (
+          <section className="p-part" data-c data-key="progress" data-guide="progress">
+            <Lab
+              x={[agoText(item.progress.at, now), progressAfter(item.progress)]
+                .filter(Boolean)
+                .join(' · ')}
+            >
+              {t('sheet.progress', { agent: item.progress.by })}
+            </Lab>
+            <Quote text={item.progress.text} />
+          </section>
+        ) : null}
         {p.request || shown?.asked ? (
           <Fold
             label={t('iv2.asked')}
