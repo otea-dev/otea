@@ -4,7 +4,7 @@ import { useApp } from '../../app/context.tsx';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { rulesAt, rulesHash } from '../../selection.ts';
-import { dayWords } from './words.ts';
+import { dayWords, whereWords } from './words.ts';
 
 // «Reglas que recibió»: the rules each agent was given on an item, as they were then, and how many
 // were left out. Given, never followed: Otea does not know what an agent did with them.
@@ -55,9 +55,26 @@ export function RulesReceived({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : each.maybe?.length ? null : (
             <p className="rl-empty">{t('rules.received.none')}</p>
           )}
+          {each.maybe?.length ? (
+            <div className="rl-maybe">
+              <p>{t('rules.received.maybe')}</p>
+              <ul>
+                {each.maybe.map((rule) => (
+                  <li key={rule.ref}>
+                    <a href={rulesHash(app.route, rulesAt(rule.ref))}>{rule.text}</a>
+                    <small>
+                      {' '}
+                      {whereWords({ kind: 'topics', topics: rule.topics ?? [] }, [])}
+                      {rule.assistant ? ` · ${t('rules.received.assistant')}` : null}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {each.left > 0 ? (
             <p className="rl-left">{t('rules.received.left', { count: each.left })}</p>
           ) : null}

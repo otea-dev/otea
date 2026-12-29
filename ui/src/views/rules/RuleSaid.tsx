@@ -74,11 +74,11 @@ export function useGeneralChoices(message: Message): number[] {
 
 // What the line says became of the rule (app/rules.ts `whatBecame`). A rule the assistant added
 // and nobody touched has its own words above: the line only offers its Undo and the list.
-function saidWords(kind: string, now: SaidNow): string {
+function saidWords(kind: string, now: SaidNow, replaced: boolean): string {
   if (now.state === 'moved')
     return t(now.list === 'general' ? 'rules.said.movedGeneral' : 'rules.said.movedProject');
   if (now.state === 'left') return t('rules.said.left');
-  if (now.state === 'undone') return t('rules.said.undone');
+  if (now.state === 'undone') return t(replaced ? 'rules.said.putBack' : 'rules.said.undone');
   if (now.state === 'removed') return t('rules.said.removed');
   const saved =
     kind === 'proposal'
@@ -137,7 +137,7 @@ export function RuleSaid({ message }: { message: Message }) {
       },
     );
   };
-  const words = saidWords(said.kind, now);
+  const words = saidWords(said.kind, now, said.replaced === true);
   return (
     <p className="rl-note-line" data-guide="rules">
       {words ? <span>{words}</span> : null}

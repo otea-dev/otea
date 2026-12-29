@@ -52,11 +52,21 @@ export function writerWords(rule: RuleView, now: number): string[] {
   const words = [
     t(!byAssistant ? 'rules.by.you' : reworded ? 'rules.by.added' : 'rules.by.assistant', { day }),
   ];
+  // Their rule, with words the assistant put in place of theirs on a correction.
+  const replaced = !byAssistant && rule.assistantWording;
   if (rule.changed) {
     const when = { day: dayWords(rule.changed.at, now) };
-    words.push(
-      reworded ? t('rules.reworded', when) : t(byAssistant ? 'rules.moved' : 'rules.changed', when),
-    );
+    // A change of the assistant's is never said as the person's.
+    if (rule.changed.by.kind === 'assistant')
+      words.push(t(replaced ? 'rules.rewordedByAssistant' : 'rules.changedByAssistant', when));
+    else if (replaced) words.push(t('rules.moved', when));
+    else
+      words.push(
+        reworded
+          ? t('rules.reworded', when)
+          : t(byAssistant ? 'rules.moved' : 'rules.changed', when),
+      );
   }
+  if (replaced && rule.changed?.by.kind !== 'assistant') words.push(t('rules.assistantsWords'));
   return words;
 }

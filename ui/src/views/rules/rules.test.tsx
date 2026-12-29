@@ -12,8 +12,10 @@ import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { CollectionView, ItemView } from '../../types.ts';
 import { ItemSheet } from '../detail/ItemSheet.tsx';
+import { RulesReceived, receivedSummary } from './ItemRules.tsx';
 import { RuleSaid, RulesRead } from './RuleSaid.tsx';
 import { RulesPage } from './RulesPage.tsx';
+import { writerWords } from './words.ts';
 
 // «Reglas» as the person meets it: the two lists and the log, what they may change here and on the
 // phone, and the rules an item's agent was given.
@@ -183,7 +185,7 @@ describe('the page of rules', () => {
     await press(buttonNamed(root, 'Agregar una regla') as HTMLElement);
     await typeInto(root.querySelector('textarea.rl-input') as HTMLTextAreaElement, 'Una regla.');
     await press(buttonNamed(root, 'Según el tema') as HTMLElement);
-    const topics = root.querySelector('.rl-topics input') as HTMLInputElement;
+    const topics = root.querySelector('.rl-topics textarea') as HTMLTextAreaElement;
     const save = () => root.querySelector('.rl-acts button[type="submit"]') as HTMLButtonElement;
 
     await typeInto(topics, Array.from({ length: 11 }, (_, n) => `t${n}`).join(', '));
@@ -257,6 +259,40 @@ describe('the review of the rules', () => {
   });
 });
 
+describe('whose words a rule reads', () => {
+  it('says they are the assistant’s when it replaced the words of a rule the person wrote', () => {
+    const replaced = rule({
+      ref: 'p1',
+      text: 'Capturas solo del móvil.',
+      assistantWording: true,
+      assistantWords: true,
+      changed: { at: ago(5), by: { kind: 'assistant', name: 'sol' } },
+    });
+    const words = writerWords(replaced, NOW).join(' · ');
+    expect(words).toContain('El texto es de tu asistente desde hoy');
+    expect(words).not.toContain('La cambiaste tú');
+  });
+
+  it.each([
+    ['person', false],
+    ['assistant', true],
+  ] as const)(
+    'never says the person made a change the assistant made (%s’s rule)',
+    (kind, theirs) => {
+      const moved = rule({
+        ref: 'p1',
+        text: 'Capturas.',
+        added: { at: ago(5), by: { kind, name: 'x' } },
+        assistantWording: theirs,
+        changed: { at: ago(5), by: { kind: 'assistant', name: 'sol' } },
+      });
+      const words = writerWords(moved, NOW).join(' · ');
+      expect(words).toContain('Tu asistente la cambió, hoy');
+      expect(words).not.toMatch(/cambiaste/i);
+    },
+  );
+});
+
 describe('the rules an item’s agent was given', () => {
   const bug = officialType('bug-triage');
   const item: ItemView = {
@@ -327,6 +363,36 @@ describe('the rules an item’s agent was given', () => {
     );
     expect(calls.read.filter((path) => path === '/api/items/ERR-214/rules')).toHaveLength(1);
   });
+
+  const fold = async (each: ItemRules) => {
+    server({ '/api/rules': view });
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <RulesReceived received={[each]} stepName={(step) => step} />
+      </AppTestProvider>,
+    );
+    await settle();
+    return page.root.textContent ?? '';
+  };
+  const maybe = [
+    { ref: 'p2', text: 'Precios con impuestos.', assistant: false, topics: ['clientes'] },
+  ];
+
+  it('shows apart, with its topic, a rule shown only in case the task touched it', async () => {
+    const each = { ...(received[0] as ItemRules), maybe, left: 0 };
+    expect(receivedSummary([each])).toBe('1 regla');
+    const text = await fold(each);
+    expect(text).toContain('Por si la tarea lo tocaba');
+    const apart = page?.root.querySelector('.rl-maybe');
+    expect(apart?.textContent).toContain('Precios con impuestos.');
+    expect(apart?.textContent).toContain('clientes');
+    expect(apart?.textContent).not.toContain('Muéstrame capturas.');
+  });
+
+  it('does not say none touched the task when some were shown in case', async () => {
+    const text = await fold({ ...(received[0] as ItemRules), given: [], maybe, left: 0 });
+    expect(text).not.toContain('Ninguna tocaba');
+  });
 });
 
 describe('what the thread says became of a saved rule', () => {
@@ -357,11 +423,13 @@ describe('what the thread says became of a saved rule', () => {
     expect(page.root.querySelector('a')?.getAttribute('href')).toBe('#/hablar/t3/rules/g1');
   });
 
-  const line = async (now: SaidNow) => {
+  const line = async (now: SaidNow, more: { replaced?: true } = {}) => {
     server({
       '/api/rules': {
         ...view,
-        said: [{ message: 5, kind: 'added', text: 'x', outcome: 'project', rule: 'p1', now }],
+        said: [
+          { message: 5, kind: 'added', text: 'x', outcome: 'project', rule: 'p1', now, ...more },
+        ],
         made: [],
       },
     });
@@ -376,11 +444,17 @@ describe('what the thread says became of a saved rule', () => {
     return page.root.textContent ?? '';
   };
 
+  it('says the rule reads as before once a change to it was undone', async () => {
+    const text = await line({ state: 'undone' }, { replaced: true });
+    expect(text).toContain('Deshecho: la regla vuelve a ser la de antes.');
+    expect(text).not.toContain('ya no está');
+  });
+
   it.each([
     [{ state: 'moved', list: 'general', ref: 'g1' }, 'Ahora está en todos tus proyectos.'],
     [{ state: 'removed' }, 'La quitaste de tus reglas.'],
-    [{ state: 'edited', list: 'project', ref: 'p1' }, 'La cambiaste después.'],
-    [{ state: 'undone' }, 'Deshecha'],
+    [{ state: 'edited', list: 'project', ref: 'p1' }, 'Cambió después.'],
+    [{ state: 'undone' }, 'Deshecha: ya no está en tus reglas.'],
   ] as const)('says %o', async (now, words) => {
     expect(await line(now)).toContain(words);
   });
