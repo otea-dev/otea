@@ -1333,6 +1333,78 @@ export const MIGRATIONS = [
   `
   ALTER TABLE assistant_link ADD COLUMN start INTEGER;
   `,
+  // The person's rules (app/rules.ts): the project's list and the acts on it (for undo), what each
+  // task was given, the sources the person refused, what the assistant said about a rule (a card or
+  // the line that adds one), and the log of their comments (which a batch offered and how each
+  // ended). Only comments newer than the upgrade are ever offered (`since`). The general list is in
+  // machine.db.
+  `
+  CREATE TABLE rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    where_kind TEXT NOT NULL CHECK (where_kind IN ('always', 'boards', 'topics')),
+    where_values TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    added_kind TEXT NOT NULL,
+    added_name TEXT NOT NULL,
+    changed_at TEXT,
+    changed_kind TEXT,
+    changed_name TEXT,
+    sources TEXT NOT NULL DEFAULT '[]',
+    removed_at TEXT,
+    removed_why TEXT
+  );
+  CREATE TABLE rule_acts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_id INTEGER NOT NULL,
+    act TEXT NOT NULL,
+    at TEXT NOT NULL,
+    by_kind TEXT NOT NULL,
+    by_name TEXT NOT NULL,
+    before TEXT,
+    other TEXT
+  );
+  CREATE TABLE rule_refusals (
+    source TEXT PRIMARY KEY,
+    at TEXT NOT NULL
+  );
+  CREATE TABLE rule_cards (
+    message_id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    where_kind TEXT NOT NULL,
+    where_values TEXT NOT NULL,
+    sources TEXT NOT NULL,
+    options TEXT NOT NULL,
+    outcome TEXT,
+    list TEXT,
+    rule_id INTEGER,
+    act_id INTEGER
+  );
+  CREATE TABLE item_rules (
+    item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+    agent TEXT NOT NULL,
+    step TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    given TEXT NOT NULL,
+    left_out INTEGER NOT NULL,
+    PRIMARY KEY (item_id, agent, step, round)
+  );
+  CREATE TABLE rule_log (
+    event_id INTEGER PRIMARY KEY,
+    offered_at TEXT,
+    taken_by INTEGER,
+    offers INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT CHECK (outcome IN ('rule', 'asked', 'task'))
+  );
+  CREATE TABLE rule_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    batch_at INTEGER NOT NULL DEFAULT 10,
+    since INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO rule_settings (id, since) SELECT 1, coalesce(max(id), 0) FROM events;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

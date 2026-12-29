@@ -198,6 +198,8 @@ export type RefusalDetails =
   // The person's answer to a question of the assistant's refused: taken back by the assistant, given
   // already, an option that needs their own words without them, none said, or too many.
   | { kind: 'answer'; why: 'withdrawn' | 'answered' | 'needs_words' | 'empty' | 'too_long' }
+  // A rule of the person's refused (app/rules.ts).
+  | { kind: 'rule'; why: 'too_long' | 'duplicate' | 'full' | 'gone' | 'general_boards' }
   // An option picked with a move refused: by an agent, off a review, with a send-back, on an item
   // with no options, or a letter its options do not have; or an approval that asks for a pick
   // made without one (no_pick).
