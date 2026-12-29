@@ -563,7 +563,10 @@ export function TocaRow({
           </span>
           {tag}
           <span className="bd">
-            <span className="bdc">{it.collection}</span>
+            {/* A long name may be cut, down to a few letters; a short one never. */}
+            <span className="bdc" data-long={it.collection.length > 8 ? '' : undefined}>
+              {it.collection}
+            </span>
             <span className="bds">› {stateWord(type, it.state)}</span>
           </span>
           {/* What is asked, in the row: two questions on items of one name were told apart only by

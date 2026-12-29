@@ -225,12 +225,21 @@
   /* without a dot it never starts a second line: what the id leaves of the first is all it takes */
   max-width: calc(100% - 21px - var(--idch, 8) * 7px);
 }
-/* inside it the board gives way first, never to a letter; then the step */
+/* Inside it a long board name gives way first, never to a letter; then the step. A short one is
+   whole and as wide as its letters: a minimum width would leave a gap after it. */
 .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
   .row
   .m:not(.pw-sub, :has(> .ask-kind))
   > .bd
   > .bdc {
+  flex-shrink: 0;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bdc[data-long] {
+  flex-shrink: 1000;
   min-width: 4em;
 }
 .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
