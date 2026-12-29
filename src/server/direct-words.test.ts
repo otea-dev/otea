@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
-import { postPersonMessage } from '../app/conversation.ts';
+import { answerAssistantQuestion, postPersonMessage, sayAsAssistant } from '../app/conversation.ts';
 import { pendingOf } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { pngBytes } from '../core/facts-testing.ts';
@@ -41,6 +41,34 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
     // The plain one first: a message still unanswered is heard again with the next.
     expect(heard('the button is hidden')).not.toContain('```diagram block');
     expect(heard('hazme un diagrama de cómo entro')).toContain('```diagram block');
+  });
+
+  const turnFor = (id: number) =>
+    directMessage(project, {
+      name: 'ada',
+      wake: { kind: 'person_message', ref: String(id), text: '' },
+      pending: pendingOf(project, undefined, { blocks: false }),
+      session: newSession(),
+    })?.text ?? '';
+  const ask = (text: string) =>
+    sayAsAssistant(project, { agent: 'ada', text, options: ['Yes', 'No'], recommended: 1 }).message;
+
+  it('says to offer a board when none fits, with no command to answer by', () => {
+    const { message } = postPersonMessage(project, { text: 'book a flight', by: 'person' });
+
+    const text = turnFor(message.id);
+    expect(text.split('offer a board that would')).toHaveLength(2);
+    expect(text).not.toContain('otea board draft');
+  });
+
+  it('names the question the person may have answered by typing, not after a tap', () => {
+    const first = ask('Highlight the matches?');
+    const second = ask('Sort them too?');
+    const { message } = postPersonMessage(project, { text: 'yes, sort them', by: 'person' });
+    expect(turnFor(message.id)).toContain(`otea say --withdraw ${second.id} --as ada`);
+
+    const tapped = answerAssistantQuestion(project, first.id, { option: 1 });
+    expect(turnFor(tapped.id)).not.toContain('--withdraw');
   });
 
   it('comes with the notes and their places under its path', () => {

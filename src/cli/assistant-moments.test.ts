@@ -63,6 +63,39 @@ describe('what the assistant is told at its moment', () => {
     expect(await ok('conversation', '--as', 'sol')).not.toContain('offer a board that would');
   });
 
+  it('says it in the wait too, for a later message and for one still unanswered, once', async () => {
+    presetCollection(repo.dir, 'tasks');
+    const offers = (text: string) => text.split('offer a board that would').length - 1;
+    person('hello');
+    await ok('say', 'Hello.', '--reply-to', '1', '--as', 'sol');
+    person('book me a flight to Lisbon');
+
+    expect(offers(await ok('wait', '--assistant', '--as', 'sol'))).toBe(1);
+    // Read and left unanswered: the next wait brings it back, with the same rule.
+    expect(offers(await ok('wait', '--assistant', '--as', 'sol'))).toBe(1);
+  });
+
+  it('says that no start is to be told before the agent is launched, once a request is answered', async () => {
+    presetCollection(repo.dir, 'tasks');
+    const sent = person('add the login page');
+    await ok(
+      ...['create', '--collection', 'tasks', '--title', 'Login page'],
+      ...['--from-message', String(sent.id), '--as', 'sol'],
+    );
+
+    const said = await ok(
+      ...['say', 'Queued as TAS-1.', '--reply-to', String(sent.id)],
+      ...['--request', '--links', 'TAS-1', '--as', 'sol'],
+    );
+    expect(said).toContain('only after you launched one');
+
+    const other = person('what time is it?');
+    const chat = await ok(
+      ...['say', 'Noon.', '--reply-to', String(other.id), '--consultation', '--as', 'sol'],
+    );
+    expect(chat).not.toContain('only after you launched one');
+  });
+
   it('says how to answer a request when its item is made, to the assistant only', async () => {
     presetCollection(repo.dir, 'tasks');
     const sent = person('add the login page');

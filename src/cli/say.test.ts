@@ -2,7 +2,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listConversation, postPersonMessage } from '../app/conversation.ts';
+import {
+  answerAssistantQuestion,
+  listConversation,
+  postPersonMessage,
+} from '../app/conversation.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { insertSignal, selectOpenSignals, takeSignal } from '../store/assistant.ts';
@@ -213,6 +217,24 @@ describe('the conversation from the assistant', () => {
       const other = person('and what time is it there?');
       const later = await otea('say', 'Noon.', '--reply-to', String(other.id), '--as', 'sol');
       expect(later.out).not.toContain('--withdraw');
+    });
+
+    it('names it also after a line of news, and no other question after a tap', async () => {
+      const ask = async (text: string) => {
+        await otea('say', text, '--option', 'Yes', '--option', 'No', '--as', 'sol');
+        return conversation().at(-1)?.id as number;
+      };
+      const first = await ask('Highlight the matches?');
+      const second = await ask('Sort them too?');
+      await otea('say', 'CAM-1 is ready.', '--as', 'sol');
+      const typed = person('sort them as well');
+
+      const said = await otea('say', 'Noted.', '--reply-to', String(typed.id), '--as', 'sol');
+      expect(said.out).toContain(`--withdraw ${second} `);
+
+      const tap = inProject((project) => answerAssistantQuestion(project, first, { option: 1 }));
+      const after = await otea('say', 'Done.', '--reply-to', String(tap.id), '--as', 'sol');
+      expect(after.out).not.toContain('--withdraw');
     });
 
     it('does not mark the messages read for anyone but the assistant', async () => {
