@@ -65,11 +65,36 @@
 .inbox.all .dek {
   line-height: 1.4;
 }
-/* Te toca in a short column (a window of about 1000 px): the call to act gives the title, and the
-   answers under it, their room. Under 600 px the list's own rule does the same (toca.css). */
-@container list (min-width: 600px) and (max-width: 759px) {
+/* Te toca, this project's and every one's: the words get the room. The call to act narrows with the
+   column (whole from a list of 938 px on); under 600 px the list's own rule narrows it (toca.css). */
+@container list (min-width: 600px) {
   .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .a {
-    width: 148px;
+    width: clamp(148px, calc(100cqw - 650px), 288px);
+  }
+}
+/* What the second line cannot hold goes whole to a third, never cut to a letter of the board or a
+   round with no number. A wrapped line starts on a part's dot, so the line reaches 14 px left of the
+   words and clips that strip (lanes.css; the phone does this in phone.css). */
+@media (min-width: 721px) {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m {
+    flex-wrap: wrap;
+    row-gap: 1px;
+    margin-left: -14px;
+    clip-path: inset(-4px -4px -4px 14px);
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row.child .m {
+    clip-path: inset(-4px -4px -4px 36px);
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m
+    > :first-child {
+    margin-left: 14px;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m .sep {
+    width: 7px;
+    flex: none;
+    text-align: center;
   }
 }
 /* The projects' state keeps its title on one line in a short window. */
