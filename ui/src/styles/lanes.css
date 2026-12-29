@@ -780,6 +780,9 @@
 }
 .view.narrow .sec h2 {
   font-size: 18px;
+  /* Beside an open item a long title is wider than the list: it wraps, never cut at its edge. */
+  white-space: normal;
+  min-width: min-content;
 }
 .view.narrow .sec .gloss {
   display: none;
