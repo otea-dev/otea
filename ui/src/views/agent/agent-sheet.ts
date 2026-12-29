@@ -1,4 +1,5 @@
-import type { FeedEvent, TurnOf } from '../../activity.ts';
+import { sendsBack } from '../../../../src/core/board/history.ts';
+import type { FeedEvent, RankOf, TurnOf } from '../../activity.ts';
 import { type AgentProfile, parseProfile } from '../../presence.ts';
 import type { Item } from '../../types.ts';
 
@@ -95,6 +96,7 @@ export function lastHandoffs(
   feed: readonly FeedEvent[],
   items: readonly Item[],
   turnOf: TurnOf,
+  rankOf?: RankOf,
   max = 3,
 ): Handoff[] {
   const sorted = [...feed].sort((a, b) => a.id - b.id);
@@ -110,10 +112,12 @@ export function lastHandoffs(
     const next = sorted
       .slice(i + 1)
       .find((x) => x.itemId === e.itemId && x.type === 'transitioned');
+    // An approval records no reason either: the states' order tells the two apart.
     const reason = typeof next?.data.reason === 'string' && next.data.reason.trim() !== '';
+    const back = !!next && (reason || sendsBack(next.data, (s) => rankOf?.(e.itemId, s) ?? -1));
     const status: Handoff['status'] = !next
       ? 'review'
-      : reason && turnOf(e.itemId, String(next.data.to)) === 'agent'
+      : back && turnOf(e.itemId, String(next.data.to)) === 'agent'
         ? 'back'
         : 'on';
     out.push({

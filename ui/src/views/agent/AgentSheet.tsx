@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { isUnknown } from '../../../../src/core/profile.ts';
 import { activeLease } from '../../active-lease.ts';
-import { clockOf, turnLookup } from '../../activity.ts';
+import { clockOf, rankLookup, turnLookup } from '../../activity.ts';
 import { fetchAgent } from '../../api.ts';
 import { typeOfItem, useApp } from '../../app/context.tsx';
 import { Prof } from '../../components/Prof.tsx';
@@ -208,7 +208,13 @@ function WorkBlock({ row, name }: { row: AgentRow | undefined; name: string }) {
   if (row?.state === 'wait' && row.item && !held.some((h) => h.id === row.item?.id))
     held.push(row.item);
   const turnOf = turnLookup(app.all, app.collections);
-  const handoffs = lastHandoffs(name, app.feed, app.all, turnOf);
+  const handoffs = lastHandoffs(
+    name,
+    app.feed,
+    app.all,
+    turnOf,
+    rankLookup(app.all, app.collections),
+  );
   return (
     <Block label={t('agent.work')}>
       <div className="wk">

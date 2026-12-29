@@ -974,7 +974,7 @@ describe('finding a turn', () => {
 // «mencionado». The cards that said it as an outcome are gone; the judgement stands (`Turn.acted`).
 describe('an item a request acted on after it began', () => {
   const stands = byId(item({ id: 'CAM-20', title: 'POST /products', turn: 'agent' }));
-  const turnsWith = (feed: FeedEvent[]) =>
+  const turnsWith = (feed: FeedEvent[], rankOf?: Parameters<typeof turnsOf>[2]) =>
     turnsOf(
       [
         say({ id: 50, author: 'person', text: 'Cambié de idea sobre CAM-20', kind: 'request' }),
@@ -990,6 +990,7 @@ describe('an item a request acted on after it began', () => {
         }),
       ],
       feed,
+      rankOf,
     );
   const sentBack = (at: string, via?: string): FeedEvent => ({
     id: 1,
@@ -1019,6 +1020,21 @@ describe('an item a request acted on after it began', () => {
     // Before the request, or an agent's relay of it, is not the request's.
     expect(chipOfTurn([sentBack(ago(90))])).toHaveProperty('mention', true);
     expect(chipOfTurn([sentBack(ago(30), 'sol')])).toHaveProperty('mention', true);
+  });
+
+  // With comments on a file only the send-back records no reason.
+  it('is its progress when the person sent it back with comments only', () => {
+    const states = ['build', 'build__review', 'ship'];
+    const data = (to: string) => ({ from: 'build__review', to });
+    const chip = (to: string) => {
+      const [turn] = turnsWith([{ ...sentBack(ago(30)), data: data(to) }], (_, state) =>
+        states.indexOf(state),
+      );
+      return turn ? branchOf(turn, stands, NOW)[0] : undefined;
+    };
+    expect(chip('build')).not.toHaveProperty('mention');
+    // Approved on to what follows: nothing was sent back.
+    expect(chip('ship')).toHaveProperty('mention', true);
   });
 
   it('is its progress when the assistant changed it after the request, and not for anyone else’s change', () => {

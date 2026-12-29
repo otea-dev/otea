@@ -48,6 +48,29 @@ describe('the last handoffs', () => {
   });
 });
 
+describe('a handoff sent back with comments only', () => {
+  const states = ['build', 'build__review', 'ship'];
+  const turnOf = (_: string, state: string) => (state === 'build__review' ? 'human' : 'agent');
+  const rankOf = (_: string, state: string) => states.indexOf(state);
+  const items = [item({ id: 'A' })];
+
+  it('reads as sent back, and an approval on to the next step does not', () => {
+    const status = (to: string) =>
+      lastHandoffs(
+        'claude-d',
+        [
+          moved('A', 'build__review', agent('claude-d'), { from: 'build', minutes: 60 }),
+          moved('A', to, you, { from: 'build__review', minutes: 50 }),
+        ],
+        items,
+        turnOf,
+        rankOf,
+      )[0]?.status;
+    expect(status('build')).toBe('back');
+    expect(status('ship')).toBe('on');
+  });
+});
+
 describe('what it may take', () => {
   const step = (name: string, doer: AgentStep['doer'], reviewer: AgentStep['reviewer']) => ({
     board: 'Tareas',

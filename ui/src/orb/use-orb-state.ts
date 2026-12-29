@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { rankLookup } from '../activity.ts';
 import { useApp } from '../app/context.tsx';
 import { assistantWorks, type ConversationView, isHolding, turnsOf } from '../conversation.ts';
 import { useRemote, useThrottled } from '../hooks.ts';
@@ -42,7 +43,10 @@ export function useOrbState(): OrbState {
   );
   const convo = useRemote(load, useThrottled(app.version, READ_MS), app.connection);
   const messages = convo.status === 'ready' ? convo.value.messages : [];
-  const turns = useMemo(() => turnsOf(messages, app.feed), [messages, app.feed]);
+  const turns = useMemo(
+    () => turnsOf(messages, app.feed, rankLookup(app.all, app.collections)),
+    [messages, app.feed, app.all, app.collections],
+  );
   const progress = useProgress(
     turns,
     connected ? (assistant ?? null) : null,

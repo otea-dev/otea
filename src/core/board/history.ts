@@ -84,6 +84,25 @@ export type History = {
 
 const words = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
+// Whether a move went back from a step's review to the work of that step or of an earlier one: a
+// send-back, whatever it carries (with comments on its files only it records no reason). `rank`:
+// where a state stands among the board's states in order, -1 when unknown; then the reason a
+// send-back otherwise gives tells. Whose move it was is the caller's to say.
+export function sendsBack(
+  data: Readonly<Record<string, unknown>>,
+  rank: (state: string) => number,
+): boolean {
+  const { from, to, reason } = data;
+  if (typeof from !== 'string' || typeof to !== 'string') return false;
+  const out = positionOf(from);
+  const into = positionOf(to);
+  if (isClosed(out) || out.phase !== 'review' || isClosed(into) || into.phase !== 'doing')
+    return false;
+  const left = rank(from);
+  const back = rank(to);
+  return left >= 0 && back >= 0 ? back < left : words(reason);
+}
+
 function saidOf(data: Record<string, unknown>, by: Actor): Said {
   const text = [data.note, data.reason, data.quote].find(words);
   return text === undefined ? { by, ...relayerOf(data) } : { by, text, ...relayerOf(data) };

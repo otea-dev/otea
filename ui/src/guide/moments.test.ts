@@ -258,6 +258,25 @@ describe('the returned item that comes back', () => {
       reason: over.reason ?? 'the margins are wrong',
     });
 
+  // A send-back with comments on a file only records no reason: it is the move back that says it.
+  it('is due after a send-back that carries comments only, and not after an approval', () => {
+    const states = ['build', 'build__review', 'ship', 'ship__review'].map((name) => ({
+      name,
+      turn: name.endsWith('__review') ? ('human' as const) : ('agent' as const),
+    }));
+    const collections = [{ name: 'Errores', types: [{ name: 'item', states }] }] as never;
+    const second = item({ id: 'CAM-1', turn: 'human', round: 2 });
+    const sentTo = (to: string) =>
+      facts({
+        ...open('CAM-1'),
+        all: [second],
+        collections,
+        feed: [moved('CAM-1', to, you, { from: 'build__review' })],
+      });
+    expect(due('round2', sentTo('build'))).toBe(true);
+    expect(due('round2', sentTo('ship'))).toBe(false);
+  });
+
   it('is due on an item of theirs in its second round, and not on a first one or one nobody waits on', () => {
     const second = item({ id: 'CAM-1', turn: 'human', round: 2 });
     const first = item({ id: 'CAM-1', turn: 'human', round: 1 });
@@ -773,5 +792,15 @@ describe('the news of the line of the rounds', () => {
     expect(roundsNews(veteran, 1)).toBe(false);
     expect(roundsNews(guideOf({ updated: true }), 2)).toBe(false);
     expect(roundsNews(guideOf({ updated: false }), 2)).toBe(false);
+  });
+
+  // In this version telling them «Volvió lo que devolviste» writes the line's news as known, so a
+  // round2 told with no such record is one an earlier version told, before there was a line.
+  it('is for who was told of a returned item before the line, however they came to the guide', () => {
+    const told = guideOf({ updated: false, seen: [{ id: 'round2', how: 'told' }] as never });
+    const roundsNews = (round: number) =>
+      facts({ guide: told, ...open('T-1'), all: [item({ id: 'T-1', round })] }).roundsNews;
+    expect(roundsNews(2)).toBe(true);
+    expect(roundsNews(1)).toBe(false);
   });
 });
