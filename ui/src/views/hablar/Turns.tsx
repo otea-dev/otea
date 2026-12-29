@@ -50,7 +50,13 @@ import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { closedOf } from '../../written.ts';
-import { aboutRule, RuleSaid, RulesRead, useGeneralChoices } from '../rules/RuleSaid.tsx';
+import {
+  aboutRule,
+  RuleSaid,
+  RulesRead,
+  useGeneralChoices,
+  useTaskChoices,
+} from '../rules/RuleSaid.tsx';
 import { Answer, CutShort } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
@@ -727,6 +733,7 @@ function Entry({
   // The list of all projects is this computer's: a choice that would change it is not offered
   // elsewhere. A proposal's second option adds to it; a clash's may take a rule out of it.
   const clashChoices = useGeneralChoices(message);
+  const makes = useTaskChoices(message);
   const onGeneral =
     message.asks === 'rule' && message.options.length === 3
       ? [2]
@@ -803,6 +810,7 @@ function Entry({
             pictured={message.asks === 'diagram_style'}
             personOnly={message.asks === 'rule' || message.asks === 'rule_clash'}
             {...(withheld.length ? { withheld } : {})}
+            {...(makes.length ? { makes } : {})}
             {...(aboutRule(message) ? { guide: 'rules' } : {})}
             retract={() => onRetract(message)}
             dismiss={

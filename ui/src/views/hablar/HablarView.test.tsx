@@ -118,6 +118,8 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
         return json({ ...view, messages: view.messages.filter((m) => turns.has(m.root)) });
       }
       if (path.endsWith('/assistant')) return json({ assistant: view.assistant });
+      if (path.endsWith('/rules/review')) return json({ open: clashes });
+      if (path.endsWith('/rules')) return json({ general: [], project: [], said: [], made: [] });
       if (path.endsWith('/project/paperwork')) await noteHeld;
       if (path.endsWith('/project/paperwork') && firstNoteDue)
         return json({ mode: 'otea', dismissed: false, proposal: false, firstNote: true });
@@ -150,8 +152,12 @@ let firstNoteDue = false;
 // The read of that note, while the server has not answered it.
 let noteHeld: Promise<void> | undefined;
 
+// The clashes the review has open (GET /api/rules/review).
+let clashes: unknown[] = [];
+
 beforeEach(() => {
   setLanguage('es');
+  clashes = [];
   firstNoteDue = false;
   noteHeld = undefined;
 });
@@ -2559,6 +2565,45 @@ describe('what a tap on a card does can be taken back', () => {
         '/api/items/CAM-7/undo',
         { from: 'review' },
       ]);
+    } finally {
+      toasts.unmount();
+    }
+  });
+});
+
+// A tap that makes a task to change a rule file cannot be taken back: the line under the card says
+// what it made. The other tap takes a rule away, and can.
+describe('the toast of a tap on a clash of rules', () => {
+  const clash = () => [
+    say({ id: 1, author: 'person', text: 'revisa mis reglas' }),
+    say({
+      id: 2,
+      author: 'assistant',
+      replyTo: 1,
+      root: 1,
+      text: 'Estos dos textos piden cosas opuestas.',
+      options: ['Quedarme con mi regla', 'Quedarme con lo del archivo'],
+      asks: 'rule_clash',
+    }),
+  ];
+  const sides = [
+    { kind: 'rule', ref: 'p1', list: 'project', text: 'Usa tabs.' },
+    { kind: 'file', path: 'AGENTS.md', text: 'Usa espacios.' },
+  ];
+
+  it.each([
+    [0, false],
+    [1, true],
+  ])('after option %i offers Deshacer: %s', async (option, offered) => {
+    clashes = [{ message: 2, sides }];
+    const toasts = mount(<ToastHost />);
+    try {
+      const { root, calls } = await open(conversation({ messages: clash() }));
+
+      await press(all(root, '.hb-row.assistant .hb-opt')[option] as HTMLElement);
+
+      expect(calls.map(({ body }) => body)).toEqual([{ option: option + 1 }]);
+      expect(buttonNamed(document.body, 'Deshacer') !== undefined).toBe(offered);
     } finally {
       toasts.unmount();
     }

@@ -92,6 +92,15 @@ function saidWords(kind: string, now: SaidNow): string {
   return [saved, edited].filter(Boolean).join(' ');
 }
 
+// The options of an open clash card that would make a task to change a rule file: keeping one text
+// when the other is a file's. Such a tap is not taken back.
+export function useTaskChoices(message: Message): number[] {
+  const { review } = useContext(Read);
+  const sides = review?.open.find((each) => each.message === message.id)?.sides;
+  if (!sides) return [];
+  return [1, 2].filter((option) => sides[option === 1 ? 1 : 0]?.kind === 'file');
+}
+
 export function RuleSaid({ message }: { message: Message }) {
   const app = useApp();
   const { view, refresh } = useContext(Read);

@@ -274,6 +274,7 @@ export function AskBody({
   personOnly = false,
   guide,
   withheld = [],
+  makes = [],
   retract,
   dismiss,
   reverts,
@@ -316,6 +317,9 @@ export function AskBody({
   // The numbers (from 1) of the options this browser cannot answer (the rules of all your projects,
   // from the phone): not offered, so none is a tap that is refused.
   withheld?: readonly number[];
+  // The numbers (from 1) of the options whose tap makes a task: no Deshacer after it, which the
+  // server would refuse (the task is dropped on its board).
+  makes?: readonly number[];
   // Takes the answer back (Deshacer), while the assistant has not heard it: the question asks again.
   retract?: () => Promise<void>;
   // «Ya no hace falta»: puts the assistant's own question away (core/conversation.ts canPutAway).
@@ -398,7 +402,11 @@ export function AskBody({
           });
           return;
         }
-        if (retract === undefined || action || ('option' in given && later.includes(given.option)))
+        if (
+          retract === undefined ||
+          action ||
+          ('option' in given && (later.includes(given.option) || makes.includes(given.option)))
+        )
           return;
         toast({
           msg: named(shortSaid(shown, 44)),
