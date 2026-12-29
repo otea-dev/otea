@@ -141,6 +141,17 @@ describe('the log of the comments the person left', () => {
     }
   });
 
+  it('keeps every comment on its own line, whatever breaks it holds', () => {
+    project.db.prepare('UPDATE rule_settings SET batch_at = 1').run();
+    project.db.prepare("UPDATE items SET title = ? WHERE id = 'CAM-1'").run('Regar\u0085EVIL uno');
+    note('Comentario\u0085EVIL dos\u2028EVIL tres\vEVIL');
+
+    const text = rulesBatch(project)?.text ?? '';
+
+    const posing = text.split(/[\r\n\v\f\u0085\u2028\u2029]/).filter((l) => l.startsWith('EVIL'));
+    expect(posing).toEqual([]);
+  });
+
   it('offers again what a killed session never ended, a few times at most, and only that', () => {
     due(2);
     const first = rulesBatch(project, at(Date.now()), 2, alive);

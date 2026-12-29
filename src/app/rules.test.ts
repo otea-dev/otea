@@ -129,6 +129,20 @@ describe('the rules of the person', () => {
   const cut = (db: DatabaseSync) =>
     db.exec("CREATE TRIGGER cut BEFORE UPDATE ON rules BEGIN SELECT RAISE(ABORT, 'cut'); END");
 
+  it('never moves an older text over one changed while it was moving', () => {
+    add('project', 'Uno');
+
+    expect(() =>
+      moveRule(project, machine, 'p1', () => {
+        editRule(project, machine, 'p1', { text: 'Uno cambiado' });
+        return new Date().toISOString();
+      }),
+    ).toThrow();
+
+    expect(texts('project')).toEqual(['Uno cambiado']);
+    expect(texts('general')).toEqual([]);
+  });
+
   it('never loses the rule when the undo of a move cannot put it back', () => {
     add('project', 'Sin guiones largos');
     const moved = moveRule(project, machine, 'p1');

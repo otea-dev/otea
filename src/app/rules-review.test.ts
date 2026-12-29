@@ -9,6 +9,7 @@ import {
   presetCollection,
   seedOnce,
   type TempRepo,
+  tempGitRepo,
 } from '../cli/testing.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { createServer, type OteaServer } from '../server/server.ts';
@@ -17,12 +18,13 @@ import { forgetHarness, selectListenerProcesses } from '../store/queries.ts';
 import { postPersonMessage } from './conversation.ts';
 import { pairDevice } from './devices.ts';
 import { openMachine } from './machine.ts';
+import { clockSignature } from './liveness.ts';
 import { pendingOf } from './pending.ts';
 import { hearAgent } from './presence.ts';
 import { openProject, type Project } from './project.ts';
-import { reviewView } from './review-due.ts';
+import { reviewView, takeReview } from './review-due.ts';
 import { readRuleFiles } from './rule-files.ts';
-import { addRule, listRules } from './rules.ts';
+import { addRule, listRules, removeRule } from './rules.ts';
 
 // The clash review: when the assistant is handed the rules and the project's rule files, and what a
 // tap of the person's on a clash does.
@@ -111,7 +113,12 @@ describe('the review of the person’s rules for clashes', () => {
   };
 
   // This computer's signed-in browser, or a paired phone on the home network.
-  const request = (path: string, body?: unknown, from: 'desk' | 'phone' = 'desk') => {
+  const request = (
+    path: string,
+    body?: unknown,
+    from: 'desk' | 'phone' = 'desk',
+    method = body === undefined ? 'GET' : 'POST',
+  ) => {
     const host = from === 'desk' ? LOCAL_HOST : `${DESK}:4400`;
     const cookie =
       from === 'desk'
@@ -121,7 +128,7 @@ describe('the review of the person’s rules for clashes', () => {
       server.app.request(
         `/p/${project.identity.id}/api${path}`,
         {
-          method: body === undefined ? 'GET' : 'POST',
+          method,
           headers: {
             host,
             origin: `http://${host}`,
@@ -352,5 +359,224 @@ describe('the review of the person’s rules for clashes', () => {
       ['.claude/rules', undefined, 'outside'],
     ]);
     expect(files.map(({ text }) => text).join('')).not.toContain('secret');
+  });
+
+  const card = () => openCards().at(-1) as number;
+  const status = async (message: number, body: Record<string, unknown>) =>
+    (await tap(message, body)).status;
+  const texts = () => lists().project.map(({ text }) => text);
+  const BREAKS = /\r\n|[\r\n\v\f\u0085\u2028\u2029]/;
+
+  it('never removes both sides of a pair through two cards that share a rule', async () => {
+    rule('Always write tests');
+    rule('Skip tests on small changes');
+    const first = await ask('p1 || p2');
+    const second = await ask('p1 || AGENTS.md: Never write tests');
+
+    expect(await status(second, { option: 2 })).toBeLessThan(300);
+
+    expect(openCards()).toEqual([]);
+    expect(await status(first, { option: 1 })).toBeGreaterThanOrEqual(400);
+    expect(texts()).toEqual(['Skip tests on small changes']);
+  });
+
+  it('refuses a tap once the line of the file it names is gone', async () => {
+    rule('Always write tests');
+    const message = await ask(CLASH);
+    writeFileSync(join(repo.dir, 'AGENTS.md'), '# Notes\n');
+
+    const response = await tap(message, { option: 2 });
+
+    expect(await response.text()).toContain('changed');
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(texts()).toEqual(['Always write tests']);
+  });
+
+  it('closes a card whose rule the person removed from the page', async () => {
+    rule('Always write tests');
+    await ask(CLASH);
+
+    const response = await request('/rules/p1', undefined, 'desk', 'DELETE');
+
+    expect(response.status).toBeLessThan(300);
+    expect(openCards()).toEqual([]);
+  });
+
+  it('frees the card’s place when they answer it with words of their own', async () => {
+    rule('Always write tests');
+    const message = await ask(CLASH);
+
+    postPersonMessage(project, { text: 'Lo miro luego', replyTo: message });
+
+    expect(openCards()).toEqual([]);
+    await taken();
+    expect((await answer([CLASH])).text).toContain('already settled');
+  });
+
+  it('asks again a clash the assistant withdrew', async () => {
+    rule('Always write tests');
+    const message = await ask(CLASH);
+    expect((await call('say', { withdraw: String(message) })).error).toBe(false);
+
+    await ask(CLASH);
+
+    expect(openCards()).toHaveLength(1);
+    expect(card()).not.toBe(message);
+  });
+
+  it('ends a request nobody answered after its last try, and says it was not done', async () => {
+    rule('Always write tests');
+    await request('/rules/review', {});
+    for (let n = 0; n < 4; n++) {
+      await wait();
+      project.db.exec("UPDATE rule_review SET offered_at = '2000-01-01T00:00:00.000Z'");
+    }
+
+    expect(reviewView(project)).toMatchObject({ state: 'none', asked: false, notDone: true });
+  });
+
+  it('keeps every line of a file, and every path, inside its quote', async () => {
+    writeFileSync(
+      join(repo.dir, 'AGENTS.md'),
+      'a\rEVIL\u2028EVIL\u2029EVIL\vEVIL\fEVIL\u0085EVIL\n',
+    );
+    mkdirSync(join(repo.dir, '.claude', 'rules'), { recursive: true });
+    writeFileSync(join(repo.dir, '.claude', 'rules', 'x\u2028EVIL.md'), 'ok\n');
+    rule('Always write tests');
+
+    const text = takeReview(project).text;
+
+    expect(text.split(BREAKS).filter((line) => line.startsWith('EVIL'))).toEqual([]);
+  });
+
+  it('refuses words that more than one line says', async () => {
+    writeFileSync(join(repo.dir, 'AGENTS.md'), 'Never deploy on Friday\nNever deploy by hand\n');
+    rule('Deploy when you like');
+    await taken();
+
+    const done = await answer(['p1 || AGENTS.md: Never deploy']);
+
+    expect(done.error).toBe(true);
+    expect(done.text).toContain('more words');
+  });
+
+  it('keeps the note and the clash, or changes nothing', async () => {
+    await otea('board', 'add', 'Cambios', '--template', 'changes');
+    rule('Always write tests');
+    const message = await ask(CLASH);
+    // A board with nowhere to write what must change.
+    const rows = project.db.prepare('SELECT board_id, version, definition FROM board_versions').all();
+    project.db.exec('DROP TRIGGER board_versions_no_update');
+    for (const row of rows as { board_id: string; version: number; definition: string }[]) {
+      const def = JSON.parse(row.definition);
+      for (const part of Object.values(def.parts) as { kind: string }[])
+        if (part.kind === 'long' || part.kind === 'text') part.kind = 'yesno';
+      project.db
+        .prepare('UPDATE board_versions SET definition = ? WHERE board_id = ? AND version = ?')
+        .run(JSON.stringify(def), row.board_id, row.version);
+    }
+
+    const response = await tap(message, { option: 1, note: 'Solo en el núcleo' });
+
+    expect(await response.text()).toContain('no_board');
+    expect(openCards()).toEqual([message]);
+  });
+
+  it('marks in the task what is quoted and what Otea wrote', async () => {
+    await otea('board', 'add', 'Cambios', '--template', 'changes');
+    rule('Always write tests');
+    const message = await ask(CLASH);
+
+    await tap(message, { option: 1, note: 'Solo en el núcleo' });
+
+    const item = project.db.prepare('SELECT item FROM rule_clashes').get() as { item: string };
+    const shown = (await otea('show', item.item)).out;
+    expect(shown).toContain('Otea wrote this');
+    expect(shown).toContain('> Never write tests for small changes.');
+    expect(shown).toContain('> Solo en el núcleo');
+  });
+
+  it('finishes a tap that died after it had removed the rule', async () => {
+    rule('Always write tests');
+    const message = await ask(CLASH);
+    // What a process killed between the two databases leaves: the rule gone, the card waiting.
+    withMachine((machine) => removeRule(project, machine, 'p1'));
+
+    expect(await status(message, { option: 2 })).toBeLessThan(300);
+    expect(openCards()).toEqual([]);
+  });
+
+  it('does not ask a settled clash again once a second repository is linked', async () => {
+    rule('Always write tests');
+    await tap(await ask(CLASH), { dismiss: true });
+    const second = tempGitRepo();
+    try {
+      expect((await request('/project/paths', { path: second.dir })).status).toBeLessThan(300);
+      await taken();
+
+      const again = await answer([
+        `p1 || ${reviewView(project).files[0]?.path}: Never write tests`,
+      ]);
+
+      expect(again.text).toContain('already settled');
+    } finally {
+      second.remove();
+    }
+  });
+
+  it('tells an open page when a review stops running', () => {
+    rule('Always write tests');
+    takeReview(project);
+    const now = clockSignature(project);
+
+    expect(clockSignature(project, () => new Date(Date.now() + 11 * 60_000).toISOString())).not.toBe(
+      now,
+    );
+  });
+
+  it('reads nothing and writes nothing while there is no rule', async () => {
+    await wait();
+
+    expect(
+      project.db.prepare('SELECT seen_print, offer_print FROM rule_review').get(),
+    ).toEqual({ seen_print: null, offer_print: null });
+  });
+
+  it('says which rule files it left out, and notices a new one among them', () => {
+    const rules = join(repo.dir, '.claude', 'rules');
+    mkdirSync(join(rules, 'a', 'b', 'c', 'd', 'e'), { recursive: true });
+    writeFileSync(join(rules, 'a', 'b', 'c', 'd', 'e', 'deep.md'), 'deep\n');
+    for (let n = 0; n < 45; n++) writeFileSync(join(rules, `r${100 + n}.md`), 'x\n');
+
+    const left = readRuleFiles([repo.dir])
+      .filter(({ problem }) => problem === 'left_out')
+      .map(({ path }) => path);
+
+    expect(left).toContain('.claude/rules/a/b/c/d/e/deep.md');
+    expect(left).toContain('.claude/rules/r144.md');
+  });
+
+  it('tells two checkouts of the same name apart', () => {
+    const roots = ['one', 'two'].map((each) => join(repo.dir, each, 'app'));
+    for (const root of roots) {
+      mkdirSync(root, { recursive: true });
+      writeFileSync(join(root, 'AGENTS.md'), 'x\n');
+    }
+
+    const paths = readRuleFiles(roots).map(({ path }) => path);
+
+    expect(new Set(paths).size).toBe(2);
+  });
+
+  it('never touches a network share, by path or by link', (context) => {
+    expect(readRuleFiles(['\\\\otea-no-such-host\\share'])).toMatchObject([{ problem: 'outside' }]);
+    try {
+      symlinkSync('\\\\otea-no-such-host\\share\\x.md', join(repo.dir, 'CLAUDE.md'), 'file');
+    } catch {
+      return context.skip();
+    }
+    expect(readRuleFiles([repo.dir])).toContainEqual(
+      expect.objectContaining({ path: 'CLAUDE.md', problem: 'outside' }),
+    );
   });
 });
