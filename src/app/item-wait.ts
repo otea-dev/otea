@@ -24,7 +24,7 @@ import {
   rowFactsOf,
   wokeLines,
 } from './next.ts';
-import { sessionEnded } from './presence.ts';
+import { sessionOver } from './presence.ts';
 import { answerWaitingOn } from './questions.ts';
 
 // What ends `otea wait <id>` (and --wait on handoff and ask): the agent waits for one item and for
@@ -325,7 +325,7 @@ function judge(
   // Otea is landing what the person approved: nothing to hear until it has, and the agent's wait goes
   // on (it ends with the landing's result, or with the land step handed back to it).
   if (holder === OTEA_ACTOR.name) return undefined;
-  if (holder !== undefined && holder !== me && !sessionEnded(ctx.db, holder, () => at)) {
+  if (holder !== undefined && holder !== me && !sessionOver(ctx.db, holder, () => at)) {
     // Taken from it: another agent holds the item, the one the person left it for, or a claim that
     // came first. Never written over.
     return takenFrom(id, holder, flag, scope);

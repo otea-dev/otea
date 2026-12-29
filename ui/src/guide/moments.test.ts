@@ -710,7 +710,7 @@ describe('Te toca of every project', () => {
   const of = (projects: never[], route: { view: 'toca' | 'projects' } = { view: 'toca' }) =>
     factsOf(testApp({ now: NOW, projects, route }));
 
-  it('is told once two projects have something that waits, not before nor on the list', () => {
+  it('is told on Te toca once two projects have something that waits, not on the list', () => {
     expect(moment.due(of([project('a', 3), project('b', 0)]))).toBe(false);
     const two = [project('a', 1), project('b', 1)];
     expect(moment.due(of(two))).toBe(true);

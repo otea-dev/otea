@@ -8,11 +8,14 @@ import { answer, Refusal } from './answer.ts';
 import type { Env } from './env.ts';
 import { type Fetch, GitHub, GitHubFailure } from './github.ts';
 import { readCode, sha256 } from './invitation.ts';
-import { bodyOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
+import { bodyOf, colourOf, inertTitle, labelsOf, marker, titleOf } from './issue.ts';
+import { isPanel, panel, secured } from './panel/routes.ts';
 import { LIMITS, parseReport, readBody } from './report.ts';
 import { stateOf } from './state.ts';
 
 export const REPORTS_PER_DAY = 20;
+// Where the panel's host sends whoever opens its root.
+const SITE = 'https://otea.lartweib.com';
 // Longer than the slowest a report can be: eleven requests to GitHub (the token, each of three
 // pictures and the look for one already there, three pages of issues, the new issue) of at most
 // 15 s each.
@@ -78,6 +81,7 @@ async function rowOf(
   key: string,
   fingerprint: string,
   title: string,
+  pictures: number,
 ): Promise<Row> {
   const read = () =>
     env.DB.prepare(`${ROW} WHERE invitation_id = ? AND key = ?`)
@@ -87,8 +91,8 @@ async function rowOf(
   if (!row) {
     // Counted and written in one statement: requests at once cannot each find room for itself.
     await env.DB.prepare(
-      'INSERT INTO reports (id, invitation_id, key, fingerprint, title, created_at) ' +
-        'SELECT ?, ?, ?, ?, ?, ? WHERE ' +
+      'INSERT INTO reports (id, invitation_id, key, fingerprint, title, created_at, pictures) ' +
+        'SELECT ?, ?, ?, ?, ?, ?, ? WHERE ' +
         '(SELECT COUNT(*) FROM reports WHERE invitation_id = ? AND created_at > ?) < ? ' +
         'ON CONFLICT (invitation_id, key) DO NOTHING',
     )
@@ -99,6 +103,7 @@ async function rowOf(
         fingerprint,
         title,
         now(),
+        pictures,
         invitation.id,
         now() - DAY_MS,
         REPORTS_PER_DAY,
@@ -121,7 +126,8 @@ async function send(request: Request, context: Context, invitation: Invitation) 
   const title = titleOf(report.text);
   // Of the bytes as they came, so that another report under the same key is told wherever it
   // differs. The digest is native code, under a millisecond for the largest.
-  let row = await rowOf(context, invitation, key, await sha256(raw), title);
+  const fingerprint = await sha256(raw);
+  let row = await rowOf(context, invitation, key, fingerprint, title, report.pictures.length);
   if (row.issue_number !== null) return answer(200, { number: row.issue_number });
 
   const lease = await env.DB.prepare(
@@ -164,14 +170,16 @@ async function send(request: Request, context: Context, invitation: Invitation) 
     await github.authorize();
     await env.DB.prepare('UPDATE reports SET issue_tried = 1 WHERE id = ?').bind(row.id).run();
     inDoubt = true;
-    let number: number;
+    let made: Awaited<ReturnType<GitHub['createIssue']>>;
     try {
-      number = await github.createIssue(inertTitle(title), body, labelsOf(report, invitation.name));
+      made = await github.createIssue(inertTitle(title), body, labelsOf(report, invitation.name));
     } catch (error) {
       if (error instanceof GitHubFailure && !error.uncertain) inDoubt = false;
       throw error;
     }
-    return await save(number);
+    const saved = await save(made.number);
+    await github.paint(made.labels ?? [], colourOf);
+    return saved;
   } catch (error) {
     if (!inDoubt) {
       await env.DB.prepare('UPDATE reports SET lease_until = 0 WHERE id = ?')
@@ -221,30 +229,47 @@ async function route(request: Request, context: Context): Promise<Response> {
 export function createWorker({
   send: sendToGitHub = (url, init) => fetch(url, init),
   now = Date.now,
+  panelOrigin,
 }: {
   send?: Fetch;
   now?: () => number;
+  // The address the panel is opened at, when it is not `https://` and its host.
+  panelOrigin?: string;
 } = {}) {
+  const failure = (error: unknown) => {
+    if (error instanceof Refusal) {
+      return answer(
+        error.status,
+        { error: error.code },
+        error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {},
+      );
+    }
+    if (error instanceof GitHubFailure) {
+      log({ event: 'github_failed', step: error.step, status: error.status });
+      return answer(503, { error: 'unavailable' }, { 'retry-after': '60' });
+    }
+    // Only the kind of error: a message could carry what somebody sent.
+    log({ event: 'failed', kind: error instanceof Error ? error.name : 'unknown' });
+    return answer(500, { error: 'internal' });
+  };
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
+      const url = new URL(request.url);
+      const owners = isPanel(url.pathname);
+      const ownHost = url.hostname === env.ADMIN_HOST?.trim().toLowerCase();
+      let response: Response;
       try {
-        return await route(request, { env, github: new GitHub(env, sendToGitHub, now), now });
+        const context = { env, github: new GitHub(env, sendToGitHub, now), now };
+        if (owners) response = await panel(request, url, { ...context, origin: panelOrigin });
+        else if (url.pathname === '/' && ownHost) {
+          response = new Response(null, { status: 302, headers: { location: `${SITE}/` } });
+        } else response = await route(request, context);
       } catch (error) {
-        if (error instanceof Refusal) {
-          return answer(
-            error.status,
-            { error: error.code },
-            error.retryAfter ? { 'retry-after': String(error.retryAfter) } : {},
-          );
-        }
-        if (error instanceof GitHubFailure) {
-          log({ event: 'github_failed', step: error.step, status: error.status });
-          return answer(503, { error: 'unavailable' }, { 'retry-after': '60' });
-        }
-        // Only the kind of error: a message could carry what somebody sent.
-        log({ event: 'failed', kind: error instanceof Error ? error.name : 'unknown' });
-        return answer(500, { error: 'internal' });
+        response = failure(error);
       }
+      // The browser never asks the panel's host without TLS again, for a year.
+      if (ownHost) response.headers.set('strict-transport-security', 'max-age=31536000');
+      return owners ? secured(response) : response;
     },
   };
 }

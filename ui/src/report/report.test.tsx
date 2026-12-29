@@ -7,7 +7,7 @@ import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage, t } from '../i18n/i18n.ts';
 import { testApp } from '../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../test-dom.tsx';
-import { resetReports } from './flow.ts';
+import { refreshReports, resetReports } from './flow.ts';
 import { ReportEntry } from './ReportEntry.tsx';
 import { ReportHost } from './ReportHost.tsx';
 
@@ -33,6 +33,9 @@ let made: { from: unknown; black: boolean }[];
 let madeBy: WeakMap<Blob, number>;
 // Who the server says this computer is invited as.
 let invitedAs: string;
+// Where it says this page is open.
+let sentFrom: string;
+let platform: string | undefined;
 
 const DATA = {
   version: '1.2.3',
@@ -56,7 +59,7 @@ function stub() {
     if (path === '/api/reports')
       return json(
         server.invited
-          ? { available: true, invited: true, name: invitedAs }
+          ? { available: true, invited: true, name: invitedAs, from: sentFrom, platform }
           : { available: true, invited: false },
       );
     if (path === '/api/report-data') return json(DATA);
@@ -98,6 +101,8 @@ beforeEach(() => {
   made = [];
   madeBy = new WeakMap();
   invitedAs = 'Ana';
+  sentFrom = 'app';
+  platform = 'windows';
   stub();
   vi.stubGlobal('oteaDesktopCapture', {
     window: async () => {
@@ -258,6 +263,55 @@ describe('sending a comment', () => {
     expect(server.saved.at(-1)).not.toHaveProperty('data');
   });
 
+  it('says where any kind is sent from, shows it, and a kept one keeps its own', async () => {
+    sentFrom = 'phone';
+    server.answers = [
+      { outcome: 'sent', number: 12 },
+      { outcome: 'sent', number: 13 },
+    ];
+    await open();
+    await writeStep('Una idea');
+    await chooseKind('comment');
+    expect(dialog()?.textContent).toContain(t('report.from', { from: 'teléfono, Windows' }));
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).toEqual(
+      expect.objectContaining({ kind: 'comment', from: 'phone' }),
+    );
+    await button(t('common.close'));
+
+    // Written on the computer and sent from the phone: the same bytes, under the same key.
+    server.draft = { kind: 'comment', text: 'Del equipo', from: 'app', key: 'key-kept' };
+    await pressEntry();
+    await button(t('report.kept.resume'));
+    expect(dialog()?.textContent).toContain(t('report.from', { from: 'app de escritorio' }));
+    await button(t('report.submit'));
+    expect(server.sends.at(-1)).toBe('key-kept');
+  });
+
+  it('asks for the system only where Otea cannot tell it, and sends what was chosen', async () => {
+    server.answers = [{ outcome: 'sent', number: 12 }];
+    sentFrom = 'phone';
+    platform = undefined;
+    await open();
+    await writeStep('Una idea');
+    const select = dialog()?.querySelectorAll('select')[1] as HTMLSelectElement;
+    await act(async () => {
+      select.value = 'ios';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(dialog()?.textContent).toContain('teléfono, iPhone o iPad');
+    await button(t('report.submit'));
+    expect(server.saved.at(-1)).toMatchObject({ from: 'phone', platform: 'ios' });
+
+    await button(t('common.close'));
+    platform = 'android';
+    await refreshReports();
+    await writeStep('Otra');
+    await chooseKind('question');
+    expect(dialog()?.querySelector('textarea')?.placeholder).toBe(t('report.text.question'));
+    expect(dialog()?.querySelectorAll('select')).toHaveLength(1);
+  });
+
   it('keeps everything when it is not sent, and tries again under the same key', async () => {
     server.answers = [{ outcome: 'offline' }, { outcome: 'sent', number: 12 }];
     await open();
@@ -412,9 +466,10 @@ describe('sending a comment', () => {
       reports: [
         report(5, 'received'),
         report(4, 'in_progress'),
+        report(6, 'in_progress', '0.38.0'),
         report(3, 'done', '0.37.0'),
         report(2, 'done'),
-        report(1, 'not_planned'),
+        { ...report(1, 'not_planned'), reply: 'Va contra otra parte.' },
       ],
     };
     await pressEntry();
@@ -422,9 +477,10 @@ describe('sending a comment', () => {
     expect([...(dialog()?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
       'Falla 5Recibido',
       'Falla 4En curso',
+      'Falla 6En curso, para la 0.38.0',
       'Falla 3Listo en 0.37.0',
       'Falla 2Listo',
-      'Falla 1No se hará',
+      'Falla 1No se haráVa contra otra parte.',
     ]);
     expect(dialog()?.querySelector('.rep-stale')).toBeNull();
     await button(t('report.back'));

@@ -14,11 +14,11 @@ export const shell = {
   'shell.projectSwitch': '{project}, switch project',
   'shell.projectOpen': 'open now',
   'shell.newProject': 'new project: {command} in a repo',
-  'shell.allProjectsLine': 'your turn, everywhere',
-  'shell.unavailable': 'cannot be read now',
+  'shell.allProjectsLine': 'across all projects',
+  'shell.nobodyWorking': 'nobody working',
   'shell.waitingThere': { one: '{count} on your turn', other: '{count} on your turn' },
   'shell.nothingThere': 'nothing on your turn',
-  'shell.projectsLine': 'how each one stands and who works',
+  'shell.projectsLine': 'who works in each one',
   'shell.pathMissing': 'folder missing',
   'shell.settingsOf': '{project} settings',
   'shell.otherProjects': { one: '{count} other project', other: '{count} other projects' },
@@ -259,8 +259,11 @@ export const shell = {
   'rail.all': 'All work',
   'rail.waiting': 'your turn',
   'rail.official': 'official',
-  'rail.projects': 'Projects',
-  'rail.everywhere': 'Your turn, everywhere',
+  'shell.allProjects': 'Everything on your turn',
+  // Your turn's switch: this project, or every one.
+  'scope.label': 'Which projects',
+  'scope.here': 'This project',
+  'scope.all': 'All',
 
   // The rail
   'nav.toca': 'Your turn',

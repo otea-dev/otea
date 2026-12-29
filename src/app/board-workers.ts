@@ -31,14 +31,15 @@ export type BoardWorker = { name: string; until: string | null };
 // The agents working each board, by its collection.
 export type TendedBy = ReadonlyMap<string, readonly BoardWorker[]>;
 
-type WorkerFacts = Pick<AgentPresence, 'name' | 'role' | 'status' | 'sessionEnded' | 'live'> & {
+type WorkerFacts = Pick<AgentPresence, 'name' | 'role' | 'status' | 'ended' | 'live'> & {
   waitsOn?: string | null;
   waitsItem?: string | null;
 };
 
-// Whether the agent is there: connected, or at work on a lease with a sign of it lately.
+// Whether the agent is there: connected, or at work on a lease with a sign of it lately. By its
+// session (`ended`), never by whether it hears (`sessionEnded`): a killed wait ends no session.
 const isThere = (agent: WorkerFacts): boolean =>
-  !agent.sessionEnded && (agent.live || agent.status === 'working');
+  !agent.ended && (agent.live || agent.status === 'working');
 
 const isDoing = (state: string): boolean => {
   const at = positionOf(state);
@@ -80,7 +81,8 @@ export function workersByBoard(
   const taken = selectUnreadReleases(db, new Date(since).toISOString());
   for (const work of selectRecentAgentWork(db, new Date(since).toISOString())) {
     const agent = byName.get(work.agent);
-    if (!agent?.live || agent.sessionEnded || Date.parse(work.at) < since) continue;
+    // `live` is never true of a session that ended.
+    if (!agent?.live || Date.parse(work.at) < since) continue;
     if (taken.some((t) => t.item === work.item && t.agent === work.agent && t.at >= work.at))
       continue;
     // Between two items of this board, unless it now waits for another one: it left this item and

@@ -624,13 +624,14 @@ button.lk2:hover {
 .plist {
   display: grid;
 }
-.prow {
+/* Only an item's lists: the project menu's rows are `.prow` too (shell.css), with their own grid. */
+.plist > .prow {
   display: flex;
   align-items: center;
   gap: 4px;
   border-bottom: 1px solid var(--rule);
 }
-.prow:first-child {
+.plist > .prow:first-child {
   border-top: 1px solid var(--rule);
 }
 .pmain {

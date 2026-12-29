@@ -3,8 +3,10 @@ import type { ReportData } from '../../../src/app/report-data.ts';
 import {
   REPORT_KINDS,
   REPORT_LIMITS,
+  REPORT_PLATFORMS,
   type ReportKind,
   type ReportPicture,
+  type ReportPlatform,
 } from '../../../src/core/reports.ts';
 import { useApp } from '../app/context.tsx';
 import { MarkEditor } from '../components/mark/MarkEditor.tsx';
@@ -23,6 +25,7 @@ import {
   type Flow,
   leaveMine,
   mark,
+  originOf,
   type Picture,
   type Problem,
   readData,
@@ -30,6 +33,7 @@ import {
   resume,
   setAttach,
   setKind,
+  setPlatform,
   setText,
   showMine,
   submit,
@@ -42,7 +46,7 @@ import {
 } from './flow.ts';
 import { Mine } from './Mine.tsx';
 import { numberedUpTo, pictureUrl } from './pictures.ts';
-import { dataSaid } from './said.ts';
+import { dataSaid, placeSaid, platformSaid } from './said.ts';
 
 // The window of «Enviar comentario»: the pictures, then everything that is sent as it will be
 // sent, then what came of it. Its state is flow.ts's, so closing it loses nothing.
@@ -50,11 +54,13 @@ import { dataSaid } from './said.ts';
 const KIND_LABEL = {
   bug: 'report.kind.bug',
   suggestion: 'report.kind.suggestion',
+  question: 'report.kind.question',
   comment: 'report.kind.comment',
 } as const;
 const KIND_ASKS = {
   bug: 'report.text.bug',
   suggestion: 'report.text.suggestion',
+  question: 'report.text.question',
   comment: 'report.text.comment',
 } as const;
 
@@ -259,7 +265,18 @@ function Data({ data }: { data: ReportData }) {
   );
 }
 
-function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
+const originSaid = ({ from, platform }: NonNullable<ReturnType<typeof originOf>>) =>
+  platform ? `${placeSaid(from)}, ${platformSaid(platform)}` : placeSaid(from);
+
+function Write({
+  flow,
+  name,
+  origin,
+}: {
+  flow: Flow;
+  name: string | undefined;
+  origin: ReturnType<typeof originOf>;
+}) {
   const id = useId();
   const bug = flow.kind === 'bug';
   const attach = flow.attach;
@@ -354,7 +371,37 @@ function Write({ flow, name }: { flow: Flow; name: string | undefined }) {
           )}
         </div>
       ) : null}
-      {name ? <p className="rep-as">{t('report.as', { name })}</p> : null}
+      {origin?.asks ? (
+        <>
+          <label className="rep-label" htmlFor={`${id}-platform`}>
+            {t('report.platform')}
+          </label>
+          <span className="rep-select">
+            <select
+              id={`${id}-platform`}
+              value={flow.picked ?? ''}
+              disabled={flow.sending}
+              onChange={(event) =>
+                setPlatform((event.target.value || undefined) as ReportPlatform | undefined)
+              }
+            >
+              <option value="">{t('report.platform.none')}</option>
+              {REPORT_PLATFORMS.map((platform) => (
+                <option key={platform} value={platform}>
+                  {platformSaid(platform)}
+                </option>
+              ))}
+            </select>
+            <Chevron />
+          </span>
+        </>
+      ) : null}
+      {name ? (
+        <p className="rep-as">
+          {t('report.as', { name })}
+          {origin ? ` ${t('report.from', { from: originSaid(origin) })}` : null}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -476,7 +523,7 @@ export function ReportWindow({ version, phone }: { version: number; phone: boole
             ) : step === 'pictures' ? (
               <Pictures flow={shown} phone={phone} onEdit={setEditing} onPick={pick} />
             ) : step === 'write' ? (
-              <Write flow={shown} name={name} />
+              <Write flow={shown} name={name} origin={originOf(shown, state)} />
             ) : step === 'mine' ? (
               <Mine mine={mine} />
             ) : (

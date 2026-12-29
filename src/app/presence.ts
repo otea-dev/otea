@@ -161,8 +161,9 @@ export type AgentPresence = {
   // While the board reads it as working on what is known of its session alone and it gave no sign
   // for QUIET_AFTER_MS: when it last did (isQuiet); null otherwise, and while it announced a step.
   quietSince: string | null;
-  // Every process it was heard listening through (its MCP server, its wait) has ended: Otea knows
-  // its session ended. Never for one heard through none, such as one at the command line.
+  // Every process it was heard listening through (its MCP server, its wait) has ended: it hears
+  // nothing. Never for one heard through none, such as one at the command line. It does not say the
+  // agent is gone: that is `ended`.
   sessionEnded: boolean;
   // Its session is known to be over, and it gave no sign since: its harness is gone with no listener
   // of it running, or it was last heard through a listener now gone and did nothing since, or it is
@@ -760,7 +761,8 @@ export function sessionOpen(
 }
 
 // Whether the agent's session runs now: some process it was heard listening through (its MCP
-// server, its wait) still runs. Never for an agent heard through none, such as one at the command
+// server, its wait) still runs, or its wait was killed and it went on under a harness that beats
+// (`sessionOver` says it is there). Never for an agent heard through none, such as one at the command
 // line between its commands: nothing tells. A lease of it that ran out is still its own then
 // (P1-R3-6): it may be at work on a long step with no otea call.
 export function sessionRuns(
@@ -771,11 +773,10 @@ export function sessionRuns(
 ): boolean {
   const processes = selectListenerProcesses(db).get(agent);
   if (!processes) return false;
-  return !listenersEnded(
-    processes,
-    runningProcesses(db, now, alive),
-    harnessBeats(runningProcesses(db, now, alive, HARNESS_BEAT_MS)),
-  );
+  const beats = harnessBeats(runningProcesses(db, now, alive, HARNESS_BEAT_MS));
+  if (!listenersEnded(processes, runningProcesses(db, now, alive), beats)) return true;
+  const { harness, harnessStarted } = processes;
+  return harness !== null && beats(harness, harnessStarted) && !sessionOver(db, agent, now, alive);
 }
 
 // Whether the agent's session is alive now (P7-R3-11): a process it listens through (its MCP
@@ -797,20 +798,33 @@ export function sessionAlive(
   return calledLately(findAgent(db, agent)?.actedAt, now());
 }
 
+// Whether the agent is not there any more: what every path that asks «is it there?» reads (the desk's
+// items, a claim or an offer of its item, its wait). It is the session's judgement (`ended`, the one
+// that makes it «away» on the pill), stricter than `sessionEnded`, which only says that it hears
+// nothing: a wait its harness killed leaves that true while the agent goes on calling Otea. Read
+// through that quick check first: the agents are listed only for one whose listeners ended.
+export function sessionOver(
+  db: DatabaseSync,
+  agent: string,
+  now: Clock = systemClock,
+  alive: (pid: number) => boolean = processAlive,
+  sure = false,
+): boolean {
+  if (!sessionEnded(db, agent, now, alive, sure)) return false;
+  return listAgents(db, now, alive).find(({ name }) => name === agent)?.ended !== false;
+}
+
 // When an agent that holds work was last there, once its session is known to be over: its last sign
-// (a call, a beat of its wait). Null while its session runs, or when Otea cannot tell it ended. The
-// judgement is the session's (`ended`, the one that makes it «away» on the pill), and a claim of its
-// item by another agent takes the lease over on it too (lease-take.ts), so what the desk says of who
-// is on an item and what a claim does never disagree (D-448242). Read through the quick check of
-// the listeners first: the agents are listed only for a holder whose listeners ended.
+// (a call, a beat of its wait). Null while its session runs, or when Otea cannot tell it ended. A
+// claim of its item by another agent takes the lease over on the same judgement (lease-take.ts), so
+// what the desk says of who is on an item and what a claim does never disagree (D-448242).
 export function leftAt(
   db: DatabaseSync,
   agent: string,
   now: Clock = systemClock,
   alive: (pid: number) => boolean = processAlive,
 ): string | null {
-  if (!sessionEnded(db, agent, now, alive)) return null;
-  if (!listAgents(db, now, alive).find(({ name }) => name === agent)?.ended) return null;
+  if (!sessionOver(db, agent, now, alive)) return null;
   const record = findAgent(db, agent);
   const signs = [record?.lastSeen, record?.actedAt, selectListening(db).get(agent)].filter(
     (each): each is string => typeof each === 'string' && each !== '',
@@ -1259,8 +1273,10 @@ export function listAgents(
       Date.parse(at) - Math.max(Date.parse(lastSeen), Date.parse(record.actedAt ?? lastSeen));
     // The session it runs under runs now (its harness noted by the commands it ran, or a listener
     // of it) and it gave a sign lately: a long step with no otea call is no silence.
+    // `ended`, never `sessionEnded`, is what says it is over here and in its status: the judgement
+    // an item is shown by (leftAt). A wait its harness killed leaves a dead process noted while the
+    // agent goes on: read as «away», the desk said «ana is doing it. No agent connected».
     const there =
-      !sessionEnded &&
       !ended &&
       quietMs < THERE_FOR_MS &&
       (listenerRuns(listeners.get(name), alive) || harnessThere(name));
@@ -1272,7 +1288,7 @@ export function listAgents(
       holding: role === 'assistant' ? 0 : held.length,
       waiting,
       asking: askers.has(name) && holdsOnlyWhatItAsked(name, held),
-      sessionEnded: sessionEnded || ended,
+      sessionEnded: ended,
       quietMs,
       there,
       noticed: noticed.has(name),
@@ -1442,12 +1458,9 @@ export function nameFor(
     if (!heard?.session) return true;
     return heard.session !== session && alive(heard.session);
   };
-  // Its session ended: every process it was heard listening through is gone (P4-R3-2). Its
-  // lease is then the returning session's to carry on, and its last acts no other terminal's.
-  const listeners = selectListenerProcesses(db);
-  const harnessRuns = harnessLives(db, now, processes);
-  const ended = (agent: AgentPresence) =>
-    listenersEnded(listeners.get(agent.name), alive, harnessRuns);
+  // Its session ended (P4-R3-2), never a killed wait alone. Its lease is then the returning
+  // session's to carry on, and its last acts no other terminal's.
+  const ended = (agent: AgentPresence) => sessionOver(db, agent.name, now, processes);
   // A lease keeps a name busy only while its session is alive: one heard through nothing that
   // runs, quiet past the listening window, left it to whoever comes back under it (P7-R3-11).
   const holds = (agent: AgentPresence) =>

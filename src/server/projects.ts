@@ -52,7 +52,7 @@ import { countedOff, coversItem } from '../core/waiting.ts';
 import { stateLabel } from '../core/workflow.ts';
 import { type EventRecord, selectEvents, selectStateEntries } from '../store/queries.ts';
 import type { Storage } from '../store/registry.ts';
-import type { ServedPath, ServedProject } from './hub.ts';
+import { type ServedPath, type ServedProject, type Unread, unreadOf } from './hub.ts';
 
 export type OverviewPath = ServedPath;
 
@@ -84,7 +84,7 @@ export type ProjectOverview = {
   agents: AgentGlimpse[];
   open: number;
   // Why its items could not be read (its data is missing, say).
-  unavailable?: string;
+  unavailable?: Unread;
 };
 
 // `noNews`: it left an item stuck and its session is not known to have ended («sin noticias»), which
@@ -283,13 +283,12 @@ function overviewOf(served: ServedProject, currentId: string, linkOf?: LinkOf): 
   const { id, name, storage, paths, project } = served;
   const base = { id, name, storage, paths, current: id === currentId };
   if (!project) {
-    return { ...base, ...NOTHING, unavailable: served.unavailable ?? `${name} is not available` };
+    return { ...base, ...NOTHING, unavailable: served.unavailable ?? 'unreadable' };
   }
   try {
     return { ...base, ...countsOf(project, linkOf?.(id)) };
   } catch (error) {
-    const unavailable = error instanceof Error ? error.message : String(error);
-    return { ...base, ...NOTHING, unavailable };
+    return { ...base, ...NOTHING, unavailable: unreadOf(id, error) };
   }
 }
 

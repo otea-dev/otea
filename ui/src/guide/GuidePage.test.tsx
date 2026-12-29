@@ -55,7 +55,7 @@ const page = (over: Parameters<typeof testApp>[0] = {}, lang: 'es' | 'en' = 'es'
 
 describe('the guide’s page', () => {
   it('lists every moment that is built and no other, in the order they come, in their groups', () => {
-    takeReports({ available: true, invited: true, name: 'Ana' });
+    takeReports({ available: true, invited: true, name: 'Ana', from: 'browser' });
     const html = page();
     const order = GUIDE_IDS.map((id) => html.indexOf(`data-m="${id}"`));
     expect(order.every((at) => at >= 0)).toBe(true);
@@ -82,7 +82,7 @@ describe('the guide’s page', () => {
     for (const phone of [false, true]) {
       takeReports({ available: true, invited: false });
       expect(page({ phone })).not.toContain('data-m="report"');
-      takeReports({ available: true, invited: true, name: 'Ana' });
+      takeReports({ available: true, invited: true, name: 'Ana', from: 'browser' });
       const html = page({ phone });
       const report = html.slice(html.indexOf('data-m="report"')).split('</article>')[0] ?? '';
       expect(report).toContain('Nuevo en 0.36.0');

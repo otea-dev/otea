@@ -96,7 +96,7 @@ export function joinFacts(ctx: Place, now = systemClock): JoinFacts {
   // Working: connected now, or holding an item while Otea cannot tell its session ended: a long
   // step runs with no wait and no otea call. Its name is taken either way.
   const working = listAgents(ctx.db, now)
-    .filter(({ live, holding, sessionEnded }) => live || (holding.length > 0 && !sessionEnded))
+    .filter(({ live, holding, ended }) => live || (holding.length > 0 && !ended))
     .map(({ name }) => name);
   // Nobody works there now: the one joining has nobody to join.
   return {

@@ -63,7 +63,7 @@ describe('the order and number of the projects', () => {
     asking: [note],
   });
   const blog = project('blog');
-  const gone = project('gone', { unavailable: 'no data' });
+  const gone = project('gone', { unavailable: 'missing' });
   const turnsOf = (all: ProjectOverview[]) => all.map((each) => turnOf(each, NOW));
   const turns = turnsOf([shop, game, blog, gone]);
 
@@ -124,7 +124,7 @@ describe('the view', () => {
       }),
       project('blog', { withAgents: 1, open: 1 }),
     ]);
-    expect(html).toContain('Te toca, en todos los proyectos');
+    expect(html).toMatch(/<h1[^>]*>Te toca<\/h1>/);
     expect(html).toContain('3 cosas en 2 proyectos.');
     // The game holds an agent up: it is first, and open, with its question in the row.
     expect(html).toContain('Preguntas para ti');
@@ -147,11 +147,13 @@ describe('the view', () => {
           }),
         ],
       }),
-      project('gone', { unavailable: 'The data is missing' }),
+      project('gone', { unavailable: 'damaged' }),
     ]);
     expect(html).toContain('Retomar o reasignar');
     expect(html).toContain('no lo tiene nadie');
-    expect(html).toContain('Gone: no se pudieron leer sus ítems. The data is missing');
+    expect(html).toContain(
+      'Gone: no se pudieron leer sus ítems. El archivo de sus datos está dañado.',
+    );
     expect(html).toContain('No se pudo leer Gone.');
     expect(html).not.toContain('Sin nada que te toque');
   });

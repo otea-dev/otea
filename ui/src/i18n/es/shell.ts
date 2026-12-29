@@ -15,11 +15,11 @@ export const shell = {
   'shell.projectSwitch': '{project}, cambiar de proyecto',
   'shell.projectOpen': 'abierto ahora',
   'shell.newProject': 'proyecto nuevo: {command} en un repo',
-  'shell.allProjectsLine': 'lo que te toca, en todas partes',
-  'shell.unavailable': 'no se puede leer ahora',
+  'shell.allProjectsLine': 'en todos los proyectos',
+  'shell.nobodyWorking': 'nadie trabajando',
   'shell.waitingThere': { one: '{count} te toca', other: '{count} te tocan' },
   'shell.nothingThere': 'nada te toca',
-  'shell.projectsLine': 'cómo está cada uno y quién trabaja',
+  'shell.projectsLine': 'quién trabaja en cada uno',
   'shell.pathMissing': 'falta la carpeta',
   'shell.settingsOf': 'configuración de {project}',
   'shell.otherProjects': { one: '{count} proyecto', other: '{count} proyectos' },
@@ -260,8 +260,11 @@ export const shell = {
   'rail.all': 'Todo el trabajo',
   'rail.waiting': 'te toca',
   'rail.official': 'oficial',
-  'rail.projects': 'Proyectos',
-  'rail.everywhere': 'Te toca, en todos',
+  'shell.allProjects': 'Todo lo que te toca',
+  // Te toca's switch: this project, or every one.
+  'scope.label': 'Qué proyectos',
+  'scope.here': 'Este proyecto',
+  'scope.all': 'Todos',
 
   // El riel
   'nav.toca': 'Te toca',

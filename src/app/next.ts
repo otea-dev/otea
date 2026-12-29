@@ -144,7 +144,7 @@ import { type LandsFirst, landsFirst, landsFirstLine, landsFirstText } from './l
 import { landingOf, oteaLands } from './landing.ts';
 import { assertMayWriteItem, type BaseTips, takeItem } from './lease-take.ts';
 import { scanned } from './overlap.ts';
-import { leftAt, sessionAlive, sessionEnded, sessionRuns } from './presence.ts';
+import { leftAt, sessionAlive, sessionOver, sessionRuns } from './presence.ts';
 import { priorityOf } from './priority.ts';
 import { acceptedResponsive } from './responsive.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
@@ -1071,7 +1071,7 @@ function textFor(
           holder: {
             name: lease.holder,
             expiresAt: lease.expiresAt,
-            ...(sessionEnded(ctx.db, lease.holder, () => at) ? { ended: true as const } : {}),
+            ...(sessionOver(ctx.db, lease.holder, () => at) ? { ended: true as const } : {}),
           },
         }
       : {}),
@@ -1175,7 +1175,7 @@ function mayTakeNow(
   if (
     lease &&
     lease.holder !== agent &&
-    !sessionEnded(ctx.db, lease.holder, () => at, undefined, true)
+    !sessionOver(ctx.db, lease.holder, () => at, undefined, true)
   )
     return false;
   // A lease that ran out while its holder's session runs is still its holder's (P1-R3-6).

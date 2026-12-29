@@ -50,12 +50,22 @@ export function waitingElsewhere(projects: readonly ProjectOverview[]): {
   };
 }
 
+// What waits in every project: this one's number as its own Te toca says it, plus the others'.
+export const everywhereCount = (yours: number, projects: readonly ProjectOverview[]): number =>
+  yours + waitingElsewhere(projects).count;
+
 // The projects no number of every one can count, said beside that number; none when all were read.
 export function leftOutOf(projects: readonly ProjectOverview[]): string | undefined {
   const unread = projects.filter((project) => project.unavailable !== undefined);
   if (unread.length === 0) return undefined;
   const names = listOf(unread.map((project) => project.name));
   return t('all.unread', { count: unread.length, projects: names });
+}
+
+// What the row of a project that could not be read says.
+export function unreadLine(project: Pick<ProjectOverview, 'name' | 'unavailable'>): string {
+  const reason = t(`projects.why.${project.unavailable ?? 'unreadable'}`);
+  return t('projects.unavailable', { name: project.name, reason });
 }
 
 // Where a row of the inbox leads: the item, here or on its project's page of this same server.

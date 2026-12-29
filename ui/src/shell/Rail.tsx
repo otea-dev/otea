@@ -24,7 +24,6 @@ import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount, waitingRead } from '../pending.ts';
 import { phoneDoor } from '../phone-offer.ts';
-import { leftOutOf, waitingElsewhere } from '../projects.ts';
 import { ReportEntry } from '../report/ReportEntry.tsx';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
@@ -103,8 +102,8 @@ function Row({ k, on, icon, label, to, pair, pairTip, badge, plus, say, hint, ap
     <div
       className={['nrow', on ? 'on' : '', apart ? 'apart' : ''].filter(Boolean).join(' ')}
       data-k={k}
-      // The assistant's own place, and every project's Te toca: the on-screen guide lights them.
-      data-guide={k === 'hablar' ? 'assistant-row' : k === 'all' ? 'everywhere' : undefined}
+      // The assistant's own place: the on-screen guide lights it.
+      data-guide={k === 'hablar' ? 'assistant-row' : undefined}
       data-tip={pairTip ? `${label} · ${pairTip}` : label}
       data-tip-more={pairTip ? '' : undefined}
     >
@@ -378,12 +377,6 @@ export function Rail() {
   const { canWrite, canConfigure } = app.session;
   const yours = waitingRead(app) ? waitingCount(app) : 0;
   const boards = boardEntries(app.collections, app.all, app.now);
-  // With more than one project, Te toca of them all: this one's number as its own row says it, plus
-  // the others'.
-  const many = (app.projects?.length ?? 0) > 1;
-  const everywhere = yours + waitingElsewhere(app.projects ?? []).count;
-  // A project that cannot be read is in no number: the row says which, with a mark and no count.
-  const leftOut = leftOutOf(app.projects ?? []);
   // The assistant as the whole desk shows it, read once (app.assistant), never again by the rail.
   const assistant = assistantUnknown(app) ? undefined : app.assistant;
   const foldLabel = folded ? t('nav.show') : t('nav.hide');
@@ -482,28 +475,6 @@ export function Rail() {
             badge={{ n: yours }}
             say={yours > 0 ? t('nav.pending', { count: yours }) : undefined}
           />
-          {many ? (
-            <Row
-              k="all"
-              on={key === 'all'}
-              icon={
-                <>
-                  <Icon name="inbox" />
-                  {leftOut ? <i className="unread-mark" /> : null}
-                </>
-              }
-              label={t('rail.everywhere')}
-              to={{ view: 'projects' }}
-              pair={waitingRead(app) ? <Count value={everywhere} tone="you" hold /> : undefined}
-              pairTip={leftOut}
-              badge={{ n: waitingRead(app) ? everywhere : 0 }}
-              say={
-                [everywhere > 0 ? t('nav.pending', { count: everywhere }) : '', leftOut ?? '']
-                  .filter(Boolean)
-                  .join(', ') || undefined
-              }
-            />
-          ) : null}
         </nav>
         <div className="rail-label">{t('nav.boards')}</div>
         <nav className="nav boards">

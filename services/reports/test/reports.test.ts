@@ -380,11 +380,45 @@ describe('the issue', () => {
     const { invite, report, github } = await service();
     const code = await invite('Ana');
     await report(code, { kind: 'suggestion', text: 'a' });
+    await report(code, { kind: 'question', text: 'q' });
     await report(code, comment('b'));
     expect(github.issues.map((issue) => issue.labels)).toEqual([
       ['sugerencia', 'de:Ana'],
+      ['duda', 'de:Ana'],
       ['comentario', 'de:Ana'],
     ]);
+  });
+
+  it('labels where any kind was sent from, and takes no other place', async () => {
+    const { invite, report, github } = await service();
+    const code = await invite('Ana');
+    for (const from of ['app', 'browser', 'phone']) await report(code, { ...comment(from), from });
+    expect(github.issues.map((issue) => issue.labels[2])).toEqual([
+      'desde:escritorio',
+      'desde:navegador',
+      'desde:teléfono',
+    ]);
+    expect(github.issues[2]?.body).toContain('| Desde | teléfono |');
+    expect((await report(code, { ...comment('x'), from: 'de:Otra' })).status).toBe(400);
+  });
+
+  it('labels the system, and gives its colour to a label that is new, never to one there', async () => {
+    const { invite, report, github } = await service();
+    const code = await invite('Ana');
+    github.colours.set('Android', '123456');
+    await report(code, { ...comment('a'), from: 'phone', platform: 'android' });
+    expect(github.issues[0]?.labels).toEqual(['comentario', 'de:Ana', 'desde:teléfono', 'Android']);
+    expect(github.issues[0]?.body).toContain('| Plataforma | Android |');
+    expect(github.colours.get('Android')).toBe('123456');
+    const others = ['comentario', 'de:Ana', 'desde:teléfono'].map((l) => github.colours.get(l));
+    expect(new Set(others).size).toBe(3);
+    expect(others).not.toContain('ededed');
+
+    // A colour that fails takes nothing from the report.
+    github.faults.push('label');
+    const sent = await report(code, { ...comment('b'), platform: 'ios' });
+    expect(sent).toEqual({ status: 201, body: { number: 2 } });
+    expect((await report(code, { ...comment('c'), platform: 'amiga' })).status).toBe(400);
   });
 
   it('asks GitHub for a token of the one repository and the two permissions', async () => {
@@ -613,6 +647,31 @@ describe("a person's reports", () => {
       one(6, 'not_planned'),
       one(7, 'received'),
     ]);
+  });
+
+  it('says the version an open one is meant for, and only the comment written for the person', async () => {
+    const { invite, report, call, github } = await service();
+    const code = await invite('Ana');
+    for (let n = 1; n <= 4; n++) await report(code, comment(`report ${n}`));
+    const set = (number: number, change: object) =>
+      Object.assign(github.issues[number - 1] ?? {}, change);
+    set(1, { labels: ['para:0.37.0'], comments: ['internal: not sure about this one'] });
+    set(2, { milestone: '0.38.0', labels: ['en curso'] });
+    set(3, {
+      state: 'CLOSED',
+      stateReason: 'NOT_PLANNED',
+      comments: ['Respuesta: old', 'internal', 'respuesta:\n Va contra\u202e otra parte.', 'also'],
+    });
+    set(4, { comments: [`Respuesta: ${'x'.repeat(900)}`] });
+
+    const { reports } = (await call('/v1/reports', code)).body as {
+      reports: { number: number; reply?: string }[];
+    };
+    const [one, two, three, four] = reports.sort((a, b) => a.number - b.number);
+    expect(one).toEqual({ number: 1, title: 'report 1', state: 'in_progress', version: '0.37.0' });
+    expect(two).toMatchObject({ state: 'in_progress', version: '0.38.0' });
+    expect(three).toMatchObject({ state: 'not_planned', reply: 'Va contra otra parte.' });
+    expect(four?.reply).toHaveLength(500);
   });
 
   it('never reads a duplicate as done, also once GitHub drops the argument that says it', async () => {

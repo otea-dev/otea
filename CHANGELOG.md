@@ -15,6 +15,31 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.36.0](https://github.com/otea-dev/otea/compare/v0.35.0...v0.36.0) (2026-12-28)
+
+
+### Features
+
+* **guide:** tell an invited person about sending a comment ([7b44ce0](https://github.com/otea-dev/otea/commit/7b44ce0b4a765f98631fd023f7c8534c034bc2ed))
+* **reports:** «My reports» says the version a report is meant for and what the author answered ([7a7ef07](https://github.com/otea-dev/otea/commit/7a7ef0742bbb12215b1555748a6f5d4bacdf1253))
+* **reports:** a question is a kind of its own, for what is not clear or needs a guide ([4b4c90c](https://github.com/otea-dev/otea/commit/4b4c90ca69e6a9c6ecf34fbfd5bb8d7934d4bc9b))
+* **reports:** each comment says its system, and the labels have their colours ([072cfb4](https://github.com/otea-dev/otea/commit/072cfb4477963beb8606106b1d8eed2a7c3b8bf6))
+* **reports:** every comment says whether it came from the desktop app, a browser or a phone ([c62262c](https://github.com/otea-dev/otea/commit/c62262c59918d7b396e5427e094c25b3f12f286b))
+* **reports:** everything under the screen for sending a report ([dd04c15](https://github.com/otea-dev/otea/commit/dd04c1534d2413546fe2174b8504665da52c7bed))
+* **reports:** keep Otea's own recent errors on the computer ([b18b7b8](https://github.com/otea-dev/otea/commit/b18b7b8bbb51634632f19ce11f088f2a396067c4))
+* **reports:** mark the reports a release fixes as done ([39b7339](https://github.com/otea-dev/otea/commit/39b73393c12b83d382ae5e60344409c56182cac7))
+* **reports:** Otea calls the deployed service, and a test never does ([1d6723e](https://github.com/otea-dev/otea/commit/1d6723eb52c0f1ebba9b1b0150dc66ece7217690))
+* **reports:** show the way back: my reports, the version notice, the crash page ([123d405](https://github.com/otea-dev/otea/commit/123d40581d6712b693e851afffc90a2b8d76a3ef))
+* **reports:** the screens for sending a comment ([b9822d2](https://github.com/otea-dev/otea/commit/b9822d2ccbe4bf224b6b4682d130441e28bef495))
+
+
+### Bug fixes
+
+* **notes:** a form taken off the page before it opened leaves no focus behind ([63c00f8](https://github.com/otea-dev/otea/commit/63c00f895e7afd3a29fa73bbe6e8f84fac71c622))
+* **reports:** a long first line does not run into the author's answer on the phone ([b069649](https://github.com/otea-dev/otea/commit/b069649567dabe3aaf8141287f7a7cf727a14c9e))
+* **reports:** keep each person's report theirs and send it once ([ed078b2](https://github.com/otea-dev/otea/commit/ed078b230e3244d40be90c98a7060935305f49a6))
+* **reports:** the error log says only names, codes and files Otea knows, and sweeps only its own ([9625079](https://github.com/otea-dev/otea/commit/9625079147d8c5cba0999950ed96797d9bdce14b))
+
 ## [0.35.0](https://github.com/otea-dev/otea/compare/v0.34.1...v0.35.0) (2026-12-28)
 
 
