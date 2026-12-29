@@ -565,7 +565,7 @@
 }
 /* A table's cell has its column's width and gap instead (table.css). */
 .row:not(.trow) .age {
-  max-width: 11em;
+  max-width: 11ch;
   /* «desde hace / 12 min», never a unit alone on the second line */
   text-wrap: balance;
 }

@@ -680,7 +680,7 @@ export function TocaRow({
             <>
               {' '}
               <span className="pw">
-                · <Prof profile={prof} />
+                <Prof profile={prof} />
               </span>
             </>
           ) : null}
