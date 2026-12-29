@@ -278,7 +278,7 @@ describe('the assistant and the rules of the person', () => {
       expect(done.text).toMatch(/^Nothing is (saved|changed) yet/);
       expect(done.text).toContain('more than one');
       expect(done.text).toContain(
-        '--option "Capturas del panel en claro" --option "Capturas del panel en oscuro"',
+        'option: ["Capturas del panel en claro", "Capturas del panel en oscuro"]',
       );
     }
     expect(texts()).toEqual(['Capturas del panel en claro', 'Capturas del panel en oscuro']);

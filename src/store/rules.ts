@@ -163,10 +163,6 @@ export function insertRuleAct(db: DatabaseSync, act: Omit<RuleAct, 'id'>): numbe
   return Number(result.lastInsertRowid);
 }
 
-export function setRuleActOther(db: DatabaseSync, act: number, other: string): void {
-  db.prepare('UPDATE rule_acts SET other = ? WHERE id = ?').run(other, act);
-}
-
 export function selectRuleAct(db: DatabaseSync, id: number): RuleAct | undefined {
   return db.prepare('SELECT * FROM rule_acts WHERE id = ?').get(id) as RuleAct | undefined;
 }

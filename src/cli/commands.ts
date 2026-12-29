@@ -318,7 +318,14 @@ import {
   UnknownRepo,
 } from '../app/repos.ts';
 import { takeReview } from '../app/review-due.ts';
-import { addAssistantRule, listRules, proposeRule, replaceAssistantRule } from '../app/rules.ts';
+import {
+  addAssistantRule,
+  closeToAdd,
+  listRules,
+  proposeRule,
+  replaceAssistantRule,
+  ruleSaidTo,
+} from '../app/rules.ts';
 import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
 import { answerReview, askGeneralChange } from '../app/rules-review.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
@@ -380,7 +387,7 @@ import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
-import { closeRules, RULES_HEADING, type Rule } from '../core/rules.ts';
+import { RULES_HEADING, type Rule } from '../core/rules.ts';
 import { timeText } from '../core/time.ts';
 import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
@@ -8058,6 +8065,41 @@ const ruleInput = (input: Input) => ({
   where: { boards: input.options('board'), topics: input.options('topic') },
 });
 
+type NewRule = { text: string; from: readonly string[] };
+
+// An answer that wrote nothing: the rules it is close to, and what to run next.
+function nothingWritten(project: Project, input: NewRule, rules: Rule[], lines: string[]) {
+  return {
+    data: { saved: false, close: rules.map(({ ref, list, where }) => ({ ref, list, where })) },
+    text: [...rules.map((rule) => `  ${ruleSaidTo(project, rule)}`), ...lines].join('\n'),
+    theirs: [input.text, ...rules.map((rule) => rule.text)],
+  };
+}
+
+const addLine = ({ text, from }: NewRule, option: string) =>
+  `otea rules add ${JSON.stringify(text)} ${option} --from ${from.join(',')}`;
+
+function rulesClose(project: Project, input: NewRule, close: Rule[]) {
+  const answer = nothingWritten(project, input, close, [
+    `If their words change one: ${addLine(input, '--replaces <ref>')}`,
+    `If it is another rule: ${addLine(input, '--new')}`,
+  ]);
+  return {
+    ...answer,
+    text: `Nothing is saved yet: this line is close to rules in force.\n${answer.text}`,
+  };
+}
+
+function rulesUnclear(project: Project, input: NewRule, rules: Rule[], what: 'saved' | 'changed') {
+  const options = rules.map((rule) => `--option ${JSON.stringify(rule.text)}`).join(' ');
+  const answer = nothingWritten(project, input, rules, [
+    `Ask them which, unless their words name one: otea say "<question>" ${options} --recommend 1`,
+    `Then: ${addLine(input, '--replaces <ref>')} (the one they pick; --from stays their correction, not the tap)`,
+    `If it is another rule: ${addLine(input, '--new')}`,
+  ]);
+  return { ...answer, text: `Nothing is ${what} yet: it fits more than one rule.\n${answer.text}` };
+}
+
 const rulesAdd: Command = {
   name: 'rules add',
   summary: 'Assistant: save as a rule of this project what the person said',
@@ -8065,6 +8107,7 @@ const rulesAdd: Command = {
   options: {
     ...RULE_OPTIONS,
     replaces: { placeholder: 'ref', about: 'the rule it corrects (p3, g3)' },
+    new: { flag: true },
     'reply-to': { placeholder: 'id', about: 'answers this message' },
   },
   execute: (input) =>
@@ -8086,34 +8129,26 @@ const rulesAdd: Command = {
           };
         }
         if (replaces !== undefined) {
-          const { rule, said } = replaceAssistantRule(project, machine, {
-            ...rules,
-            ref: replaces,
-          });
+          if (input.flag('new')) throw new UsageError('rules add takes --replaces or --new');
+          const done = replaceAssistantRule(project, machine, { ...rules, ref: replaces });
+          if (done.unclear) return rulesUnclear(project, rules, done.unclear, 'changed');
+          const { rule, said } = done;
           return {
             data: { rule, message: said.message.id },
             text: `Replaced ${rule.ref} and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
           };
         }
+        if (!input.flag('new')) {
+          const { close, unclear } = closeToAdd(project, machine, rules);
+          if (close.length > 0)
+            return unclear
+              ? rulesUnclear(project, rules, close, 'saved')
+              : rulesClose(project, rules, close);
+        }
         const { rule, said } = addAssistantRule(project, machine, rules);
-        const lists = listRules(project, machine);
-        const close = closeRules(
-          rule.text,
-          [...lists.project, ...lists.general].filter(({ ref }) => ref !== rule.ref),
-        ).slice(0, 3);
-        const named = close.map(({ ref, text }) => `${ref} "${text}"`).join(', ');
-        const like =
-          close.length === 0
-            ? ''
-            : ` Still in force and close to it: ${named}. If ${rule.ref} corrects one, run: otea rules add "<line>" --replaces <ref> --from m<id> (until then both hold: do not say you replaced it).`;
         return {
-          data: {
-            rule,
-            message: said.message.id,
-            ...(close.length === 0 ? {} : { close: close.map(({ ref }) => ref) }),
-          },
-          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.${like}`,
-          theirs: close.map(({ text }) => text),
+          data: { rule, message: said.message.id },
+          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
         };
       } finally {
         machine.close();

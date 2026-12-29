@@ -156,16 +156,21 @@ export function ruleTouches(rule: Rule, task: { collection: string; words: strin
 
 // The rules that may say the same as a new one: half the telling words of the shorter shared, two
 // at least unless one of them is all it has.
+// How many of a text's telling words the other one says.
+export function sharedWords(text: string, other: string): number {
+  const there = shapesOf(other);
+  return [...new Set(tellingWords(text))].filter((word) => said(word, there)).length;
+}
+
 export function closeRules<T extends { text: string }>(text: string, rules: readonly T[]): T[] {
   const words = [...new Set(tellingWords(text))];
-  const shared = rules.map((rule) => {
-    const there = shapesOf(rule.text);
+  const counted = rules.map((rule) => {
     const other = new Set(tellingWords(rule.text)).size;
-    const found = words.filter((word) => said(word, there)).length;
+    const found = sharedWords(text, rule.text);
     const least = Math.min(words.length, other);
     return { rule, found, close: least > 0 && found >= Math.min(2, least) && found * 2 >= least };
   });
-  return shared
+  return counted
     .filter(({ close }) => close)
     .sort((a, b) => b.found - a.found)
     .map(({ rule }) => rule);

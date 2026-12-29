@@ -35,10 +35,8 @@ import {
 } from './review-due.ts';
 import {
   addAssistantRule,
-  changeRule,
   correctionAt,
   editRule,
-  justAdded,
   personSources,
   removeRule,
   undoRuleAct,
@@ -210,7 +208,7 @@ export function askGeneralChange(
         'invalid_fields',
         `Not added: ${MAX_CLASHES} clashes already wait for the person; ask them to answer one first`,
       );
-    const written = keptHere(project, machine, input, old, now);
+    const written = keptHere(project, machine, input, now);
     const sides: [ClashSide, ClashSide] = [
       { kind: 'rule', ref: old.ref, list: 'general', text: old.text },
       { kind: 'rule', ref: written.rule.ref, list: 'project', text: written.rule.text },
@@ -223,24 +221,18 @@ export function askGeneralChange(
   });
 }
 
-// The new words as a rule of this project, once: the line already there, or the one the same message
-// just added (reworded), or a new one.
+// The new words as a rule of this project, once: the line already there, or a new one.
 function keptHere(
   project: Project,
   machine: DatabaseSync,
   input: Parameters<typeof askGeneralChange>[2],
-  old: Rule,
   now: Clock,
 ): { rule: Rule; said?: Said } {
   const { sources } = personSources(project, machine, input.from);
   correctionAt(project, sources);
   const text = checkedRuleText(input.text);
   const same = selectRules(project.db, 'project').find((rule) => rule.text === text);
-  if (same) return { rule: same };
-  const copy = justAdded(project, sources, text, old);
-  return copy
-    ? changeRule(project, machine, { ...input, ref: copy.ref }, now)
-    : addAssistantRule(project, machine, input, now);
+  return same ? { rule: same } : addAssistantRule(project, machine, input, now);
 }
 
 // The assistant ends the review it was handed: nothing, or up to three clashes, each a card.
