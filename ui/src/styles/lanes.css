@@ -670,6 +670,37 @@
   display: flex;
   justify-content: flex-end;
 }
+/* Beside an open item the room is short: each row's title ends at its own age, so a long age in one
+   row («desde hace 28 min») narrows no other title. Who has it stands last, in one line down. */
+@media (min-width: 721px) {
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost, .folded, .trow)
+    > .lift {
+    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  }
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost, .folded, .trow)
+    > .lift
+    > .who {
+    grid-area: 1 / 5;
+  }
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost, .folded, .trow)
+    > .lift
+    > .age {
+    grid-area: 1 / 4;
+  }
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.ghost, .folded, .trow)
+    > .lift
+    > .a {
+    grid-area: 1 / 3;
+  }
+}
 /* A list where no row says how severe it is keeps no column for it: that room is the title's. */
 .view
   .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
@@ -775,11 +806,11 @@
 .view.narrow .row .t {
   font-size: 16px;
   --lh: 21px;
-  /* Two lines and then an ellipsis: beside an open item one line cut most titles in the middle. */
+  /* Three lines and then an ellipsis, as every list: beside an open item one line cut most titles. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
 }
 /* The row of a board no worker serves is a sentence, not a title: it wraps instead of fading out
