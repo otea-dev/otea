@@ -28,8 +28,9 @@ export function captionsOf(
   across = Number.POSITIVE_INFINITY,
 ): Captions {
   if (!title && !why) return {};
+  // With a story on a phone they keep to the drawing's width: a step is framed round what it names.
   const natural = narrow
-    ? Math.min(400, Math.max(300, drawing.w))
+    ? Math.min(400, Math.max(told ? 200 : 300, drawing.w))
     : Math.max(LEAST_WIDE, Math.min(drawing.w, WIDE));
   const w = Math.min(natural, across);
   // Over a narrower drawing they stand centred on it.

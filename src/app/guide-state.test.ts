@@ -357,6 +357,32 @@ describe('what the person did that the later moments would explain', () => {
     expect(KNOWN.round2(project)).toBe(true);
   });
 
+  // A send-back with comments on a file only records no reason: it is the move back that says it.
+  it('a returned item that comes back: sent back with comments only', () => {
+    const ctx = memoryContext();
+    publishAs(ctx, errores(), 'b1');
+    const project = { ...projectOf('/b', ctx), identity: { id: 'b', name: 'b' } };
+    const made = createItem(ctx, { collection: 'Errores', title: 'x', actor: human });
+    const log = (actor: typeof human | typeof agent, from: string, to: string, m: number) =>
+      appendEvent(ctx.db, {
+        itemId: made.id,
+        type: 'transitioned',
+        actor,
+        at: at(m).toISOString(),
+        data: { from, to },
+      });
+    log(agent, 'sfix', 'sfix__review', 1);
+    // Approved, on to what follows: no send-back.
+    log(human, 'sfill__review', 'striage', 2);
+    log(agent, 'striage', 'sfix', 3);
+    expect(KNOWN.round2(project)).toBe(false);
+    log(agent, 'sfix', 'sfix__review', 4);
+    log(human, 'sfix__review', 'sfix', 5);
+    expect(KNOWN.round2(project)).toBe(false);
+    log(agent, 'sfix', 'sfix__review', 6);
+    expect(KNOWN.round2(project)).toBe(true);
+  });
+
   it('the offer of the routine they answered or set, not one only made or chosen by Otea', () => {
     const person = { kind: 'human', name: 'tú' } as const;
     const fresh = () => base().project;
@@ -495,5 +521,24 @@ describe('the migration on an old machine.db', () => {
     expect(raw.prepare('SELECT value FROM preferences').get()).toEqual({ value: 'es' });
     expect(raw.prepare('SELECT count(*) AS n FROM devices').get()).toEqual({ n: 1 });
     raw.close();
+  });
+});
+
+describe('the news of the round tabs', () => {
+  const seen = (machine: DatabaseSync) => guideView(machine, at(1)).seen.map(({ id }) => id);
+
+  it('is not for who is told of the returned item where the tabs already are', () => {
+    const machine = memoryMachine();
+    expect(seen(machine)).not.toContain('rounds');
+    confirmMoment(machine, 'round2', at(0));
+    expect(seen(machine)).toEqual(expect.arrayContaining(['round2', 'rounds']));
+    machine.close();
+  });
+
+  it('stays for who knew of it from before, by their history', () => {
+    const machine = memoryMachine();
+    confirmMoment(machine, 'round2', at(0), 'known');
+    expect(seen(machine)).not.toContain('rounds');
+    machine.close();
   });
 });

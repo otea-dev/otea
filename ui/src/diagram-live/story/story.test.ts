@@ -79,6 +79,64 @@ describe('the motion of a step', () => {
     });
   });
 
+  it('rests lower where the arrow that came down has words of its own', () => {
+    const came = { edge: 'e1', end: 'to' } as const;
+    const chip = { w: 120, h: 30 };
+    const top = places.server?.y as number;
+    // The words stand just over the box, on the arrow: the label starts under their foot.
+    expect(restAt({ ...geo, worded: () => true }, 'server', came, chip).y).toBeGreaterThan(
+      top - chip.h / 2,
+    );
+    expect(restAt(geo, 'server', came, chip).y).toBeLessThan(top - chip.h / 4);
+  });
+
+  it('never covers the words of an arrow, however close the boxes are', () => {
+    const came = { edge: 'e1', end: 'to' } as const;
+    // A box and the one under it, the arrow's words half way down the room between them.
+    for (const gap of [28, 40, 56, 72, 96, 140]) {
+      const box = { x: 0, y: 64 + gap, w: 216, h: 64 };
+      const words = { x: 108 - 50, y: 64 + gap / 2 - 8, w: 100, h: 15 };
+      const above = { x: 0, y: 0, w: 216, h: 64 };
+      const close: Geometry = {
+        ...geo,
+        box: () => box,
+        worded: () => true,
+        taken: () => [words, above],
+      };
+      for (const chip of [
+        { w: 147, h: 30 },
+        { w: 147, h: 52 },
+      ]) {
+        const p = restAt(close, 'server', came, chip);
+        const under = (r: typeof words) =>
+          Math.min(p.x + chip.w / 2, r.x + r.w) > Math.max(p.x - chip.w / 2, r.x) &&
+          Math.min(p.y + chip.h / 2, r.y + r.h) > Math.max(p.y - chip.h / 2, r.y);
+        expect([gap, chip.h, under(words), under(above)]).toEqual([gap, chip.h, false, false]);
+        // And it stays by its box.
+        expect(Math.abs(p.y - box.y)).toBeLessThanOrEqual(box.h + chip.h / 2);
+      }
+    }
+  });
+
+  it('covers a box before an arrow’s words where no place is free', () => {
+    const box = { x: 300, y: 200, w: 216, h: 64 };
+    const size = { w: 147, h: 52 };
+    // A dense flow: the arrow's words over the box, and boxes close on both sides and below it.
+    const words = { x: 358, y: 168, w: 100, h: 24 };
+    const around = [
+      { x: 30, y: 200, w: 262, h: 64, box: true },
+      { x: 524, y: 200, w: 262, h: 64, box: true },
+      { x: 300, y: 272, w: 216, h: 64, box: true },
+    ];
+    const dense: Geometry = { ...geo, box: () => box, taken: () => [words, ...around] };
+    const p = restAt(dense, 'server', undefined, size);
+    const covers = (r: typeof words) =>
+      Math.min(p.x + size.w / 2, r.x + r.w) > Math.max(p.x - size.w / 2, r.x) &&
+      Math.min(p.y + size.h / 2, r.y + r.h) > Math.max(p.y - size.h / 2, r.y);
+    expect(covers(words)).toBe(false);
+    expect(around.some(covers)).toBe(true);
+  });
+
   it('keeps clear of what is written over a box', () => {
     const box = places.db as { x: number; y: number; w: number; h: number };
     const top = restAt(geo, 'db', undefined, size());

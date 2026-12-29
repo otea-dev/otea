@@ -1,5 +1,6 @@
 import type { AssistantStatus, AssistantView, AssistantWaiting } from '../../src/core/assistant.ts';
 import type { BounceCause } from '../../src/core/board/bounce-cause.ts';
+import { sendsBack } from '../../src/core/board/history.ts';
 import { type LandingState, landingStateOf } from '../../src/core/board/landing-state.ts';
 import {
   type FromMessage,
@@ -11,7 +12,7 @@ import {
 } from '../../src/core/conversation.ts';
 import { drawingLine } from '../../src/core/said-diagrams.ts';
 import { activeLease } from './active-lease.ts';
-import type { FeedEvent } from './activity.ts';
+import type { FeedEvent, RankOf } from './activity.ts';
 import { t } from './i18n/i18n.ts';
 import type { Look } from './lanes/looks.ts';
 import { lookOf } from './lanes/looks.ts';
@@ -119,6 +120,7 @@ function actedOn(
   since: string,
   feed: readonly FeedEvent[],
   assistants: ReadonlySet<string>,
+  rankOf?: RankOf,
 ): string[] {
   const acts = feed.filter(
     (e) =>
@@ -126,8 +128,8 @@ function actedOn(
       ((e.type === 'transitioned' &&
         e.actor.kind === 'human' &&
         (e.data.via === undefined || e.data.via === 'page') &&
-        typeof e.data.reason === 'string' &&
-        e.data.reason.trim() !== '') ||
+        ((typeof e.data.reason === 'string' && e.data.reason.trim() !== '') ||
+          sendsBack(e.data, (state) => rankOf?.(e.itemId, state) ?? -1))) ||
         (e.type === 'updated' && e.actor.kind === 'agent' && assistants.has(e.actor.name))),
   );
   return links
@@ -144,7 +146,11 @@ function actedOn(
 }
 
 // The messages grouped by turn, the turns in the order they began.
-export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[] = []): Turn[] {
+export function turnsOf(
+  messages: readonly Message[],
+  feed: readonly FeedEvent[] = [],
+  rankOf?: RankOf,
+): Turn[] {
   const byRoot = new Map<number, Message[]>();
   for (const message of [...messages].sort((a, b) => a.id - b.id)) {
     const list = byRoot.get(message.root);
@@ -188,6 +194,7 @@ export function turnsOf(messages: readonly Message[], feed: readonly FeedEvent[]
         first.at,
         feed,
         new Set(group.filter((m) => m.author === 'assistant').map((m) => m.by)),
+        rankOf,
       ),
       at: first.at,
       waits,

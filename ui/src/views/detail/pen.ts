@@ -88,7 +88,8 @@ export class Pen {
     if (!penReaches({ x0, sheetLeft: sr.left - mr.left, y0, height: mr.height, top })) return null;
     if (y0Override != null) y0 = y0Override;
     const xs = Math.round(sr.left - mr.left + 18) + 0.5;
-    const xe = sr.left - mr.left + 32;
+    // up to the headline, wherever its column stands in the sheet
+    const xe = Math.max(sr.left + 32, hr.left - 8) - mr.left;
     const y1 = Math.round(hr.top - mr.top + 20) + 0.5;
     y0 = Math.round(y0) + 0.5;
     const { d, len } = penPath({ x0: Math.round(x0), y0, xs, xe, y1 });

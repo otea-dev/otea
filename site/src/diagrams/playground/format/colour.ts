@@ -1,4 +1,4 @@
-// The eight colours as hex, for Mermaid's `classDef`: the light values of looks.css, converted
+// The colours as hex, for Mermaid's `classDef`: the light values of looks.css, converted
 // from OKLCH here because Mermaid and GitHub take only plain colours.
 
 import type { Hue } from '../../../../../src/core/diagram-look.ts';
@@ -12,6 +12,8 @@ const HUE: Record<Hue, { h: number; c: number; lift: number }> = {
   teal: { h: 200, c: 0.085, lift: 0 },
   olive: { h: 112, c: 0.09, lift: 0 },
   slate: { h: 260, c: 0.016, lift: 1 },
+  green: { h: 150, c: 0.11, lift: 0 },
+  red: { h: 25, c: 0.13, lift: 0 },
 };
 
 export function oklchHex(l: number, c: number, h: number): string {

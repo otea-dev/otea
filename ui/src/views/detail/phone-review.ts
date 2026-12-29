@@ -12,9 +12,9 @@ import { t } from '../../i18n/i18n.ts';
 import type { Round } from '../../rounds.ts';
 import type { Evidence, Layout } from '../../types.ts';
 
-// Reviewing an item on the phone (mobile mock 2): the rounds of the step under review as one
-// segmented control, newest first, each with what the agent delivered, its evidence and what you
-// asked of it the round before. The rounds are read by rounds.ts, which numbers them as the step
+// Reviewing an item on the phone (mobile mock 2): the rounds of the step under review, newest
+// first, each with what the agent delivered, its evidence and what you asked of it the round
+// before. The rounds are read by rounds.ts, which numbers them as the step
 // engine does (core/board/history.ts): nothing is counted here.
 
 // How a round ended: still yours to judge, sent back, approved, closed, or decided by an agent that
@@ -25,6 +25,8 @@ export type PhoneRound = {
   n: number;
   by: string;
   at: string;
+  // When it ended with a verdict (the send-back, the approval): `at` is its hand-off.
+  verdictAt?: string;
   note?: string;
   evidence: Evidence[];
   tag: RoundTag;
@@ -57,6 +59,7 @@ export function phoneRounds(rounds: readonly Round[], yours: boolean): PhoneRoun
         n: r.n,
         by: r.by.name,
         at: r.endedAt,
+        ...(r.verdict ? { verdictAt: r.verdict.at } : {}),
         ...(r.note ? { note: r.note } : {}),
         evidence: r.evidence,
         ...(r.step ? { step: r.step } : {}),

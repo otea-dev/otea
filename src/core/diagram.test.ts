@@ -54,8 +54,8 @@ describe('the looks a file asks for', () => {
     zones: [{ id: 'back', label: 'Backend', color: 'teal' }, base.zones[1]],
     nodes: [
       { ...base.nodes[0], shape: 'diamond', color: 'amber', icon: 'mail' },
-      { ...base.nodes[1], shape: 'star', color: 'green', icon: 7 },
-      base.nodes[2],
+      { ...base.nodes[1], shape: 'star', color: 'blue', icon: 7 },
+      { ...base.nodes[2], color: 'red' },
     ],
     edges: [{ ...base.edges[0], color: 'rose', line: 'dotted' }, base.edges[1]],
   };
@@ -71,7 +71,9 @@ describe('the looks a file asks for', () => {
     const text = diagramText(doc).join('\n');
     expect(text).toContain('shape diamond, color amber, icon mail');
     expect(text).toContain('node db: shape «star»');
-    expect(text).toContain('color «green» (reserved)');
+    expect(text).toContain('color «blue» (reserved)');
+    // Green and red are colours of a drawing; only beside a previous version do they mean a change.
+    expect(doc.nodes[2]).toMatchObject({ color: 'red' });
     expect(text).toContain('node db: icon a value that is no name');
   });
 

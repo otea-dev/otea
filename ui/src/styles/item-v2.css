@@ -17,6 +17,26 @@
 .sheet-bar:has(~ .d-grid.iv2) {
   max-width: calc(var(--col) + 80px);
 }
+/* From a 1300 px window the column is 1100 px, its text 740, and it stands in the middle of the
+   sheet, the bar and the decision bar (item-v2-bar.css) on its edges. --edge is its distance from the
+   sheet's sides: at least the page's 40 px and the assistant's 26. */
+@media (min-width: 1300px) {
+  .sheet-in:has(> .d-grid.iv2) {
+    --item-col: 1100px;
+    --edge: max(66px, (100cqw - var(--item-col)) / 2);
+  }
+  .sheet-in > .d-grid.iv2 {
+    --read: 740px;
+    width: 100%;
+    max-width: calc(var(--item-col) + 52px);
+    margin-inline: auto;
+    padding-inline: 26px;
+  }
+  .sheet-in > .sheet-bar:has(~ .d-grid.iv2) {
+    max-width: none;
+    padding-inline: var(--edge);
+  }
+}
 .iv2 > section,
 .iv2 > .iv2-blocked {
   margin-top: var(--iv2-gap);
@@ -24,9 +44,10 @@
 .iv2-head {
   min-width: 0;
 }
+/* A title takes the column: two balanced lines only when it does not fit in one. */
 .iv2 .headline {
   font-size: 34px;
-  max-width: 24em;
+  max-width: none;
 }
 .iv2 .route-wrap {
   margin-top: 14px;
@@ -564,9 +585,10 @@
 .iv2-decision .actions.more {
   margin: 8px 0 0 -8px;
 }
-/* a text button that starts a line stands at the column's left edge, not its padding in */
-.iv2-decision .waitbar > .btn.text:first-child {
-  margin-left: -8px;
+/* one that is drawn with an edge stands on the column's edge itself */
+.iv2-decision
+  .actions.more:has(> .vr:first-child + .btn:not(.text), > .btn:first-child:not(.text)) {
+  margin-left: 0;
 }
 
 /* ───────── the notices (what to know before Aprobar), in the page, the bar's popover and the phone ─────────
@@ -855,7 +877,6 @@
 @container detail (min-width: 50rem) {
   .d-grid.iv2
     :is(
-      .headline,
       .standfirst,
       .movesays,
       .hb-from,
@@ -887,4 +908,154 @@
   .d-grid.iv2 .note blockquote {
     max-width: none;
   }
+}
+
+/* The rounds of the step, one line at any number of rounds: the one in front, the comparison with
+   the one before it, and the menu of the earlier ones. */
+.iv2-rounds {
+  margin: 0 0 16px;
+}
+.rbar {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rbar-now {
+  flex: 1;
+  min-width: 0;
+  font: 500 14px var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.rbar-now small {
+  font: 400 12px var(--mono);
+  color: var(--ink-3);
+}
+.rbar .btn {
+  flex: none;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.rbar .btn[aria-pressed="true"] {
+  background: var(--well);
+  color: var(--you-ink);
+}
+/* a word, not a box: its room goes to the name of a round of three digits */
+.rbar .rbar-more {
+  padding-inline: 4px;
+  gap: 4px;
+}
+.rbar-more .ic {
+  width: 14px;
+  height: 14px;
+}
+.rbar-back {
+  margin-top: 6px;
+}
+.rbar-menu {
+  min-width: 260px;
+}
+/* A longer list scrolls, and says it goes on: its rows fade into the menu's own surface at the
+   end with more past it (Rounds.tsx says which). */
+.rbar-list {
+  --fade-up: 0px;
+  --fade-down: 0px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-2) transparent;
+  /* The row the keys reach stands clear of the fade. */
+  scroll-padding-block: 40px;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--fade-up),
+    #000 calc(100% - var(--fade-down)),
+    transparent
+  );
+}
+.rbar-list[data-up] {
+  --fade-up: 40px;
+}
+.rbar-list[data-down] {
+  --fade-down: 40px;
+}
+/* The system's own colours: nothing is faded, its scroll bar says there is more. */
+@media (forced-colors: active) {
+  .rbar-list {
+    mask-image: none;
+    scrollbar-color: auto;
+  }
+}
+.rbar-menu .mi span,
+.rbar-sheet .mi span {
+  white-space: nowrap;
+}
+/* A desk's box too narrow for one line (Rounds.tsx says which): the phone's shape, and past that
+   the buttons go down to their own row rather than cover the name. */
+.rbar[data-tight] {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rbar[data-tight] .rbar-now {
+  display: flex;
+  flex-direction: column;
+  min-width: max-content;
+}
+.rbar[data-tight] .rbar-now span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rbar[data-tight] .btn {
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.rbar[data-tight] .rbar-word {
+  display: none;
+}
+.rbar[data-tight] .rbar-more::before {
+  content: attr(data-short);
+}
+/* The phone: the name over its state, so the line fits 360 px; 44 px rows in the sheet. */
+.p-item .iv2-rounds {
+  margin: 18px 0 0;
+}
+.p-item .rbar {
+  gap: 4px;
+}
+.p-item .rbar .btn {
+  min-height: 44px;
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.p-item .rbar-back {
+  min-height: 44px;
+}
+.p-item .rbar-now {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.p-item .rbar-now span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rbar-sheet .mi {
+  min-height: 44px;
+  align-items: center;
+  font-size: 15px;
+}
+.iv2-round-note h3 {
+  margin: 16px 0 4px;
+  font: 400 12px var(--mono);
+  color: var(--ink-3);
 }

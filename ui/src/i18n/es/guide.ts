@@ -95,13 +95,21 @@ export const guide = {
   'guide.round2.body':
     'Compara esta ronda con la anterior: lado a lado, superpuestas o por diferencia.',
   'guide.round2.tip': 'Lo nuevo viene marcado.',
-  'guide.round2.points': 'el selector de rondas y Comparar',
-  // En el escritorio las rondas se listan con sus notas y lo que trajo cada una, sin selector.
+  'guide.round2.points': 'la línea de las rondas y Comparar',
+  // En el escritorio la línea de las rondas está sobre la entrega.
   'guide.round2.bodyDesk':
-    'Cada ronda guarda sus notas y sus archivos: ahí comparas esta con la anterior.',
-  'guide.round2.pointsDesk': 'las rondas, con sus notas',
+    'Sobre la entrega ves en qué ronda estás, y puedes comparar lado a lado lo que cambió desde la anterior.',
+  'guide.round2.pointsDesk': 'la línea de las rondas y Comparar',
   'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
+
+  'guide.rounds.title': 'Las rondas, en una línea',
+  'guide.rounds.body':
+    'Dice qué ronda ves. Puedes compararla con la anterior, o abrir una de antes en la lista de al lado.',
+  'guide.rounds.tip': 'La línea no crece con más rondas.',
+  'guide.rounds.points': 'la línea de las rondas',
+  'guide.rounds.ask': '¿Cómo comparo esta ronda con la anterior?',
+  'guide.rounds.when': 'Aparece al abrir un ítem con más de una ronda.',
 
   'guide.quiet.title': 'Un ítem sin novedades',
   'guide.quiet.body': 'Que no haya novedades no dice si el agente sigue trabajando.',

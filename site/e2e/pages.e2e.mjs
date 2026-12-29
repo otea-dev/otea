@@ -555,6 +555,17 @@ describe('what the playground gives away', () => {
     assert.deepEqual(problems, []);
   });
 
+  test('on a phone the film’s size is not worked out again when the page says something', async () => {
+    const { page } = await site.open('/diagramas/probar/', PHONE);
+    await page.getByRole('button', { name: 'Descargar', exact: true }).click();
+    const film = page.locator('[data-film="gif"]');
+    await film.filter({ hasText: 'cerca de' }).waitFor({ timeout: 30_000 });
+    const size = await film.textContent();
+    await downloaded(page, 'SVG');
+    await page.waitForTimeout(100);
+    assert.equal(await film.textContent(), size);
+  });
+
   test('the SVG carries its fonts inside, and the PNG is drawn with them', async () => {
     const { page } = await site.open('/diagramas/probar/');
     await page.waitForSelector('.dl-box');

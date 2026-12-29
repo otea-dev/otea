@@ -1,0 +1,58 @@
+{
+  "version": "0.39.0",
+  "date": "2026-12-29",
+  "en": {
+    "title": "Review and drawings",
+    "news": [
+      {
+        "title": "Rounds in one line",
+        "text": "It says which round you see, compares it with the one before, and keeps the earlier ones in a list, on the computer and the phone."
+      },
+      {
+        "title": "Drawings that fit",
+        "text": "Three options stay side by side in the conversation, and a phone on its side keeps the drawing in sight."
+      },
+      {
+        "title": "Green and red when you ask for them",
+        "text": "A drawing that compares nothing can use them. Beside a previous version they still mean added and removed."
+      }
+    ],
+    "fixes": [
+      "The notes stand beside the picture instead of covering it.",
+      "The assistant's button no longer covers what is under it.",
+      "Long titles wrap beside an open item.",
+      "An old picture says which round it is from.",
+      "The outlines on changed pictures say what their colours mean.",
+      "«Rearrange» shows only when there is something to rearrange.",
+      "Every icon is in sight in the picker.",
+      "On a wide window the open item stands in the middle."
+    ]
+  },
+  "es": {
+    "title": "Revisión y dibujos",
+    "news": [
+      {
+        "title": "Las rondas en una línea",
+        "text": "Dice qué ronda ves, la compara con la anterior y guarda las de antes en una lista, en el equipo y en el teléfono."
+      },
+      {
+        "title": "Dibujos que entran",
+        "text": "Tres opciones quedan lado a lado en la conversación, y un teléfono de costado deja ver el dibujo."
+      },
+      {
+        "title": "Verde y rojo cuando los pides",
+        "text": "Un dibujo que no compara nada puede usarlos. Junto a una versión anterior siguen significando agregado y quitado."
+      }
+    ],
+    "fixes": [
+      "Las notas quedan al lado de la imagen en vez de taparla.",
+      "El botón del asistente ya no tapa lo que está debajo.",
+      "Los títulos largos bajan de línea junto a un ítem abierto.",
+      "Una imagen vieja dice de qué ronda es.",
+      "Los contornos de las imágenes que cambiaron dicen qué significan sus colores.",
+      "«Reacomodar» aparece solo cuando hay algo que reacomodar.",
+      "Todos los íconos se ven en el selector.",
+      "En una ventana ancha el ítem abierto queda en el medio."
+    ]
+  }
+}

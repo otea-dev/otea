@@ -4,6 +4,7 @@
 
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { reduced } from '../../motion/reduced.ts';
+import { READABLE } from '../camera.ts';
 import type { CanvasHandle } from '../DiagramCanvas.tsx';
 import type { DiagramFile } from '../format.ts';
 import { type Rect, union } from '../layout.ts';
@@ -33,9 +34,22 @@ function strokeOf(world: Element, edge: string): Point[] | undefined {
   });
 }
 
-const around = (p: Point, chip: Chip): Rect => {
+const around = (p: Point, { w, h }: { w: number; h: number }): Rect => ({
+  x: p.x - w / 2,
+  y: p.y - h / 2,
+  w,
+  h,
+});
+
+// Under this width the drawing's window is a phone's.
+const NARROW = 520;
+
+// A label grows as the drawing shrinks, as story.css draws it: its room in the world at the zoom
+// `k`, less on a phone, where there is less to give.
+export const chipRoom = (chip: Chip, k: number, phone: boolean) => {
+  const by = Math.min(2, Math.max(1, (phone ? 0.75 : 0.9) / k));
   const { w, h } = chipSize(chip);
-  return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+  return { w: w * by, h: h * by };
 };
 
 const padded = (r: Rect, by: number): Rect => ({
@@ -105,12 +119,30 @@ export function StoryLayer({
       sequence,
       ...(form === 'timeline' ? { rest: 'below' } : titled ? { rest: 'corner' } : {}),
       box: (id) => canvas.current?.boxRect(id),
+      worded: (id) => !!world.querySelector(`.dl-edge[data-id="${CSS.escape(id)}"] .dl-label`),
+      taken: (own) => [
+        ...[...world.querySelectorAll<SVGGraphicsElement>('.dl-label')].flatMap((el) => {
+          const r = el.getBBox?.();
+          return r?.width ? [{ x: r.x, y: r.y, w: r.width, h: r.height }] : [];
+        }),
+        ...[...world.querySelectorAll<HTMLElement>('.dl-box[data-id]')].flatMap((el) => {
+          const id = el.dataset.id as string;
+          const rect = id === own ? undefined : canvas.current?.boxRect(id);
+          return rect ? [{ ...rect, box: true as const }] : [];
+        }),
+      ],
       stroke: (id) => {
         if (!strokes.has(id)) strokes.set(id, strokeOf(world, id));
         return strokes.get(id);
       },
     };
-    const script = storyScript(frame, geo, chipSize);
+    const view = world.closest<HTMLElement>('.dl-view');
+    const narrow = (view?.clientWidth ?? 0) < NARROW;
+    const phone = !!world.closest('[data-phone]');
+    // The zoom the step is read at: a narrow window's may go down to the least that reads.
+    const zoom = narrow ? READABLE : 1 / (Number(world.style.getPropertyValue('--ik')) || 1);
+    const size = (chip: Chip) => chipRoom(chip, zoom, phone);
+    const script = storyScript(frame, geo, size);
     took(reduced() ? 0 : script.total);
     setShown({ run, ...script });
 
@@ -126,9 +158,12 @@ export function StoryLayer({
         // A message's words stand over its line.
         return box ? [sequence ? { ...box, y: box.y - 34, h: box.h + 34 } : box] : [];
       });
-      const rest = script.actors.map((a) => around(a.keys.at(-1) as Point, a));
+      const rest = script.actors.map((a) => around(a.keys.at(-1) as Point, size(a)));
+      const seen = rest.filter((_, i) => script.actors[i]?.keys.at(-1)?.o);
+      // Beside its box a label may not fit a narrow window at the usual size: it goes smaller.
+      const least = narrow ? READABLE : undefined;
       const heads = sequence && !lines.length ? frame.nodes.flatMap((id) => geo.box(id) ?? []) : [];
-      const all = union([...boxes, ...lines, ...rest, ...heads]);
+      const all = union([...boxes, ...lines, ...seen, ...heads]);
       // As it opens, the whole drawing above the player, where it can all be read at once.
       const whole = canvas.current?.whole();
       if (opening.current) {
@@ -137,21 +172,24 @@ export function StoryLayer({
         // In a sequence a label rests past the last lifeline: its room on the sides too.
         const side = sequence ? 110 : 0;
         const room = whole && padded({ ...whole, x: whole.x - side, w: whole.w + side * 2 }, 26);
-        if (room && canvas.current?.show(room, { bottom, try: true })) return;
-        if (whole && canvas.current?.show(padded(whole, 26), { bottom, try: true })) return;
+        const wide = room && union([room, ...seen]);
+        if (wide && canvas.current?.show(wide, { bottom, try: true })) return;
+        const drawn = whole && union([padded(whole, 26), ...seen]);
+        if (drawn && canvas.current?.show(drawn, { bottom, try: true })) return;
       }
       if (!all) return;
       // Too far apart to read at once: it starts where the datum leaves and goes with it.
       const travel = !reduced() && script.total > 0 && frame.beats.some((b) => b.t === 'travel');
-      const fits = canvas.current?.show(padded(all, 24), { bottom, try: travel });
+      const fits = canvas.current?.show(padded(all, narrow ? 8 : 24), {
+        bottom,
+        try: travel,
+        least,
+      });
       if (fits !== false || !travel) return;
       const going = script.actors.at(-1);
       if (!going) return;
       // What happens before the last run (a change at the box it leaves) is seen first.
-      const before = union([
-        ...script.actors.slice(0, -1).map((a) => around(a.keys.at(-1) as Point, a)),
-        around(going.keys[0] as Point, going),
-      ]);
+      const before = union([...rest.slice(0, -1), around(going.keys[0] as Point, size(going))]);
       const last = union(rest.slice(-1));
       if (!before || !last) return;
       canvas.current?.show(padded(before, 100), { bottom });

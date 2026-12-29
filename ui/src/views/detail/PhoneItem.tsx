@@ -85,7 +85,6 @@ import {
   type PhoneRound,
   partNames,
   phoneRounds,
-  roundTagWord,
   splitEvidence,
 } from './phone-review.ts';
 import type { Pick } from './pick.ts';
@@ -97,11 +96,12 @@ import type { ReviewNotice } from './review-notices.ts';
 import { ApproveButton, ASK_MS, BarStatus, useHeldKey } from './v2/DecisionBar.tsx';
 import { earlierWords, roundWords, YourFiles } from './v2/Delivery.tsx';
 import { deliveryOf, personsFiles } from './v2/parts.ts';
+import { awayFrom, type RoundPick, RoundsBar, roundInFront } from './v2/Rounds.tsx';
 import { WaitingOnBar } from './WaitingOnBar.tsx';
 
 // Reviewing an item on the phone (mobile mock 2, 2b): what was delivered first (the round's note,
-// its evidence, what you asked the round before), the rounds of the step as one segment (Ronda N ·
-// … · Comparar), the rest folded under Detalles and Lo pedido, and Aprobar and Devolver docked at
+// its evidence, what you asked the round before), the rounds of the step in one line (the one
+// in front, Comparar, the earlier ones), the rest folded under Detalles and Lo pedido, and Aprobar and Devolver docked at
 // the bottom at 48 px. Devolver… opens a sheet from below with the note focused; it leaves the way
 // it came. An item that is not on your turn takes no decision here: the stuck one keeps Retomar and
 // Reasignar, one an agent set aside keeps Retomar. Discarding, saying it waits on someone else and
@@ -122,6 +122,9 @@ type PhoneItemProps = {
   // On a Studio board: its definition and the step the item is on (or, closed, none).
   board?: { def: BoardDefinition; step: string | null } | undefined;
   look: Look;
+  // The round in front (useRoundPick), the page's to hold.
+  inFront: RoundPick | null;
+  onInFront: (pick: RoundPick | null) => void;
   facts: Facts;
   plan: MovePlan;
   mode: ActsMode;
@@ -492,7 +495,7 @@ function Files({
   );
 }
 
-function Quote({ text }: { text: string }) {
+export function Quote({ text }: { text: string }) {
   return (
     <div className="p-asked">
       <q>{text}</q>
@@ -796,18 +799,24 @@ export function ComparePictures({
   );
 }
 
-function CompareView({
+export function CompareView({
   older,
   newer,
   onRead,
+  headed = false,
+  current = true,
 }: {
   older: PhoneRound;
   newer: PhoneRound;
   onRead: (id: number) => void;
+  // The page already says «What was delivered» over it (the computer's).
+  headed?: boolean;
+  // The newer of the two is the newest round.
+  current?: boolean;
 }) {
   const changes = compareFiles(older.evidence, newer.evidence);
-  // The comparison ends at the newest round: its files are the card's while the card is current.
-  const cardFiles = useContext(CardFiles);
+  // The newest round's files are the card's while the card is current.
+  const cardFiles = useContext(CardFiles) && current;
   const note = (r: PhoneRound) =>
     r.note ? (
       <NoteText className="p-text" text={r.note} />
@@ -817,7 +826,9 @@ function CompareView({
   return (
     <>
       <section className="p-part" data-c>
-        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>{t('iv2.delivery')}</Lab>
+        <Lab x={t('phone.r.changed', { a: older.n, b: newer.n })}>
+          {headed ? t('phone.r.said') : t('iv2.delivery')}
+        </Lab>
         <div className="p-cmp was">
           <span className="k">{t('bi.rounds.round', { n: older.n })}</span>
           {note(older)}
@@ -916,10 +927,11 @@ export function PhoneItem(p: PhoneItemProps) {
   const work = worked.filter((sec) => !ofBranch(sec) && !sec.short);
   const branchWork = worked.filter(ofBranch);
   const plain = handed.filter((f) => !f.long);
-  const [pick, setPick] = useState<number | 'compare' | null>(null);
-  const shown = pick === 'compare' ? null : (rounds.find((r) => r.n === pick) ?? rounds[0] ?? null);
+  const { inFront: pick, onInFront: setPick } = p;
+  const { seen: front, prior, comparing } = roundInFront(rounds, pick);
+  const shown = comparing ? null : (front ?? null);
   const newest = rounds[0];
-  const before = rounds[1];
+  const away = awayFrom(rounds, pick, item.turn);
   // The one reading of what was delivered, the desk's too: where the newest round stands apart from
   // the rest, and the order of the parts' cards.
   const { yours: mine, delivered } = personsFiles(p.type, item.evidence);
@@ -1326,42 +1338,28 @@ export function PhoneItem(p: PhoneItemProps) {
         {/* Set aside for later, Retomar is docked beside the note (P7-R3-1, P5-R3-11). */}
         {leadsWithActs ? null : actsNode}
 
-        {rounds.length > 1 ? (
-          <fieldset
-            className="p-rseg"
-            aria-label={t('bi.rounds.title')}
-            data-c
-            data-guide="compare"
-          >
-            {rounds.map((r) => (
-              <button
-                key={r.n}
-                type="button"
-                aria-pressed={shown?.n === r.n}
-                onClick={() => setPick(r.n)}
-              >
-                {t('bi.rounds.round', { n: r.n })}
-                <small>{roundTagWord(r.tag)}</small>
-              </button>
-            ))}
-            <button
-              type="button"
-              aria-pressed={pick === 'compare'}
-              onClick={() => setPick('compare')}
-            >
-              {t('phone.r.compare')}
-              <small>
-                {before?.n} → {newest?.n}
-              </small>
-            </button>
-          </fieldset>
-        ) : null}
-        {pick === 'compare' && newest && before ? (
-          <CompareView older={before} newer={newest} onRead={p.onRead} />
+        <RoundsBar
+          rounds={rounds}
+          pick={pick}
+          onPick={setPick}
+          phone
+          back={!(docked && away)}
+          now={now}
+        />
+        {comparing && front && prior ? (
+          <>
+            <CompareView older={prior} newer={front} current={front === newest} onRead={p.onRead} />
+            {/* What the step still lacks bears on approving, which can be done here. */}
+            {gaps && front === newest ? (
+              <section className="p-part" data-c>
+                <EvidenceGaps gaps={gaps} required folded={[]} />
+              </section>
+            ) : null}
+          </>
         ) : shown ? (
           <RoundView
             r={shown}
-            prior={rounds.find((r) => r.n === shown.n - 1)}
+            prior={roundInFront(rounds, shown.n).prior}
             newest={shown === newest}
             now={now}
             notes={leave ? undefined : p.notes}
@@ -1521,6 +1519,20 @@ export function PhoneItem(p: PhoneItemProps) {
               </p>
             )}
           </section>
+        ) : docked && away ? (
+          <section ref={dockEl} className="p-dock" aria-label={t('phone.r.dock')}>
+            <p className="hint">{t('rounds.away', { n: away.n })}</p>
+            <div className="btns">
+              <button
+                type="button"
+                className="btn primary"
+                data-see=""
+                onClick={() => setPick(null)}
+              >
+                {t('rounds.back')}
+              </button>
+            </div>
+          </section>
         ) : docked ? (
           <>
             {primary || picking ? (
@@ -1578,6 +1590,9 @@ export function PhoneItem(p: PhoneItemProps) {
                   notices={p.notices ?? []}
                   extra={p.bar?.extra}
                 />
+              ) : null}
+              {comparing && front === newest && newest ? (
+                <p className="hint">{t('rounds.actsOn', { n: newest.n })}</p>
               ) : null}
               <div className={(primary || picking || held) && sendback ? 'btns two' : 'btns'}>
                 {sendback ? (

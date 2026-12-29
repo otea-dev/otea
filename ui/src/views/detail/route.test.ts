@@ -118,6 +118,23 @@ describe('the dips under your lane (mock:2645-2654)', () => {
       expect(loops[i]?.[0]).toBeGreaterThan(loops[i - 1]?.[1] ?? 0);
   });
 
+  // «devuelta 2 veces · la última hoy» under loops near the lane's name lost its first letters.
+  it.each([1, 2, 3, 11])('keeps the words under %i loops inside the route', (n) => {
+    const words = 'devuelta 11 veces · la última hoy';
+    for (const W of [328, 358, 438]) {
+      for (const at of [0, 1, 3]) {
+        const g = routeGeom(steps, at, 'you', W);
+        const sent = Array.from({ length: n }, () => ({ at, label: words }));
+        const [named] = dipsOf(g, sent);
+        const wide = labelWidth(named?.label ?? '');
+        const { x, anchor } = named?.text ?? { x: Number.NaN, anchor: 'middle' };
+        const left = anchor === 'start' ? x : anchor === 'end' ? x - wide : x - wide / 2;
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(left + wide).toBeLessThanOrEqual(W);
+      }
+    }
+  });
+
   it('skips a dip off the path', () => {
     expect(dipsOf(g, [{ at: -1, label: 'x' }])).toEqual([]);
   });

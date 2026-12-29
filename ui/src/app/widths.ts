@@ -12,14 +12,19 @@ export function readListw(value: string): number {
   return Number.isFinite(set) ? set : 520;
 }
 
-// The list's width beside an open item (SPEC §6.5, mock:2772-2779): room is .main's width, stored
-// what the person dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for
-// the table). The divider is 9 px; the sheet takes all the rest, at least 440 px.
+// What the item's page uses of the sheet on a wide window: its 1100 px column with 26 of its own at each
+// side (item-v2.css), 80 of padding and the scroll bar.
+const ITEM_USE = 1243;
+
+// The list's width beside an open item (SPEC §6.5): room is .main's width, stored what the person
+// dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for the table). The
+// divider is 9 px; the sheet takes all the rest, at least 440 px. With nothing dragged a list is
+// 520 px and grows, up to 640, only with what the item's page does not use.
 export function listWidth(room: number, kind: ListKind, stored?: number | null): number {
   const max = Math.max(340, room - 9 - 440);
   if (kind === 'table')
     return Math.round(clamp(stored || Math.min(1320, room - 9 - 520), 340, max));
-  return Math.round(clamp(stored || clamp(0.34 * room, 520, 783), 340, max));
+  return Math.round(clamp(stored || clamp(room - 9 - ITEM_USE, 520, 640), 340, max));
 }
 
 // A page (Configuración, Rendimiento, Studio…) is not a list that compacts beside the sheet: it

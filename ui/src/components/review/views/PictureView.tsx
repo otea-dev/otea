@@ -402,6 +402,16 @@ export function PictureView({
         }))
       : [];
 
+  // What each colour of the outlines means, only for the ones on screen.
+  const legendOf = (tones: ReadonlySet<'new' | 'gone'>): ReactNode =>
+    tones.size === 0 ? null : (
+      <ul className="vw-legend vw-ui" aria-label={rv('zones.legend')}>
+        {tones.has('new') ? <li data-tone="new">{rv('zones.new')}</li> : null}
+        {tones.has('gone') ? <li data-tone="gone">{rv('zones.gone')}</li> : null}
+      </ul>
+    );
+  const legend = legendOf(new Set(zones.map((zone) => zone.tone)));
+
   // ---- notes ----
   const notes = review.notesOf(item);
   const ev = (after ?? before)?.evidence;
@@ -733,6 +743,7 @@ export function PictureView({
                 >
                   {rv(outlined ? 'zones.hideWord' : 'zones.showWord')}
                 </button>
+                {phone ? null : legend}
               </>
             ) : null}
           </>
@@ -881,6 +892,9 @@ export function PictureView({
             </button>
           )}
         </div>
+        {tells && outlined && changes.length
+          ? legendOf(new Set(changes.map((z) => (z.gone ? 'gone' : 'new'))))
+          : null}
         {/* No line to draw, or not all of it outlined: it is said, as on the desk. */}
         {tells && (unlike || (found && (found.zones === 0 || found.unbounded || found.faint))) ? (
           <p className="rv-card-said" role="status">
@@ -1080,6 +1094,7 @@ export function PictureView({
             </>
           ) : null}
           {below}
+          {phone ? legend : null}
           {phone ? (
             <div className="rvp-tools" data-many={tools ? '' : undefined}>
               {flip}

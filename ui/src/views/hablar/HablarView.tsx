@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { rankLookup } from '../../activity.ts';
 import {
   type AssistantAnswer,
   answerAssistantQuestion,
@@ -316,7 +317,12 @@ export function HablarView({
   useEffect(() => {
     if (loaded) heardOf(new Set(loaded.map(({ id }) => id)));
   }, [loaded]);
-  const turns = useMemo(() => turnsOf(messages ?? [], app.feed), [messages, app.feed]);
+  // The states' order, which tells a send-back with comments only from an approval.
+  const rankOf = useMemo(() => rankLookup(app.all, app.collections), [app.all, app.collections]);
+  const turns = useMemo(
+    () => turnsOf(messages ?? [], app.feed, rankOf),
+    [messages, app.feed, rankOf],
+  );
   // Otea holds the assistant.
   const direct = app.assistantLink?.mode === 'direct';
   const rows = useMemo(() => rowsOf(messages ?? [], turns, direct), [messages, turns, direct]);
@@ -329,7 +335,10 @@ export function HablarView({
   // What the assistant works on is judged over the whole conversation, whatever page is open; a topic
   // shows it only when the message it works on stands in that topic, so it never says what is false.
   const whole = convo.status === 'ready' ? convo.messages : undefined;
-  const wholeTurns = useMemo(() => turnsOf(whole ?? [], app.feed), [whole, app.feed]);
+  const wholeTurns = useMemo(
+    () => turnsOf(whole ?? [], app.feed, rankOf),
+    [whole, app.feed, rankOf],
+  );
   // With the PC out of reach there is only a copy of what the assistant was doing: no stretch is
   // judged from it.
   const unknown = assistantUnknown(app);

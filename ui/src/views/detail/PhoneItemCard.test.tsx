@@ -124,10 +124,15 @@ const open = async (shown: ItemView) => {
   await settle();
 };
 const text = () => page?.root.textContent ?? '';
+// The line of the rounds, and the rows of the sheet of the earlier ones.
 const tab = (label: RegExp) =>
-  [...(page?.root.querySelectorAll<HTMLButtonElement>('.p-rseg button') ?? [])].find((b) =>
-    label.test(b.textContent ?? ''),
+  [...document.querySelectorAll<HTMLButtonElement>('.rbar button, .rbar-sheet [data-round]')].find(
+    (b) => label.test(b.textContent ?? ''),
   );
+const round = async (n: number) => {
+  await press(tab(/^Earlier/));
+  await press(tab(new RegExp(`^Round ${n}`)));
+};
 const CARD = 'The files of this round are in the Responsive card.';
 // An earlier round is not the one under review: it is named.
 const NONE = 'No files in round 1.';
@@ -136,10 +141,10 @@ describe('the phone, with the Responsive card of this round', () => {
   it('says the files are in the card for the newest round only', async () => {
     await open(item(true));
     expect(text()).toContain(CARD);
-    await press(tab(/^Round 1/));
+    await round(1);
     expect(text()).toContain(NONE);
     expect(text()).not.toContain(CARD);
-    await press(tab(/^Round 2/));
+    await press(document.querySelector<HTMLButtonElement>('[data-see]') ?? undefined);
     expect(text()).toContain(CARD);
   });
 

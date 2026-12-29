@@ -94,6 +94,26 @@ export function viewOn(all: Rect, at: Rect, size: Size, inset: Inset, k: number)
   };
 }
 
+// A first view never leaves the drawing's heading half under the bar at the top: it comes down to
+// stand under it, or, where that would take what was to be shown (`keep`) out of sight, it leaves
+// by the top, whole.
+export function clearHeading(
+  v: View,
+  heading: Rect | undefined,
+  keep: Rect | undefined,
+  size: Size,
+  inset: Inset,
+): View {
+  if (!heading) return v;
+  const top = heading.y * v.k + v.y;
+  const bottom = top + heading.h * v.k;
+  if (top >= inset.top || bottom <= 0) return v;
+  const down = inset.top - heading.y * v.k;
+  // A line of it is enough to know it is there.
+  const seen = !keep || keep.y * v.k + down + Math.min(keep.h * v.k, 40) <= size.h - inset.bottom;
+  return { ...v, y: seen ? down : v.y - bottom };
+}
+
 // What the eye tells apart at this distance.
 export type Level = 'near' | 'mid' | 'far';
 // Where a box says all of itself.

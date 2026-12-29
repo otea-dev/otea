@@ -1,9 +1,12 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { step, tareasDeRepo } from '../../../../src/core/board/testing.ts';
 import { type App, AppTestProvider } from '../../app/context.tsx';
 import { ago, NOW } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
+import { mount, settle, stubServer } from '../../test-dom.tsx';
 import type { CollectionView, Evidence, ItemEvent, ItemView, TypeView } from '../../types.ts';
 import type { StudioBoard } from '../board/studio-board.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
@@ -400,5 +403,239 @@ describe('the phone’s back link', () => {
     expect(render(stuck, true)).toContain('Your turn</button>');
     const waiting = { ...stuck, expiredLease: undefined } as unknown as ItemView;
     expect(render(waiting, true)).not.toContain('Your turn</button>');
+  });
+});
+
+// The line of the rounds: the one in front, the comparison with the one before it, and the menu of
+// the earlier ones.
+const line = () => document.querySelector('.rbar');
+const lineButton = (name: string) =>
+  [...(line()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) =>
+    // By its name: the phone's menu button shows a short word.
+    (b.getAttribute('aria-label') ?? b.textContent)?.startsWith(name),
+  );
+const inFront = () => line()?.querySelector('.rbar-now')?.textContent ?? '';
+const listed = (phone: boolean) => [
+  ...document.querySelectorAll<HTMLButtonElement>(
+    phone ? '.rbar-sheet [data-round]' : '.rbar-menu [role=menuitemradio]',
+  ),
+];
+const openEarlier = async () => {
+  act(() => lineButton('Earlier rounds')?.click());
+  await settle();
+};
+const pickEarlier = async (n: number, phone = false) => {
+  await openEarlier();
+  const row = listed(phone).find((b) => b.textContent?.startsWith(`Round ${n}`));
+  expect(row).toBeDefined();
+  act(() => row?.click());
+  await settle();
+};
+
+describe.each([
+  ['the desk', false],
+  ['the phone', true],
+] as const)('the line of the rounds, on %s', (_, phone) => {
+  const sheet = (shown: ItemView) => (
+    <AppTestProvider value={app(phone)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+  const page = () => document.body.textContent ?? '';
+
+  it('names the round in front, and lists the earlier ones newest first with how each ended', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    expect(inFront()).toBe('Round 3 · current');
+    expect(line()?.querySelectorAll('button')).toHaveLength(2);
+    expect(lineButton('Earlier rounds')?.getAttribute('aria-expanded')).toBe('false');
+    await openEarlier();
+    expect(lineButton('Earlier rounds')?.getAttribute('aria-expanded')).toBe('true');
+    const rows = listed(phone).map((b) => b.textContent ?? '');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/^Round 2.*sent back.*ago/);
+    expect(rows[1]).toMatch(/^Round 1.*sent back.*ago/);
+    m.unmount();
+  });
+
+  it('shows an earlier round, compares a round with the one before it, and goes back', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    await pickEarlier(2, phone);
+    expect(inFront()).toBe('Round 2 · sent back');
+    expect(page()).toContain(SAID2);
+    expect(page()).not.toContain(SAID3);
+    expect(page()).toContain('shot-second.png');
+    expect(page()).not.toContain('shot-third.png');
+    act(() => lineButton('Compare with 1')?.click());
+    expect(lineButton('Comparing 1 → 2')?.getAttribute('aria-pressed')).toBe('true');
+    act(() => lineButton('Comparing 1 → 2')?.click());
+    expect(lineButton('Compare with 1')?.getAttribute('aria-pressed')).toBe('false');
+    await pickEarlier(1, phone);
+    // The first round has none before it.
+    expect(lineButton('Compar')).toBeUndefined();
+    m.unmount();
+  });
+
+  it('stays the same line, with the focus where it was, through a comparison', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    const stood = line();
+    const said = line()?.querySelector('.rbar-now');
+    const press = async (name: string) => {
+      const button = lineButton(name);
+      button?.focus();
+      act(() => button?.click());
+      await settle();
+      expect(line()).toBe(stood);
+      expect(line()?.querySelector('.rbar-now')).toBe(said);
+      expect(document.activeElement).toBe(button);
+    };
+    await press('Compare with 2');
+    await press('Comparing 2 → 3');
+    await press('Compare with 2');
+    // An earlier round picked while comparing: the line that says it is still the one there.
+    await pickEarlier(2, phone);
+    expect(line()).toBe(stood);
+    expect(said?.textContent).toBe('Round 2 · sent back');
+    await press('Compare with 1');
+    m.unmount();
+  });
+
+  it('is not there with one round', async () => {
+    stubServer();
+    const m = mount(sheet(item(4)));
+    await settle();
+    expect(line()).toBeNull();
+    m.unmount();
+  });
+});
+
+const base = item;
+
+// A move is made on the hand-in of the newest round: with an older one in front there is none to
+// press, on the desk or the phone.
+describe.each([
+  ['the desk', false],
+  ['the phone', true],
+] as const)('an earlier round in front decides nothing, on %s', (_, phone) => {
+  // The same item with the two moves of its review.
+  const item = (upTo: number): ItemView => ({
+    ...base(upTo),
+    transitions: [
+      { to: 'done', by: 'human-ui', reasonRequired: false, turn: 'none', closes: 'done' },
+      { to: 'simpl', by: 'human', reasonRequired: true, turn: 'agent' },
+    ] as unknown as ItemView['transitions'],
+  });
+  const sheet = (shown: ItemView) => (
+    <AppTestProvider value={app(phone)}>
+      <ItemSheet
+        item={shown}
+        full={false}
+        nav={{ prev: false, next: false }}
+        onNav={() => undefined}
+        onFull={() => undefined}
+        onClose={() => undefined}
+      />
+    </AppTestProvider>
+  );
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('button')];
+  const back = () => buttons().filter((b) => b.textContent === 'Back to the current one');
+  const moves = () => document.querySelectorAll('[data-move]').length;
+  const page = () => document.body.textContent ?? '';
+
+  it('says which round is in front and offers the way to the one to decide', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    expect(moves()).toBeGreaterThan(0);
+    await pickEarlier(2, phone);
+    expect(moves()).toBe(0);
+    expect(page()).toContain('You are looking at round 2');
+    // The send-back note stands once, at the top of the page or in the round, never both.
+    expect(times(page(), ASK2)).toBe(1);
+    // One way back, not two.
+    expect(back()).toHaveLength(1);
+    act(() => back()[0]?.click());
+    expect(moves()).toBeGreaterThan(0);
+    expect(page()).not.toContain('You are looking at round');
+    m.unmount();
+  });
+
+  it.skipIf(phone)('opens a reader that approves nothing from a past round', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    await pickEarlier(2);
+    const before = buttons().length;
+    act(() => document.querySelector<HTMLButtonElement>('.iv2-delivery .iv2-review')?.click());
+    await settle();
+    // The reader is open, and nothing in the page or in it approves.
+    expect(buttons().length).toBeGreaterThan(before);
+    expect(buttons().some((b) => b.textContent?.startsWith('Approve'))).toBe(false);
+    m.unmount();
+  });
+
+  it('keeps the moves on Compare, says their round, and keeps what bears on them', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    act(() => lineButton('Compare with 2')?.click());
+    expect(lineButton('Comparing 2 → 3')).toBeDefined();
+    expect(moves()).toBeGreaterThan(0);
+    expect(page()).toContain('These buttons act on round 3');
+    // The part the step requires and nobody attached is said here as on the newest round.
+    expect(page()).toContain('Cambios de código');
+    m.unmount();
+  });
+
+  it('decides nothing on a comparison of two earlier rounds', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    await pickEarlier(2, phone);
+    act(() => lineButton('Compare with 1')?.click());
+    expect(moves()).toBe(0);
+    expect(page()).toContain('You are looking at round 2');
+    expect(page()).not.toContain('These buttons act on round');
+    m.unmount();
+  });
+
+  it('keeps a way back where the turn is not the person’s', async () => {
+    stubServer();
+    const m = mount(sheet({ ...item(8), turn: 'agent', state: 'simpl' } as ItemView));
+    await settle();
+    await pickEarlier(1, phone);
+    expect(back()).toHaveLength(1);
+    act(() => back()[0]?.click());
+    expect(inFront()).toContain('Round 3');
+    m.unmount();
+  });
+
+  it('goes to the newest round when another is handed in, or it is sent back elsewhere', async () => {
+    stubServer();
+    const m = mount(sheet(item(6)));
+    await settle();
+    await pickEarlier(1, phone);
+    expect(moves()).toBe(0);
+    act(() => m.render(sheet(item(8))));
+    await settle();
+    expect(page()).not.toContain('You are looking at round');
+    expect(moves()).toBeGreaterThan(0);
+    await pickEarlier(1, phone);
+    act(() => m.render(sheet({ ...item(8), turn: 'agent', state: 'simpl' } as ItemView)));
+    await settle();
+    expect(page()).not.toContain('You are looking at round');
+    m.unmount();
   });
 });

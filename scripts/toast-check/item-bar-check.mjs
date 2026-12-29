@@ -260,7 +260,7 @@ try {
   // A closed item on the phone: who closed it under the route, the branch one fold with its fields.
   {
     const { page, context } = await open('done', 390, 844, true);
-    await page.locator('.p-item .p-rseg').waitFor();
+    await page.locator('.p-item .rbar').waitFor();
     const fold = page.locator('.p-item details.p-branch > summary');
     if ((await fold.count()) > 0) await fold.click();
     const found = await page.evaluate(() => {

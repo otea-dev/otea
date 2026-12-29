@@ -1,6 +1,7 @@
 // A comparison: one column for each option (a zone), one line for each row, so a row is read
 // across. The boxes that say no row take lines of their own after those, in their column's order.
-// On a phone the columns stay side by side and each row is named over its line.
+// On a phone the columns stay side by side and each row is named over its line; so they do, tighter,
+// in a message with no room for the names beside them.
 
 import { boxHeight } from '../box-size.ts';
 import { BOX, type Positions, setSpot } from '../layout.ts';
@@ -10,12 +11,15 @@ import { boundsOf, LEAST, type Line, linesIn, type Ordered, type Scene } from '.
 export const COMPARE = {
   gap: 28,
   narrowGap: 14,
+  tightGap: 10,
   // The column of the rows' names on the desk.
   names: 150,
   stack: 10,
   between: 26,
   head: 22,
 } as const;
+// Words of 15 at 11px on the screen.
+const NARROW_LEAST = 0.73;
 
 type Row = { name?: string; cells: Map<string, DrawnNode[]> };
 
@@ -112,7 +116,7 @@ function byQuestion(
   return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
 }
 
-export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene {
+export function compareScene({ nodes, zones }: Ordered, narrow: boolean, tight = false): Scene {
   const optionOf = optionIn(zones);
   const used = new Set(nodes.map(optionOf));
   // The options in the file's order; what is in none comes last.
@@ -121,8 +125,11 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
   // Three columns do not stand across a phone, and nothing would say the third is there.
   if (narrow && options.length >= 3) return byQuestion({ nodes, zones }, options, rows);
 
-  const gap = narrow ? COMPARE.narrowGap : COMPARE.gap;
-  const left = !narrow && named ? COMPARE.names + 18 : 0;
+  const above = narrow || tight;
+  const gap = tight ? COMPARE.tightGap : narrow ? COMPARE.narrowGap : COMPARE.gap;
+  const left = !above && named ? COMPARE.names + 18 : 0;
+  // The ground round each column, never over the next one's.
+  const pad = tight ? 4 : 7;
   const xOf = (i: number) => left + i * (BOX.w + gap);
   const width = xOf(options.length - 1) + BOX.w;
 
@@ -152,7 +159,7 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
   let y = 14;
   rows.forEach((row, r) => {
     if (row.name !== undefined) {
-      if (narrow) {
+      if (above) {
         const tall = linesIn(row.name, Math.min(width, 340), 8).length * 19;
         texts.push({
           key: `row:${r}`,
@@ -181,7 +188,7 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
       tallest = Math.max(tallest, at - y - COMPARE.stack);
     });
     const named_ = texts.find((t) => t.key === `row:${r}`);
-    if (!narrow && named_) tallest = Math.max(tallest, named_.rect.h);
+    if (!above && named_) tallest = Math.max(tallest, named_.rect.h);
     y += tallest + COMPARE.between;
     if (r < rows.length - 1)
       lines.push({
@@ -199,7 +206,7 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
           {
             key: id,
             zone: id,
-            rect: { x: xOf(i) - 7, y: headTop - 6, w: BOX.w + 14, h: bottom - headTop + 6 },
+            rect: { x: xOf(i) - pad, y: headTop - 6, w: BOX.w + pad * 2, h: bottom - headTop + 6 },
           },
         ]
       : [],
@@ -213,5 +220,6 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean): Scene 
     areas: [],
     heads: { boxes: new Set<string>(), texts: heads, top: headTop - 6, foot: 4 },
   };
-  return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
+  // On a phone it may open a little further out, so that two columns stand whole on the smallest.
+  return { ...scene, bounds: boundsOf(scene, nodes), least: narrow ? NARROW_LEAST : LEAST };
 }

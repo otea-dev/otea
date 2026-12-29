@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ItemPicture } from '../../../src/app/diagram-looks.ts';
 import {
   type BoxShape,
+  CHANGE_HUES,
   HUES,
   type Hue,
   type IconName,
@@ -42,6 +43,8 @@ type Props = {
   // Colour goes on boxes and arrows in one move.
   onColour: (colour: Hue | 'none') => void;
   onOriginal: () => void;
+  // The drawing stands beside a previous version (looks.ts).
+  comparing?: boolean;
 };
 
 // The shape a kind's own silhouette reads as, so that the one in use is marked.
@@ -321,6 +324,7 @@ export function LookPanel({
   onArrows,
   onColour,
   onOriginal,
+  comparing = false,
 }: Props) {
   const [picking, setPicking] = useState<'icon' | 'picture'>();
   const opener = useRef<HTMLButtonElement>(null);
@@ -367,11 +371,14 @@ export function LookPanel({
         label={t('look.colour')}
         value={colour}
         onPick={onColour}
-        options={(['none', ...HUES] as const).map((hue) => ({
-          value: hue,
-          name: colourName(hue),
-          mark: <i className="dl-swatch" data-hue={hue === 'none' ? undefined : hue} />,
-        }))}
+        options={(['none', ...HUES] as const)
+          // Beside a previous version green and red mean a change: not offered there.
+          .filter((hue) => !comparing || hue === 'none' || !CHANGE_HUES.includes(hue))
+          .map((hue) => ({
+            value: hue,
+            name: colourName(hue),
+            mark: <i className="dl-swatch" data-hue={hue === 'none' ? undefined : hue} />,
+          }))}
       />
       {boxes.length ? (
         <>

@@ -1,8 +1,9 @@
 // The diagram as this page keeps it and as its file holds it. No import of the app, the server or
-// any state: only the closed lists of looks and the shape of a path, which are the format's
-// vocabulary. Every file is hostile: what is read is checked, cut to limits and rebuilt field by
-// field, never trusted whole.
+// any state: only the closed lists of looks, the shape of a path and the forms a diagram takes,
+// which are the format's vocabulary. Every file is hostile: what is read is checked, cut to limits
+// and rebuilt field by field, never trusted whole.
 
+import { type Frame, framesOf, type OtherView } from '../../../../../src/core/diagram-forms.ts';
 import { type Hand, MAX_VIA, type Port } from '../../../../../src/core/diagram-hand.ts';
 import {
   type BoxShape,
@@ -52,6 +53,9 @@ export type Box = {
   icon?: IconName | 'none';
   description?: string;
   files?: string[];
+  // Its date in a timeline, and its row in a comparison.
+  when?: string;
+  row?: string;
   // The id it came with, when this page could not take that one.
   said?: string;
 };
@@ -85,6 +89,10 @@ export type Route = {
 export type Point = { x: number; y: number };
 
 export type Diagram = {
+  // A sequence, a timeline or a comparison, where the order of the boxes and arrows places them
+  // (none: a flow), and the frames of a sequence.
+  view?: OtherView;
+  frames?: Frame[];
   title: string;
   nodes: Box[];
   edges: Link[];
@@ -214,6 +222,58 @@ function handOf(v: unknown, span: Record<'x' | 'y', [number, number]>): Hand | u
   return hand.path || hand.label !== undefined ? hand : undefined;
 }
 
+// The frames of a sequence after its arrows changed: each stands round what is left of it, a way
+// with no message left goes (the first one's place is taken by the next, under its name), and a
+// frame round nothing goes. So the file never names an arrow that is not there.
+export function framesLeft(
+  frames: readonly Frame[] | undefined,
+  before: readonly Link[],
+  after: readonly Link[],
+): Frame[] | undefined {
+  const was = before.map((e) => e.id);
+  const now = new Map(after.map((e, i) => [e.id, i]));
+  const inOrder = (a: string, b: string) => (now.get(a) as number) - (now.get(b) as number);
+  const kept: Frame[] = [];
+  for (const frame of frames ?? []) {
+    const starts = [frame.from, ...(frame.branches ?? []).map((b) => b.from)].map((id) =>
+      was.indexOf(id),
+    );
+    starts.push(was.indexOf(frame.to) + 1);
+    const ways = starts.slice(0, -1).flatMap((start, i) => {
+      const left = was.slice(start, starts[i + 1]).filter((id) => now.has(id));
+      const label = i ? frame.branches?.[i - 1]?.label : frame.label;
+      return left.length ? [{ left: left.sort(inOrder), ...(label ? { label } : {}) }] : [];
+    });
+    const [first, ...rest] = ways;
+    if (!first) continue;
+    const all = ways.flatMap((w) => w.left).sort(inOrder);
+    const { label: _, branches: __, ...same } = frame;
+    const next: Frame = {
+      ...same,
+      ...(first.label ? { label: first.label } : {}),
+      from: all[0] as string,
+      to: all.at(-1) as string,
+      ...(rest.length
+        ? {
+            branches: rest.map(({ left, label }) => ({
+              from: left[0] as string,
+              ...(label ? { label } : {}),
+            })),
+          }
+        : {}),
+    };
+    // Messages put in another order may leave one the format does not take: it goes.
+    try {
+      framesOf(
+        { frames: [...kept, next] },
+        after.map(({ id, from, to }) => ({ id, from, to })),
+      );
+      kept.push(next);
+    } catch {}
+  }
+  return kept.length ? kept : undefined;
+}
+
 export type Read = { ok: true; diagram: Diagram } | { ok: false; why: string };
 
 const over = (v: unknown, max: number) => Array.isArray(v) && v.length > max;
@@ -262,6 +322,8 @@ export function diagramOf(raw: unknown): Read {
 
   const doc = emptyDiagram();
   doc.title = clean(raw.title, LIMITS.label);
+  const view = oneOf(raw.view, ['sequence', 'timeline', 'compare'] as const);
+  if (view) doc.view = view;
 
   const zoneId = idMaker();
   const zoneNames = new Map<string, string>();
@@ -315,6 +377,8 @@ export function diagramOf(raw: unknown): Read {
           .filter(Boolean)
       : [];
     if (paths.length) box.files = paths;
+    set(box, 'when', clean(n.when, 40) || undefined);
+    set(box, 'row', clean(n.row, LIMITS.label) || undefined);
     set(box, 'said', cameAs(n, id));
     doc.nodes.push(box);
   }
@@ -341,6 +405,31 @@ export function diagramOf(raw: unknown): Read {
     if (e.headless === true || e.arrow === 'none') link.headless = true;
     set(link, 'said', cameAs(e, link.id));
     doc.edges.push(link);
+  }
+
+  // The frames name arrows by the ids they came with. Ones the format does not take are left out.
+  const arrowNamed = (said: unknown) => edgeNames.get(clean(said, LIMITS.id))?.id ?? said;
+  if (raw.frames !== undefined) {
+    const named = list(raw.frames, LIMITS.edges).map((f) => ({
+      ...f,
+      from: arrowNamed(f.from),
+      to: arrowNamed(f.to),
+      ...(Array.isArray(f.branches)
+        ? {
+            branches: list(f.branches, LIMITS.edges).map((b) => ({
+              ...b,
+              from: arrowNamed(b.from),
+            })),
+          }
+        : {}),
+    }));
+    try {
+      const frames = framesOf(
+        { frames: named },
+        doc.edges.map(({ id, from, to }) => ({ id, from, to })),
+      );
+      if (frames) doc.frames = frames;
+    } catch {}
   }
 
   if (isEntry(raw.positions)) {
@@ -472,6 +561,19 @@ export function writeShared(doc: Diagram, space = 2): string {
     {
       format: 1,
       ...(doc.title ? { title: doc.title } : {}),
+      ...(doc.view ? { view: doc.view } : {}),
+      ...(doc.frames
+        ? {
+            frames: doc.frames.map((f) => ({
+              ...f,
+              from: arrow(f.from),
+              to: arrow(f.to),
+              ...(f.branches
+                ? { branches: f.branches.map((b) => ({ ...b, from: arrow(b.from) })) }
+                : {}),
+            })),
+          }
+        : {}),
       zones: doc.zones.map(({ said: _, ...z }) => ({
         ...z,
         id: zone(z.id),

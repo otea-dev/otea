@@ -217,6 +217,33 @@ describe('a comparison', () => {
       expect(collisions([...boxes, ...words])).toEqual([]);
     }
   });
+
+  it('stands two options whole on the smallest phone, at a size its words read', () => {
+    const { made } = scene(read(plans), true);
+    // 360 px less the margins the canvas keeps; words of 15 never under 10.9 px.
+    expect(made.bounds.w * made.least).toBeLessThanOrEqual(336);
+    expect(made.least * 15).toBeGreaterThan(10.9);
+  });
+});
+
+describe('three options in a narrow message', () => {
+  const three = {
+    format: 1,
+    view: 'compare',
+    zones: ['a', 'b', 'c'].map((id) => ({ id, label: `Plan ${id}` })),
+    nodes: ['a', 'b', 'c'].map((id) => ({ id, zone: id, row: 'Precio', label: '10' })),
+  };
+
+  it('stand side by side in less room than with the rows’ names beside them', () => {
+    const view = formBoxes(drawn(read(three), undefined, [], []), false);
+    const wide = formScene(view, false) as Scene;
+    const tight = formScene(view, false, true) as Scene;
+    const x = ['a', 'b', 'c'].map((id) => tight.positions[id]?.x as number);
+    expect(x).toEqual([...new Set(x)].sort((p, q) => p - q));
+    // The conversation's column on a desk, at the smallest size its words are read at.
+    expect(tight.bounds.w * 0.8).toBeLessThan(560);
+    expect(wide.bounds.w * 0.8).toBeGreaterThan(560);
+  });
 });
 
 describe('a form', () => {

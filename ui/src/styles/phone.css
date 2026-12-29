@@ -1385,53 +1385,6 @@
   font: 400 12px var(--sans);
   color: var(--warn);
 }
-/* The rounds of the step, one segment: Ronda N · … · Comparar. */
-.p-rseg {
-  min-inline-size: 0;
-  border: 0;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  margin: 18px 0 0;
-  border-radius: 14px;
-  background: var(--well);
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-}
-.p-rseg::-webkit-scrollbar {
-  display: none;
-}
-.p-rseg button {
-  /* as wide as its words, never cutting one: the tabs share the row and scroll only past it */
-  flex: 1 0 auto;
-  padding-inline: 8px;
-  white-space: nowrap;
-  min-height: 52px;
-  border-radius: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  font: 500 14px var(--sans);
-  color: var(--ink-2);
-  -webkit-tap-highlight-color: transparent;
-}
-.p-rseg button small {
-  font: 400 11.5px var(--mono);
-  color: var(--ink-3);
-}
-.p-rseg button[aria-pressed="true"] {
-  background: var(--sheet);
-  color: var(--ink);
-  box-shadow:
-    0 1px 2px var(--shadow),
-    0 0 0 1px var(--rule);
-}
-.p-rseg button[aria-pressed="true"] small {
-  color: var(--you-ink);
-}
 .p-part {
   padding: 16px 0 0;
 }

@@ -5,6 +5,7 @@
 // `seconds`, `x` and `y`) are read as the place they meant, never rewritten (`placeOf`). The agent reads
 // every note as «file · place · text», from `noteLine`.
 
+import { DIAGRAM_ID, ID_LENGTH } from './diagram-limits.ts';
 import { quoteAgent } from './quote.ts';
 
 export type Box = { x: number; y: number; w: number; h: number };
@@ -100,10 +101,6 @@ export type PlaceKind = AnyPlace['kind'];
 // A line quoted, or a node named, as seen: trimmed, and never longer than an agent needs to find it.
 export const QUOTE_MAX = 200;
 export const NODE_MAX = 120;
-
-// The id of a box, an arrow or a zone of a diagram.
-export const ID_LENGTH = 64;
-export const DIAGRAM_ID = new RegExp(`^[\\p{L}\\p{N}_.:#>-]{1,${ID_LENGTH}}$`, 'u');
 
 // A box or zone as a sentence names it: its name, which is the agent's, quoted, with the id when the
 // name does not say it. With no name, the id.

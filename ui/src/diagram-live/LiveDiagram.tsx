@@ -42,6 +42,7 @@ import {
   dressArrow,
   dressBox,
   fittingLooks,
+  hueIn,
   type LookChanges,
   type Looks,
   lookChanges,
@@ -189,6 +190,8 @@ export default function LiveDiagram({
 }: LiveDiagramProps) {
   // With something to compare, the file as it is opens first; its changes are one press away.
   const compares = !!changes?.length;
+  // A previous version stands beside this one, whatever it marks.
+  const comparing = changes !== undefined;
   const [mode, setMode] = useState<DiagramMode>(kept_mode ?? 'final');
   const final = compares && mode === 'final';
   const canvas = useRef<CanvasHandle>(null);
@@ -358,8 +361,8 @@ export default function LiveDiagram({
   const kept = useMemo(() => keptPlaces(stored, view, changes ?? []), [stored, view, changes]);
   // A sequence, a timeline and a comparison place their boxes by the order, never by what was kept.
   const scene = useMemo(
-    () => (ready ? formScene(quietZones(view, looks.style), phone) : undefined),
-    [ready, view, looks.style, phone],
+    () => (ready ? formScene(quietZones(view, looks.style, comparing), phone) : undefined),
+    [ready, view, looks.style, comparing, phone],
   );
   const positions = useMemo<Positions>(() => {
     if (!ready) return {};
@@ -556,21 +559,30 @@ export default function LiveDiagram({
   };
   const dressed = useMemo(
     () =>
-      new Map(view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)])),
-    [view.nodes, looks.boxes, style, liking],
+      new Map(
+        view.nodes.map((n) => [
+          n.id,
+          dressBox(n, lookOn(looks.boxes, n.id), style, liking, comparing),
+        ]),
+      ),
+    [view.nodes, looks.boxes, style, liking, comparing],
   );
   // The looks chosen for the arrows the file has at those ids.
   const worn = useMemo(() => fittingLooks(looks.arrows, madeNow), [looks.arrows, madeNow]);
   const arrowLooks = useMemo(
-    () => new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)])),
-    [view.edges, worn, style],
+    () =>
+      new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style, comparing)])),
+    [view.edges, worn, style, comparing],
   );
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => {
+          const hue = style?.colour === false ? undefined : hueIn(z.color, comparing);
+          return hue ? [[z.id, hue]] : [];
+        }),
       ),
-    [view.zones, style],
+    [view.zones, style, comparing],
   );
   const picked = [...selection].map(targetOf);
   const chosenBoxes: ChosenBox[] = picked.flatMap((p) => {
@@ -605,6 +617,7 @@ export default function LiveDiagram({
   const lookPanel =
     !phone && (boxIds.length || arrowIds.length) ? (
       <LookPanel
+        comparing={comparing}
         boxes={chosenBoxes}
         arrows={chosenArrows}
         pictures={itemPictures}
@@ -649,6 +662,10 @@ export default function LiveDiagram({
       void keep(before.places, shapesThen, 'live.moveFailed', before.sent, forgotten);
     }
   };
+  // Something of the person's own to undo: a place in use of a box of the file, or a shape drawn. A
+  // place kept for a box that is gone, or set aside, changes nothing on screen.
+  const rearrangeable =
+    shapes.size > 0 || Object.keys({ ...kept, ...local }).some((id) => ofFile.has(id));
   const rearrange = () => {
     past.current = [];
     setLocal({});
@@ -1086,12 +1103,15 @@ export default function LiveDiagram({
           : [],
       )
     : [];
+  // On its side (live.css) there is one row on top, the card stands at the side and the pill below.
+  const low =
+    phone && window.matchMedia?.('(orientation: landscape) and (max-height: 520px)').matches;
   const inset: Inset = phone
     ? {
         // under the switch and, when there is one, the pill to the panel
-        top: compares ? (final && !onRemoved.length ? 114 : 166) : 64,
-        right: 10,
-        bottom: cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
+        top: low ? 64 : compares ? (final && !onRemoved.length ? 114 : 166) : 64,
+        right: low && cardOpen ? Math.min(370, Math.round(window.innerWidth * 0.48) + 10) : 10,
+        bottom: low ? 66 : cardOpen ? Math.round(window.innerHeight * 0.46) : 66,
         left: 10,
       }
     : {
@@ -1392,7 +1412,7 @@ export default function LiveDiagram({
         <button type="button" className="dl-fit" onClick={() => canvas.current?.fit()}>
           {t('live.fit')}
         </button>
-        {movable && onPlace && (Object.keys(stored).length || Object.keys(local).length) ? (
+        {movable && onPlace && rearrangeable ? (
           <button type="button" className="dl-fit" onClick={rearrange}>
             {t('live.rearrange')}
           </button>

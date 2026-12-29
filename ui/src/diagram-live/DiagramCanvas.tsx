@@ -22,6 +22,7 @@ import { boxHeight, boxWidth } from './box-size.ts';
 import {
   COLUMN_MOST,
   clampK,
+  clearHeading,
   fitClear,
   fitView,
   type Inset,
@@ -103,7 +104,11 @@ export type CanvasHandle = {
   // Brings a part of the drawing into view, over `bottom` px of the window, only as far as it needs
   // to: nothing moves while it is in sight at a size that reads, or while the person holds the
   // drawing. False when it cannot all be read at once (`try`: then nothing moves either).
-  show: (r: Rect, how: { bottom: number; ms?: number; try?: boolean }) => boolean;
+  // `least`: how small it may go so that all of `r` is in view, where the usual would not fit it.
+  show: (
+    r: Rect,
+    how: { bottom: number; ms?: number; try?: boolean; least?: number | undefined },
+  ) => boolean;
   // All that is drawn.
   whole: () => Rect;
   // Remembers the view; the answer goes back to it, unless the person moved the drawing since.
@@ -437,6 +442,8 @@ export function DiagramCanvas({
   const bounds = useMemo(() => mapBounds(all), [all]);
   const allNow = useRef(all);
   allNow.current = all;
+  const headingNow = useRef(captions.title);
+  headingNow.current = captions.title;
   // What no control may cover: the zones' names, and each box, with the name it had before when
   // that stands under it.
   const shownNow = useRef<Rect[]>([]);
@@ -638,11 +645,12 @@ export function DiagramCanvas({
         fitted.current = false;
         const first_ = changedNow.current[0];
         const below = first_ && (first_.y + first_.h - r.y) * k > size.current.h - i.top - i.bottom;
-        return {
+        const top = {
           k,
           x: i.left + (free - r.w * k) / 2 - r.x * k,
           y: i.top - (below ? first_.y - 8 : r.y) * k,
         };
+        return clearHeading(top, headingNow.current, first_, size.current, i);
       }
     }
     // Clear of the controls over the top and the bottom edge.
@@ -655,7 +663,8 @@ export function DiagramCanvas({
     const at = fits ? changed : (changedNow.current[0] ?? startNow.current);
     fitted.current = all.k >= OPENS || !at || !size.current.w;
     if (fitted.current) return all;
-    return viewOn(allNow.current, at as Rect, size.current, room, OPENS);
+    const on = viewOn(allNow.current, at as Rect, size.current, room, OPENS);
+    return clearHeading(on, headingNow.current, at as Rect, size.current, room);
   }, [fitted_, still, floor]);
   const go = useCallback(
     (to: View) => {
@@ -716,9 +725,10 @@ export function DiagramCanvas({
         if (gesture.current) return true;
         const v = view.current;
         // Where it may not open small (`floor`), a step is not framed smaller either, while it fits.
-        const least = floor ?? sceneNow.current?.least ?? 0.8;
+        const least = how.least ?? floor ?? sceneNow.current?.least ?? 0.8;
         const form = sceneNow.current;
-        const side = 14;
+        // Where it must go small to hold everything, the margins at the sides go thin too.
+        const side = how.least === undefined ? 14 : 6;
         // A sequence's heads stay at the top: what is under them is brought below them.
         const held =
           form?.heads.boxes.size && r.y > form.heads.foot ? form.heads.foot - form.heads.top : 0;
