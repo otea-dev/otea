@@ -974,6 +974,34 @@
 .rbar-sheet .mi span {
   white-space: nowrap;
 }
+/* A desk's box too narrow for one line (Rounds.tsx says which): the phone's shape, and past that
+   the buttons go down to their own row rather than cover the name. */
+.rbar[data-tight] {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rbar[data-tight] .rbar-now {
+  display: flex;
+  flex-direction: column;
+  min-width: max-content;
+}
+.rbar[data-tight] .rbar-now span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rbar[data-tight] .btn {
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.rbar[data-tight] .rbar-word {
+  display: none;
+}
+.rbar[data-tight] .rbar-more::before {
+  content: attr(data-short);
+}
 /* The phone: the name over its state, so the line fits 360 px; 44 px rows in the sheet. */
 .p-item .iv2-rounds {
   margin: 18px 0 0;

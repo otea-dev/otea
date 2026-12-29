@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { agoText } from '../../../derive/when.ts';
 import { t } from '../../../i18n/i18n.ts';
@@ -58,6 +58,38 @@ function markEnds(list: HTMLElement): void {
   list.toggleAttribute('data-down', list.scrollHeight - list.clientHeight - list.scrollTop > 1);
 }
 
+// The line takes the phone's shape (the state under the round's name, the short word for the
+// earlier ones: `data-tight`) where it does not fit its own box on one line: the item's side panel
+// is narrow in a window that is not, so no window size says it.
+function fitLine(line: HTMLElement): void {
+  line.removeAttribute('data-tight');
+  const name = line.querySelector<HTMLElement>('.rbar-now');
+  const over = (el: HTMLElement) => el.scrollWidth > el.clientWidth;
+  if (over(line) || (name && over(name))) line.setAttribute('data-tight', '');
+}
+
+// Judged again at each draw (its words change), at each width and once the fonts are in.
+function useFittedLine(phone: boolean): (line: HTMLElement | null) => void {
+  const [line, setLine] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (line && !phone) fitLine(line);
+  });
+  useLayoutEffect(() => {
+    if (!line || phone) return;
+    let width = line.clientWidth;
+    // The width alone: the shape itself changes the height.
+    const watch = new ResizeObserver(() => {
+      if (line.clientWidth === width) return;
+      width = line.clientWidth;
+      fitLine(line);
+    });
+    watch.observe(line);
+    void document.fonts?.ready.then(() => fitLine(line));
+    return () => watch.disconnect();
+  }, [line, phone]);
+  return setLine;
+}
+
 // The list under its button, ending above the decision bar with a scroll of its own; over the
 // button where there is more room there.
 function placeList(button: HTMLElement): (el: HTMLElement) => void {
@@ -97,6 +129,7 @@ export function RoundsBar({
 }) {
   const [open, setOpen] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
+  const fitted = useFittedLine(phone);
   const [newest] = rounds;
   const { seen, prior, comparing } = roundInFront(rounds, pick);
   if (!newest || !seen || rounds.length < 2) return null;
@@ -150,7 +183,12 @@ export function RoundsBar({
   return (
     <div className="iv2-rounds" data-guide="compare" data-c>
       {/* The line's own name: the fold of the rounds is `compare` too, and has none. */}
-      <fieldset className="rbar" aria-label={t('bi.rounds.title')} data-guide="round-bar">
+      <fieldset
+        ref={fitted}
+        className="rbar"
+        aria-label={t('bi.rounds.title')}
+        data-guide="round-bar"
+      >
         <p className="rbar-now" aria-live="polite">
           <b>{t('bi.rounds.round', { n: seen.n })}</b>
           <span> · </span>
@@ -173,11 +211,15 @@ export function RoundsBar({
           className="btn text sm rbar-more"
           aria-haspopup={phone ? 'dialog' : 'menu'}
           aria-expanded={open}
-          // The phone has room for the short word alone; a screen reader hears the whole name.
-          aria-label={phone ? t('rounds.earlierMenu') : undefined}
+          // The phone and a narrow panel have room for the short word alone; a screen reader hears
+          // the whole name.
+          aria-label={t('rounds.earlierMenu')}
+          data-short={t('rounds.earlierShort')}
           onClick={() => setOpen((was) => !was)}
         >
-          {t(phone ? 'rounds.earlierShort' : 'rounds.earlierMenu')}
+          <span className="rbar-word">
+            {t(phone ? 'rounds.earlierShort' : 'rounds.earlierMenu')}
+          </span>
           <Icon name="chevron" />
         </button>
       </fieldset>
