@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppTestProvider } from '../app/context.tsx';
 import { setLanguage } from '../i18n/i18n.ts';
 import { type Mounted, mount, press, settle } from '../test-dom.tsx';
-import { testApp } from './test-app.ts';
 import { Topbar } from './Topbar.tsx';
+import { testApp } from './test-app.ts';
 
 // The project's menu is the phone's way to «Reglas»: its settings are the computer's. The desk's
 // menu reaches them through the settings.
