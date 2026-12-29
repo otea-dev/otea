@@ -7895,12 +7895,6 @@ const say: Command = {
             `\nYour question in message ${id} still waits for the person: if message ${message.replyTo} answered it, take it back: otea say --withdraw ${id} --as ${actor.name}`,
         )
         .join('');
-      // Said right after a request is answered, where the assistant goes on to launch the agent and
-      // used to tell of a start it then could not make.
-      const start =
-        direct || message.kind !== 'request' || message.links.length === 0
-          ? ''
-          : '\nSay an agent started only after you launched one: until then, not even that one is starting (no tool to launch it: rule 8).';
       // Where the turn stands, in a few words: the topics it is in, or that it has none and how to say it.
       const where =
         said.topics.length === 0
@@ -7914,7 +7908,7 @@ const say: Command = {
           : `\nSaid. Its drawings may be hard to read, or not be drawn (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
       return {
         data: { ...said, ...(drawings.length === 0 ? {} : { drawingAdvice: drawings }) },
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${asked}${start}${hard}`,
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${asked}${hard}`,
       };
     });
   },

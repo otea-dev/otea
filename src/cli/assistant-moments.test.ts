@@ -75,29 +75,6 @@ describe('what the assistant is told at its moment', () => {
     expect(offers(await ok('wait', '--assistant', '--as', 'sol'))).toBe(1);
   });
 
-  it('says that no start is to be told before the agent is launched, once a request is answered', async () => {
-    presetCollection(repo.dir, 'tasks');
-    const sent = person('add the login page');
-    const made = JSON.parse(
-      await ok(
-        ...['create', '--collection', 'tasks', '--title', 'Login page'],
-        ...['--from-message', String(sent.id), '--as', 'sol', '--json'],
-      ),
-    ) as { id: string };
-
-    const said = await ok(
-      ...['say', `Queued as ${made.id}.`, '--reply-to', String(sent.id)],
-      ...['--request', '--links', made.id, '--as', 'sol'],
-    );
-    expect(said).toContain('only after you launched one');
-
-    const other = person('what time is it?');
-    const chat = await ok(
-      ...['say', 'Noon.', '--reply-to', String(other.id), '--consultation', '--as', 'sol'],
-    );
-    expect(chat).not.toContain('only after you launched one');
-  });
-
   it('says how to answer a request when its item is made, to the assistant only', async () => {
     presetCollection(repo.dir, 'tasks');
     const sent = person('add the login page');
