@@ -331,6 +331,37 @@ describe('the conversation on the two lanes', () => {
   });
 });
 
+// The general rules are this computer's: a card never offers elsewhere a choice that is refused.
+describe('a rule the assistant proposes', () => {
+  const proposal = () => [
+    say({ id: 1, author: 'person', text: 'Para los cambios grandes prefiero ver una maqueta' }),
+    say({
+      id: 2,
+      author: 'assistant',
+      root: 1,
+      replyTo: 1,
+      text: '¿Guardo esto como regla?',
+      asks: 'rule',
+      options: ['Sí', 'Para todos mis proyectos', 'No'],
+    }),
+  ];
+  const offered = (root: HTMLElement) => all(root, '.hb-ask .hb-opt').map((o) => text(o));
+
+  it('offers all three on this computer', async () => {
+    const { root } = await open(conversation({ messages: proposal() }));
+    expect(offered(root)).toEqual(['Sí', 'Para todos mis proyectos', 'No']);
+  });
+
+  it('leaves out the general list on a paired phone, and says where it is done', async () => {
+    const { root } = await open(conversation({ messages: proposal() }), {
+      phone: true,
+      session: { canWrite: true, canConfigure: false, canManageDevices: false },
+    });
+    expect(offered(root)).toEqual(['Sí', 'No']);
+    expect(root.textContent).toContain('en el equipo');
+  });
+});
+
 // D-585b32: an option the agent marked as dropping drops the item with the tap itself, so the card says
 // so before the tap and offers no Deshacer after it.
 // The notes over the thread took its height: one stands at a time, and while it does what waits for

@@ -1,0 +1,218 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ItemRules, LogComment, RulesView, RuleView } from '../../api.ts';
+import { type App, AppTestProvider } from '../../app/context.tsx';
+import { ago, NOW, officialType } from '../../derive/fixtures.ts';
+import { setLanguage } from '../../i18n/i18n.ts';
+import { ToastHost } from '../../kit/pop/toast.tsx';
+import { testApp } from '../../shell/test-app.ts';
+import { buttonNamed, type Mounted, mount, press, settle } from '../../test-dom.tsx';
+import type { CollectionView, ItemView } from '../../types.ts';
+import { ItemSheet } from '../detail/ItemSheet.tsx';
+import { RulesPage } from './RulesPage.tsx';
+
+// «Reglas» as the person meets it: the two lists and the log, what they may change here and on the
+// phone, and the rules an item's agent was given.
+
+const rule = (o: Partial<RuleView> & Pick<RuleView, 'ref' | 'text'>): RuleView => ({
+  id: Number(o.ref.slice(1)),
+  list: 'project',
+  where: { kind: 'always' },
+  added: { at: ago(5), by: { kind: 'person', name: 'you' } },
+  sources: [],
+  assistantWording: false,
+  ...o,
+});
+
+const view: RulesView = {
+  general: [rule({ ref: 'g1', list: 'general', text: 'Muéstrame capturas.' })],
+  project: [
+    rule({
+      ref: 'p1',
+      text: 'Español neutro.',
+      where: { kind: 'topics', topics: ['textos'] },
+      added: { at: ago(5), by: { kind: 'assistant', name: 'quill' } },
+      assistantWording: true,
+    }),
+    rule({ ref: 'p2', text: 'Prueba tres provincias.', where: { kind: 'boards', boards: [] } }),
+  ],
+  boards: [{ collection: 'Errores', name: 'Errores' }],
+  limit: 20,
+  batchAt: 10,
+  said: [],
+};
+
+const comment: LogComment = {
+  id: 1,
+  ref: 'c1',
+  item: 'ERR-214',
+  title: 'Los lobos no cruzan el puente',
+  step: 'Arreglar',
+  round: 2,
+  kind: 'send_back',
+  at: ago(5),
+  text: 'Prueba también el río.',
+  outcome: 'task',
+};
+
+type Sent = { method: string; path: string; body: unknown };
+
+function server(reads: Record<string, unknown>) {
+  const sent: Sent[] = [];
+  const read: string[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const path = new URL(url, 'http://127.0.0.1').pathname;
+    const method = (init.method ?? 'GET').toUpperCase();
+    const json = (value: unknown, status = 200) =>
+      new Response(JSON.stringify(value), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    if (method === 'GET') {
+      read.push(path);
+      return path in reads ? json(reads[path]) : json({ error: { code: 'not_found' } }, 404);
+    }
+    const body = typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : init.body;
+    sent.push({ method, path, body });
+    return json({ undo: { act: 7 } });
+  });
+  return { sent, read };
+}
+
+let page: Mounted | undefined;
+
+beforeEach(() => {
+  setLanguage('es');
+  window.localStorage.clear();
+});
+afterEach(() => {
+  page?.unmount();
+  page = undefined;
+  vi.unstubAllGlobals();
+  setLanguage('en');
+});
+
+async function open(app: Partial<App> = {}) {
+  const calls = server({
+    '/api/rules': view,
+    '/api/rules/log': { comments: [comment] },
+  });
+  page = mount(
+    <AppTestProvider value={testApp({ now: NOW, ...app })}>
+      <RulesPage />
+      <ToastHost />
+    </AppTestProvider>,
+  );
+  await settle();
+  return { root: page.root, ...calls };
+}
+
+const lines = (root: HTMLElement) =>
+  [...root.querySelectorAll('li')].map((li) => li.textContent ?? '');
+
+describe('the page of rules', () => {
+  it('says of each rule where it applies and whose words it is, and of each comment what became of it', async () => {
+    const { root } = await open();
+    const [general, assistants, orphan, said] = lines(root);
+    expect(general).toContain('Siempre');
+    expect(general).toContain('La escribiste tú');
+    expect(assistants).toContain('Cuando se trata de textos');
+    expect(assistants).toContain('La escribió tu asistente');
+    expect(orphan).toContain('ningún tablero');
+    expect(said).toContain('Prueba también el río.');
+    expect(said).toContain('ERR-214');
+    expect(said).toContain('Solo para esa tarea');
+  });
+
+  it('deletes a rule from its menu and puts it back with the undo', async () => {
+    const { root, sent } = await open();
+    await press(root.querySelector('.rl-more'));
+    await press(buttonNamed(document.body, 'Borrar'));
+    // The menu closes first, then acts.
+    await vi.waitFor(() =>
+      expect(sent).toEqual([{ method: 'DELETE', path: '/api/rules/g1', body: {} }]),
+    );
+    await settle();
+    await press(buttonNamed(document.body, 'Deshacer'));
+    expect(sent[1]).toEqual({ method: 'POST', path: '/api/rules/undo', body: { act: 7 } });
+  });
+
+  it('only reads on a paired phone', async () => {
+    const { root } = await open({
+      phone: true,
+      session: { canWrite: true, canConfigure: false, canManageDevices: false },
+    });
+    expect(lines(root)).toHaveLength(4);
+    expect([...root.querySelectorAll('button, textarea, input')]).toEqual([]);
+    expect(root.textContent).toContain('en el equipo');
+  });
+});
+
+describe('the rules an item’s agent was given', () => {
+  const bug = officialType('bug-triage');
+  const item: ItemView = {
+    id: 'ERR-214',
+    collection: 'Errores',
+    type: bug.name,
+    title: comment.title,
+    fields: { severity: 'high', category: 'gameplay' },
+    presetVersion: 3,
+    state: 'fixing',
+    turn: 'agent',
+    createdAt: ago(900),
+    updatedAt: ago(5),
+    createdBy: { kind: 'agent', name: 'codex' },
+    lease: null,
+    events: [],
+    transitions: [],
+    relayable: [],
+    missing: [],
+    evidence: [],
+    relations: [],
+  };
+  const received: ItemRules[] = [
+    {
+      agent: 'codex',
+      step: 'fixing',
+      round: 1,
+      at: ago(5),
+      given: [{ ref: 'g1', text: 'Muéstrame capturas.', assistant: false }],
+      left: 2,
+    },
+  ];
+
+  it('opens from a quiet line, with those left out counted, and reads them once', async () => {
+    const calls = server({
+      '/api/items/ERR-214/rules': { received },
+      '/api/items/ERR-214/opened': { evidence: [] },
+    });
+    const errores = {
+      name: 'Errores',
+      prefix: 'ERR',
+      preset: 'bug-triage',
+      types: [bug],
+    } as unknown as CollectionView;
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW, collections: [errores] })}>
+        <ItemSheet
+          item={item}
+          full={false}
+          nav={{ prev: false, next: false }}
+          onNav={() => undefined}
+          onFull={() => undefined}
+          onClose={() => undefined}
+        />
+      </AppTestProvider>,
+    );
+    await settle();
+    await settle();
+    const line = [...page.root.querySelectorAll('button, summary')].find((each) =>
+      each.textContent?.includes('Reglas que recibió'),
+    );
+    await press(line);
+    expect(page.root.textContent).toContain('Muéstrame capturas.');
+    expect(page.root.textContent).toContain('2 reglas no se le dieron');
+    expect(calls.read.filter((path) => path === '/api/items/ERR-214/rules')).toHaveLength(1);
+  });
+});

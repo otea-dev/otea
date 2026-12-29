@@ -265,6 +265,8 @@ export function AskBody({
   later = [],
   joined = false,
   pictured = false,
+  personOnly = false,
+  withheld = [],
   retract,
   dismiss,
   reverts,
@@ -300,6 +302,11 @@ export function AskBody({
   joined?: boolean;
   // The question of how the person likes their diagrams: each answer is shown drawn.
   pictured?: boolean;
+  // Only the person decides this one: it is never left to the assistant (a rule it proposes).
+  personOnly?: boolean;
+  // The numbers (from 1) of the options this browser cannot answer (the rules of all your projects,
+  // from the phone): not offered, so none is a tap that is refused.
+  withheld?: readonly number[];
   // Takes the answer back (Deshacer), while the assistant has not heard it: the question asks again.
   retract?: () => Promise<void>;
   // «Ya no hace falta»: puts the assistant's own question away (core/conversation.ts canPutAway).
@@ -472,43 +479,45 @@ export function AskBody({
           ) : null}
           {options.length > 0 && !(action && free !== null) && picked === null ? (
             <div className="hb-opts" data-pictures={pictured ? '' : undefined}>
-              {options.map((text, index) => (
-                <button
-                  key={text}
-                  type="button"
-                  className="hb-opt"
-                  data-rec={recommended === index + 1 ? '' : undefined}
-                  data-words={words.includes(index + 1) ? '' : undefined}
-                  disabled={blocked}
-                  onClick={() => {
-                    // An option that needs your words opens the box: nothing is sent yet.
-                    if (words.includes(index + 1)) {
-                      setPicked(index + 1);
-                      setFree('');
-                      return;
-                    }
-                    answer({ option: index + 1 }, t('hablar.ask.answered', { text }));
-                  }}
-                >
-                  {pictured ? (
-                    <Suspense fallback={null}>
-                      <StyleOptionPicture option={text} />
-                    </Suspense>
-                  ) : null}
-                  <span>
-                    <Ticked text={text} />
-                  </span>
-                  {recommended === index + 1 ? (
-                    <span className="hb-rec">{t('pick.recommended')}</span>
-                  ) : null}
-                  {drops.includes(index + 1) ? (
-                    <span className="hb-rec">{t('pick.drops')}</span>
-                  ) : null}
-                  {later.includes(index + 1) ? (
-                    <span className="hb-rec">{t('pick.later')}</span>
-                  ) : null}
-                </button>
-              ))}
+              {options.map((text, index) =>
+                withheld.includes(index + 1) ? null : (
+                  <button
+                    key={text}
+                    type="button"
+                    className="hb-opt"
+                    data-rec={recommended === index + 1 ? '' : undefined}
+                    data-words={words.includes(index + 1) ? '' : undefined}
+                    disabled={blocked}
+                    onClick={() => {
+                      // An option that needs your words opens the box: nothing is sent yet.
+                      if (words.includes(index + 1)) {
+                        setPicked(index + 1);
+                        setFree('');
+                        return;
+                      }
+                      answer({ option: index + 1 }, t('hablar.ask.answered', { text }));
+                    }}
+                  >
+                    {pictured ? (
+                      <Suspense fallback={null}>
+                        <StyleOptionPicture option={text} />
+                      </Suspense>
+                    ) : null}
+                    <span>
+                      <Ticked text={text} />
+                    </span>
+                    {recommended === index + 1 ? (
+                      <span className="hb-rec">{t('pick.recommended')}</span>
+                    ) : null}
+                    {drops.includes(index + 1) ? (
+                      <span className="hb-rec">{t('pick.drops')}</span>
+                    ) : null}
+                    {later.includes(index + 1) ? (
+                      <span className="hb-rec">{t('pick.later')}</span>
+                    ) : null}
+                  </button>
+                ),
+              )}
             </div>
           ) : null}
           {free === null ? (
@@ -522,13 +531,15 @@ export function AskBody({
                   <button type="button" disabled={blocked} onClick={() => setFree('')}>
                     {t('hablar.ask.other')}
                   </button>
-                  <button
-                    type="button"
-                    disabled={blocked}
-                    onClick={() => answer({ delegate: true }, t('sheet.qa.delegated'))}
-                  >
-                    {t('sheet.qa.delegate')}
-                  </button>
+                  {personOnly ? null : (
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => answer({ delegate: true }, t('sheet.qa.delegated'))}
+                    >
+                      {t('sheet.qa.delegate')}
+                    </button>
+                  )}
                   {dismiss ? (
                     <button
                       type="button"

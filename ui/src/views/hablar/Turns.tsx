@@ -50,6 +50,7 @@ import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { closedOf } from '../../written.ts';
+import { aboutRule, RuleSaid, RulesRead } from '../rules/RuleSaid.tsx';
 import { Answer, CutShort } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
@@ -722,6 +723,10 @@ function Entry({
   const { message, turn } = row;
   const when = useWhen();
   const tools = useTopicTools();
+  const generalElsewhere =
+    useAppPick((app) => !app.session.canConfigure) &&
+    message.asks === 'rule' &&
+    message.options.length === 3;
   const label = (
     <>
       <KindLabel turn={turn} onKind={onKind} />
@@ -782,6 +787,9 @@ function Entry({
                 })}
             optionText={message.optionText}
             pictured={message.asks === 'diagram_style'}
+            personOnly={message.asks === 'rule'}
+            // The general list is this computer's: its option (the second of three) is not offered elsewhere.
+            {...(generalElsewhere ? { withheld: [2] } : {})}
             retract={() => onRetract(message)}
             dismiss={
               canPutAway({ card: message.action, options: message.options })
@@ -796,6 +804,10 @@ function Entry({
             {t(message.closed?.why === 'withdrawn' ? 'hablar.ask.withdrawn' : 'hablar.ask.settled')}
           </p>
         ) : null}
+        {generalElsewhere && row.question === 'open' ? (
+          <p className="rl-note-line">{t('rules.said.generalOnComputer')}</p>
+        ) : null}
+        {aboutRule(message) ? <RuleSaid message={message} /> : null}
         {row.head ? (
           <Branch turn={turn} chips={chips} fresh={(id) => fresh(`c${turn.root}:${id}`)} />
         ) : null}
@@ -1293,7 +1305,7 @@ export function Turns({
   return (
     <div className="lanes hb-lanes" data-sides={sides}>
       <LaneInk ready={turns.length > 0} onDrawn={draw} />
-      {thread}
+      <RulesRead need={turns.some((turn) => turn.messages.some(aboutRule))}>{thread}</RulesRead>
     </div>
   );
 }
