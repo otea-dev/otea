@@ -253,7 +253,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
     // lost in it (a request no board fits, the older conversation, a question the person settled).
     // Raised by one line in 0.40: what to do with a lasting preference, which no command can say
     // before the assistant has read it.
-    const was = { en: [15_826, 12_333, 12_788], es: [16_516, 12_820, 13_042] } as const;
+    // Raised again in 0.40 by 39 (en) and 49 (es): rule 16 also says how a rule is corrected and
+    // where it applies, and it is not paid for by trimming the other rules.
+    const was = { en: [15_865, 12_372, 12_827], es: [16_565, 12_869, 13_091] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards, direct] = was[lang];
       const size = (facts: { ownBoards?: boolean; direct?: boolean }) =>
