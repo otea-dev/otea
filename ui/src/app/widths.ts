@@ -12,14 +12,19 @@ export function readListw(value: string): number {
   return Number.isFinite(set) ? set : 520;
 }
 
-// The list's width beside an open item (SPEC §6.5, mock:2772-2779): room is .main's width, stored
-// what the person dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for
-// the table). The divider is 9 px; the sheet takes all the rest, at least 440 px.
+// What the item's page uses of the sheet on a wide window: its 1100 px column (item-v2.css), 80 of
+// padding and the scroll bar.
+const ITEM_USE = 1190;
+
+// The list's width beside an open item (SPEC §6.5): room is .main's width, stored what the person
+// dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for the table). The
+// divider is 9 px; the sheet takes all the rest, at least 440 px. With nothing dragged a list is
+// 520 px and grows, up to 640, only with what the item's page does not use.
 export function listWidth(room: number, kind: ListKind, stored?: number | null): number {
   const max = Math.max(340, room - 9 - 440);
   if (kind === 'table')
     return Math.round(clamp(stored || Math.min(1320, room - 9 - 520), 340, max));
-  return Math.round(clamp(stored || clamp(0.34 * room, 520, 783), 340, max));
+  return Math.round(clamp(stored || clamp(room - 9 - ITEM_USE, 520, 640), 340, max));
 }
 
 // A page (Configuración, Rendimiento, Studio…) is not a list that compacts beside the sheet: it
@@ -62,24 +67,8 @@ export function splitOf(
 ): { listw: number; overlay: boolean } {
   if (kind === 'page') return pageSplit(room, stored);
   if (room - 9 - 440 < LIST_READABLE) return overlaid(room);
-  if (!stored && kind !== 'table' && wideLook())
-    return {
-      listw: Math.round(clamp(room - 9 - PANEL_USE, LIST_READABLE, LIST_COMFORT)),
-      overlay: false,
-    };
   return { listw: listWidth(room, kind, stored), overlay: false };
 }
-
-// TEMPORARY, with styles/item-wide.css (the owner's choice between two looks): while the switch is on,
-// in a window from 1300 px, the panel takes what the item's page uses today (its 1012 px column, its
-// 80 of padding and the scroll bar) and the list gets the rest, up to a comfortable width; what the
-// panel has over that is shared at both sides of the column. A width the person dragged is kept.
-const PANEL_USE = 1110;
-const LIST_COMFORT = 520;
-const wideLook = (): boolean =>
-  typeof document !== 'undefined' &&
-  document.documentElement.dataset.wide !== undefined &&
-  window.innerWidth >= 1300;
 
 // The views whose rows open an item beside them; every other view is a page.
 const LISTS: ReadonlySet<Route['view']> = new Set([
