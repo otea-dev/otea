@@ -861,6 +861,7 @@ const GUIDE_BASE: Record<string, string> = {
   'guide-agents': 'toca',
   'guide-paperwork': 'toca',
   'guide-lanes': 'hablar',
+  'guide-rules': 'hablar',
   'guide-direct': 'toca',
   'guide-page': 'toca',
   'guide-prefs': 'prefs',
@@ -1706,6 +1707,23 @@ function guideScene(name: string, phone: boolean) {
   const over: Partial<Db> = {};
   if (name === 'guide-start') Object.assign(over, { ownBoards: false, items: [] });
   if (name === 'guide-talk') Object.assign(over, { messages: [] });
+  // The first rule the assistant proposes to keep (guide-rules).
+  if (name === 'guide-rules')
+    Object.assign(over, {
+      messages: [
+        message({ id: 1, author: 'person', text: 'Usa siempre pnpm, no npm.', at: ago(3) }),
+        message({
+          id: 2,
+          author: 'assistant',
+          replyTo: 1,
+          root: 1,
+          text: '¿La guardo como regla? «Usa pnpm, no npm.»',
+          options: ['Sí, en este proyecto', 'Sí, en todos tus proyectos', 'No'],
+          asks: 'rule',
+          at: ago(2),
+        }),
+      ],
+    });
   if (name === 'guide-direct') Object.assign(over, { handLink: true });
   if (
     [
@@ -1763,6 +1781,8 @@ export function guideState(
   big = false,
   // The person is still to be asked whether to keep the guides.
   ask = false,
+  // The person has a rule, or one proposed to them (the `rules` moment).
+  ruled = false,
 ): void {
   set({
     guide: {
@@ -1773,6 +1793,7 @@ export function guideState(
       updated,
       now: new Date(NOW).toISOString(),
       big,
+      ruled,
     },
     phonePaired: paired,
   });
@@ -2452,6 +2473,8 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
+    if (path.endsWith('/api/rules'))
+      return json({ general: [], project: [], said: [], made: [] });
     if (path.endsWith('/api/agents/kitop-cambios'))
       return json({
         profiles: [
