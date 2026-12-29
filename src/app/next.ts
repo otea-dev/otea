@@ -756,7 +756,10 @@ export function itemNextText(
 
 // How the text reads, when not whole with the fields one line each: brief (--brief), and how the
 // item's fields come (see NextInput).
-export type Look = Pick<NextInput, 'brief' | 'startsAs' | 'onFrom'>;
+export type Look = Pick<NextInput, 'brief' | 'startsAs' | 'onFrom'> & {
+  // A brief reading that keeps the rules: a second reading of a step that showed them.
+  keepRules?: true;
+};
 
 // The agent the person left a stuck item for (Reasignar), while no agent has claimed or moved it
 // since; undefined otherwise.
@@ -1044,7 +1047,8 @@ function textFor(
     found && me !== undefined && step !== undefined
       ? { item: item.id, agent: me, step, round: on.round, rules: found }
       : undefined;
-  const rules = look?.brief && given && alreadyGiven(ctx, given) ? undefined : found;
+  const rules =
+    look?.brief && !look.keepRules && given && alreadyGiven(ctx, given) ? undefined : found;
   const text = nextText(def, {
     ...(rules === undefined ? {} : { rules }),
     ...(selectEvidence(ctx.db, item.id).some(({ kind }) => kind === 'diagram')
@@ -1578,6 +1582,8 @@ export function nextFor(
     brief?: boolean;
     startsAs?: 'json';
     baseTipsOf?: BaseTips;
+    // The step's own text as it is offered, for a caller that writes that part again.
+    onStep?: (text: string) => void;
   } = {},
   now = systemClock,
 ): NextAnswer {
@@ -1724,11 +1730,13 @@ export function nextFor(
       ...(brief ? { brief: true as const } : {}),
       ...(options.startsAs ? { startsAs: options.startsAs } : {}),
     };
+    const stepText = textFor(ctx, item, board.def, at, agent, look, true);
+    options.onStep?.(stepText);
     return {
       item: item.id,
       collection: board.collection,
       text: [
-        textFor(ctx, item, board.def, at, agent, look, true),
+        stepText,
         ...mergeFirstLines(ctx, item),
         ...mergeLines(toMerge),
         ...(later === undefined ? [] : [later]),

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Lang } from '../core/board/templates.ts';
 import type { Message } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
-import { parseRuleRef } from '../core/rules.ts';
+import { checkedRuleText, parseRuleRef, type Rule } from '../core/rules.ts';
 import { listBoards } from '../store/boards.ts';
 import { selectMessage } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
@@ -19,7 +19,7 @@ import {
   updateReview,
 } from '../store/rules.ts';
 import { requireAssistant } from './assistant.ts';
-import { type GivenAnswer, sayAsAssistant } from './conversation.ts';
+import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
 import { type Clock, createItem, systemClock } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import type { Env, Project } from './project.ts';
@@ -33,7 +33,16 @@ import {
   snapshotNow,
   stands,
 } from './review-due.ts';
-import { addAssistantRule, correctionAt, editRule, removeRule, undoRuleAct } from './rules.ts';
+import {
+  addAssistantRule,
+  changeRule,
+  correctionAt,
+  editRule,
+  justAdded,
+  personSources,
+  removeRule,
+  undoRuleAct,
+} from './rules.ts';
 
 // The assistant's answer to a clash review (app/review-due.ts) and the person's tap on its cards.
 // A tap is the person's own act: the rule that lost is removed, or reworded in their words; where a
@@ -187,7 +196,7 @@ export function askGeneralChange(
   machine: DatabaseSync,
   input: Parameters<typeof addAssistantRule>[2] & { ref: string },
   now: Clock = systemClock,
-): ReturnType<typeof addAssistantRule> & { card?: number } {
+): { rule: Rule; said?: Said; card?: number } {
   requireAssistant(project.db, input.agent, 'replaces a rule (rules add --replaces)');
   const old = selectRules(machine, 'general').find(({ ref }) => ref === input.ref);
   if (!old)
@@ -201,8 +210,7 @@ export function askGeneralChange(
         'invalid_fields',
         `Not added: ${MAX_CLASHES} clashes already wait for the person; ask them to answer one first`,
       );
-    const written = addAssistantRule(project, machine, input, now);
-    correctionAt(project, written.rule.sources);
+    const written = keptHere(project, machine, input, old, now);
     const sides: [ClashSide, ClashSide] = [
       { kind: 'rule', ref: old.ref, list: 'general', text: old.text },
       { kind: 'rule', ref: written.rule.ref, list: 'project', text: written.rule.text },
@@ -213,6 +221,26 @@ export function askGeneralChange(
     );
     return settled ? written : { ...written, card: askCard(project, input.agent, key, sides, now) };
   });
+}
+
+// The new words as a rule of this project, once: the line already there, or the one the same message
+// just added (reworded), or a new one.
+function keptHere(
+  project: Project,
+  machine: DatabaseSync,
+  input: Parameters<typeof askGeneralChange>[2],
+  old: Rule,
+  now: Clock,
+): { rule: Rule; said?: Said } {
+  const { sources } = personSources(project, machine, input.from);
+  correctionAt(project, sources);
+  const text = checkedRuleText(input.text);
+  const same = selectRules(project.db, 'project').find((rule) => rule.text === text);
+  if (same) return { rule: same };
+  const copy = justAdded(project, sources, text, old);
+  return copy
+    ? changeRule(project, machine, { ...input, ref: copy.ref }, now)
+    : addAssistantRule(project, machine, input, now);
 }
 
 // The assistant ends the review it was handed: nothing, or up to three clashes, each a card.

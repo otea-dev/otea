@@ -139,7 +139,7 @@ describe('otea next --claim --copy', () => {
     }
     const claimed = await ok('next', '--collection', 'Cambios', '--claim', '--copy', '--brief');
     expect(claimed.out).toContain('Capturas en claro');
-    expect(claimed.out).toMatch(/✓ Rama/);
+    expect(claimed.out).toMatch(/\S+make-it-faster: you may push while you do/);
     expect(claimed.out).not.toContain('push nothing until it is set');
   }, 60_000);
 

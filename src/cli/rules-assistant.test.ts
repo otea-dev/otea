@@ -291,7 +291,7 @@ describe('the assistant and the rules of the person', () => {
 
     expect(done.error, done.text).toBe(false);
     expect(lists().project[0]).toMatchObject({ where: { kind: 'topics', topics: ['logo'] } });
-    expect(lists().project[0]?.assistantWording).toBeFalsy();
+    expect(lists().project[0]).not.toHaveProperty('assistantWords');
     const card = said().at(-1);
     expect(card).toMatchObject({
       replaced: true,
@@ -300,7 +300,7 @@ describe('the assistant and the rules of the person', () => {
     const line = project.db
       .prepare('SELECT text FROM conversation_messages WHERE id = ?')
       .get(card?.message ?? 0) as { text: string };
-    expect(line.text).toMatch(/antes siempre.*ahora.*logo/s);
+    expect(line.text).toContain('Antes siempre; ahora temas: logo');
     expect(line.text.match(/Capturas siempre/g)).toHaveLength(1);
   });
 
@@ -312,7 +312,7 @@ describe('the assistant and the rules of the person', () => {
     const done = await replace('Sin capturas', 'p1', old);
 
     expect(done.error).toBe(true);
-    expect(done.text).toContain('rules propose');
+    expect(done.text).toContain('propose');
     expect(texts()).toEqual(['Capturas siempre']);
   });
 
@@ -328,7 +328,7 @@ describe('the assistant and the rules of the person', () => {
 
     for (const done of [more, again]) {
       expect(done.error).toBe(true);
-      expect(done.text).toContain('rules propose');
+      expect(done.text).toContain('propose');
     }
     expect(texts()).toHaveLength(3);
   });

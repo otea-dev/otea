@@ -5,6 +5,7 @@ import {
   assistantWording,
   checkedRuleText,
   checkedWhere,
+  closeRules,
   MAX_RULES,
   MAX_TOPICS,
   parseRuleRef,
@@ -35,10 +36,12 @@ import {
   selectRuleCards,
   selectRuleSettings,
   selectRules,
+  setRuleActOther,
   snapshotOf,
   updateRule,
   updateRuleBatchAt,
   updateRuleCard,
+  whereOf,
   whereValues,
 } from '../store/rules.ts';
 import { assistantName, requireAssistant } from './assistant.ts';
@@ -482,10 +485,59 @@ export function undoRuleAct(
       for (const { ref } of selectRule(db, list, act.rule_id)?.rule.sources ?? [])
         insertRefusal(db, ref, at);
     }
-    return putBack(db, list, act, now(), why, String(id));
+    const back = putBack(db, list, act, now(), why, String(id));
+    restoreMerged(db, list, act, now());
+    return back;
   });
   closeGone(project, machine, now());
   return written;
+}
+
+// A replacement takes the copy the same message had added into it: its Undo brings that one back.
+function restoreMerged(db: DatabaseSync, list: RuleList, act: RuleAct, at: string): void {
+  if (act.act !== 'edited' || !act.other?.startsWith('{')) return;
+  const { took } = JSON.parse(act.other) as { took: number };
+  const removal = selectRuleAct(db, took);
+  if (removal && lastRuleAct(db, removal.rule_id) === took)
+    putBack(db, list, removal, at, 'removed', String(took));
+}
+
+// One message of the person's backs a few rules, never any number of them.
+const MAX_PER_MESSAGE = 3;
+
+function assertNotSpent(project: Project, sources: readonly RuleSource[]): void {
+  const used = selectRuleCards(project.db).flatMap((card) =>
+    card.kind === 'added' ? (JSON.parse(card.sources) as RuleSource[]).map(({ ref }) => ref) : [],
+  );
+  const spent = sources.find(
+    ({ ref }) =>
+      ref.startsWith('m') && used.filter((each) => each === ref).length >= MAX_PER_MESSAGE,
+  );
+  if (spent)
+    throw new OteaError(
+      'forbidden',
+      `Not saved: message ${spent.ref.slice(1)} already backs ${MAX_PER_MESSAGE} rules; ask the person instead (otea rules propose)`,
+    );
+}
+
+// The rule this same message just added, nobody having touched it since, that says what the new
+// words say or what the rule being corrected says: the correction takes it in.
+export function justAdded(
+  project: Project,
+  sources: readonly RuleSource[],
+  text: string,
+  old: Rule,
+): Rule | undefined {
+  return selectRules(project.db, 'project')
+    .filter(
+      (rule) =>
+        rule.ref !== old.ref &&
+        rule.added.by.kind === 'assistant' &&
+        selectRuleAct(project.db, lastRuleAct(project.db, rule.id))?.act === 'added' &&
+        rule.sources.some(({ ref }) => sources.some((source) => source.ref === ref)) &&
+        (rule.text === text || closeRules(rule.text, [old]).length > 0),
+    )
+    .at(-1);
 }
 
 // What the person removed or refused, which the assistant never adds again from the same words.
@@ -500,7 +552,7 @@ function barred(project: Project, machine: DatabaseSync): Set<string> {
 
 // The sources the assistant names, each proven to be the person's own words: a message of theirs
 // with words of theirs (a tap on an option is the assistant's words), or a comment of the log.
-function personSources(
+export function personSources(
   project: Project,
   machine: DatabaseSync,
   from: readonly string[],
@@ -582,6 +634,7 @@ export function addAssistantRule(
   requireAssistant(project.db, input.agent, 'adds a rule (rules add)');
   return joinTransaction(project.db, () => {
     const { sources, comments } = personSources(project, machine, input.from);
+    assertNotSpent(project, sources);
     const written = addRule(
       project,
       machine,
@@ -623,6 +676,18 @@ export function addAssistantRule(
   });
 }
 
+const MOVED_LINE = {
+  en: (text: string, before: string, after: string) =>
+    `I changed where this rule applies: "${text}". Before: ${before}; now: ${after}`,
+  es: (text: string, before: string, after: string) =>
+    `Cambié dónde se aplica esta regla: «${text}». Antes ${before}; ahora ${after}`,
+};
+
+function whereSaid(project: Project, where: RuleWhere, lang: 'en' | 'es'): string {
+  const phrase = wherePhrase(project, where, lang).replace(/^ \(|\)$/g, '');
+  return phrase || (lang === 'es' ? 'siempre' : 'always');
+}
+
 const CHANGED_LINE = {
   en: (before: string, after: string) => `I changed this rule: before "${before}", now "${after}"`,
   es: (before: string, after: string) => `Cambié esta regla: antes «${before}», ahora «${after}»`,
@@ -651,44 +716,58 @@ export function correctionAt(project: Project, sources: readonly RuleSource[]): 
 export function replaceAssistantRule(
   project: Project,
   machine: DatabaseSync,
-  input: AssistantRule & { ref: string; replyTo?: number | undefined },
+  input: Correction,
   now: Clock = systemClock,
 ): RuleWrite & { said: Said } {
   requireAssistant(project.db, input.agent, 'replaces a rule (rules add --replaces)');
   const { list, id } = parseRuleRef(input.ref);
   if (list !== 'project')
     throw new OteaError('forbidden', 'Not replaced: only a rule of this project is replaced');
+  return joinTransaction(project.db, () => {
+    const { sources } = personSources(project, machine, input.from);
+    const message = correctionAt(project, sources);
+    const { rule } = liveRule(project.db, 'project', id);
+    const written = selectRuleAct(project.db, lastRuleAct(project.db, id))?.at ?? rule.added.at;
+    if (message <= written)
+      throw new OteaError(
+        'forbidden',
+        `Not replaced: ${rule.ref} was written after that message. A rule is replaced only on newer words of the person's; otherwise ask them (otea rules propose)`,
+      );
+    return changeRule(project, machine, input, now);
+  });
+}
+
+type Correction = AssistantRule & { ref: string; replyTo?: number | undefined };
+
+// The change itself, once it is proven: the old words leave, the copy goes in, one line says it.
+export function changeRule(
+  project: Project,
+  machine: DatabaseSync,
+  input: Correction,
+  now: Clock = systemClock,
+): RuleWrite & { said: Said } {
+  const { id } = parseRuleRef(input.ref);
   const text = checkedRuleText(input.text);
   const elsewhere = (input.where?.boards?.length ?? 0) + (input.where?.topics?.length ?? 0) > 0;
   const where = elsewhere ? whereFor(project, 'project', input.where ?? {}) : undefined;
   const { db } = project;
   return joinTransaction(db, () => {
     const { sources, comments } = personSources(project, machine, input.from);
-    const message = correctionAt(project, sources);
+    assertNotSpent(project, sources);
     const { rule, row } = liveRule(db, 'project', id);
-    const theirs = [rule.added, rule.changed].some(
-      (by) => by && by.by.kind === 'person' && by.at > message,
-    );
-    if (theirs)
-      throw new OteaError(
-        'forbidden',
-        `Not replaced: the person wrote ${rule.ref} after that message; ask them, or wait for their next words`,
-      );
+    const same = text === rule.text;
+    const movedTo =
+      where && JSON.stringify(where) !== JSON.stringify(rule.where) ? where : undefined;
+    if (same && !movedTo)
+      throw new OteaError('invalid_fields', `Nothing changes: ${rule.ref} already says that there`);
     const at = now();
     const by: RuleBy = { kind: 'assistant', name: input.agent };
-    // The same words saved a moment ago from the same message (the answer of that add said to
-    // replace): that copy leaves, so the old rule's place is the one that says it.
-    const copy = selectRules(db, 'project').find(
-      (other) =>
-        other.id !== id &&
-        other.text === text &&
-        other.added.by.kind === 'assistant' &&
-        other.sources.some(({ ref }) => sources.some((source) => source.ref === ref)),
-    );
+    const copy = justAdded(project, sources, text, rule);
+    let took: number | undefined;
     if (copy) {
       const before = snapshotOf(liveRule(db, 'project', copy.id).row);
       updateRule(db, copy.id, { ...before, removed_at: at, removed_why: 'retracted' });
-      note(db, copy.id, 'removed', at, by, before);
+      took = note(db, copy.id, 'removed', at, by, before);
     }
     assertRoom(db, 'project', text, id);
     const before = snapshotOf(row);
@@ -701,17 +780,28 @@ export function replaceAssistantRule(
       changed_at: at,
       changed_kind: 'assistant',
       changed_name: input.agent,
-      reworded: rule.added.by.kind === 'person' ? -1 : 0,
+      // The same words stay whoever's they were.
+      reworded: same ? before.reworded : rule.added.by.kind === 'person' ? -1 : 0,
       sources: JSON.stringify(sources),
     });
     const act = note(db, id, 'edited', at, by, before);
+    if (took !== undefined) setRuleActOther(db, act, JSON.stringify({ took }));
     closeGone(project, machine, at);
     const next = ruleOf(db, 'project', id);
+    const lang = projectLanguage(project);
+    const places = movedTo
+      ? ([whereSaid(project, rule.where, lang), whereSaid(project, movedTo, lang)] as const)
+      : undefined;
+    const line = same
+      ? MOVED_LINE[lang](text, ...(places as readonly [string, string]))
+      : [CHANGED_LINE[lang](rule.text, text), places ? `(${places.join(' -> ')})` : '']
+          .join(' ')
+          .trim();
     const said = sayAsAssistant(
       project,
       {
         agent: input.agent,
-        text: CHANGED_LINE[projectLanguage(project)](rule.text, text),
+        text: line,
         asks: 'rule_added',
         ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
       },
@@ -942,7 +1032,7 @@ function whatBecame(
   project: Project,
   machine: DatabaseSync,
   from: { list: RuleList; id: number; text: string },
-): SaidNow {
+): SaidNow | undefined {
   let { list, id } = from;
   const seen = new Set<string>();
   while (!seen.has(ruleRef(list, id))) {
@@ -956,6 +1046,13 @@ function whatBecame(
       return { state: found.rule.text === from.text ? 'there' : 'edited', list, ref };
     }
     const last = selectRuleAct(db, lastRuleAct(db, id));
+    // Taken into a replacement: nobody removed it, and the replacement's own line tells of it.
+    if (
+      found.row.removed_why === 'retracted' &&
+      last?.act === 'removed' &&
+      last.by_kind === 'assistant'
+    )
+      return undefined;
     if (found.row.removed_why !== 'moved' || last?.act !== 'moved_out')
       return { state: last?.act === 'undone' ? 'undone' : 'removed' };
     const moved = JSON.parse(last.other ?? 'null') as Moved;
@@ -982,6 +1079,14 @@ function takenBack(project: Project, card: RuleCardRow): boolean {
   if (card.kind !== 'added' || card.list !== 'project' || card.act_id === null) return false;
   const last = selectRuleAct(project.db, lastRuleAct(project.db, card.rule_id ?? 0));
   return last?.act === 'undone' && last.other === String(card.act_id);
+}
+
+function replacedBy(project: Project, card: RuleCardRow) {
+  if (card.kind !== 'added' || card.act_id === null) return {};
+  const act = selectRuleAct(project.db, card.act_id);
+  if (act?.act !== 'edited' || act.before === null) return {};
+  const before = JSON.parse(act.before) as ReturnType<typeof snapshotOf>;
+  return { replaced: true as const, was: { text: before.text, where: whereOf(before) } };
 }
 
 // What the guide has of the rules here: one saved or ever proposed (when it tells of them), and one
@@ -1046,6 +1151,8 @@ export function rulesView(project: Project, machine: DatabaseSync) {
                 }),
           }
         : {}),
+      // The line changed a rule that was there: taking it back puts the old words back.
+      ...replacedBy(project, card),
       // The act the line's Undo sends, while it can still be undone.
       ...(card.kind === 'added' &&
       card.act_id !== null &&

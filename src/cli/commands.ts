@@ -380,7 +380,7 @@ import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
-import { closeRules, type Rule } from '../core/rules.ts';
+import { closeRules, RULES_HEADING, type Rule } from '../core/rules.ts';
 import { timeText } from '../core/time.ts';
 import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
@@ -2577,6 +2577,7 @@ const next: Command = {
     // With the setting on, the claim of an agent that started the new way gives it Otea's copy by itself,
     // with no option (an agent of the old text is untouched: it makes its own, as it always did).
     let gives = false;
+    let stepText = '';
     const { actor, channel } = input;
     const brief = input.flag('brief');
     const model = input.option('model');
@@ -2600,6 +2601,9 @@ const next: Command = {
       // What the claim writes comes after it: the handover is told by the call that takes an item.
       const since = newestEventId(project.db);
       const answer = nextFor(project, actor.name, {
+        onStep: (text) => {
+          stepText = text;
+        },
         ...(collection === undefined ? {} : { collection }),
         ...(claim ? { claim, baseTipsOf: claimedBaseTips(project, input.cwd) } : {}),
         ...(brief ? { brief: true } : {}),
@@ -2712,21 +2716,17 @@ const next: Command = {
     }
     if (!copying || typeof taken !== 'string') return answered;
     const { copy, said } = await withProjectWhile(input.cwd, async (project) => {
-      const step = () =>
-        itemNextText(project, getItem(project, taken), actor.name, undefined, {
-          ...(brief ? { brief: true as const } : {}),
-          ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
-        });
-      const before = step();
       const copy = await copyForItem(project, taken);
       // Where the copy was made, the step is written again: its Branch is Otea's now, and «make
-      // the branch and work only there» is already so.
+      // the branch and work only there» is already so. The rules it showed stay.
       if (!copy.made) return { copy, said: answered.text };
-      const after = step();
+      const after = itemNextText(project, getItem(project, taken), actor.name, undefined, {
+        ...(brief ? { brief: true as const } : {}),
+        ...(stepText.includes(`\n${RULES_HEADING}\n`) ? { keepRules: true as const } : {}),
+        ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
+      });
       const now =
-        before === undefined || after === undefined
-          ? answered.text
-          : answered.text.replace(before, () => after);
+        after === undefined ? answered.text : answered.text.replace(stepText, () => after);
       return { copy, said: copyMadeWords(now) };
     });
     const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
@@ -8079,10 +8079,10 @@ const rulesAdd: Command = {
         };
         if (replaces?.startsWith('g')) {
           const asked = askGeneralChange(project, machine, { ...rules, ref: replaces });
-          const data = { rule: asked.rule, message: asked.said.message.id, card: asked.card };
+          const data = { rule: asked.rule, message: asked.said?.message.id, card: asked.card };
           return {
             data,
-            text: `Added ${asked.rule.ref} to this project's rules. ${replaces} is the person's list for all projects and stays: ${asked.card === undefined ? 'they already settled those two' : `asked which holds in message ${asked.card}`}.`,
+            text: `${asked.said ? `Added ${asked.rule.ref} to` : `${asked.rule.ref} is already in`} this project's rules. ${replaces} is the person's list for all projects and stays: ${asked.card === undefined ? 'they already settled those two' : `asked which holds in message ${asked.card}`}.`,
           };
         }
         if (replaces !== undefined) {

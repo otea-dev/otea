@@ -55,7 +55,7 @@ export type RuleAct = {
   other: string | null;
 };
 
-function whereOf(row: RuleRow): RuleWhere {
+export function whereOf(row: Pick<RuleRow, 'where_kind' | 'where_values'>): RuleWhere {
   const values = JSON.parse(row.where_values) as string[];
   if (row.where_kind === 'boards') return { kind: 'boards', boards: values };
   if (row.where_kind === 'topics') return { kind: 'topics', topics: values };
@@ -161,6 +161,10 @@ export function insertRuleAct(db: DatabaseSync, act: Omit<RuleAct, 'id'>): numbe
     )
     .run(act);
   return Number(result.lastInsertRowid);
+}
+
+export function setRuleActOther(db: DatabaseSync, act: number, other: string): void {
+  db.prepare('UPDATE rule_acts SET other = ? WHERE id = ?').run(other, act);
 }
 
 export function selectRuleAct(db: DatabaseSync, id: number): RuleAct | undefined {
