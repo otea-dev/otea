@@ -107,6 +107,7 @@ export const guide = {
   'guide.rules.body':
     'Una regla sobre cómo te gusta trabajar queda guardada, y Otea se la da a cada agente cuando toca su tarea.',
   'guide.rules.tip': 'Están todas en Reglas, desde la configuración del proyecto.',
+  'guide.rules.tipPhone': 'Están todas en Reglas, en el menú del proyecto.',
   'guide.rules.points': 'tu regla',
   'guide.rules.ask': '¿Qué reglas me guardas y cómo las cambio?',
   'guide.rules.when': 'Aparece cuando se guarda o se propone la primera regla.',

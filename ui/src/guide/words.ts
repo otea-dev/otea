@@ -110,7 +110,7 @@ export function wordsOf(id: GuideId, place: Place): MomentWords {
       ? key(id, 'tipHere')
       : id === 'agents' && place.agents === 'board'
         ? key(id, 'tipBoard')
-        : id === 'language' && place.phone
+        : (id === 'language' || id === 'rules') && place.phone
           ? key(id, 'tipPhone')
           : key(id, 'tip');
   const points =

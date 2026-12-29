@@ -230,7 +230,13 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
       <div className="pfoot" data-i="">
         {/* The project's settings are on the computer: the phone leaves them out. */}
         {app.phone ? (
-          <span>{t('prj.deskOnly')}</span>
+          <>
+            {/* The rules are read on the phone, which has no other way to them. */}
+            <button type="button" onClick={() => away({ view: 'rules' })}>
+              {t('rules.title')}
+            </button>
+            <span>{t('prj.deskOnly')}</span>
+          </>
         ) : (
           <button type="button" onClick={() => away({ view: 'settings' })}>
             {t('shell.settingsOf', { project })}

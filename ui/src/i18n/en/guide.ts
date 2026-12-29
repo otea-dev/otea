@@ -108,6 +108,7 @@ export const guide = {
   'guide.rules.body':
     'A rule about how you like to work is kept, and Otea gives it to each agent when its task calls for it.',
   'guide.rules.tip': 'They are all in Rules, from the project’s settings.',
+  'guide.rules.tipPhone': 'They are all in Rules, in the project menu.',
   'guide.rules.points': 'your rule',
   'guide.rules.ask': 'What rules do you keep for me, and how do I change them?',
   'guide.rules.when': 'Appears when the first rule is saved or proposed.',
