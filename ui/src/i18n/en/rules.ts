@@ -65,6 +65,8 @@ export const rules = {
   'rules.refused.no_board':
     'Nothing was changed: there is no board of yours to put the change on. Make one first, or keep what the file says.',
   'rules.refused.changed': 'Nothing was changed: that rule changed since this was asked.',
+  'rules.refused.text_changed':
+    'Nothing was changed: one of the two texts changed since this was asked.',
   'rules.refused.item_made': 'That tap made a task: drop it on its board if you do not want it.',
   'rules.log': 'Log',
   'rules.log.sub': 'What you said on tasks',

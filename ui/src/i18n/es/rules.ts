@@ -65,6 +65,8 @@ export const rules = {
   'rules.refused.no_board':
     'No se cambió nada: no tienes un tablero donde poner el cambio. Crea uno o quédate con lo del archivo.',
   'rules.refused.changed': 'No se cambió nada: esa regla cambió desde que se preguntó.',
+  'rules.refused.text_changed':
+    'No se cambió nada: uno de los dos textos cambió desde que se preguntó.',
   'rules.refused.item_made': 'Ese toque creó una tarea: descártala en su tablero si no la quieres.',
   'rules.log': 'Bitácora',
   'rules.log.sub': 'Lo que comentaste en las tareas',

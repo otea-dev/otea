@@ -26,7 +26,7 @@ import { hearAgent } from './presence.ts';
 import { addPathToProject, openProject, type Project } from './project.ts';
 import { reviewView, snapshotNow, takeReview } from './review-due.ts';
 import { readRuleFiles } from './rule-files.ts';
-import { addRule, listRules, removeRule } from './rules.ts';
+import { addRule, listRules } from './rules.ts';
 import { answerReview } from './rules-review.ts';
 
 // The clash review: when the assistant is handed the rules and the project's rule files, and what a
@@ -428,7 +428,8 @@ describe('the review of the person’s rules for clashes', () => {
 
     const response = await tap(message, { option: 2 });
 
-    expect(await response.text()).toContain('changed');
+    // Not «that rule changed»: the page words this one as a text of the two.
+    expect(await response.text()).toContain('"why":"text_changed"');
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(texts()).toEqual(['Always write tests']);
   });

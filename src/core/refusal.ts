@@ -209,6 +209,8 @@ export type RefusalDetails =
         | 'general_boards'
         | 'no_board'
         | 'changed'
+        // One of the two texts of a clash, a rule or a line of a file.
+        | 'text_changed'
         | 'item_made';
     }
   // An option picked with a move refused: by an agent, off a review, with a send-back, on an item

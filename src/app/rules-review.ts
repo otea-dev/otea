@@ -337,7 +337,7 @@ export function answerClashTap(
     const changed = (what: string) =>
       new OteaError('invalid_transition', `Nothing was changed: ${what} since this was asked`, {
         kind: 'rule',
-        why: 'changed',
+        why: 'text_changed',
       });
     // Closed: what it named is gone, or the assistant took it back.
     if (!selectOpenClashes(project.db).some(({ message_id }) => message_id === question)) {
