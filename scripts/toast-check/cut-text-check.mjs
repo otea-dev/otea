@@ -134,7 +134,8 @@ const MEANT = [
   {
     // Only against the header: two message blocks over each other are still found.
     kinds: /^overlap$/,
-    with: /header\.head>div\.hb-title|section\.hb-main>div\.hb-top/,
+    // (the header holds the «Te toca» strip too: a path starting at div.hb-top is inside it).
+    with: /header\.head>div\.hb-title|section\.hb-main>div\.hb-top|(^|\()div\.hb-top>/,
     where: /^phone-talk@/,
     why: "the thread's messages scroll under the phone assistant's sticky header",
   },

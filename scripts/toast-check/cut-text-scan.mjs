@@ -558,7 +558,9 @@ export function scan({ names }) {
     if (!box || box === document.body || /auto|scroll/.test(css(box).overflowX)) continue;
     const o = box.getBoundingClientRect();
     const out = Math.max(r.right - o.right, o.left - r.left);
-    if (out > 1.5)
+    // A negative margin hangs a control out on purpose, to line its words up with the text around.
+    const hung = Math.max(-parseFloat(css(el).marginLeft), -parseFloat(css(el).marginRight), 0);
+    if (out > hung + 1.5)
       add(
         'control-out',
         { el, text: el.getAttribute('aria-label') || el.textContent.trim() },
