@@ -2473,8 +2473,8 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
-    if (path.endsWith('/api/rules'))
-      return json({ general: [], project: [], said: [], made: [] });
+    if (/\/api\/items\/[^/]+\/rules$/.test(path)) return json({ received: [] });
+    if (path.endsWith('/api/rules')) return json({ general: [], project: [], said: [], made: [] });
     if (path.endsWith('/api/agents/kitop-cambios'))
       return json({
         profiles: [
