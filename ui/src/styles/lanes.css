@@ -670,6 +670,15 @@
   display: flex;
   justify-content: flex-end;
 }
+/* A list where no row says how severe it is keeps no column for it: that room is the title's. */
+.view
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+  .row
+  > .lift
+  > .sev:empty {
+  width: 0;
+  margin-left: 0;
+}
 .fold {
   font: 400 11px / 1 var(--mono);
   color: var(--ink-3);
