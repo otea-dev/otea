@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { canPutAway } from '../../../../src/core/conversation.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
@@ -394,8 +394,9 @@ export function OffRow({
             <div className="m" data-leaf="">
               <span className="id">{entry.ref}</span>
               {tag}
-              <span className="bd">
-                <span className="bdc">{t('toca.off.worker')}</span>
+              <span className="mpt">
+                <span className="sep">·</span>
+                <span>{t('toca.off.worker')}</span>
               </span>
             </div>
           )}
@@ -433,15 +434,20 @@ export function OffRow({
             {assistant ? (entry.about ?? t('toca.off.assistant')) : entry.ref}
           </span>
           {tag}
-          <span className="bd">
-            {assistant ? null : (
-              <span className="bdc">{t(report ? 'toca.off.report' : 'toca.off.bandeja')}</span>
-            )}
-            {report ? <span className="bds">› {entry.title}</span> : null}
-            {assistant && aboutTitle !== undefined ? (
-              <span className="bds">› {aboutTitle}</span>
-            ) : null}
-          </span>
+          {/* What kind of row it is, a part with its dot as «Todos» says it of another project. */}
+          {assistant ? (
+            <span className="bd">
+              {aboutTitle !== undefined ? <span className="bds">› {aboutTitle}</span> : null}
+            </span>
+          ) : (
+            <span className="mpt">
+              <span className="sep">·</span>
+              <span>
+                {t(report ? 'toca.off.report' : 'toca.off.bandeja')}
+                {report ? ` › ${entry.title}` : ''}
+              </span>
+            </span>
+          )}
           {/* The assistant's question is one of the conversation's, not work left on the item: said
               on a part the phone shows too. */}
           {assistant ? (
@@ -549,7 +555,9 @@ export function TocaRow({
             {it.title}
           </span>
         </div>
-        <div className="m" data-leaf="">
+        {/* How wide the id is, in characters: what is left beside it is all «where it is» may take
+            (projects.css). */}
+        <div className="m" data-leaf="" style={{ '--idch': it.id.length } as CSSProperties}>
           <span className="id" data-s={`${sid}:id`}>
             {it.id}
           </span>
@@ -787,9 +795,11 @@ function UnverifiedRow({ entry, now }: { entry: PendingUnverified; now: number }
         </div>
         <div className="m" data-leaf="">
           <span className="id">{entry.ref}</span>
-          <span className="bd">
-            <span className="bdc">{t('toca.off.unverified')}</span>
-            <span className="bds">› {entry.title}</span>
+          <span className="mpt">
+            <span className="sep">·</span>
+            <span>
+              {t('toca.off.unverified')} › {entry.title}
+            </span>
           </span>
         </div>
       </div>
