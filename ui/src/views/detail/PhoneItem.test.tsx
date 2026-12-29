@@ -254,7 +254,9 @@ describe('reviewing an item on the phone', () => {
     setLanguage('es');
     const html = render();
     const line = html.slice(html.indexOf('class="rbar"'), html.indexOf('</fieldset>'));
-    expect(line.replace(/<[^>]+>/g, '')).toContain('Ronda 2 · actualComparar con la 1Anteriores');
+    // Each piece after a tag's end: what is read, with no tag.
+    const read = line.split('<').map((piece) => piece.slice(piece.indexOf('>') + 1));
+    expect(read.join('')).toContain('Ronda 2 · actualComparar con la 1Anteriores');
     expect(line).toContain('aria-label="Rondas anteriores"');
   });
 
