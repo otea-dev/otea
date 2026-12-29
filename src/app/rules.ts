@@ -44,7 +44,7 @@ import {
 import { assistantName, requireAssistant } from './assistant.ts';
 import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
 import { type Clock, systemClock } from './items.ts';
-import { liveBoards } from './next.ts';
+import { liveBoardOf, liveBoards } from './next.ts';
 import type { Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
 import { closeMootClashes } from './review-due.ts';
@@ -78,7 +78,13 @@ export function listRules(project: Project, machine: DatabaseSync) {
 }
 
 // The boards of this project a rule names, by their collection; a name no board has is refused.
-function whereFor(project: Project, list: RuleList, input: WhereInput): RuleWhere {
+// `kept`: the boards the rule already names, which it may go on naming once archived.
+function whereFor(
+  project: Project,
+  list: RuleList,
+  input: WhereInput,
+  kept: readonly string[] = [],
+): RuleWhere {
   const where = checkedWhere(list, input);
   if (where.kind !== 'boards') return where;
   const boards = liveBoards(project);
@@ -86,6 +92,7 @@ function whereFor(project: Project, list: RuleList, input: WhereInput): RuleWher
     kind: 'boards',
     boards: where.boards.map((named) => {
       const wanted = named.toLocaleLowerCase();
+      if (kept.includes(named)) return named;
       const found = boards.find(
         (board) =>
           board.collection.toLocaleLowerCase() === wanted ||
@@ -196,7 +203,11 @@ export function editRule(
   const { list, id } = parseRuleRef(ref);
   const db = dbOf(list, project, machine);
   const text = change.text === undefined ? undefined : checkedRuleText(change.text);
-  const where = change.where === undefined ? undefined : whereFor(project, list, change.where);
+  const before = selectRule(db, list, id)?.rule.where;
+  const where =
+    change.where === undefined
+      ? undefined
+      : whereFor(project, list, change.where, before?.kind === 'boards' ? before.boards : []);
   const written = joinTransaction(db, () => {
     const { rule, row } = liveRule(db, list, id);
     const next = text ?? rule.text;
@@ -851,6 +862,27 @@ export function hasRuleOrProposal(project: Project, machine: DatabaseSync): bool
   return general.length + own.length > 0 || selectRuleCards(project.db).length > 0;
 }
 
+// The boards a rule may name, and the archived ones a rule of this project already does.
+function boardsOf(
+  project: Project,
+  rules: readonly Rule[],
+): { collection: string; name: string; archived?: true }[] {
+  const live = liveBoards(project).map((board) => ({
+    collection: board.collection,
+    name: board.def.name,
+  }));
+  const named = new Set(
+    rules.flatMap(({ where }) => (where.kind === 'boards' ? where.boards : [])),
+  );
+  const archived = [...named]
+    .filter((collection) => !live.some((board) => board.collection === collection))
+    .flatMap((collection) => {
+      const board = liveBoardOf(project, collection);
+      return board ? [{ collection, name: board.def.name, archived: true as const }] : [];
+    });
+  return [...live, ...archived];
+}
+
 // What the page reads: both lists, the boards a rule may name, the review's number and what the
 // assistant said about a rule (by the message, so the thread can show its card or its Undo).
 export function rulesView(project: Project, machine: DatabaseSync) {
@@ -866,10 +898,7 @@ export function rulesView(project: Project, machine: DatabaseSync) {
     project: own.map(view),
     limit: MAX_RULES,
     batchAt: selectRuleSettings(project.db).batchAt,
-    boards: liveBoards(project).map((board) => ({
-      collection: board.collection,
-      name: board.def.name,
-    })),
+    boards: boardsOf(project, own),
     said: selectRuleCards(project.db).map((card) => ({
       message: card.message_id,
       kind: card.kind,

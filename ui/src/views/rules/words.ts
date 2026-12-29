@@ -1,4 +1,4 @@
-import { Refused, type RuleView } from '../../api.ts';
+import { Refused, type RulesView, type RuleView } from '../../api.ts';
 import { momentParts } from '../../format.ts';
 import { listOf, listOr, quoted, t } from '../../i18n/i18n.ts';
 
@@ -13,18 +13,17 @@ export function refusalWords(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function whereWords(
-  where: RuleView['where'],
-  boards: readonly { collection: string; name: string }[],
-): string {
+export function whereWords(where: RuleView['where'], boards: RulesView['boards']): string {
   if (where.kind === 'always') return t('rules.always');
   if (where.kind === 'topics') return t('rules.onTopics', { topics: listOr(where.topics) });
   // Its boards were deleted.
   if (where.boards.length === 0) return t('rules.noBoard');
-  const names = where.boards.map(
-    (collection) => boards.find((board) => board.collection === collection)?.name ?? collection,
-  );
-  return t('rules.onBoards', { count: names.length, boards: listOf(names.map(quoted)) });
+  const names = where.boards.map((collection) => {
+    const found = boards.find((board) => board.collection === collection);
+    const name = quoted(found?.name ?? collection);
+    return found?.archived ? t('rules.archivedBoard', { board: name }) : name;
+  });
+  return t('rules.onBoards', { count: names.length, boards: listOf(names) });
 }
 
 // The day of a moment, «29 dic», or «hoy».

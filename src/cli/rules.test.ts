@@ -3,7 +3,7 @@ import { archiveBoard, deleteBoardForever } from '../app/board-archive.ts';
 import { openMachine } from '../app/machine.ts';
 import { liveBoards } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
-import { addRule, listRules, removeRule } from '../app/rules.ts';
+import { addRule, editRule, listRules, removeRule, rulesView } from '../app/rules.ts';
 import { itemRules } from '../app/task-rules.ts';
 import {
   type Cli,
@@ -169,6 +169,34 @@ describe('the rules an agent reads', () => {
     const done = await cliAt(own.dir, { OTEA_AGENT: 'quill' })('rules');
     expect(done.out).toContain('p1  Solo de este');
     own.remove();
+  });
+
+  it('lets the words of a rule of an archived board be saved, and names the board as archived', async () => {
+    add('project', 'Capturas en claro', { boards: ['Cambios'] });
+    write((project, machine) => {
+      const board = liveBoards(project).find(({ collection }) => collection === 'Cambios');
+      archiveBoard(project, board?.id ?? '', { by: { kind: 'human', name: 'human' } });
+
+      editRule(project, machine, 'p1', {
+        text: 'Capturas en oscuro',
+        where: { boards: ['Cambios'] },
+      });
+
+      expect(rulesView(project, machine).boards).toContainEqual({
+        collection: 'Cambios',
+        name: 'Cambios',
+        archived: true,
+      });
+      expect(listRules(project, machine).project[0]).toMatchObject({ text: 'Capturas en oscuro' });
+      // A rule that never named it cannot start to.
+      expect(() =>
+        addRule(project, machine, {
+          list: 'project',
+          text: 'Otra',
+          where: { boards: ['Cambios'] },
+        }),
+      ).toThrow(/No published board/);
+    });
   });
 
   it('never hands a rule of a deleted board to a later board of the same name', async () => {

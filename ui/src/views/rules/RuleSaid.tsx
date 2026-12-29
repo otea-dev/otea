@@ -82,7 +82,11 @@ function saidWords(kind: string, now: SaidNow): string {
   if (now.state === 'removed') return t('rules.said.removed');
   const saved =
     kind === 'proposal'
-      ? t('list' in now && now.list === 'general' ? 'rules.said.savedGeneral' : 'rules.said.savedProject')
+      ? t(
+          'list' in now && now.list === 'general'
+            ? 'rules.said.savedGeneral'
+            : 'rules.said.savedProject',
+        )
       : '';
   const edited = now.state === 'edited' ? t('rules.said.edited') : '';
   return [saved, edited].filter(Boolean).join(' ');

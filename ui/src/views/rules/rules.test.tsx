@@ -143,6 +143,41 @@ describe('the page of rules', () => {
     expect(sent[1]).toEqual({ method: 'POST', path: '/api/rules/undo', body: { act: 7 } });
   });
 
+  it('shows an archived board of a rule as such, and lets it be taken out', async () => {
+    const old = rule({
+      ref: 'p1',
+      text: 'Con capturas.',
+      where: { kind: 'boards', boards: ['Viejo'] },
+    });
+    server({
+      '/api/rules': {
+        ...view,
+        general: [],
+        project: [old],
+        boards: [...view.boards, { collection: 'Viejo', name: 'Viejo', archived: true }],
+      },
+      '/api/rules/log': { comments: [] },
+    });
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <RulesPage />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(lines(page.root)[0]).toContain('archivado');
+
+    await press(page.root.querySelector('.rl-more') as HTMLElement);
+    await press(buttonNamed(document.body, 'Editar') as HTMLElement);
+
+    // The menu closes first, then acts.
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll('.rl-boards button')].map((chip) => chip.textContent),
+      ).toContain('Viejo (archivado)'),
+    );
+  });
+
   it('only reads on a paired phone', async () => {
     const { root } = await open({
       phone: true,

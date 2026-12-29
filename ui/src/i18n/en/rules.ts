@@ -16,6 +16,7 @@ export const rules = {
     'None yet. This is for what belongs to this project, for example: "Screen text is written in plain English". Your assistant adds what you say plainly and asks about what it only infers.',
   'rules.add': 'Add a rule',
   'rules.full': 'This list already has {limit} rules: delete or join some to add another.',
+  'rules.archivedBoard': '{board} (archived)',
   'rules.always': 'Always',
   'rules.onBoards': { one: 'On the {boards} board', other: 'On the boards {boards}' },
   'rules.onTopics': 'When it is about {topics}',

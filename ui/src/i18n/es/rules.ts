@@ -16,6 +16,7 @@ export const rules = {
     'Aún no hay ninguna. Aquí va lo propio de este proyecto, por ejemplo: “Los textos de las pantallas van en español neutro”. Tu asistente agrega lo que le dices con claridad y pregunta lo que solo deduce.',
   'rules.add': 'Agregar una regla',
   'rules.full': 'Esta lista ya tiene {limit} reglas: borra o junta alguna para agregar otra.',
+  'rules.archivedBoard': '{board} (archivado)',
   'rules.always': 'Siempre',
   'rules.onBoards': { one: 'En el tablero {boards}', other: 'En los tableros {boards}' },
   'rules.onTopics': 'Cuando se trata de {topics}',

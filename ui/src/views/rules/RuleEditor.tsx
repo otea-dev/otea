@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { MAX_RULE_CHARS } from '../../../../src/core/rules.ts';
-import type { RuleView, RuleWhereInput } from '../../api.ts';
+import type { RulesView, RuleView, RuleWhereInput } from '../../api.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, ChipButton } from '../../kit/Button.tsx';
 import { Seg } from '../../kit/Seg.tsx';
@@ -19,15 +19,20 @@ export function RuleEditor({
 }: {
   rule?: RuleView;
   withBoards: boolean;
-  boards: readonly { collection: string; name: string }[];
+  boards: RulesView['boards'];
   busy: boolean;
   onSave: (text: string, where: RuleWhereInput) => void;
   onCancel: () => void;
 }) {
   const where = rule?.where;
+  // An archived board is offered only to the rule that names it, to be taken out.
+  const offered = boards.filter(
+    ({ collection, archived }) =>
+      !archived || (where?.kind === 'boards' && where.boards.includes(collection)),
+  );
   const [text, setText] = useState(rule?.text ?? '');
   const [kind, setKind] = useState<Kind>(
-    where?.kind === 'boards' && boards.length === 0 ? 'always' : (where?.kind ?? 'always'),
+    where?.kind === 'boards' && offered.length === 0 ? 'always' : (where?.kind ?? 'always'),
   );
   const [chosen, setChosen] = useState<string[]>(where?.kind === 'boards' ? where.boards : []);
   const [topics, setTopics] = useState(where?.kind === 'topics' ? where.topics.join(', ') : '');
@@ -55,7 +60,7 @@ export function RuleEditor({
   };
   const options: { value: Kind; label: string }[] = [
     { value: 'always', label: t('rules.applies.always') },
-    ...(withBoards && boards.length > 0
+    ...(withBoards && offered.length > 0
       ? [{ value: 'boards' as const, label: t('rules.applies.boards') }]
       : []),
     { value: 'topics', label: t('rules.applies.topics') },
@@ -101,7 +106,7 @@ export function RuleEditor({
       </div>
       {kind === 'boards' ? (
         <fieldset className="rl-boards" aria-label={t('rules.boards.label')}>
-          {boards.map(({ collection, name }) => (
+          {offered.map(({ collection, name, archived }) => (
             <ChipButton
               key={collection}
               on={chosen.includes(collection)}
@@ -113,7 +118,7 @@ export function RuleEditor({
                 )
               }
             >
-              {name}
+              {archived ? t('rules.archivedBoard', { board: name }) : name}
             </ChipButton>
           ))}
         </fieldset>
