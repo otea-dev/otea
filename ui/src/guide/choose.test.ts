@@ -144,6 +144,17 @@ describe('which moment the guide tells', () => {
     expect(pick({ reviewHere: true }, guide(), { toldThisVisit: true })).toBe('review');
   });
 
+  it('tells the news of the line of the rounds once per visit to who had been told of a round', () => {
+    const told = guide({ seen: seen('round2') });
+    expect(pick({ roundsNews: true }, told)).toBe('rounds');
+    expect(pick({ roundsNews: true }, told, { toldThisVisit: true })).toBeUndefined();
+    expect(pick({ roundsNews: true }, guide({ seen: seen('round2', 'rounds') }))).toBeUndefined();
+    // The other moments of a new person's still follow in the same sitting.
+    expect(pick({ roundsNews: true, reviewHere: true }, told, { toldThisVisit: true })).toBe(
+      'review',
+    );
+  });
+
   it('the first of the list wins when two are in play', () => {
     expect(pick({ assistantHere: true, reviewHere: true, route: { view: 'hablar' } })).toBe('talk');
   });

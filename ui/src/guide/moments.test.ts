@@ -793,4 +793,14 @@ describe('the news of the line of the rounds', () => {
     expect(roundsNews(guideOf({ updated: true }), 2)).toBe(false);
     expect(roundsNews(guideOf({ updated: false }), 2)).toBe(false);
   });
+
+  // In this version telling them «Volvió lo que devolviste» writes the line's news as known, so a
+  // round2 told with no such record is one an earlier version told, before there was a line.
+  it('is for who was told of a returned item before the line, however they came to the guide', () => {
+    const told = guideOf({ updated: false, seen: [{ id: 'round2', how: 'told' }] as never });
+    const roundsNews = (round: number) =>
+      facts({ guide: told, ...open('T-1'), all: [item({ id: 'T-1', round })] }).roundsNews;
+    expect(roundsNews(2)).toBe(true);
+    expect(roundsNews(1)).toBe(false);
+  });
 });
