@@ -368,3 +368,66 @@ export function forgetRuleBoard(db: DatabaseSync, collection: string): void {
 export function lastGeneralAct(machine: DatabaseSync): number {
   return Number(machine.prepare('SELECT coalesce(max(id), 0) AS id FROM rule_acts').get()?.id ?? 0);
 }
+
+// The clash review's one row.
+export type ReviewRow = {
+  asked_at: string | null;
+  seen_print: string | null;
+  seen_at: string | null;
+  done_print: string | null;
+  done_at: string | null;
+  done_by: string | null;
+  offer_print: string | null;
+  offered_at: string | null;
+  taken_by: number | null;
+  offers: number;
+};
+
+export function selectReview(db: DatabaseSync): ReviewRow {
+  return db.prepare('SELECT * FROM rule_review WHERE id = 1').get() as ReviewRow;
+}
+
+export function updateReview(db: DatabaseSync, to: Partial<ReviewRow>): void {
+  const keys = Object.keys(to);
+  if (keys.length === 0) return;
+  db.prepare(
+    `UPDATE rule_review SET ${keys.map((key) => `${key} = :${key}`).join(', ')} WHERE id = 1`,
+  ).run(to as Record<string, string | number | null>);
+}
+
+export type ClashRow = {
+  message_id: number;
+  key: string;
+  sides: string;
+  outcome: string | null;
+  list: RuleList | null;
+  act_id: number | null;
+  item: string | null;
+};
+
+export function insertClash(db: DatabaseSync, clash: ClashRow): void {
+  db.prepare(
+    `INSERT INTO rule_clashes (message_id, key, sides, outcome, list, act_id, item)
+     VALUES (:message_id, :key, :sides, :outcome, :list, :act_id, :item)`,
+  ).run(clash);
+}
+
+export function selectClash(db: DatabaseSync, message: number): ClashRow | undefined {
+  return db.prepare('SELECT * FROM rule_clashes WHERE message_id = ?').get(message) as
+    | ClashRow
+    | undefined;
+}
+
+export function selectClashes(db: DatabaseSync): ClashRow[] {
+  return db.prepare('SELECT * FROM rule_clashes ORDER BY message_id').all() as ClashRow[];
+}
+
+export function updateClash(
+  db: DatabaseSync,
+  message: number,
+  to: Pick<ClashRow, 'outcome' | 'list' | 'act_id' | 'item'>,
+): void {
+  db.prepare(
+    'UPDATE rule_clashes SET outcome = :outcome, list = :list, act_id = :act_id, item = :item WHERE message_id = :message',
+  ).run({ ...to, message });
+}

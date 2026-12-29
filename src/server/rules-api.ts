@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { requireItem } from '../app/items.ts';
 import type { Project } from '../app/project.ts';
+import { askReview, reviewView } from '../app/review-due.ts';
 import {
   addRule,
   editRule,
@@ -55,47 +56,58 @@ export function rulesApi(project: Project, doors: RulesDoors): Hono<OteaEnv> {
     doors.changed(written.undo.list === 'general');
     return written;
   };
-  return new Hono<OteaEnv>()
-    .get('/rules', (c) => c.json(rulesView(project, machine)))
-    .get('/rules/log', (c) => c.json({ comments: commentsOf(project).reverse() }))
-    .get('/items/:id/rules', (c) => {
-      const item = requireItem(project.db, c.req.param('id'));
-      return c.json({ received: itemRules(project, item.id) });
-    })
-    .post('/rules', async (c) => {
-      assertConfigurable(c, auth);
-      const body = await bodyOf(c.req, New);
-      return c.json(done(addRule(project, machine, body)), 201);
-    })
-    .post('/rules/undo', async (c) => {
-      assertWritable(c, auth);
-      const body = await bodyOf(c.req, Undo);
-      // The list of all projects is the computer's alone.
-      if (undoNeedsDesk(project, body)) assertDesk(c, auth);
-      const rule = undoRuleAct(project, machine, body);
-      doors.changed(true);
-      return c.json({ rule });
-    })
-    .post('/rules/settings', async (c) => {
-      assertConfigurable(c, auth);
-      const { batchAt } = await bodyOf(c.req, Settings);
-      const kept = setRuleBatch(project, batchAt);
-      doors.changed(false);
-      return c.json({ batchAt: kept });
-    })
-    .post('/rules/:ref/move', (c) => {
-      assertConfigurable(c, auth);
-      const written = moveRule(project, machine, c.req.param('ref'));
-      doors.changed(true);
-      return c.json(written);
-    })
-    .put('/rules/:ref', async (c) => {
-      assertConfigurable(c, auth);
-      const body = await bodyOf(c.req, Change);
-      return c.json(done(editRule(project, machine, c.req.param('ref'), body)));
-    })
-    .delete('/rules/:ref', (c) => {
-      assertConfigurable(c, auth);
-      return c.json(done(removeRule(project, machine, c.req.param('ref'))));
-    });
+  return (
+    new Hono<OteaEnv>()
+      .get('/rules', (c) => c.json(rulesView(project, machine)))
+      .get('/rules/log', (c) => c.json({ comments: commentsOf(project).reverse() }))
+      .get('/items/:id/rules', (c) => {
+        const item = requireItem(project.db, c.req.param('id'));
+        return c.json({ received: itemRules(project, item.id) });
+      })
+      .post('/rules', async (c) => {
+        assertConfigurable(c, auth);
+        const body = await bodyOf(c.req, New);
+        return c.json(done(addRule(project, machine, body)), 201);
+      })
+      .post('/rules/undo', async (c) => {
+        assertWritable(c, auth);
+        const body = await bodyOf(c.req, Undo);
+        // The list of all projects is the computer's alone.
+        if (undoNeedsDesk(project, body)) assertDesk(c, auth);
+        const rule = undoRuleAct(project, machine, body);
+        doors.changed(true);
+        return c.json({ rule });
+      })
+      // The clash review: when it was last done and what it left open, and the button that asks for
+      // one (the phone's too: it changes nothing but what the assistant is asked).
+      .get('/rules/review', (c) => c.json(reviewView(project)))
+      .post('/rules/review', (c) => {
+        assertWritable(c, auth);
+        askReview(project);
+        doors.changed(false);
+        return c.json(reviewView(project));
+      })
+      .post('/rules/settings', async (c) => {
+        assertConfigurable(c, auth);
+        const { batchAt } = await bodyOf(c.req, Settings);
+        const kept = setRuleBatch(project, batchAt);
+        doors.changed(false);
+        return c.json({ batchAt: kept });
+      })
+      .post('/rules/:ref/move', (c) => {
+        assertConfigurable(c, auth);
+        const written = moveRule(project, machine, c.req.param('ref'));
+        doors.changed(true);
+        return c.json(written);
+      })
+      .put('/rules/:ref', async (c) => {
+        assertConfigurable(c, auth);
+        const body = await bodyOf(c.req, Change);
+        return c.json(done(editRule(project, machine, c.req.param('ref'), body)));
+      })
+      .delete('/rules/:ref', (c) => {
+        assertConfigurable(c, auth);
+        return c.json(done(removeRule(project, machine, c.req.param('ref'))));
+      })
+  );
 }

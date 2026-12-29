@@ -136,6 +136,7 @@ import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
 import { setReviewMark } from '../app/review-marks.ts';
 import { answerRuleTap, retractRuleTap } from '../app/rules.ts';
+import { answerClashTap, retractClashTap } from '../app/rules-review.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
 import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
@@ -1762,14 +1763,23 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
               machine,
               asked,
               given,
+              // A tap on a clash of the review removes or rewords what lost (app/rules-review.ts).
               () =>
-                answerAssistantTap(
+                answerClashTap(
                   project,
+                  machine,
                   asked,
                   given,
-                  undefined,
-                  HUMAN_IN_UI.actor.name,
-                  surfaceOf(c),
+                  (left) =>
+                    answerAssistantTap(
+                      project,
+                      asked,
+                      left,
+                      undefined,
+                      HUMAN_IN_UI.actor.name,
+                      surfaceOf(c),
+                    ),
+                  auth.canConfigure(c),
                 ),
               auth.canConfigure(c),
             );
@@ -1792,7 +1802,14 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             project,
             machine,
             asked,
-            () => retractAnswer(project, asked),
+            () =>
+              retractClashTap(
+                project,
+                machine,
+                asked,
+                () => retractAnswer(project, asked),
+                auth.canConfigure(c),
+              ),
             auth.canConfigure(c),
           );
           if (lastGeneralAct(machine) !== before) doors.changed();

@@ -494,7 +494,7 @@ export class AssistantHost {
     // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
     // a start it asked for is judged anew.
     if (wake.start) this.startAgain(wake.start);
-    else if (wake.kind !== 'older' && wake.kind !== 'rules' && this.wasCut(wake))
+    else if (!['older', 'rules', 'review'].includes(wake.kind) && this.wasCut(wake))
       this.resume = wake;
   }
 
@@ -571,6 +571,7 @@ export class AssistantHost {
     else if (
       wake.kind !== 'older' &&
       wake.kind !== 'rules' &&
+      wake.kind !== 'review' &&
       all.some((news) => this.ranNews.has(news))
     )
       this.resume = wake;

@@ -34,6 +34,7 @@ export const AGENT_COMMANDS = [
   'rules add',
   'rules propose',
   'rules settle',
+  'rules review',
   // What waits for the person, counted by Otea (the assistant reads it), and what an agent tells
   // the assistant to relay (a worker or a refiner).
   'pending',

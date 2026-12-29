@@ -249,7 +249,10 @@ describe('the rules of the person', () => {
 describe('a project database from before the rules', () => {
   it('is migrated with the number and a start point that leaves old comments out', () => {
     const db = openDatabase(':memory:');
-    migrate(db, MIGRATIONS.length - 1);
+    migrate(
+      db,
+      MIGRATIONS.findIndex((sql) => sql.includes('CREATE TABLE rules (')),
+    );
     db.exec(`INSERT INTO collections (name, prefix, next_seq) VALUES ('c', 'C', 2)`);
     db.exec(`INSERT INTO items (id, collection, seq, title, fields, state, created_at, updated_at,
       created_by_kind, created_by_name) VALUES ('C-1', 'c', 1, 't', '{}', 'open', 'x', 'x', 'agent', 'q')`);

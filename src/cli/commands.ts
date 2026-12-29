@@ -317,8 +317,10 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
+import { takeReview } from '../app/review-due.ts';
 import { addAssistantRule, listRules, proposeRule } from '../app/rules.ts';
 import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
+import { answerReview } from '../app/rules-review.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { shotAdvice } from '../app/shots.ts';
@@ -417,6 +419,7 @@ import {
   selectEvidence,
   selectHarnessRows,
   selectLeases,
+  selectListener,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -8128,6 +8131,45 @@ const rulesSettle: Command = {
   },
 };
 
+const rulesReview: Command = {
+  name: 'rules review',
+  summary:
+    'For the assistant: look over the person\'s rules and the project\'s rule files for clashes. With no option, the texts to look over; --none when nothing clashes; --clash "<side> || <side>" for each one (at most 3), a card the person taps. It changes no file',
+  args: [],
+  options: {
+    none: { flag: true },
+    clash: {
+      multiple: true,
+      placeholder: 'sides',
+      about: 'two texts that ask for opposite things: p1 || AGENTS.md: <words of one of its lines>',
+    },
+  },
+  execute: (input) => {
+    const clashes = input.options('clash');
+    const answers = input.flag('none') || clashes.length > 0;
+    if (input.flag('none') && clashes.length > 0)
+      throw new UsageError('rules review takes --none or --clash, not both');
+    return asBoundAssistant(input, 'reviews the rules (rules review)', (project) => {
+      if (!answers) {
+        const session = selectListener(project.db, input.actor.name)?.session;
+        const taken = takeReview(project, systemClock, session ?? undefined);
+        return { data: { text: taken.text, words: taken.words }, text: taken.text };
+      }
+      const done = answerReview(project, { agent: input.actor.name, clashes });
+      const said = [
+        ...done.cards.map((id) => `Asked in message ${id}.`),
+        ...(done.settled > 0
+          ? [`${done.settled} already settled by the person: not asked again.`]
+          : []),
+      ];
+      return {
+        data: done,
+        text: said.length === 0 ? 'Review done: nothing to ask.' : `Review done. ${said.join(' ')}`,
+      };
+    });
+  },
+};
+
 // What waits for the person, as Otea counts it from the records: for the assistant to say «what
 // waits for you today» and to notice what became theirs, instead of remembering.
 const pending: Command = {
@@ -8443,6 +8485,7 @@ const OWN_COMMANDS: readonly Command[] = [
   rulesAdd,
   rulesPropose,
   rulesSettle,
+  rulesReview,
   rulesCommand,
   pending,
   escalate,

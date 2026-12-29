@@ -65,6 +65,7 @@ const ASSISTANT_ACTS = new Set([
   'rules add',
   'rules propose',
   'rules settle',
+  'rules review',
   // The conversation is what only the assistant searches: from another session it is refused too.
   'search',
   'create',

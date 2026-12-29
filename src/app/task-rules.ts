@@ -12,7 +12,7 @@ import type { Env } from './project.ts';
 
 // The general list, read without ever making machine.db: a computer with none has no general rule,
 // and a file that cannot be read says nothing (as the style of diagrams).
-function generalRules(env: Env): Rule[] {
+export function generalRules(env: Env): Rule[] {
   try {
     if (!existsSync(join(machineDir(env), 'machine.db'))) return [];
     return withMachine(env, (machine) => selectRules(machine, 'general'));

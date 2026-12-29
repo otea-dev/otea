@@ -1406,6 +1406,34 @@ export const MIGRATIONS = [
   );
   INSERT INTO rule_settings (id, since) SELECT 1, coalesce(max(id), 0) FROM events;
   `,
+  // The review of clashes among the two lists and the project's rule files (app/review-due.ts): what
+  // the lists and files looked like (`print`) when last seen, offered and answered, and each clash
+  // the assistant reported, with how the person settled it.
+  `
+  CREATE TABLE rule_review (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    asked_at TEXT,
+    seen_print TEXT,
+    seen_at TEXT,
+    done_print TEXT,
+    done_at TEXT,
+    done_by TEXT,
+    offer_print TEXT,
+    offered_at TEXT,
+    taken_by INTEGER,
+    offers INTEGER NOT NULL DEFAULT 0
+  );
+  INSERT INTO rule_review (id) VALUES (1);
+  CREATE TABLE rule_clashes (
+    message_id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL,
+    sides TEXT NOT NULL,
+    outcome TEXT,
+    list TEXT,
+    act_id INTEGER,
+    item TEXT
+  );
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

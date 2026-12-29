@@ -236,7 +236,7 @@ export const RULES_OFFERS = 3;
 const CUT = 300;
 const BATCH_CHARS = 12_000;
 
-export type RulesBatch = { events: number[]; text: string };
+export type RulesBatch = { events: number[]; text: string; words: string[] };
 
 // The batch the assistant's wait returns, once: the new comments when there are as many as the
 // person's number, taken in one transaction so two waits never both get them. One not ended is
@@ -291,7 +291,8 @@ export function rulesBatch(
     }
     if (chosen.length === 0) return undefined;
     for (const { id } of chosen) markLogOffered(db, id, now(), takenBy ?? null);
-    return { events: chosen.map(({ id }) => id), text: batchText(lines, direct) };
+    const words = chosen.flatMap(({ title, text }) => [cutText(title, 60), cutText(text, CUT)]);
+    return { events: chosen.map(({ id }) => id), text: batchText(lines, direct), words };
   });
 }
 

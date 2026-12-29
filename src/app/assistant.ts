@@ -68,6 +68,8 @@ import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
 import { olderWake } from './older.ts';
 import { type AgentPresence, listAgents, processAlive, runningProcesses } from './presence.ts';
+import type { Project } from './project.ts';
+import { reviewWake, unmarkReview } from './review-due.ts';
 import { rulesBatch } from './rules-log.ts';
 import { type UnheardItem, wakeScan } from './wake-hearing.ts';
 
@@ -412,6 +414,9 @@ export type AssistantWake = {
   // The message of the person's brought back because it was read and has no answer (kind
   // person_message): it comes whole.
   owed?: number;
+  // Words in the text that are not Otea's (the person's comments, the rule files' lines): a reader
+  // that rewrites Otea's sentences (MCP) leaves them as they are.
+  words?: string[];
   // An unheard wake the assistant's own answer asked for (startWake): what was asked of its items.
   start?: AskedStarts;
   text: string;
@@ -797,6 +802,8 @@ type Marks = {
   older?: number[];
   // The comments of the log a batch offered (kind rules).
   comments?: number[];
+  // A clash review it offered (kind review).
+  review?: boolean;
   // The stretches of the items a start is for, which nothing marks until it ends.
   start?: string[];
 };
@@ -810,6 +817,7 @@ export function returnAssistantWake(db: DatabaseSync, wake: AssistantWake): void
   // The offer is not spent: a later look offers it anew.
   if (marks?.older) unmarkOffered(db, marks.older);
   if (marks?.comments) unmarkLogOffered(db, marks.comments);
+  if (marks?.review) unmarkReview(db);
 }
 
 // The news a wake carries, to know it again: the signals and stretches it was taken from, else what
@@ -1017,7 +1025,19 @@ function wakeOf(
   if (owed) return owed;
   const unheard = unheardWake(ctx, wait, now, processes);
   if (unheard && !passed(unheard)) return unheard;
-  return commentsWake(ctx, wait, now) ?? olderOf(ctx, wait, now);
+  return commentsWake(ctx, wait, now) ?? olderOf(ctx, wait, now) ?? clashWake(ctx, wait, now);
+}
+
+// Last of all: the lists or the rule files to look over for clashes (app/review-due.ts).
+function clashWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake | undefined {
+  if (wait.older !== true || !('root' in ctx)) return undefined;
+  const name = assistantName(ctx.db);
+  const session = name === undefined ? undefined : sessionOf(ctx.db, name, processAlive);
+  const due = reviewWake(ctx as Project, now, session, processAlive, wait.talk === 'direct');
+  if (due === undefined) return undefined;
+  const wake: AssistantWake = { kind: 'review', text: due.text, words: due.words };
+  marked.set(wake, { signals: [], stretches: [], review: true });
+  return wake;
 }
 
 // The person's new comments on tasks, once there are as many as their number, when nothing else
@@ -1028,7 +1048,7 @@ function commentsWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantW
   const session = name === undefined ? undefined : sessionOf(ctx.db, name, processAlive);
   const batch = rulesBatch(ctx, now, session, processAlive, wait.talk === 'direct');
   if (batch === undefined) return undefined;
-  const wake: AssistantWake = { kind: 'rules', text: batch.text };
+  const wake: AssistantWake = { kind: 'rules', text: batch.text, words: batch.words };
   marked.set(wake, { signals: [], stretches: [], comments: batch.events });
   return wake;
 }

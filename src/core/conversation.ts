@@ -75,7 +75,7 @@ export type MessageChoice = {
 // round is the one of that step.
 // `rule`: a rule the assistant proposes, which only the person's tap adds; `rule_added`: its line
 // saying it added one, which the page offers to undo (app/rules.ts).
-export type MessageAsks = 'diagram_style' | 'rule' | 'rule_added';
+export type MessageAsks = 'diagram_style' | 'rule' | 'rule_added' | 'rule_clash';
 
 export const ACTION_KINDS = ['send_back', 'drop', 'return'] as const;
 export type MessageAction = {

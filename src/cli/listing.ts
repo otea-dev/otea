@@ -251,7 +251,7 @@ export async function startsOf(
 // anything (session-guard.ts): their listing starts with the process, not when the guard asks.
 const ASSISTANT_ONLY = new Set(['say', 'conversation', 'advise', 'relay', 'sort-older']);
 // The rules it writes; reading them (`otea rules`) lists no process.
-const RULE_WRITES = new Set(['add', 'propose', 'settle']);
+const RULE_WRITES = new Set(['add', 'propose', 'settle', 'review']);
 
 // What a listing started early could not say, kept to be said only if a command takes the listing: one
 // that never needed it has nothing to warn of.

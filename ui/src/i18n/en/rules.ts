@@ -62,6 +62,10 @@ export const rules = {
   'rules.refused.gone': 'That rule is not there any more.',
   'rules.refused.general_boards':
     'A rule for some boards belongs to this project: change where it applies before moving it.',
+  'rules.refused.no_board':
+    'Nothing was changed: there is no board of yours to put the change on. Make one first, or keep what the file says.',
+  'rules.refused.changed': 'Nothing was changed: that rule changed since this was asked.',
+  'rules.refused.item_made': 'That tap made a task: drop it on its board if you do not want it.',
   'rules.log': 'Log',
   'rules.log.sub': 'What you said on tasks',
   'rules.log.empty':
