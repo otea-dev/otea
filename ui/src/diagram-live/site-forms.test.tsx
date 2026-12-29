@@ -3,8 +3,10 @@
 // stands in the same places in both.
 import { describe, expect, it } from 'vitest';
 import { pictureOf } from '../../../site/src/diagrams/playground/app/view.ts';
+import { iconSpot, type Moment } from '../../../site/src/diagrams/playground/export/scene.ts';
 import { writeShared } from '../../../site/src/diagrams/playground/format/diagram.ts';
 import { openText } from '../../../site/src/diagrams/playground/format/open.ts';
+import { onRoute } from '../../../site/src/diagrams/playground/play/on-route.ts';
 import { t } from '../../../site/src/diagrams/playground/seams/words.ts';
 import { readDiagramDoc } from '../../../src/core/diagram.ts';
 import { es } from '../i18n/es.ts';
@@ -84,6 +86,24 @@ describe.each([
   it('is still that form in the file it hands out', () => {
     expect(appPlaces(JSON.parse(writeShared(opened(file))))).toEqual(appPlaces(file));
   });
+});
+
+it('keeps the traveller off the date over a box of a timeline', () => {
+  const picture = pictureOf(
+    opened({
+      ...past,
+      routes: [{ name: 'r', icon: 'package', steps: [{ box: 'a' }, { box: 'b' }] }],
+    }),
+  );
+  const route = picture.doc.routes[0];
+  if (!route) throw new Error('no route');
+  const moment = { on: onRoute(picture, route), frame: { icon: { leg: 0, p: 0 } } };
+  const spot = iconSpot(picture, moment as Moment);
+  const box = picture.boxes.get('a');
+  if (!spot || !box) throw new Error('nowhere');
+  // The date stands in the middle over the box: about 40px wide, and the traveller 30.
+  expect(Math.abs(spot.x - (box.x + box.w / 2))).toBeGreaterThan(20 + 15);
+  expect(spot.x + 15).toBeLessThanOrEqual(box.x + box.w);
 });
 
 it('names a frame with the words the app names it with', () => {
