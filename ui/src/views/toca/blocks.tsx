@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { canPutAway } from '../../../../src/core/conversation.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
@@ -44,6 +44,7 @@ import { lookOf } from '../../lanes/looks.ts';
 import {
   assistantHereNow,
   assistantStarts,
+  type Starter,
   unheard,
   whoStarts,
   workingAgents,
@@ -322,6 +323,25 @@ export function notesMark(notes: NonNullable<Item['notes']>): string | null {
 type TocaApp = Pick<App, 'all' | 'now' | 'feed' | 'collectionOf' | 'route'> &
   Partial<Pick<App, 'agents' | 'assistant' | 'pending' | 'takeBack' | 'phone' | 'sync' | 'pcLost'>>;
 
+// What a board with no worker asks, the same here and on the page of all projects.
+export function WorkerAct({ starter }: { starter: Starter }) {
+  return (
+    <div className="a" data-leaf="">
+      {t(
+        assistantStarts(starter)
+          ? starter === 'full'
+            ? 'toca.act.workerFull'
+            : starter === 'asks'
+              ? 'toca.act.workerAsks'
+              : 'toca.act.workerAssistant'
+          : 'toca.act.worker',
+      )}
+      {/* Nothing is asked of the person where the assistant starts them. */}
+      {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
+    </div>
+  );
+}
+
 // A question that is no item (on a Bandeja note, or the assistant's own), as a row of «Preguntas para
 // ti»: what it is about, who asks, since when. It opens Hablar, where its buttons are.
 export function OffRow({
@@ -329,9 +349,12 @@ export function OffRow({
   now,
   aboutTitle,
   connect,
+  tag,
 }: {
   entry: PendingEntry;
   now: number;
+  // The project of the row, where one list holds several.
+  tag?: ReactNode;
   // The way to connect an agent, on the notice of the boards while it stands for the «No agent
   // connected» card.
   connect?: ReactNode;
@@ -343,12 +366,12 @@ export function OffRow({
   const assistant = entry.kind === 'assistant';
   const report = entry.kind === 'escalation';
   const worker = entry.kind === 'worker';
-  if (entry.kind === 'permission') return <PermissionRow entry={entry} now={now} />;
+  if (entry.kind === 'permission') return <PermissionRow entry={entry} now={now} tag={tag} />;
   if (entry.kind === 'proposal')
     return entry.ref.startsWith('checks:') ? (
-      <ChecksProposalRow entry={entry} now={now} />
+      <ChecksProposalRow entry={entry} now={now} tag={tag} />
     ) : (
-      <PaperworkProposalRow since={entry.since} now={now} />
+      <PaperworkProposalRow since={entry.since} now={now} tag={tag} />
     );
   // Who starts the workers: where the assistant does, the row asks for no paste and offers none
   // (the manual way is in the agents' menu).
@@ -370,8 +393,10 @@ export function OffRow({
           ) : (
             <div className="m" data-leaf="">
               <span className="id">{entry.ref}</span>
-              <span className="bd">
-                <span className="bdc">{t('toca.off.worker')}</span>
+              {tag}
+              <span className="mpt">
+                <span className="sep">·</span>
+                <span>{t('toca.off.worker')}</span>
               </span>
             </div>
           )}
@@ -383,19 +408,7 @@ export function OffRow({
             </div>
           ) : null}
         </div>
-        <div className="a" data-leaf="">
-          {t(
-            assistantStarts(starter)
-              ? starter === 'full'
-                ? 'toca.act.workerFull'
-                : starter === 'asks'
-                  ? 'toca.act.workerAsks'
-                  : 'toca.act.workerAssistant'
-              : 'toca.act.worker',
-          )}
-          {/* Nothing is asked of the person where the assistant starts them. */}
-          {assistantStarts(starter) ? null : <small>{t('toca.sub.yourTurn')}</small>}
-        </div>
+        <WorkerAct starter={starter} />
         <div className="age" data-leaf="">
           {waitedText(entry.since, now)}
         </div>
@@ -420,15 +433,21 @@ export function OffRow({
           <span className="id">
             {assistant ? (entry.about ?? t('toca.off.assistant')) : entry.ref}
           </span>
-          <span className="bd">
-            {assistant ? null : (
-              <span className="bdc">{t(report ? 'toca.off.report' : 'toca.off.bandeja')}</span>
-            )}
-            {report ? <span className="bds">› {entry.title}</span> : null}
-            {assistant && aboutTitle !== undefined ? (
-              <span className="bds">› {aboutTitle}</span>
-            ) : null}
-          </span>
+          {tag}
+          {/* What kind of row it is, a part with its dot as «Todos» says it of another project. */}
+          {assistant ? (
+            <span className="bd">
+              {aboutTitle !== undefined ? <span className="bds">› {aboutTitle}</span> : null}
+            </span>
+          ) : (
+            <span className="mpt">
+              <span className="sep">·</span>
+              <span>
+                {t(report ? 'toca.off.report' : 'toca.off.bandeja')}
+                {report ? ` › ${entry.title}` : ''}
+              </span>
+            </span>
+          )}
           {/* The assistant's question is one of the conversation's, not work left on the item: said
               on a part the phone shows too. */}
           {assistant ? (
@@ -475,13 +494,17 @@ export function OffRow({
   );
 }
 
-function TocaRow({
+export function TocaRow({
   it,
   sec,
   app,
   ctx,
   phone = false,
   card,
+  tag,
+  below,
+  sid = it.id,
+  away = false,
 }: {
   it: Item;
   sec: TocaSection;
@@ -490,6 +513,14 @@ function TocaRow({
   phone?: boolean;
   // The assistant's card on this item (send it back, drop it): its own decision, offered a second way.
   card?: PendingEntry['card'];
+  // The project of the row, where one list holds several.
+  tag?: ReactNode;
+  // What is answered in the row itself, under its line.
+  below?: ReactNode;
+  // Its name for the handoff: ids repeat across projects.
+  sid?: string;
+  // An item of another project: nothing this project's page knows of its id is said of it.
+  away?: boolean;
 }) {
   const when = whenText(it, app.now);
   const type = ctx.types(it);
@@ -514,21 +545,28 @@ function TocaRow({
         )
       : null;
   // The draft their assistant handed in on this Pedido, waiting to be read: the guide lights its row.
-  const draft = boardDraftKind(it.id) === 'new' && isAssistantDraft(it, app.assistant);
+  const draftKind = away ? undefined : boardDraftKind(it.id);
+  const draft = draftKind === 'new' && isAssistantDraft(it, app.assistant);
   return (
     <>
       <div className="main-c" data-guide={draft ? 'draft' : undefined}>
         <div className="t" data-leaf="" data-title="">
-          <span className="tt" data-s={`${it.id}:t`}>
+          <span className="tt" data-s={`${sid}:t`}>
             {it.title}
           </span>
         </div>
-        <div className="m" data-leaf="">
-          <span className="id" data-s={`${it.id}:id`}>
+        {/* How wide the id is, in characters: what is left beside it is all «where it is» may take
+            (projects.css). */}
+        <div className="m" data-leaf="" style={{ '--idch': it.id.length } as CSSProperties}>
+          <span className="id" data-s={`${sid}:id`}>
             {it.id}
           </span>
+          {tag}
           <span className="bd">
-            <span className="bdc">{it.collection}</span>
+            {/* A long name may be cut, down to a few letters; a short one never. */}
+            <span className="bdc" data-long={it.collection.length > 8 ? '' : undefined}>
+              {it.collection}
+            </span>
             <span className="bds">› {stateWord(type, it.state)}</span>
           </span>
           {/* What is asked, in the row: two questions on items of one name were told apart only by
@@ -590,11 +628,11 @@ function TocaRow({
               <span className="nt-mark">{mark}</span>
             </span>
           ) : null}
-          {phone && boardDraftKind(it.id) ? (
-            <span className="mpt" data-board-draft={boardDraftKind(it.id)}>
+          {phone && draftKind ? (
+            <span className="mpt" data-board-draft={draftKind}>
               <span className="sep">·</span>
-              <span className={boardDraftKind(it.id) === 'change' ? 'br-chip you' : 'br-chip'}>
-                {t(boardDraftKind(it.id) === 'change' ? 'br.kind.change' : 'br.kind.new')}
+              <span className={draftKind === 'change' ? 'br-chip you' : 'br-chip'}>
+                {t(draftKind === 'change' ? 'br.kind.change' : 'br.kind.new')}
               </span>
             </span>
           ) : null}
@@ -637,6 +675,7 @@ function TocaRow({
             </span>
           </div>
         ) : null}
+        {below}
       </div>
       <div className={sec === 'atasco' ? 'a warn' : 'a'} data-leaf="">
         {call.act}
@@ -759,9 +798,11 @@ function UnverifiedRow({ entry, now }: { entry: PendingUnverified; now: number }
         </div>
         <div className="m" data-leaf="">
           <span className="id">{entry.ref}</span>
-          <span className="bd">
-            <span className="bdc">{t('toca.off.unverified')}</span>
-            <span className="bds">› {entry.title}</span>
+          <span className="mpt">
+            <span className="sep">·</span>
+            <span>
+              {t('toca.off.unverified')} › {entry.title}
+            </span>
           </span>
         </div>
       </div>

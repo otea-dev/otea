@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useApp } from '../app/context.tsx';
 import { calledBy } from '../assistant/called.ts';
 import { visible } from '../board-studio/seen.ts';
@@ -15,7 +16,16 @@ const LINES = 8;
 // question for you): the command as data, whole, and the two answers. One too long for a list is
 // cut and has no answers here: a yes is only to what is whole before the eyes. A tap anywhere else
 // on the row opens the conversation, where it is answered.
-export function PermissionRow({ entry, now }: { entry: PendingEntry; now: number }) {
+export function PermissionRow({
+  entry,
+  now,
+  tag,
+}: {
+  entry: PendingEntry;
+  now: number;
+  // The project of the row, where one list holds several.
+  tag?: ReactNode;
+}) {
   const app = useApp();
   const { answer, send } = usePermissionAnswer(entry.ref);
   // Whoever may write answers it, on the server that holds the assistant and no other.
@@ -29,6 +39,7 @@ export function PermissionRow({ entry, now }: { entry: PendingEntry; now: number
           <span className="tt">{t('live.asks.mine')}</span>
         </div>
         <div className="m" data-leaf="">
+          {tag}
           <code className="pm-cmd" data-cut={whole ? undefined : ''}>
             {command}
           </code>

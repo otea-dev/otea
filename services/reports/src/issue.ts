@@ -3,20 +3,20 @@
 
 import type { Kind, Place, Platform, Report } from './report.ts';
 
-const KIND: Record<Kind, string> = {
+export const KIND: Record<Kind, string> = {
   bug: 'error',
   suggestion: 'sugerencia',
   question: 'duda',
   comment: 'comentario',
 };
 
-const PLACE: Record<Place, string> = {
+export const PLACE: Record<Place, string> = {
   app: 'escritorio',
   browser: 'navegador',
   phone: 'teléfono',
 };
 
-const PLATFORM: Record<Platform, string> = {
+export const PLATFORM: Record<Platform, string> = {
   windows: 'Windows',
   mac: 'Mac',
   linux: 'Linux',

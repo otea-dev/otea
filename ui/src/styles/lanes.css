@@ -738,6 +738,7 @@
 /* A wrapped line starts on a part's dot, so the meta reaches a dot and its gap (14 px) left of the
    words and clips that strip, as on the phone (phone.css). */
 .view.narrow .row .m,
+.all .row .m,
 .row .m:has(> .mpt[data-lines]),
 .row .m:has(> .ask-kind, > .ask-closed) {
   margin-left: -14px;
@@ -765,11 +766,13 @@
   clip-path: inset(-4px -4px -4px 36px);
 }
 .view.narrow .row .m > :first-child,
+.all .row .m > :first-child,
 .row .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) > :first-child,
 .row .m:has(> .mpt[data-lines]) > .mpt[data-lines] {
   margin-left: 14px;
 }
 .view.narrow .row .m .sep,
+.all .row .m .sep,
 .row .m:has(> .mpt[data-lines], > .ask-kind, > .ask-closed) .sep {
   width: 7px;
   flex: none;
@@ -777,6 +780,9 @@
 }
 .view.narrow .sec h2 {
   font-size: 18px;
+  /* Beside an open item a long title is wider than the list: it wraps, never cut at its edge. */
+  white-space: normal;
+  min-width: min-content;
 }
 .view.narrow .sec .gloss {
   display: none;

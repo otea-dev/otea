@@ -37,6 +37,8 @@ export function tabOn(route: Route): Tab | null {
     case 'atasco':
     case 'triage':
       return 'toca';
+    case 'projects':
+      return route.list ? null : 'toca';
     case 'hablar':
       return 'hablar';
     case 'board':

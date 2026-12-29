@@ -48,6 +48,8 @@ export type LaneBlock =
       action?: ReactNode;
       // The on-screen guide's name for this heading, when a moment lights it (ui/src/guide).
       guide?: string;
+      // A section inside a heading of its own (a project's sections): one level down.
+      sub?: boolean;
     }
   | { kind: 'empty'; key: string; content: ReactNode; big?: boolean }
   | { kind: 'other'; key: string; className: string; content: ReactNode };
@@ -163,11 +165,12 @@ function Block({
     );
   }
   if (b.kind === 'sec') {
+    const Heading = b.sub ? 'h3' : 'h2';
     return (
       <div className={`sec${g}`} data-k={b.key} style={ghostStyle}>
-        <h2 data-leaf="" data-guide={b.guide}>
+        <Heading data-leaf="" data-guide={b.guide}>
           {b.title}
-        </h2>
+        </Heading>
         <Count value={b.count} hold data-leaf="" />
         {b.gloss ? (
           <span className="gloss" data-leaf="" data-tip={b.glossTip}>

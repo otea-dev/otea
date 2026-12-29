@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { confirmSameProject, fetchRemoteAdded, setPaperwork } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { waitedText } from '../derive/when.ts';
@@ -17,9 +17,12 @@ import { Button, toast } from '../kit/index.ts';
 export function ChecksProposalRow({
   entry,
   now,
+  tag,
 }: {
   entry: { by?: string | undefined; text?: string | undefined; since: string | null };
   now: number;
+  // The project of the row, where one list holds several.
+  tag?: ReactNode;
 }) {
   return (
     <>
@@ -30,6 +33,7 @@ export function ChecksProposalRow({
           </span>
         </div>
         <div className="m" data-leaf="">
+          {tag}
           <span className="bd">
             <span className="bdc">{t('checks.proposal.kind')}</span>
           </span>
@@ -67,7 +71,15 @@ function useFronts(): number {
   return fronts;
 }
 
-export function PaperworkProposalRow({ since, now }: { since: string | null; now: number }) {
+export function PaperworkProposalRow({
+  since,
+  now,
+  tag,
+}: {
+  since: string | null;
+  now: number;
+  tag?: ReactNode;
+}) {
   const app = useApp();
   const [busy, setBusy] = useState(false);
   // A remote Otea was never told about is said here, where it is turned on, with its one tap.
@@ -114,6 +126,7 @@ export function PaperworkProposalRow({ since, now }: { since: string | null; now
           <span className="tt">{t('paperwork.proposal.title')}</span>
         </div>
         <div className="m pw-sub" data-leaf="">
+          {tag}
           <span className="bd">
             <span className="bdc">{t('paperwork.proposal.kind')}</span>
           </span>

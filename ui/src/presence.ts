@@ -35,11 +35,11 @@ export type Agent = {
   // MCP as the server tells it: missing (asked, never loaded by its harness), or unused (loaded,
   // and this agent works through the command line). Absent from an older server.
   mcp?: 'missing' | 'unused' | null;
-  // When it last ran an otea command (null if never; a listener's beat is none), and whether every
-  // process it was heard listening through has ended: Otea knows its session ended. Absent from an
-  // older server.
+  // When it last ran an otea command (null if never; a listener's beat is none), and whether Otea
+  // knows its session ended (`ended` of the server's presence; a killed wait alone is no end).
+  // Absent from an older server.
   actedAt?: string | null;
-  sessionEnded?: boolean;
+  ended?: boolean;
   // What it is doing now, as the server words it for every surface (src/core/agent-status.ts).
   // Absent from an older server.
   status?: AgentStatus;
@@ -157,7 +157,7 @@ export function parseAgents(body: unknown): Agent[] {
           ? { mcp: each.mcp === 'missing' || each.mcp === 'unused' ? each.mcp : null }
           : {}),
         ...('actedAt' in each ? { actedAt: textOr(each.actedAt) } : {}),
-        ...('sessionEnded' in each ? { sessionEnded: each.sessionEnded === true } : {}),
+        ...('ended' in each ? { ended: each.ended === true } : {}),
         ...('quietSince' in each ? { quietSince: textOr(each.quietSince) } : {}),
         // Dropped here, the desk could not tell the assistant from a worker (`workersOf`): the menu
         // and the pill counted it among the agents that take items, beside Hablar's own line.

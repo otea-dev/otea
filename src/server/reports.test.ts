@@ -213,6 +213,19 @@ describe('the invitation', () => {
     expect((await post('/send', { key })).body).toEqual({ outcome: 'not_invited' });
   });
 
+  // A code saved for another deployment of the service is one this one never heard of.
+  it('lets another code be saved once the service refuses the one kept', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 401, body: { error: 'code_refused' } };
+
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'revoked' });
+    expect(await state()).toEqual({ available: true, invited: false, revoked: true });
+    await invite();
+    expect(await state()).toMatchObject({ invited: true });
+    expect(await draft()).toMatchObject({ key, text: 'It broke' });
+  });
+
   // Invitation names are what tell two people apart on one computer.
   const inviteAs = (name: string) => {
     next = { status: 200, body: { active: true, name } };

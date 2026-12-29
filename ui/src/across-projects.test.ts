@@ -2,12 +2,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchPerformance } from './api.ts';
-import { AcrossAgents } from './components/ProjectsInbox.tsx';
 import { setLanguage } from './i18n/i18n.ts';
 import { agentsAcross } from './projects.ts';
 import type { ProjectAgent, ProjectOverview } from './types.ts';
+import { ProjectLine } from './views/all/ProjectsPage.tsx';
 
-// P6-F3: the agents of every project in «Todos los proyectos», and Rendimiento over all of them.
+// P6-F3: the agents of every project in «Proyectos», and Rendimiento over all of them.
 // The status of each agent is the server's; nothing here works one out.
 
 afterEach(() => {
@@ -41,7 +41,7 @@ const projects = [
   project('Beta', {
     agents: [agent('kiln', 'silent', 1), agent('quill', 'connected'), agent('ghost', 'away')],
   }),
-  project('Gamma', { unavailable: 'gone', agents: [agent('lost', 'working')] }),
+  project('Gamma', { unavailable: 'missing', agents: [agent('lost', 'working')] }),
   project('Delta'),
 ];
 
@@ -56,24 +56,20 @@ describe('the agents across projects', () => {
     ]);
   });
 
-  it('draws them with the server’s word for each, and the project as a link to its page', () => {
+  it('says on each project’s line who works there, with the server’s word for each', () => {
     setLanguage('es');
-    const html = renderToStaticMarkup(createElement(AcrossAgents, { projects }));
-    expect(html).toContain('Agentes');
-    expect(html).toContain('en todos los proyectos');
-    expect(html).toMatch(
-      /data-status="silent"[^>]*>.*sin novedades.*<a href="\/p\/beta-aaaaaa\/#\/">Beta/,
-    );
-    expect(html).toMatch(/data-status="working"[^>]*>.*trabajando.*<a href="#\/">Alfa/);
-    expect(html).toContain('con 2 ítems');
-    expect(html).toMatch(/data-status="away"[^>]*>.*ghost.*ausente/);
-    expect(html).not.toContain('lost');
-  });
-
-  it('draws nothing while no agent is connected anywhere', () => {
-    expect(
-      renderToStaticMarkup(createElement(AcrossAgents, { projects: [project('Delta')] })),
-    ).toBe('');
+    const line = (each: ProjectOverview | undefined) =>
+      renderToStaticMarkup(createElement(ProjectLine, { project: each as ProjectOverview }));
+    const beta = line(projects[1]);
+    expect(beta).toContain('<a href="/p/beta-aaaaaa/#/">Beta</a>');
+    expect(beta).toMatch(/data-status="silent"[^>]*>.*kiln.*sin novedades/);
+    expect(beta).toMatch(/data-status="away"[^>]*>.*ghost.*ausente/);
+    expect(line(projects[0])).toContain('con 2 ítems');
+    expect(line(projects[3])).toContain('Nadie trabaja aquí ahora.');
+    // One that cannot be read says so, and no agent of it.
+    const gone = line(projects[2]);
+    expect(gone).toContain('Gamma: no se pudieron leer sus ítems. No se encontraron sus datos.');
+    expect(gone).not.toContain('lost');
   });
 });
 

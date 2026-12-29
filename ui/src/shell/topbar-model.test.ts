@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentStatus } from '../../../src/core/agent-status.ts';
 import { agent as actor, ago, inMinutes, item, moved, NOW } from '../derive/fixtures.ts';
-import { setLanguage } from '../i18n/i18n.ts';
+import { setLanguage, t } from '../i18n/i18n.ts';
 import type { Agent } from '../presence.ts';
+import { unreadLine } from '../projects.ts';
 import type { ProjectAgent, ProjectOverview } from '../types.ts';
 import {
   agentCounts,
@@ -69,7 +70,7 @@ describe('the project menu’s rows', () => {
     expect(rows[0]).toMatchObject({
       id: 'hm',
       current: true,
-      line: '3 te esperan',
+      line: 'abierto ahora',
       waiting: 3,
       inert: false,
     });
@@ -86,7 +87,7 @@ describe('the project menu’s rows', () => {
     const { rows } = projectRows(here, [overview({ id: 'mirefall', waiting: waiting(2) })], 0);
     expect(rows.find((r) => r.id === 'mirefall')).toMatchObject({
       href: '/p/mirefall/#/',
-      line: '2 wait for you',
+      line: 'nobody working',
       where: '/repos/mirefall',
       waiting: 2,
       inert: false,
@@ -94,7 +95,7 @@ describe('the project menu’s rows', () => {
   });
 
   // P6-F7: every row says what is going on there, in the server's words for each agent.
-  it('says in each row what waits for you and how many agents work, in the server’s words', () => {
+  it('says in each row how many agents work, in the server’s words, its number apart', () => {
     setLanguage('es');
     const agent = (name: string, status: AgentStatus): ProjectAgent => ({
       name,
@@ -122,9 +123,10 @@ describe('the project menu’s rows', () => {
       ],
       0,
     );
-    expect(rows.find((r) => r.id === 'busy')?.line).toBe(
-      '2 te esperan · 2 trabajando · 1 sin noticias',
-    );
+    expect(rows.find((r) => r.id === 'busy')).toMatchObject({
+      line: '2 trabajando · 1 sin noticias',
+      waiting: 2,
+    });
     // An away agent (it left an item stuck) says «ausente», apart from «sin señal».
     const away = projectRows(
       here,
@@ -138,17 +140,22 @@ describe('the project menu’s rows', () => {
     ).rows.find((r) => r.id === 'gone');
     expect(away?.line).toBe('1 sin noticias · 1 ausente');
     // Listening is not at work: nothing to report; an older server that sends no agents is the same.
-    expect(rows.find((r) => r.id === 'calm')?.line).toBe('nada te espera');
-    expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te espera');
+    expect(rows.find((r) => r.id === 'calm')?.line).toBe('nada te toca');
+    expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te toca');
   });
 
-  it('keeps a project it cannot read inert, saying so', () => {
-    setLanguage('es');
-    const { rows } = projectRows(here, [overview({ id: 'quiet', unavailable: 'gone' })], 0);
-    expect(rows.find((r) => r.id === 'quiet')).toMatchObject({
-      inert: true,
-      line: 'no se puede leer ahora',
-    });
+  it('keeps a project it cannot read inert, saying why as «Todos» does', () => {
+    for (const unavailable of ['missing', 'newer', 'damaged', 'unreadable'] as const) {
+      const project = overview({
+        id: 'quiet',
+        unavailable,
+        paths: [{ path: '/old', missing: true }] as ProjectOverview['paths'],
+      });
+      const row = projectRows(here, [project], 0).rows.find((r) => r.id === 'quiet');
+      expect(row?.inert).toBe(true);
+      expect(unreadLine(project)).toContain(row?.line);
+      expect(row?.line).toBe(t(`projects.why.${unavailable}`));
+    }
   });
 
   // The path is in the row's own line, on the phone too: a tooltip is nothing there.
@@ -166,7 +173,7 @@ describe('the project menu’s rows', () => {
   });
 
   // P6-17: a folder on the computer means nothing on the phone, and a Windows path is noise there.
-  it('says on the phone what waits in each project, never its folder', () => {
+  it('says on the phone what goes on in each project, never its folder', () => {
     setLanguage('es');
     const { rows } = projectRows(
       here,
@@ -177,8 +184,8 @@ describe('the project menu’s rows', () => {
       0,
       true,
     );
-    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('2 te esperan');
-    expect(rows.find((r) => r.id === 'quiet')?.line).toBe('nada te espera');
+    expect(rows.find((r) => r.id === 'mirefall')?.line).toBe('nadie trabajando');
+    expect(rows.find((r) => r.id === 'quiet')?.line).toBe('nada te toca');
     expect(rows.map((r) => r.line).join(' ')).not.toContain('/repos/');
   });
 
@@ -211,7 +218,7 @@ describe('the Elsewhere line', () => {
       overview({ id: 'b', waiting: waiting(1) }),
       overview({ id: 'c' }),
     ]);
-    expect(line).toBe('3 más te esperan en 2 proyectos');
+    expect(line).toBe('3 más te tocan en 2 proyectos');
   });
 
   it('says nothing while nothing waits elsewhere', () => {

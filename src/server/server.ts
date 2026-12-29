@@ -162,7 +162,6 @@ import { undoMove } from '../app/undo.ts';
 import type { ComputerVoice } from '../app/voice-computer.ts';
 import { clearWaitingOn, setWaitingOn } from '../app/waiting-on.ts';
 import { waiveEvidence } from '../app/waive.ts';
-import { agentsFull } from '../app/wake-hearing.ts';
 import { localBehindOf } from '../cli/local-behind.ts';
 import { mergedOutside } from '../cli/merged-outside.ts';
 import { OTEA_VERSION } from '../cli/version.ts';
@@ -247,7 +246,15 @@ import {
 } from './pairing.ts';
 import { serveDiffJson, servePreview } from './preview.ts';
 import { projectReads } from './project-reads.ts';
-import { addPath, forgetPath, installGitHooks, projectOverviews, relinkPath } from './projects.ts';
+import {
+  addPath,
+  agentsLimitOf,
+  forgetPath,
+  installGitHooks,
+  type LinkOf,
+  projectOverviews,
+  relinkPath,
+} from './projects.ts';
 import { projectsApi, removalApi } from './projects-api.ts';
 import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } from './push.ts';
 import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
@@ -553,6 +560,8 @@ type Doors = {
   changed(): void;
   // A project was deleted: this server lets go of it (feed, notifier, database).
   release(id: string): void;
+  // How another project's assistant is connected, for the overview of every project.
+  linkOf: LinkOf;
   keys: VapidKeys;
   auth: Session;
   // The server's clock, and the streams to end once their browser is signed in no longer.
@@ -992,7 +1001,9 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       })
       .route('/', machineApi(doors, project))
       .get('/project', (c) => c.json(projectView(project)))
-      .get('/projects', (c) => c.json(projectOverviews(doors.source.list(), project.identity.id)))
+      .get('/projects', (c) =>
+        c.json(projectOverviews(doors.source.list(), project.identity.id, doors.linkOf)),
+      )
       .route('/', removalApi(project, doors))
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
       .route(
@@ -1151,12 +1162,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           assistant: assistantView(project.db) ?? null,
           // How it is connected (core/assistant-link.ts), and the agents it may start.
           link: live.assistant.view(),
-          agents: {
-            mode: assistantAgents(project),
-            max: assistantAgentsMax(project) ?? null,
-            // The wake's own judgement: the desk says «waits for a free place» and counts nothing.
-            ...(agentsFull(project, () => new Date().toISOString()) ? { full: true as const } : {}),
-          },
+          agents: agentsLimitOf(project),
           firstOpen: firstOpen(project),
           ownBoards: hasOwnBoards(project),
           // What decides whether the desk may tell the person there is a phone (app/phone-offer.ts).
@@ -2319,6 +2325,7 @@ export function createServer(
       }
     },
     release: (id) => releaseHost(id),
+    linkOf: (id) => hosts.get(id)?.assistant.view(),
     keys,
     auth,
     now,

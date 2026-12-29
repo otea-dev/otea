@@ -404,13 +404,13 @@ describe('the item sheet', () => {
 
     it('says its session ended and when the item goes back to the queue', () => {
       setLanguage('es');
-      const html = render(held, withHolder({ sessionEnded: true }));
+      const html = render(held, withHolder({ sessionEnded: true, ended: true }));
       expect(html).toContain(
         'La sesión de <b>claude-haiku</b> terminó; vuelve a la cola cuando se acabe su tiempo.',
       );
       expect(html).not.toContain('lo está haciendo');
       setLanguage('en');
-      expect(render(held, withHolder({ sessionEnded: true }))).toContain(
+      expect(render(held, withHolder({ sessionEnded: true, ended: true }))).toContain(
         '<b>claude-haiku</b>’s session ended; it goes back to the queue when its lease runs out.',
       );
     });
@@ -418,11 +418,19 @@ describe('the item sheet', () => {
     // A command-line agent on a long step with no otea call is not told apart from an ended one.
     it('says how long it has been quiet when Otea cannot tell its session ended', () => {
       setLanguage('es');
-      const html = render(held, withHolder({ sessionEnded: false }));
+      const html = render(held, withHolder({ sessionEnded: false, ended: false }));
       expect(html).toContain(
         '<b>claude-haiku</b> no da señales desde hace 4 min; vuelve a la cola cuando se acabe su tiempo.',
       );
       expect(html).not.toContain('lo está haciendo');
+    });
+
+    // A killed wait leaves an agent that hears nothing while its harness lives.
+    it('never says the session ended of a holder that only stopped listening', () => {
+      setLanguage('es');
+      const html = render(held, withHolder({ sessionEnded: true, ended: false }));
+      expect(html).not.toContain('terminó');
+      expect(html).toContain('<b>claude-haiku</b> no da señales desde hace 4 min');
     });
 
     it('says it is on it while it is connected', () => {

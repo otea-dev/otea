@@ -100,7 +100,7 @@ const lastHeard = (agent: AgentPresence) => latest(agent.lastSeen, agent.actedAt
 function assistantGone(agent: AgentPresence | undefined, nowMs: number): boolean {
   if (!agent) return true;
   if (agent.live) return false;
-  if (agent.sessionEnded) return true;
+  if (agent.ended) return true;
   return nowMs - Date.parse(lastHeard(agent)) >= ASSISTANT_HELD_MS;
 }
 

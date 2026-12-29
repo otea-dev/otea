@@ -41,6 +41,8 @@ export function navOn(route: Route): string | null {
       return 'hablar';
     case 'computer':
       return 'computer';
+    case 'projects':
+      return route.list ? null : 'toca';
     default:
       return null;
   }
@@ -71,11 +73,13 @@ type RowProps = {
   icon: ReactNode;
   label: string;
   pair?: ReactNode;
+  // What the mark on the icon means, read after the label.
+  more?: string | undefined;
   className?: string;
   onPress: () => void;
 };
 
-function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps) {
+function Row({ i, on = false, icon, label, pair, more, className, onPress }: RowProps) {
   return (
     <button
       type="button"
@@ -86,13 +90,15 @@ function Row({ i, on = false, icon, label, pair, className, onPress }: RowProps)
     >
       <span className="ic">{icon}</span>
       <span className="lb">{label}</span>
+      {more ? <span className="visually-hidden">{more}</span> : null}
       {pair === undefined ? null : <span className="pair">{pair}</span>}
     </button>
   );
 }
 
 export function NavBody(props: NavBodyProps) {
-  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota, computer, report } = props;
+  const { route, toca, assistant, boards, onGo, onPrefs, onNew, quota } = props;
+  const { computer, report } = props;
   const on = navOn(route);
   let i = 0;
   return (

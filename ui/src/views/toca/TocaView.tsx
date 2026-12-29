@@ -47,6 +47,7 @@ import {
 import { useReportNote } from '../../report/news.tsx';
 import { hablarHash } from '../../selection.ts';
 import type { Item } from '../../types.ts';
+import { ScopeSwitch } from '../all/ScopeSwitch.tsx';
 import { dayLine, tocaBlocks, universeOf } from './blocks.tsx';
 import { atascoDek, tocaDek } from './dek.ts';
 import { takeSectionRequest } from './focus-section.ts';
@@ -322,6 +323,7 @@ export function TocaView({ atasco = false }: { atasco?: boolean }) {
               {dek}
             </Swap>
           </div>
+          {atasco ? null : <ScopeSwitch scope="here" />}
           {recap ? <Recap today={today} phone={app.phone} /> : null}
           {/* On the phone the notices stand in the header, never over the rows. */}
           {app.phone ? stack : null}

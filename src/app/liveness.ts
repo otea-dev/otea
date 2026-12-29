@@ -19,10 +19,11 @@ export function livenessSignature(
   agents: readonly AgentPresence[] = listAgents(db, now, processes),
 ): string {
   const states = agents
-    .map(({ name, status, sessionEnded, quietSince }) => [
+    .map(({ name, status, sessionEnded, ended, quietSince }) => [
       name,
       status,
       sessionEnded,
+      ended,
       quietSince !== null,
     ])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));

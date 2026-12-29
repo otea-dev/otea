@@ -17,7 +17,6 @@ import { ModelPerformance } from './components/ModelPerformance.tsx';
 import { CatalogOverview, ModuleIndex, ModulePanel } from './components/ModuleCatalog.tsx';
 import { StoredMarkHost } from './components/mark/StoredMarkHost.tsx';
 import { ProjectSettings } from './components/ProjectSettings.tsx';
-import { ProjectsInbox } from './components/ProjectsInbox.tsx';
 import { SignedOutGate } from './components/SignedOut.tsx';
 import { Triage } from './components/Triage.tsx';
 import { ComputerPage } from './computer/ComputerPage.tsx';
@@ -51,6 +50,9 @@ import { Rail } from './shell/Rail.tsx';
 import { SkipLinks } from './shell/SkipLinks.tsx';
 import { Topbar } from './shell/Topbar.tsx';
 import { UpdateHost } from './update/UpdateHost.tsx';
+import { AllTocaView } from './views/all/AllTocaView.tsx';
+import { ProjectsPage } from './views/all/ProjectsPage.tsx';
+import { useWayBack, WayBackBar } from './views/all/WayBackBar.tsx';
 import { BoardView } from './views/board/BoardView.tsx';
 import { DetailHost } from './views/detail/DetailHost.tsx';
 import { HablarView } from './views/hablar/HablarView.tsx';
@@ -67,6 +69,7 @@ export function viewKeyOf(route: Route): string {
   if (route.view === 'board') return `board:${route.board}`;
   if (route.view === 'lan') return route.over ?? 'toca';
   if (route.view === 'studio' && route.page.kind === 'board') return `studio:${route.page.board}`;
+  if (route.view === 'projects' && route.list) return 'projects:list';
   return route.view;
 }
 
@@ -119,7 +122,7 @@ function View({ route }: { route: Route }): ReactNode {
     case 'triage':
       return app.session.canWrite ? <Triage /> : <TocaView />;
     case 'projects':
-      return <ProjectsInbox />;
+      return route.list ? <ProjectsPage /> : <AllTocaView />;
     case 'settings':
       return settings();
     case 'performance':
@@ -170,6 +173,7 @@ export function Shell() {
   // A project nobody has set up opens on the assistant view, desk and phone alike.
   useFirstOpenLanding(app.firstOpen);
   const route = app.route;
+  const way = useWayBack(app.project?.id, route, app.projects);
   return (
     <>
       <SkipLinks />
@@ -178,6 +182,7 @@ export function Shell() {
         className="app"
         data-folded={ws.folded ? '' : undefined}
         data-offline={app.sync.offline ? '' : undefined}
+        data-back={way.back ? '' : undefined}
       >
         <Topbar />
         <OfflineBar
@@ -188,6 +193,7 @@ export function Shell() {
           queues={app.canCapture}
           onRetry={app.retry}
         />
+        {way.back ? <WayBackBar back={way.back} close={way.close} /> : null}
         <Rail />
         {app.phone ? null : (
           <Resizer
