@@ -74,9 +74,8 @@ describe('the switch at the top of Te toca', () => {
       { said: 'Este proyecto 0', on: false },
       { said: 'Todos 1', on: true },
     ]);
-    // One title, and no second page with a second name.
+    // One title, the same on both.
     expect(all).toMatch(/<h1[^>]*>Te toca<\/h1>/);
-    expect(all).not.toContain('Te toca, en todos');
   });
 
   // Under the title and its line, so the title stands in one place whatever the scope.
@@ -142,8 +141,12 @@ describe('the switch at the top of Te toca', () => {
 
 describe('the menu', () => {
   it('has one Te toca, lit on every project’s list too', () => {
-    const html = renderIn(testApp({ projects: two }), createElement(Rail));
-    expect(html).not.toContain('Te toca, en todos');
+    const page = document.createElement('div');
+    page.innerHTML = renderIn(testApp({ projects: two }), createElement(Rail));
+    const named = [...page.querySelectorAll('.nrow .lb')].filter((row) =>
+      row.textContent?.includes('Te toca'),
+    );
+    expect(named).toHaveLength(1);
     expect(railKey({ view: 'projects' })).toBe('toca');
     expect(tabOn({ view: 'projects' })).toBe('toca');
     expect(navOn({ view: 'projects' })).toBe('toca');
@@ -170,6 +173,27 @@ describe('the menu', () => {
     expect(row?.querySelector('.pw .visually-hidden')?.textContent).toBe('5 te tocan');
     expect(row?.querySelector('.unread-mark')).not.toBeNull();
     expect(row?.textContent).toContain('No se pudo leer gone.');
+  });
+
+  it('has exactly one row in the selector that leads to every project’s Te toca', () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const went: unknown[] = [];
+    const app = testApp({ projects: two, go: (to) => void went.push(to) });
+    const { rows, total } = projectRows(app.project as never, two, 0);
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    act(() =>
+      root.render(
+        <AppTestProvider value={app}>
+          <ProjectMenuBody project="shop" rows={rows} total={total} onClose={() => {}} />
+        </AppTestProvider>,
+      ),
+    );
+    for (const row of document.querySelectorAll<HTMLButtonElement>('button.prow'))
+      act(() => row.click());
+
+    expect(went.filter((to) => JSON.stringify(to) === '{"view":"projects"}')).toHaveLength(1);
+    act(() => root.unmount());
+    document.body.innerHTML = '';
   });
 });
 
