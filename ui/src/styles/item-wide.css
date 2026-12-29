@@ -1,0 +1,95 @@
+/* TEMPORARY, for the owner's choice between two looks of the item page on wide screens. Nothing here
+   applies without the switch on <html>: data-wide="a" (a centred reading column) or "b" (the same,
+   and two columns in Ampliar). The losing look and the switch go away once chosen. Under 1300 px of
+   window, and on the phone, nothing changes. */
+@media (min-width: 1300px) {
+  /* A: one column in the middle of the pane, the bar and the decision bar on its edges. --edge is the
+     column's distance from the pane's sides: at least the page's 40 px and the assistant's 26. */
+  :root[data-wide] .sheet-in:has(> .d-grid.iv2) {
+    --wcol: 1100px;
+    --edge-l: max(66px, (100cqw - var(--wcol)) / 2);
+    --edge-r: var(--edge-l);
+  }
+  :root[data-wide] .sheet-in > .d-grid.iv2 {
+    --read: 740px;
+    width: 100%;
+    max-width: calc(var(--wcol) + 52px);
+    margin-inline: auto;
+    padding-inline: 26px;
+  }
+  :root[data-wide] .sheet-in > .sheet-bar:has(~ .d-grid.iv2) {
+    max-width: none;
+    padding-left: var(--edge-l);
+    padding-right: var(--edge-r);
+  }
+  :root[data-wide] .sheet-in > .d-grid.iv2 ~ .d-decide .iv2-bar-in {
+    max-width: none;
+    padding-left: var(--edge-l);
+    padding-right: var(--edge-r);
+  }
+
+  /* the decision bar's line of what was seen ends where the column does */
+  :root[data-wide] .sheet-in > .d-grid.iv2 ~ .d-decide :is(.iv2-b-segs, .iv2-b-bar) {
+    inset-inline: var(--edge-l) var(--edge-r);
+  }
+
+  /* B: in Ampliar, from a 1240 px pane, what is read in the middle and the rest beside it. The main
+     column is centred while the side one fits at its right, else both move left just enough. */
+  @container detail (min-width: 1240px) {
+    :root[data-wide="b"] .sheet.full .sheet-in:has(> .d-grid.iv2) {
+      --main: 880px;
+      --side: 340px;
+      --gap: 56px;
+      --all: calc(var(--main) + var(--gap) + var(--side));
+      --off: clamp(0px, (100cqw - var(--main)) / 2 - 40px, 100cqw - 80px - var(--all));
+      --edge-l: calc(40px + var(--off));
+      --edge-r: calc(100cqw - 40px - var(--off) - var(--all));
+    }
+    :root[data-wide="b"] .sheet.full .sheet-in > .d-grid.iv2 {
+      display: grid;
+      grid-template-columns: var(--main) var(--side);
+      grid-template-areas: none;
+      /* the last row takes what a taller side column needs, so the main one's gaps never stretch */
+      grid-template-rows: repeat(20, max-content) 1fr;
+      column-gap: var(--gap);
+      align-content: start;
+      width: var(--all);
+      max-width: none;
+      margin-inline: var(--off) 0;
+      padding-inline: 0;
+    }
+    :root[data-wide="b"] .sheet.full .d-grid.iv2 > * {
+      grid-column: 1;
+      min-width: 0;
+    }
+    /* the head's parts take their own rows, so the side column starts beside the title */
+    :root[data-wide="b"] .sheet.full .d-grid.iv2 > .iv2-head {
+      display: contents;
+    }
+    :root[data-wide="b"] .sheet.full .iv2-head > * {
+      grid-column: 1;
+      min-width: 0;
+    }
+    /* the state, at the head of the side column (the same place in the keyboard's order) */
+    :root[data-wide="b"] .sheet.full .iv2-head > div:has(> .standfirst) {
+      grid-column: 2;
+      grid-row: 1;
+      align-self: start;
+    }
+    :root[data-wide="b"] .sheet.full .iv2-head .standfirst {
+      margin-top: 6px;
+    }
+    :root[data-wide="b"] .sheet.full .d-grid.iv2 > .iv2-more {
+      grid-column: 2;
+      grid-row: 2 / -1;
+      align-self: start;
+      margin-top: 18px;
+      position: sticky;
+      top: 64px;
+    }
+    /* With a fold open it can be taller than the window: it then scrolls with the page. */
+    :root[data-wide="b"] .sheet.full .d-grid.iv2 > .iv2-more:has(details[open]) {
+      position: static;
+    }
+  }
+}

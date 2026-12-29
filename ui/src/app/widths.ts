@@ -62,8 +62,24 @@ export function splitOf(
 ): { listw: number; overlay: boolean } {
   if (kind === 'page') return pageSplit(room, stored);
   if (room - 9 - 440 < LIST_READABLE) return overlaid(room);
+  if (!stored && kind !== 'table' && wideLook())
+    return {
+      listw: Math.round(clamp(room - 9 - PANEL_USE, LIST_READABLE, LIST_COMFORT)),
+      overlay: false,
+    };
   return { listw: listWidth(room, kind, stored), overlay: false };
 }
+
+// TEMPORARY, with styles/item-wide.css (the owner's choice between two looks): while the switch is on,
+// in a window from 1300 px, the panel takes what the item's page uses today (its 1012 px column, its
+// 80 of padding and the scroll bar) and the list gets the rest, up to a comfortable width; what the
+// panel has over that is shared at both sides of the column. A width the person dragged is kept.
+const PANEL_USE = 1110;
+const LIST_COMFORT = 520;
+const wideLook = (): boolean =>
+  typeof document !== 'undefined' &&
+  document.documentElement.dataset.wide !== undefined &&
+  window.innerWidth >= 1300;
 
 // The views whose rows open an item beside them; every other view is a page.
 const LISTS: ReadonlySet<Route['view']> = new Set([
