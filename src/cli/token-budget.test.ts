@@ -200,7 +200,10 @@ const BUDGETS: Readonly<Record<string, Sizes>> = {
   // each and the look at a file: the next step's text names it, so it has the room of no other tool
   // (measured at 9140). Raised to 9175 for heartbeat's and release's --note, the holder's progress
   // note (what was tried, what is left) for whoever takes the item over (measured at 9173).
-  tools: { mcp: 9175 },
+  // Raised to 10060 for the person's rules: rules, which every agent reads, and the assistant's four
+  // (add, propose, settle, review), about 175 each, nearly all the schema's own shape: their words
+  // are a line and the wait that asks for them says the rest (measured at 10055).
+  tools: { mcp: 10060 },
   // Otea's agent guide, the server's instructions: in every MCP agent's context from the start, so
   // it buys only what agents keep getting wrong. Measured at 203. Raised to 270 for the line on
   // declaring the profile every agent and subagent must keep current (measured at 246). Raised to
