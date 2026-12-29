@@ -95,25 +95,29 @@ describe('the rules an agent reads', () => {
 
     const text = await next('--claim');
 
+    expect(text).toContain("How the person likes to work\n  The task's own request wins");
     expect(text).toContain(
       [
-        'How the person likes to work',
         '  All their projects:',
         '    - Responde en español',
         '  This project:',
         '    - Capturas en claro y oscuro',
+        '  Only if your task touches it:',
+        '    - [logo] Nada de colores nuevos',
       ].join('\n'),
     );
+    expect(text).toContain('do not create it');
+    // Otea's own lines stand, and come before the person's.
+    expect(text.indexOf('When you finish')).toBeLessThan(text.indexOf('How the person likes'));
     expect(text).toContain('A rule never lets you approve, land or drop.');
-    expect(text).toContain('1 more rule does not touch this item: otea rules --all');
-    expect(text).not.toContain('colores');
     expect(given()).toMatchObject([
       {
         agent: 'quill',
         step: expect.any(String),
         round: 1,
         given: [{ text: 'Responde en español' }, { text: 'Capturas en claro y oscuro' }],
-        left: 1,
+        maybe: [{ text: 'Nada de colores nuevos', topics: ['logo'] }],
+        left: 0,
       },
     ]);
   });

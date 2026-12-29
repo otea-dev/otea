@@ -238,6 +238,16 @@ describe('the assistant text onboards a project with no boards of its own', () =
   // needed at one moment only moved to that moment (0.38: the ordinary text is under 12,900, half of
   // what it was), with no slack to grow back into. Raise one only on purpose, and say why in the
   // commit.
+  // One truth: what they want done "from now on" is a rule, never a permission that is refused.
+  it.each([
+    ['en', /standing permission \("from now on"\)/, /"from now on" too.*--replaces.*--board/],
+    ['es', /permiso permanente \(«desde ahora»\)/, /«de ahora en más».*--replaces.*--board/],
+  ] as const)('says one thing of a lasting preference (%s)', (lang, old, says) => {
+    const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
+    expect(text).not.toMatch(old);
+    expect(text).toMatch(says);
+  });
+
   it('does not grow: the assistant text is no longer than it is', () => {
     // Raised once by about 100 to 250 characters after the halving: a review found protecting rules
     // lost in it (a request no board fits, the older conversation, a question the person settled).

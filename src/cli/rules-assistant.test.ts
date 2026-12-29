@@ -6,7 +6,9 @@ import { openMachine } from '../app/machine.ts';
 import { hearAgent } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { answerQuestion } from '../app/questions.ts';
+import { reviewView } from '../app/review-due.ts';
 import {
+  addRule,
   answerRuleTap,
   editRule,
   listRules,
@@ -173,6 +175,83 @@ describe('the assistant and the rules of the person', () => {
     await post('/rules/undo', said()[0]?.undo);
 
     expect(said()[0]?.now).toEqual({ state: 'undone' });
+  });
+
+  const replace = (text: string, ref: string, from: number) =>
+    call('rules_add', { text, replaces: ref, from: [String(from)] });
+  const texts = () => lists().project.map(({ text }) => text);
+
+  it('replaces a rule of this project when they correct it, and Undo puts the old one back', async () => {
+    await add('Capturas siempre', says('Siempre capturas'));
+    const before = lists().project[0];
+
+    const done = await replace('Capturas solo de la vista móvil', 'p1', says('No, solo del móvil'));
+
+    expect(done.error, done.text).toBe(false);
+    expect(texts()).toEqual(['Capturas solo de la vista móvil']);
+    const card = said().at(-1);
+    const line = project.db
+      .prepare('SELECT text FROM conversation_messages WHERE id = ?')
+      .get(card?.message ?? 0) as { text: string };
+    expect(line.text).toContain('«Capturas siempre»');
+    expect(line.text).toContain('«Capturas solo de la vista móvil»');
+    expect(lists().project[0]?.changed?.by).toEqual({ kind: 'assistant', name: 'sol' });
+
+    await post('/rules/undo', card?.undo);
+
+    expect(lists().project[0]).toEqual(before);
+    expect(said().at(-1)?.now).toEqual({ state: 'undone' });
+  });
+
+  it('never replaces what the person wrote after that message', async () => {
+    await add('Capturas siempre', says('Siempre capturas'));
+    const earlier = says('Solo del móvil');
+    await new Promise((done) => setTimeout(done, 5));
+    withMachine((machine) => editRule(project, machine, 'p1', { text: 'Capturas en oscuro' }));
+
+    const done = await replace('Capturas del móvil', 'p1', earlier);
+
+    expect(done.error).toBe(true);
+    expect(done.text).toMatch(/the person/);
+    expect(texts()).toEqual(['Capturas en oscuro']);
+  });
+
+  it('replaces only on a message of theirs', async () => {
+    await add('Capturas siempre', says('Siempre capturas'));
+    const done = await call('rules_add', { text: 'Sin capturas', replaces: 'p1', from: ['c1'] });
+    expect(done.error).toBe(true);
+    expect(texts()).toEqual(['Capturas siempre']);
+  });
+
+  it('asks the person when what they correct is a rule of all their projects', async () => {
+    const general = withMachine((machine) =>
+      addRule(project, machine, { list: 'general', text: 'Capturas siempre' }),
+    ).rule.ref;
+
+    const done = await replace('Sin capturas en este proyecto', general, says('Aquí sin capturas'));
+
+    expect(done.error, done.text).toBe(false);
+    expect(lists().general.map(({ text }) => text)).toEqual(['Capturas siempre']);
+    expect(texts()).toEqual(['Sin capturas en este proyecto']);
+    expect(reviewView(project).open).toMatchObject([
+      { sides: [{ ref: general }, { text: 'Sin capturas en este proyecto' }] },
+    ]);
+  });
+
+  it('names the rules a new one looks like, and says how to replace one', async () => {
+    await add('Capturas en claro y oscuro', says('Capturas en claro y oscuro'));
+    const message = says('Las capturas solo en claro');
+
+    const done = await add('Capturas solo en claro', message);
+
+    expect(done.text).toContain('p1 "Capturas en claro y oscuro"');
+    expect(done.text).toContain('--replaces');
+    expect(texts()).toHaveLength(2);
+
+    const replaced = await replace('Capturas solo en claro', 'p1', message);
+
+    expect(replaced.error, replaced.text).toBe(false);
+    expect(texts()).toEqual(['Capturas solo en claro']);
   });
 
   it('takes a rule only from words of the person’s', async () => {
