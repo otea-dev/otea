@@ -54,6 +54,11 @@ const agentsMenu = (
   );
 
 describe('the topbar', () => {
+  it('holds the search only on the phone: on the desk it is the rail\u2019s', () => {
+    expect(topbar()).not.toContain('data-search');
+    expect(topbar({ phone: true })).toContain('data-search');
+  });
+
   it('names the project on its pill, with its monogram on the tile', () => {
     setLanguage('es');
     const html = topbar();

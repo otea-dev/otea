@@ -2335,34 +2335,8 @@
   }
 }
 
-/* ───────── search the items (the magnifier in the top bar) ───────── */
-/* The button wears the pills' skin: with its word on the desk, round at a thumb's size on the
-   phone. */
-.sbtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: none;
-  height: 36px;
-  padding: 0 14px 0 12px;
-  border-radius: 999px;
-  background: var(--sheet);
-  box-shadow: 0 0 0 1px var(--rule);
-  color: var(--ink-2);
-  font: 500 13.5px / 1 var(--sans);
-}
-.sbtn:hover {
-  background: var(--hov);
-  color: var(--ink);
-}
-.sbtn[aria-expanded="true"] {
-  box-shadow: 0 0 0 1.5px var(--ink);
-  color: var(--ink);
-}
-.sbtn .ic {
-  width: 16px;
-  height: 16px;
-}
+/* ───────── search the items: the phone's magnifier in the top bar ───────── */
+/* It wears the pills' skin, round at a thumb's size. On the desk it is the rail's first row. */
 @media (max-width: 720px) {
   .sbtn {
     display: inline-grid;
@@ -2381,8 +2355,12 @@
       background-color 120ms var(--ease),
       color 120ms var(--ease);
   }
+  .sbtn:hover,
   .sbtn:active {
     background: var(--hov);
+  }
+  .sbtn:hover {
+    color: var(--ink);
   }
   .sbtn[aria-expanded="true"] {
     box-shadow: 0 0 0 1.5px var(--ink);

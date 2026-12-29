@@ -195,6 +195,34 @@
     grid-column: 4;
     justify-self: center;
   }
+  /* Both pills as wide as the one that asks more (even-pills.ts), never wider than their side. */
+  .topbar[data-even] .tb-start > .pill,
+  .topbar[data-even] .tb-end > .apill {
+    width: min(100%, max(228px, var(--pill-w)));
+    transition:
+      width 240ms var(--o-drift),
+      box-shadow 240ms var(--o-drift),
+      background-color 120ms var(--ease),
+      color 120ms var(--ease);
+  }
+  .topbar .tb-start > .pill[data-measure],
+  .topbar .tb-end > .apill[data-measure] {
+    width: max-content;
+    min-width: 0;
+    max-width: none;
+    flex: none;
+    transition: none;
+  }
+}
+@media (min-width: 721px) and (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) .topbar[data-even] :is(.tb-start > .pill, .tb-end > .apill) {
+    transition: none;
+  }
+}
+@media (min-width: 721px) {
+  :root[data-motion="reduced"] .topbar[data-even] :is(.tb-start > .pill, .tb-end > .apill) {
+    transition: none;
+  }
 }
 .apill:hover {
   background: var(--hov);

@@ -370,6 +370,11 @@ function set(next: Partial<Db>) {
   for (const fn of listeners) fn();
 }
 
+// Draws the page again after a check changed what it draws from (main.tsx).
+export function bump(): void {
+  set({});
+}
+
 // The thread link-scene.ts shows, in place of the scene's own.
 export function setThread(
   lines: (Partial<Message> & { id: number; author: Message['author'] })[],
@@ -1212,8 +1217,9 @@ function v2Kit(name: string): V2Kit {
   const asked = name.replace(/^item-v2-?/, '') || 'review';
   const ready = asked === 'ready';
   // `waiting`: an agent at work with a note of the person's still unanswered.
+  // `wide`, `mixed`, `pics`: reviews for the one-width check (item-column-check.mjs).
   const variant =
-    ready || asked === 'sizes' || asked === 'text'
+    ready || ['sizes', 'text', 'wide', 'mixed', 'pics'].includes(asked)
       ? 'review'
       : asked === 'waiting'
         ? 'working'
@@ -1675,9 +1681,121 @@ function v2Kit(name: string): V2Kit {
     evi.length = 0;
     it.fields = { ...it.fields, fdraft: '## Borrador 5\n\nCada carta se explica al nombrarla.' };
   }
-  add(it, history(rounds, last, reviewing), evi, ex);
+  const said = history(rounds, last, reviewing);
+  if (asked === 'wide' || asked === 'mixed' || asked === 'pics')
+    oneWidth(asked, it, evi, said, files);
+  add(it, said, evi, ex);
   void stdBlock;
   return { items, events, evidence, extra, files };
+}
+
+const LONG =
+  'Que las palabras difíciles del capítulo 01 se expliquen dentro de la narración, con una frase corta cada una, sin que quien lee tenga que ir al glosario ni detenerse, y que no quede ningún término técnico sin explicar en ninguna parte del capítulo, tampoco en las leyendas de las imágenes ni en los títulos de los apartados.';
+const TABLE = `palabra,explicación,apartado,veces,queda en el glosario
+arcano,una carta con un significado grande que se lee con calma,Palabras difíciles,3,sí
+palo,cada uno de los cuatro grupos de la baraja,Palabras difíciles,5,sí
+consultante,quien pregunta a las cartas,Palabras difíciles,14,sí
+`;
+const PLAIN_LOG = Array.from(
+  { length: 30 },
+  (_, i) =>
+    `12:04:${String(i).padStart(2, '0')} [build] page ${i} built from src/content/capitulos/capitulo-${i}.md in 41ms`,
+).join('\n');
+
+// The evidence of the one-width scenes: every kind, some under their part and some loose.
+function oneWidth(
+  asked: string,
+  it: Item,
+  evi: unknown[],
+  events: unknown[],
+  files: Record<number, string>,
+) {
+  const file = (
+    part: string,
+    name: string,
+    kind: 'image' | 'diff' | 'markdown' | 'log',
+    body?: string,
+  ) =>
+    v2File(files, {
+      item: it.id,
+      part,
+      name,
+      kind,
+      min: 22,
+      sha: `sha-w-${name}`,
+      ...(body === undefined ? {} : { body }),
+    });
+  // A file of a kind v2File has no name for.
+  const other = (name: string, kind: string, contentType: string, body: string) => ({
+    ...file('', name, 'log', body),
+    kind,
+    contentType,
+  });
+  evi.length = 0;
+  if (asked === 'mixed') {
+    evi.push(
+      file('ecode', 'cambio.diff', 'diff', V2_DIFF),
+      file('eshots', 'portada.png', 'image'),
+      file('etext', 'despues.md', 'markdown', MD_DESPUES),
+    );
+    return;
+  }
+  if (asked === 'pics') {
+    evi.push(
+      file('eshots', 'portada.png', 'image'),
+      file('eshots', 'glosario.png', 'image'),
+      file('eshots', 'indice.png', 'image'),
+    );
+    return;
+  }
+  const loose = (e: object) => ({ ...e, module: undefined });
+  const byPerson = (e: object) => ({ ...loose(e), actor: PERSON });
+  it.fields = {
+    ...it.fields,
+    fwhat: `${LONG}\n\n${LONG}`,
+    fvalid: LONG,
+    fimpact: LONG,
+  };
+  evi.push(
+    file('ecode', 'cambio.diff', 'diff', V2_DIFF),
+    file('eshots', 'portada.png', 'image'),
+    file('eshots', 'glosario.png', 'image'),
+    file('eshots', 'indice.png', 'image'),
+    file('etext', 'despues.md', 'markdown', MD_DESPUES),
+    file('eout', 'build.log', 'log', PLAIN_LOG),
+    file('etest', 'pruebas.log', 'log', LOG_TEST),
+    loose(file('', 'otro.diff', 'diff', V2_DIFF)),
+    loose(file('', 'notas.md', 'markdown', MD_ANTES)),
+    loose(file('', 'salida.log', 'log', PLAIN_LOG)),
+    loose(file('', 'foto-1.png', 'image')),
+    loose(file('', 'foto-2.png', 'image')),
+    loose(file('', 'foto-3.png', 'image')),
+    loose(other('palabras.csv', 'file', 'text/csv', TABLE)),
+    loose(
+      other(
+        'flujo.mmd',
+        'diagram',
+        'text/plain',
+        'flowchart LR\n a[Leer] --> b[Explicar] --> c[Revisar]\n',
+      ),
+    ),
+    loose(other('recorrido.mp4', 'video', 'video/mp4', 'x')),
+    byPerson(file('', 'referencia.png', 'image')),
+    byPerson(file('', 'mis-notas.md', 'markdown', MD_ANTES)),
+  );
+  const asks = {
+    question: 7,
+    text: `¿La palabra «consultante» se explica solo la primera vez? ${LONG}`,
+    step: 'sdo',
+    stepName: 'Hacerlo',
+    round: 2,
+  };
+  events.splice(
+    events.length - 1,
+    0,
+    levent(20, 'question_asked', V2_AGENT, 450, asks),
+    levent(21, 'question_answered', PERSON, 440, { question: 7, mode: 'text', text: LONG }),
+  );
 }
 
 function v2Scene(name: string, phone: boolean) {

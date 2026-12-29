@@ -44,6 +44,13 @@ const rail = (o: Parameters<typeof testApp>[0] = {}) => {
 };
 
 describe('the rail', () => {
+  it('has the search as its first row, over the views, but not on the phone', () => {
+    const html = rail();
+    expect(html).toMatch(/<button type="button" data-search=""[^>]*aria-label="Buscar"/);
+    expect(html.indexOf('data-search')).toBeLessThan(html.indexOf('vistas</div>'));
+    expect(rail({ phone: true })).not.toContain('data-search');
+  });
+
   // The + names what it makes: beside the word vistas it read as a new view (P7-14).
   it('heads with the fold and a new item that says so, the views label under them', () => {
     const html = rail();
