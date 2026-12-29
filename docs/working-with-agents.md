@@ -200,6 +200,24 @@ otea init --agents-md                 # opt in: point agents at "otea next" and 
 - `otea show` (and `--json`, as `hint`) carries `Next:`, the answer `otea next` gives for that item on its board: whose turn it is, what the step starts with, what the handoff still lacks and where it goes next. A long board text is cut to its first paragraph there, with the `otea board` command that reads the whole of it.
 - `otea init --agents-md` adds a short block between `<!-- otea:begin -->` and `<!-- otea:end -->` to `AGENTS.md` at the project root (creating the file if needed) saying where Otea's agent guide is: the MCP server's instructions, or else `otea board` (the `board` tool with no name), read first; then `otea next`. It holds no copy of the guide. Running it again replaces the block, never duplicates it, and leaves the rest of the file alone. `otea init` alone never touches `AGENTS.md`.
 
+## The rules you set once
+
+A rule is one line about how you like to work («Screenshots in light and dark»), kept so you do not have to say it again. There are two lists: one for all your projects, kept on this computer, and one for each project. A rule applies always, only on some boards (project list only) or only to tasks that say one of its words.
+
+```sh
+otea rules                       # both lists, with each rule's reference (g1, p3)
+otea rules --log                 # your comments on tasks that no rule came from yet
+otea rules add "<line>" --from m12        # the assistant: what you said plainly, saved in this project
+otea rules propose "<line>" --from c34    # the assistant: what it only infers, asked with a card you tap
+otea rules settle --task c35,c36          # the assistant: comments that were only about that task
+```
+
+- `otea next` (and its MCP tool) carries a short section, «How the person likes to work», with the rules that touch the item: the general ones, then the project's. Where two differ, this project's files come first, then its list, then the general one. A rule never lets an agent approve, land or drop anything. With no rules, nothing is printed. Otea records on the item what each agent was given. That says what was given, never that it was followed.
+- Only you add, change, remove and move rules on your signed-in computer. No agent's command writes the list for all your projects. A paired phone reads both lists, answers the assistant's card for this project and undoes what was done to the project's list.
+- The project's assistant, from its own session, saves to the project's list what you said plainly, tells you in one line that can be undone, and asks before saving what it only infers. It must name your words (`--from`: a message of yours or a comment), and words you removed a rule from, or refused, are not used again.
+- Your comments when you send a task back, approve it or drop it, and your notes, are read from the item's history. After 10 new ones (the number can be changed) the assistant's wait hands them to it, once, when nothing else waits for it.
+- A list holds 30 rules of up to 200 characters.
+
 ## The profile an agent runs as
 
 Every agent, and every subagent, declares the profile it runs as: its harness, its model and its effort. It is kept on everything the agent does, so rounds and send-backs can be compared by model and effort afterwards; it never decides who gets which work.

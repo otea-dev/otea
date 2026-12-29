@@ -1,4 +1,4 @@
-<!-- otea-es source=40ab9d40b7e8 sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
+<!-- otea-es source=3ca196ea86d6 sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,054f3c,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -200,6 +200,24 @@ otea init --agents-md                 # opcional: apunta a los agentes a "otea n
 - `otea board <nombre>` imprime lo que los agentes leen sobre un tablero antes de actuar: sus palabras propias para ellos y las instrucciones de cada paso (`--json`: `kind`, `collection`, `board`, `version` y `text`). Un tablero que todavía no está publicado falla con salida 3 (`not_found`). Sin nombre imprime el índice (`--json`: `boards`, cada uno con `name`, `board`, el id del tablero o `null` para un borrador, y `command`; un nombre con espacios va entre comillas).
 - `otea show` (y `--json`, como `hint`) trae `Next:`, la respuesta que `otea next` da para ese ítem en su tablero: de quién es el turno, con qué empieza el paso, qué le falta todavía al traspaso y adónde va después. Un texto largo del tablero se corta allí en su primer párrafo, con el comando `otea board` que lo lee completo.
 - `otea init --agents-md` agrega un bloque corto entre `<!-- otea:begin -->` y `<!-- otea:end -->` a `AGENTS.md` en la raíz del proyecto (creando el archivo si hace falta) que dice dónde está la guía para agentes de Otea: las instrucciones del servidor MCP o, si no, `otea board` (la herramienta `board` sin nombre), que se lee primero; luego `otea next`. No guarda ninguna copia de la guía. Ejecutarlo de nuevo reemplaza el bloque, nunca lo duplica, y deja intacto el resto del archivo. `otea init` por sí solo nunca toca `AGENTS.md`.
+
+## Las reglas que dices una sola vez
+
+Una regla es una línea sobre cómo te gusta trabajar («Capturas en claro y oscuro»), guardada para que no tengas que repetirla. Hay dos listas: una para todos tus proyectos, guardada en este equipo, y una por proyecto. Una regla se aplica siempre, solo en algunos tableros (solo en la lista del proyecto) o solo a las tareas que mencionan una de sus palabras.
+
+```sh
+otea rules                       # both lists, with each rule's reference (g1, p3)
+otea rules --log                 # your comments on tasks that no rule came from yet
+otea rules add "<line>" --from m12        # the assistant: what you said plainly, saved in this project
+otea rules propose "<line>" --from c34    # the assistant: what it only infers, asked with a card you tap
+otea rules settle --task c35,c36          # the assistant: comments that were only about that task
+```
+
+- `otea next` (y su herramienta MCP) lleva una sección corta, «How the person likes to work», con las reglas que tocan el ítem: primero las generales y luego las del proyecto. Cuando dos se contradicen, mandan los archivos de este proyecto, después su lista y después la general. Una regla nunca permite a un agente aprobar, integrar ni descartar nada. Sin reglas, no se imprime nada. Otea registra en el ítem lo que recibió cada agente. Eso dice qué se le dio, nunca que lo haya cumplido.
+- Solo tú agregas, cambias, quitas y mueves reglas en tu equipo con la sesión iniciada. Ningún comando de un agente escribe la lista de todos tus proyectos. Un teléfono emparejado lee las dos listas, responde la tarjeta del asistente para este proyecto y deshace lo hecho en la lista del proyecto.
+- El asistente del proyecto, desde su propia sesión, guarda en la lista del proyecto lo que dijiste con claridad, te lo cuenta en una línea que se puede deshacer y pregunta antes de guardar lo que solo deduce. Tiene que nombrar tus palabras (`--from`: un mensaje tuyo o un comentario), y las palabras de una regla que quitaste, o que rechazaste, no vuelven a usarse.
+- Tus comentarios al devolver, aprobar o descartar una tarea, y tus notas, se leen del historial del ítem. Cuando hay 10 nuevos (el número se puede cambiar), la espera del asistente se los entrega una vez, cuando no tiene nada más pendiente.
+- Cada lista admite 30 reglas de hasta 200 caracteres.
 
 ## El perfil con el que corre un agente
 
