@@ -815,4 +815,12 @@ describe('the news of the rules', () => {
     expect(on(true, { view: 'toca' })).toBe(false);
     expect(on(false, { view: 'hablar' })).toBe(false);
   });
+
+  // A proposal is told in the conversation, but the page it would be shown on holds nothing yet.
+  it('offers to show where only while a rule is listed, seen or not', () => {
+    const where = (ruleListed: boolean) =>
+      momentOf('rules').where(facts({ guide: guideOf({ ruled: true, ruleListed }) }));
+    expect(where(false)).toBeNull();
+    expect(where(true)).toEqual({ route: { view: 'rules' } });
+  });
 });

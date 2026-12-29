@@ -6,6 +6,7 @@ import { pairDevice } from '../app/devices.ts';
 import { guideView } from '../app/guide-state.ts';
 import { memoryMachine } from '../app/machine.ts';
 import type { Project } from '../app/project.ts';
+import { addRule } from '../app/rules.ts';
 import { GUIDE_IDS } from '../core/guide.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
@@ -18,6 +19,8 @@ type Body = {
   on?: boolean;
   updated?: boolean;
   ask?: boolean;
+  ruled?: boolean;
+  ruleListed?: boolean;
   seen: { id: string; how: string }[];
 };
 
@@ -88,6 +91,19 @@ describe('the guide on the server', () => {
     server.close();
     project.db.close();
     machine.close();
+  });
+
+  // «Mostrarme dónde» stays after it was told, so what there is to show is said then too.
+  it('says there is a rule to show before and after the moment was seen', async () => {
+    const say = async () => {
+      const { body } = await desk(`/p/${project.identity.id}/api/guide`);
+      return [body.ruled, body.ruleListed];
+    };
+    expect(await say()).toEqual([undefined, undefined]);
+    addRule(project, machine, { list: 'project', text: 'Una regla.' });
+    expect(await say()).toEqual([true, true]);
+    await desk('/api/guide/seen', { id: 'rules' });
+    expect(await say()).toEqual([true, true]);
   });
 
   it('is told once whoever asks first: the desk and a phone at once, one shows it', async () => {

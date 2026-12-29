@@ -183,8 +183,10 @@ export type GuideView = {
   now: string;
   // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.
   big?: boolean;
-  // A rule was saved, or one proposed, in the project asked about: looked for until it was told.
+  // A rule was saved, or one proposed, in the project asked about.
   ruled?: boolean;
+  // There is a rule listed: what «Mostrarme dónde» can show on the page of rules.
+  ruleListed?: boolean;
   // The person used Otea before it had guides and has neither decided about them nor been shown one:
   // the desk asks, once, and no moment is told before the answer.
   ask?: boolean;

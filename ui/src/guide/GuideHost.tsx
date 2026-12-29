@@ -48,16 +48,25 @@ const visible = (el: HTMLElement): boolean => {
   return style.visibility !== 'hidden' && style.display !== 'none';
 };
 
+// Of several marks in a thread, those of one row: the open card's, else the latest saved line's. The
+// thread is read oldest first, so the latest is the last.
+function latestOf(found: HTMLElement[]): HTMLElement[] {
+  const rowOf = (el: HTMLElement) => el.closest('.hb-row') ?? el;
+  const open = found.filter((el) => el.hasAttribute('data-guide-open'));
+  const last = (open.length ? open : found).at(-1);
+  return last ? found.filter((el) => rowOf(el) === rowOf(last)) : found;
+}
+
 // What a moment lights, found on the page by the names it gives: every one must be there, and every
 // element of that name in sight is lit (the steps of a board are several headings).
-export function litOf(m: Pick<Moment, 'lights'>, phone: boolean): HTMLElement[] | null {
+export function litOf(m: Pick<Moment, 'lights' | 'one'>, phone: boolean): HTMLElement[] | null {
   const out: HTMLElement[] = [];
   for (const name of phone ? m.lights.phone : m.lights.desk) {
     const found = [...document.querySelectorAll<HTMLElement>(`[data-guide="${name}"]`)]
       .filter(visible)
-      .slice(0, 12);
+      .slice(m.one ? -12 : 0, m.one ? undefined : 12);
     if (found.length === 0) return null;
-    out.push(...found);
+    out.push(...(m.one ? latestOf(found) : found));
   }
   return out;
 }

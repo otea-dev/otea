@@ -6,7 +6,15 @@ import { openMachine } from '../app/machine.ts';
 import { hearAgent } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { answerQuestion } from '../app/questions.ts';
-import { answerRuleTap, editRule, listRules, moveRule, removeRule, rulesView, setRuleBatch } from '../app/rules.ts';
+import {
+  answerRuleTap,
+  editRule,
+  listRules,
+  moveRule,
+  removeRule,
+  rulesView,
+  setRuleBatch,
+} from '../app/rules.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { createServer, type OteaServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';

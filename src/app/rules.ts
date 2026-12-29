@@ -856,10 +856,12 @@ function whatBecame(
   return { state: 'removed' };
 }
 
-// Whether there is a rule here or one was ever proposed: when the guide tells of them.
-export function hasRuleOrProposal(project: Project, machine: DatabaseSync): boolean {
+// What the guide has of the rules here: one saved or ever proposed (when it tells of them), and one
+// listed (what its page can show).
+export function ruleFacts(project: Project, machine: DatabaseSync) {
   const { general, project: own } = listRules(project, machine);
-  return general.length + own.length > 0 || selectRuleCards(project.db).length > 0;
+  const listed = general.length + own.length > 0;
+  return { ruled: listed || selectRuleCards(project.db).length > 0, listed };
 }
 
 // The boards a rule may name, and the archived ones a rule of this project already does.

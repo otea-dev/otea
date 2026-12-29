@@ -469,6 +469,7 @@ export function AskBody({
       data-answered={said !== null ? '' : undefined}
       data-bare={bare ? '' : undefined}
       data-guide={guide}
+      data-guide-open={guide ? '' : undefined}
     >
       {bare ? null : (
         <>

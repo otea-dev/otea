@@ -782,7 +782,10 @@ function Entry({
       >
         {aboutRule(message) ? (
           // The guide lights the question with its options: lit alone, the box would cover it.
-          <div data-guide={row.question === 'open' ? 'rules' : undefined}>
+          <div
+            data-guide={row.question === 'open' ? 'rules' : undefined}
+            data-guide-open={row.question === 'open' ? '' : undefined}
+          >
             <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
           </div>
         ) : (
