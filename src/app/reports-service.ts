@@ -11,7 +11,7 @@ import type { Env } from './project.ts';
 
 // The deployed Worker (services/reports/README.md, «Set it up»). Empty, the feature reads as not
 // available and nothing of it is shown.
-const REPORTS_URL = 'https://otea-reports.otea-reports.workers.dev';
+const REPORTS_URL = 'https://comentarios.otea.lartweib.com';
 
 // OTEA_REPORTS_URL is for tests only: it takes a stand-in on this computer and nothing else, so it
 // can never send a code anywhere. Set to anything else there is no service, never the real one.
@@ -110,16 +110,18 @@ export type Listed =
 // Read field by field: what does not have the shape is left out, never drawn.
 function readReport(raw: unknown): MyReport[] {
   if (typeof raw !== 'object' || raw === null) return [];
-  const { number, title, state, version } = raw as Record<string, unknown>;
+  const { number, title, state, version, reply } = raw as Record<string, unknown>;
   const known = REPORT_STANDINGS.find((name) => name === state);
   if (!Number.isInteger(number) || typeof title !== 'string' || !known) return [];
   const said = typeof version === 'string' && VERSION.test(version) ? version : undefined;
+  const dated = known === 'done' || known === 'in_progress';
   return [
     {
       number: number as number,
       title: title.slice(0, 80),
       state: known,
-      ...(known === 'done' && said ? { version: said } : {}),
+      ...(dated && said ? { version: said } : {}),
+      ...(typeof reply === 'string' && reply.trim() ? { reply: reply.slice(0, 1000) } : {}),
     },
   ];
 }

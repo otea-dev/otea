@@ -183,7 +183,8 @@
   color: var(--ink);
 }
 /* a number that leaves a project out, unread: a mark on the icon, folded or not, never a count */
-.nav .ic .unread-mark {
+.pill .unread-mark,
+.prow .tile .unread-mark {
   position: absolute;
   right: -3px;
   bottom: -2px;

@@ -239,12 +239,11 @@ export const guide = {
   'guide.report.pointsPhone': 'el botón Panel, donde está Enviar comentario',
   'guide.report.when': 'Aparece cuando tienes una invitación para enviar comentarios.',
 
-  'guide.everywhere.title': 'Te toca, en todos los proyectos',
+  'guide.everywhere.title': 'Te toca, de todos tus proyectos',
   'guide.everywhere.body':
-    'Ya te tocan cosas en más de un proyecto. Ahí están todas juntas, con las mismas secciones que en cada uno, y una pregunta se responde en su fila.',
+    'Ya te tocan cosas en más de un proyecto. Con «Todos», arriba en Te toca, las ves juntas, con las mismas secciones que en cada uno, y una pregunta se responde en su fila.',
   'guide.everywhere.tip': 'Lo que abras de otro proyecto trae un camino de vuelta a la lista.',
-  'guide.everywhere.points': 'la entrada «Te toca, en todos», en el menú',
-  'guide.everywhere.pointsPhone': 'el botón Panel, donde está «Te toca, en todos»',
+  'guide.everywhere.points': 'el cambio entre este proyecto y todos, arriba en Te toca',
   'guide.everywhere.ask': '¿Qué me toca en todos mis proyectos?',
   'guide.everywhere.when': 'Aparece cuando te tocan cosas en dos proyectos.',
   'guide.progress.title': 'Por dónde iba el agente',

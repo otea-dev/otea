@@ -28,7 +28,7 @@ import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts'
 import { monogramOf } from '../place-icons.ts';
 import { type Agent, statusWord } from '../presence.ts';
 import { addProject } from '../projects/dialogs.ts';
-import { waitingElsewhere } from '../projects.ts';
+import { leftOutOf, waitingElsewhere } from '../projects.ts';
 import type { ViewRoute } from '../selection.ts';
 import { isMac } from '../version.ts';
 import {
@@ -103,8 +103,8 @@ type ProjectMenuProps = {
   onClose: () => void;
 };
 
-// The project menu's rows (mock:3370-3380): Todos los proyectos, every project on this machine,
-// the project's settings and how to start another.
+// The project menu's rows (mock:3370-3380): what waits for you in all of them, how each stands,
+// every project on this machine, the project's settings and how to start another.
 export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuProps) {
   const app = useApp();
   const away = (to: ViewRoute) => {
@@ -113,11 +113,15 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
   };
   // With one project there is nothing to see together: its projects page only.
   const many = rows.length > 1;
+  // A project that cannot be read is in no number: the row says which, with a mark and no count.
+  const leftOut = leftOutOf(app.projects ?? []);
   const waits = (n: number) =>
     n > 0 ? (
       <span className="pw">
-        <i className="dot" />
-        {n}
+        <i className="dot" aria-hidden="true" />
+        {/* The number is the column the eye reads; a screen reader hears it with its words. */}
+        <span aria-hidden="true">{n}</span>
+        <span className="visually-hidden">{t('shell.waitingThere', { count: n })}</span>
       </span>
     ) : (
       <span />
@@ -128,10 +132,12 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
         <button type="button" className="prow" data-i="" onClick={() => away({ view: 'projects' })}>
           <span className="tile lg">
             <Icon name="inbox" />
+            {leftOut ? <i className="unread-mark" /> : null}
           </span>
           <span>
-            <span className="pn">{t('rail.everywhere')}</span>
+            <span className="pn">{t('shell.allProjects')}</span>
             <span className="pl">{t('shell.allProjectsLine')}</span>
+            {leftOut ? <span className="visually-hidden">{leftOut}</span> : null}
           </span>
           {waits(total)}
           <span />
@@ -147,7 +153,7 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
           <Icon name="side" />
         </span>
         <span>
-          <span className="pn">{t('rail.projects')}</span>
+          <span className="pn">{t('all.list.title')}</span>
           <span className="pl">{t('shell.projectsLine')}</span>
         </span>
         <span />
@@ -255,6 +261,7 @@ function ProjectPill() {
   // own in the bar stood where the notices rise.
   const elsewhere = waitingElsewhere(app.projects ?? []).count;
   const elsewhereText = elsewhere > 0 ? elsewhereLine(app.projects) : null;
+  const leftOut = leftOutOf(app.projects ?? []);
   return (
     <>
       <button
@@ -263,12 +270,13 @@ function ProjectPill() {
         className="pill"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={[t('shell.projectSwitch', { project: name }), elsewhereText]
+        aria-label={[t('shell.projectSwitch', { project: name }), elsewhereText, leftOut]
           .filter(Boolean)
           .join('. ')}
         onClick={() => setOpen((o) => !o)}
       >
         <ProjectTile name={name} icon={project?.icon} />
+        {leftOut ? <i className="unread-mark" title={leftOut} /> : null}
         <span className="nm">{name}</span>
         {elsewhereText ? (
           // Never a bare number: beside this project's name it reads as this project's.

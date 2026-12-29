@@ -183,15 +183,15 @@ describe('one name per thing, for the person', () => {
   // turn», in the page, the board's section, the move's receipt and the rail.
   it('names the list of what is yours the same on every surface, in both languages', () => {
     const names = [
-      'all.title',
-      'rail.everywhere',
+      'all.link',
+      'all.back',
       'projects.nothing',
       'projects.waiting',
       'section.human',
       'move.leaves',
       'move.comes',
       'rail.waiting',
-      'shell.allProjectsLine',
+      'shell.allProjects',
     ] as const;
     for (const [lang, family] of [
       ['es', /Te toca|te toca/],

@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { LIMITS, parseReport } from '../../services/reports/src/report.ts';
 import { pairDevice } from '../app/devices.ts';
 import { memoryMachine } from '../app/machine.ts';
+import { originOf } from '../app/report-data.ts';
 import {
   DRAFT_FILE,
   INVITATION_FILE,
@@ -159,7 +160,21 @@ describe('the invitation', () => {
     expect((await invite()).body).toEqual({ outcome: 'saved', name: 'Ana' });
     expect(seen.at(-1)?.authorization).toBe(`Bearer ${CODE}`);
     const answers = JSON.stringify([await state(), await draft()]);
-    expect(await state()).toEqual({ available: true, invited: true, name: 'Ana' });
+    expect(await state()).toEqual({
+      available: true,
+      invited: true,
+      name: 'Ana',
+      from: 'browser',
+      platform: { win32: 'windows', darwin: 'mac', linux: 'linux' }[process.platform as string],
+    });
+    expect(await get('', 'phone')).toMatchObject({ from: 'phone' });
+    // Of a paired device only what its browser says truly: an iPad passes for a Mac, and an Android
+    // that asked for the computer's page for a Linux.
+    const said = (userAgent: string) => originOf(true, userAgent).platform;
+    expect(said('Mozilla/5.0 (Linux; Android 16; K) Chrome/158 Mobile')).toBe('android');
+    expect(said('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari')).toBe('ios');
+    expect(said('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari')).toBeUndefined();
+    expect(said('Mozilla/5.0 (X11; Linux x86_64) Chrome/158')).toBeUndefined();
     expect(answers).not.toContain(CODE);
     // The only file that holds it is its own.
     const holding = readdirSync(home, { recursive: true, withFileTypes: true })
@@ -196,6 +211,19 @@ describe('the invitation', () => {
     expect(await state()).toEqual({ available: true, invited: false, revoked: true });
     expect(await draft()).toMatchObject({ key, text: 'It broke' });
     expect((await post('/send', { key })).body).toEqual({ outcome: 'not_invited' });
+  });
+
+  // A code saved for another deployment of the service is one this one never heard of.
+  it('lets another code be saved once the service refuses the one kept', async () => {
+    await invite();
+    const { key } = (await post('/draft', BUG)).body.draft;
+    next = { status: 401, body: { error: 'code_refused' } };
+
+    expect((await post('/send', { key })).body).toEqual({ outcome: 'revoked' });
+    expect(await state()).toEqual({ available: true, invited: false, revoked: true });
+    await invite();
+    expect(await state()).toMatchObject({ invited: true });
+    expect(await draft()).toMatchObject({ key, text: 'It broke' });
   });
 
   // Invitation names are what tell two people apart on one computer.
@@ -338,6 +366,7 @@ describe('sending', () => {
       { ...BUG, kind: 'comment' },
       { ...BUG, text: '   ' },
       { ...BUG, extra: 1 },
+      { ...BUG, from: 'somewhere' },
       { ...BUG, pictures: [{ data: Buffer.from('<svg/>').toString('base64') }] },
       { ...BUG, pictures: Array(3).fill({ data: big.toString('base64') }) },
       { ...BUG, data: { user: 'me' } },

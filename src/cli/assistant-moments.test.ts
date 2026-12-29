@@ -54,6 +54,27 @@ describe('what the assistant is told at its moment', () => {
     expect(await ok('conversation', '--as', 'sol')).not.toContain(greeting);
   });
 
+  it('says to offer a board when none fits, while a message of the person’s waits', async () => {
+    presetCollection(repo.dir, 'tasks');
+    person('book me a flight to Lisbon');
+
+    expect(await ok('conversation', '--as', 'sol')).toContain('offer a board that would');
+    await ok('say', 'Nothing here books flights.', '--reply-to', '1', '--as', 'sol');
+    expect(await ok('conversation', '--as', 'sol')).not.toContain('offer a board that would');
+  });
+
+  it('says it in the wait too, for a later message and for one still unanswered, once', async () => {
+    presetCollection(repo.dir, 'tasks');
+    const offers = (text: string) => text.split('offer a board that would').length - 1;
+    person('hello');
+    await ok('say', 'Hello.', '--reply-to', '1', '--as', 'sol');
+    person('book me a flight to Lisbon');
+
+    expect(offers(await ok('wait', '--assistant', '--as', 'sol'))).toBe(1);
+    // Read and left unanswered: the next wait brings it back, with the same rule.
+    expect(offers(await ok('wait', '--assistant', '--as', 'sol'))).toBe(1);
+  });
+
   it('says how to answer a request when its item is made, to the assistant only', async () => {
     presetCollection(repo.dir, 'tasks');
     const sent = person('add the login page');

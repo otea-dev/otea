@@ -26,8 +26,8 @@ import { type LaneBlock, LaneList } from '../../lanes/LaneList.tsx';
 import { lookOf } from '../../lanes/looks.ts';
 import { shownAssistant, whoStarts } from '../../listening.ts';
 import { entryHash } from '../../pending.ts';
-import { placeOf, whereOf } from '../../projects.ts';
-import { hashFor, hashOf, PROJECT_LIST_HASH } from '../../selection.ts';
+import { placeOf, unreadLine, whereOf } from '../../projects.ts';
+import { hashFor, hashOf } from '../../selection.ts';
 import type { ProjectOverview, WaitingItem } from '../../types.ts';
 import { AskBody } from '../hablar/Branch.tsx';
 import { rowText } from '../hablar/TeEspera.tsx';
@@ -45,8 +45,9 @@ import {
   turnOf,
 } from './model.ts';
 import { type AllMode, keepPrefs, leaveFor, readPrefs, takePlace } from './prefs.ts';
+import { ScopeSwitch } from './ScopeSwitch.tsx';
 
-// «Te toca, en todos los proyectos» (#/projects): what waits for you in every project on this
+// «Te toca», every project's (#/projects): what waits for you in every project on this
 // computer, with the words, sections and number of each project's own Te toca. A question is
 // answered in its row, in its project; anything else opens where it is, with a way back here.
 
@@ -296,7 +297,7 @@ function rowBlock(app: App, row: AllRow, secKey: string, tagged: boolean): LaneB
 const unreadBlock = (project: ProjectOverview): LaneBlock => ({
   kind: 'empty',
   key: `unread:${project.id}`,
-  content: t('projects.unavailable', { name: project.name, reason: project.unavailable ?? '' }),
+  content: unreadLine(project),
 });
 
 // One section per project, each foldable.
@@ -495,10 +496,13 @@ export function AllTocaView() {
       <section className="listcol">
         <header className="head" data-enter="head">
           <div className="kicker" data-leaf="">
-            <b>{t('projects.kicker')}</b> &nbsp;·&nbsp; {dayLine(app.now)}
+            <span className="kicker-scope">
+              <b>{t('projects.kicker')}</b> &nbsp;·&nbsp;{' '}
+            </span>
+            {dayLine(app.now)}
           </div>
           <h1 className="display" data-leaf="">
-            {t('all.title')}
+            {t('toca.title')}
           </h1>
           <p className="dek" data-leaf="">
             {!read
@@ -519,20 +523,21 @@ export function AllTocaView() {
                   .filter(Boolean)
                   .join(' ')}
           </p>
-          <div className="all-bar" data-leaf="">
-            <Seg<AllMode>
-              label={t('all.mode')}
-              value={prefs.mode}
-              onChange={(mode) => save({ ...prefs, mode })}
-              options={[
-                { value: 'project', label: t('all.mode.project') },
-                { value: 'all', label: t('all.mode.all') },
-              ]}
-            />
-            <a className="btn quiet sm" href={PROJECT_LIST_HASH}>
-              {t('all.manage')}
-            </a>
-          </div>
+          <ScopeSwitch
+            scope="all"
+            aside={
+              <Seg<AllMode>
+                className="quiet"
+                label={t('all.mode')}
+                value={prefs.mode}
+                onChange={(mode) => save({ ...prefs, mode })}
+                options={[
+                  { value: 'project', label: t('all.mode.project') },
+                  { value: 'all', label: t('all.mode.all') },
+                ]}
+              />
+            }
+          />
         </header>
         <LaneHead />
         <LaneList

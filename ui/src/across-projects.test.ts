@@ -41,7 +41,7 @@ const projects = [
   project('Beta', {
     agents: [agent('kiln', 'silent', 1), agent('quill', 'connected'), agent('ghost', 'away')],
   }),
-  project('Gamma', { unavailable: 'gone', agents: [agent('lost', 'working')] }),
+  project('Gamma', { unavailable: 'missing', agents: [agent('lost', 'working')] }),
   project('Delta'),
 ];
 
@@ -68,7 +68,7 @@ describe('the agents across projects', () => {
     expect(line(projects[3])).toContain('Nadie trabaja aquí ahora.');
     // One that cannot be read says so, and no agent of it.
     const gone = line(projects[2]);
-    expect(gone).toContain('Gamma: no se pudieron leer sus ítems. gone');
+    expect(gone).toContain('Gamma: no se pudieron leer sus ítems. No se encontraron sus datos.');
     expect(gone).not.toContain('lost');
   });
 });

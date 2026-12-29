@@ -190,6 +190,13 @@ export const surfaces = {
   },
   'projects.nothing': 'Nothing is your turn in any project.',
   'projects.unavailable': '{name}: its items could not be read. {reason}',
+  'projects.why.missing':
+    'Its data was not found. If it is on a disk that is not connected, connect it; if you have a copy, put it back.',
+  'projects.why.newer': 'A newer Otea changed its data. Update Otea to see it.',
+  'projects.why.damaged':
+    'Its data file is damaged. If you have a copy, put it back and open Otea again.',
+  'projects.why.unreadable':
+    'Otea could not open its data and keeps trying. If this stays, close Otea and open it again.',
   'projects.none':
     'No other project is registered on this machine. A project starts in a repo: {command}.',
 
@@ -617,7 +624,7 @@ export const surfaces = {
   'projects.kicker': 'All projects',
   'projects.openNow': 'open now',
   // Your turn over every project (#/projects) and «Projects» (#/projects/list).
-  'all.title': 'Your turn, in every project',
+  'all.link': 'Your turn · All',
   'all.dek': '{things} in {projects}.',
   'all.things': { one: '{count} thing', other: '{count} things' },
   'all.inProjects': { one: '{count} project', other: '{count} projects' },
@@ -625,7 +632,6 @@ export const surfaces = {
   'all.mode': 'How to read it',
   'all.mode.project': 'By project',
   'all.mode.all': 'All together',
-  'all.manage': 'Projects',
   'all.here': 'Nothing is your turn here.',
   'all.quiet': 'Nothing on your turn in {projects}.',
   // Another project's board nobody works: who starts its workers is its own Your turn's to say.
@@ -639,7 +645,7 @@ export const surfaces = {
     other: '{count} boards with no agent',
   },
   'all.sum.oldest': 'the oldest, {ago}',
-  'all.list.title': 'Projects',
+  'all.list.title': 'Project status',
   'all.list.dek': 'How each project on this computer stands and who works in it.',
   // Items on an agent's turn, whether or not one is there to take them.
   'all.list.withAgents': {
@@ -647,7 +653,7 @@ export const surfaces = {
     other: '{count} on the agents’ turn',
   },
   'all.list.nobody': 'Nobody works here now.',
-  'all.back': 'Back to “Your turn, everywhere”',
+  'all.back': 'Back to Your turn · All',
   'all.back.aria': 'Way back to the list of every project',
   'all.back.close': 'Close the way back',
   'lan.dialogLead': 'Scan it with the phone on the same network. Each code lasts 10 minutes.',

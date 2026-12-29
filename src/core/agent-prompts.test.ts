@@ -225,6 +225,15 @@ describe('the assistant text onboards a project with no boards of its own', () =
     }
   });
 
+  // With no tool to launch one, the assistant said an agent was starting and then took it back: what
+  // the person is told of a start comes after it.
+  it.each([
+    ['en', /Only once one runs, never before, not even in your chat/],
+    ['es', /Solo cuando ya corra, nunca antes, tampoco en tu chat/],
+  ] as const)('has a start told only once the agent runs (%s)', (lang, rule) => {
+    expect(rolePrompt('assistant', lang, { name: 'ana', ownBoards: true })).toMatch(rule);
+  });
+
   // The text is paid for at every turn and may not grow: each size is what it is now, after what is
   // needed at one moment only moved to that moment (0.38: the ordinary text is under 12,900, half of
   // what it was), with no slack to grow back into. Raise one only on purpose, and say why in the
@@ -447,7 +456,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
         expect(rolePrompt('assistant', lang, facts)).not.toContain('@otea start');
       }
       // One word about an agent it starts, in the answer itself, not a notice after it.
-      expect(direct).not.toMatch(/Each time you launch one, say so|Cada vez que lances uno, dilo/);
+      expect(direct).not.toMatch(/Only once one runs|Solo cuando ya corra/);
       // Nothing sends the answer ahead of a command: what is written there is not read whole.
       expect(direct).not.toMatch(
         /before any other command|only then start an agent|Write your whole answer first|add nothing/,

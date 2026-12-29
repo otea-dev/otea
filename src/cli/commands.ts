@@ -105,6 +105,7 @@ import {
   linkMessageToItem,
   type MessageFileInput,
   messageIdOf,
+  openQuestionsBefore,
   openQuestionsOfTurn,
   readAsAssistant,
   requireLinkableMessage,
@@ -7885,6 +7886,15 @@ const say: Command = {
         open === undefined
           ? ''
           : `\nMessage ${open.id} ("${open.text}") is still unanswered: this say did not answer it, only --reply-to does. Answer it now: otea say "<your answer>" --reply-to ${open.id} --as ${actor.name}`;
+      // They may have answered a question of the assistant's by typing instead of tapping: told here,
+      // while it is answering them, so a question they settled does not stay waiting for them.
+      const typed = message.options.length === 0 ? message.replyTo : null;
+      const asked = (typed === null ? [] : openQuestionsBefore(project, typed, message.links))
+        .map(
+          (id) =>
+            `\nYour question in message ${id} still waits for the person: if message ${message.replyTo} answered it, take it back: otea say --withdraw ${id} --as ${actor.name}`,
+        )
+        .join('');
       // Where the turn stands, in a few words: the topics it is in, or that it has none and how to say it.
       const where =
         said.topics.length === 0
@@ -7898,7 +7908,7 @@ const say: Command = {
           : `\nSaid. Its drawings may be hard to read, or not be drawn (advice):\n${drawings.map((advice) => `- ${advice}`).join('\n')}`;
       return {
         data: { ...said, ...(drawings.length === 0 ? {} : { drawingAdvice: drawings }) },
-        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${hard}`,
+        text: `Said as message ${message.id}${message.replyTo === null ? '' : `, answering ${message.replyTo}`}${files}${turn}.${where}${kept}${warned}${arrived}${unanswered}${asked}${hard}`,
       };
     });
   },

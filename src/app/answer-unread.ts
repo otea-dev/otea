@@ -39,7 +39,7 @@ import {
   liveBoardOf,
   thereToRead,
 } from './next.ts';
-import { processAlive, sessionEnded, waitRuns } from './presence.ts';
+import { processAlive, sessionOver, waitRuns } from './presence.ts';
 
 // An answer always reaches someone. While a question is open the turn is the person's, so its
 // asker has nothing to do on that item but wait for the answer; when the person answers, the item
@@ -155,7 +155,7 @@ function holdsLive(ctx: Context, item: ItemRecord, agent: string, at: string): b
   return (
     item.lease?.holder === agent &&
     activeLease(item.lease, at) !== null &&
-    !sessionEnded(ctx.db, agent, () => at)
+    !sessionOver(ctx.db, agent, () => at)
   );
 }
 
@@ -286,7 +286,7 @@ function graceOf(
   if (watch.deliveredAt !== null || watch.old) return ANSWER_QUIET_MS;
   if (!answered.forHolder || answered.returned) return ANSWER_GRACE_MS;
   // The item is freed on it for good: the start of a quiet session is asked for surely.
-  return sessionEnded(ctx.db, answered.asker, () => at, processes, true)
+  return sessionOver(ctx.db, answered.asker, () => at, processes, true)
     ? ANSWER_GRACE_MS
     : ANSWER_QUIET_MS;
 }
@@ -304,7 +304,7 @@ function noticeHolds(
   if (!lease || lease.holder !== asker || !notice || activeLease(lease, at) === null) return false;
   return (
     Date.parse(notice.until) > Date.parse(at) &&
-    !sessionEnded(ctx.db, asker, () => at, processes, true)
+    !sessionOver(ctx.db, asker, () => at, processes, true)
   );
 }
 

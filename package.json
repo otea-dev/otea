@@ -1,6 +1,6 @@
 {
   "name": "@otea/cli",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "The asynchronous handoff surface between you and your AI agents.",
   "license": "AGPL-3.0-only",
   "author": "Federico Daniel Ara",
@@ -60,6 +60,7 @@
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@fontsource/dm-mono": "5.3.1",
     "@modelcontextprotocol/client": "2.6.0",
+    "@simplewebauthn/server": "14.2.0",
     "@types/node": "^22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

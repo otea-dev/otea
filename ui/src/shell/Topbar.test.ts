@@ -263,7 +263,7 @@ describe('the project menu', () => {
       name: 'Mirefall',
       waiting: waiting(2),
     }),
-    overview({ id: 'quiet', name: 'Quiet', unavailable: 'The data is missing' }),
+    overview({ id: 'quiet', name: 'Quiet', unavailable: 'missing' }),
   ];
   const menu = (phone = false) => {
     setLanguage('es');
@@ -284,22 +284,33 @@ describe('the project menu', () => {
     );
   };
 
-  it('leads with Te toca of them all and its total, then the projects', () => {
+  // The number of every project leaves out one that cannot be read: the chip says so, closed.
+  it('marks the selector’s chip and names the project it cannot read', () => {
+    setLanguage('es');
+    const html = topbar({ projects });
+    expect(html).toContain('unread-mark');
+    expect(html).toMatch(/aria-label="[^"]*No se pudo leer Quiet\./);
+  });
+
+  it('leads with every project’s row and its total, then the projects', () => {
     const html = menu();
-    expect(html.indexOf('Te toca, en todos')).toBeLessThan(html.indexOf('cómo está cada uno'));
-    expect(html).toContain('lo que te toca, en todas partes');
-    expect(html).toMatch(/<span class="pw"><i class="dot"><\/i>5<\/span>/);
+    expect(html.indexOf('Todo lo que te toca')).toBeLessThan(
+      html.indexOf('Estado de los proyectos'),
+    );
+    expect(html).toContain('en todos los proyectos');
+    expect(html).toContain('<span class="visually-hidden">5 te tocan</span>');
   });
 
   it('ticks the project open now, opens another in this window, keeps an unreadable one inert', () => {
     const html = menu();
     expect(html).toMatch(/class="prow cur"[^>]*aria-current="page"/);
-    expect(html).toContain('3 te tocan');
+    expect(html).toContain('<span class="visually-hidden">3 te tocan</span>');
+    expect(html).not.toContain('<span class="pl">3 te tocan');
     expect(html).toContain('class="tick"');
     expect(html).toContain('<a class="prow" data-i="" href="/p/mirefall/#/">');
     expect(html).not.toContain('_blank');
     expect(html).toMatch(/class="prow inert" data-i="" aria-disabled="true"/);
-    expect(html).toContain('no se puede leer ahora');
+    expect(html).toContain('No se encontraron sus datos.');
   });
 
   it('ends with the project’s settings and how to start another', () => {

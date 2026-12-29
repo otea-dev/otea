@@ -1,4 +1,4 @@
-<!-- otea-es source=03d4b7ba64c7 sections=6a987d,124686,948466,8a0403,b44bcb,c12462,28abeb,26c175,04b43e -->
+<!-- otea-es source=d51ae30a55f0 sections=6a987d,124686,948466,8a0403,a719fe,c12462,28abeb,37d553,04b43e -->
 # Enviar comentarios
 
 Las personas que el autor de Otea invitó pueden enviar desde dentro de Otea lo que falla o lo que les gustaría, con una imagen que marcan. Cada comentario llega a un repositorio privado que solo lee el autor. Sin invitación no hay botón y no se envía nada.
@@ -27,10 +27,11 @@ Un comentario puede llevar hasta tres imágenes, o ninguna.
 
 Antes de **Enviar**, la ventana muestra **Esto es lo que se envía**, y solo se envía lo que está ahí:
 
-- qué es: un error, una sugerencia o un comentario;
+- qué es: un error, una sugerencia, una duda (algo que no te queda claro) o un comentario;
 - tu mensaje;
 - tus imágenes, tal como van a salir, y las notas de tus marcas como texto;
 - el nombre para el que es tu invitación;
+- desde dónde lo envías: la app de escritorio, un navegador o un teléfono, y el nombre de su sistema (Windows, Mac, Linux, Android, iPhone o iPad). Si Otea no puede saber el sistema, una lista te deja decirlo, o dejarlo sin indicar;
 - solo para un error, los datos internos, que puedes desmarcar.
 
 | Dato interno | Qué es |
@@ -59,7 +60,7 @@ El comentario guardado necesita un mensaje: las imágenes sin palabras quedan so
 
 ## Mis reportes y el aviso
 
-Cuando ya enviaste algo, la ventana ofrece **Mis reportes**: tus propios reportes, cada uno con su primera línea y cómo va: **Recibido**, **En curso**, **Listo** (con la versión, cuando se sabe) o **No se hará**. Si no se pueden leer, Otea muestra cómo estaban la última vez y dice cuándo.
+Cuando ya enviaste algo, la ventana ofrece **Mis reportes**: tus propios reportes, cada uno con su primera línea y cómo va: **Recibido**, **En curso** (con la versión para la que está previsto, si ya la tiene), **Listo** (con la versión, cuando se sabe) o **No se hará**. Si el autor te escribió una respuesta, como por qué algo no se hará, aparece debajo. Si no se pueden leer, Otea muestra cómo estaban la última vez y dice cuándo.
 
 Cuando la versión que usas trae algo que reportaste, Otea dice **Esta versión incluye algo que reportaste** en Te toca y en la vista del asistente (después de una actualización, como aviso en otro lugar). Se dice una vez por versión, y solo de reportes cerrados como hechos en esa versión o en una anterior. No suma en ningún contador ni insignia.
 

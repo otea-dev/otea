@@ -197,6 +197,13 @@ export const surfaces = {
   },
   'projects.nothing': 'Nada te toca en ningún proyecto.',
   'projects.unavailable': '{name}: no se pudieron leer sus ítems. {reason}',
+  'projects.why.missing':
+    'No se encontraron sus datos. Si están en un disco desconectado, conéctalo; si tienes una copia, vuelve a ponerla en su lugar.',
+  'projects.why.newer': 'Un Otea más nuevo cambió sus datos. Actualiza Otea para verlos.',
+  'projects.why.damaged':
+    'El archivo de sus datos está dañado. Si tienes una copia, ponla en su lugar y vuelve a abrir Otea.',
+  'projects.why.unreadable':
+    'Otea no pudo abrir sus datos y lo sigue intentando. Si no se arregla, cierra Otea y vuelve a abrirlo.',
   'projects.none':
     'No hay otro proyecto registrado en este equipo. Un proyecto empieza en un repositorio: {command}.',
 
@@ -625,7 +632,7 @@ export const surfaces = {
   'projects.kicker': 'Todos los proyectos',
   'projects.openNow': 'abierto ahora',
   // Te toca de todos los proyectos (#/projects) y «Proyectos» (#/projects/list).
-  'all.title': 'Te toca, en todos los proyectos',
+  'all.link': 'Te toca · Todos',
   'all.dek': '{things} en {projects}.',
   'all.things': { one: '{count} cosa', other: '{count} cosas' },
   'all.inProjects': { one: '{count} proyecto', other: '{count} proyectos' },
@@ -636,7 +643,6 @@ export const surfaces = {
   'all.mode': 'Cómo verlo',
   'all.mode.project': 'Por proyecto',
   'all.mode.all': 'Todo junto',
-  'all.manage': 'Proyectos',
   'all.here': 'Nada te toca aquí.',
   'all.quiet': 'Sin nada que te toque: {projects}.',
   'all.sum.preguntas': { one: '{count} pregunta', other: '{count} preguntas' },
@@ -646,14 +652,14 @@ export const surfaces = {
   'all.sum.avisos': { one: '{count} aviso', other: '{count} avisos' },
   'all.sum.sinagente': { one: '{count} tablero sin agente', other: '{count} tableros sin agente' },
   'all.sum.oldest': 'lo más antiguo, {ago}',
-  'all.list.title': 'Proyectos',
+  'all.list.title': 'Estado de los proyectos',
   'all.list.dek': 'Cómo está cada proyecto de este equipo y quién trabaja en él.',
   'all.list.withAgents': {
     one: '{count} le toca a un agente',
     other: '{count} les tocan a agentes',
   },
   'all.list.nobody': 'Nadie trabaja aquí ahora.',
-  'all.back': 'Volver a «Te toca, en todos»',
+  'all.back': 'Volver a Te toca · Todos',
   'all.back.aria': 'Vuelta a la lista de todos los proyectos',
   'all.back.close': 'Cerrar el aviso de vuelta',
   'lan.dialogLead': 'Escanéalo con el teléfono en la misma red. Cada código dura 10 minutos.',

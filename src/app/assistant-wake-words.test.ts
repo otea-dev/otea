@@ -36,9 +36,21 @@ describe('what a wake tells the assistant', () => {
     });
   }
 
+  // The held program's turn is built from the message, not from this text (server/direct-words.test.ts).
+  it('a message another look already read still says to offer a board when none fits', () => {
+    const text = wakeText({ kind: 'person_message', ref: '3', text: 'book a flight' });
+    expect(text).toContain('Make no item');
+    expect(text).toContain('offer a board that would');
+    // Over MCP the command is rewritten to its tool: no flag that the tool does not take.
+    expect(text).toContain('`otea board draft`');
+    expect(text).not.toContain('--help');
+  });
+
   it('a note with no refiner is the assistant’s own, and a duplicate is closed', () => {
     const text = wakeText({ kind: 'note_item', ref: 'B-1', text: 'the points are wrong' });
     expect(text).toContain('no refiner session exists for');
+    // Asking the person to open a session is no reason to leave it: the wake would return for ever.
+    expect(text).toContain('even if you asked them to open a session');
     expect(text).toContain('otea notes take B-1');
     expect(text).toContain('otea notes close B-1 --reason');
   });

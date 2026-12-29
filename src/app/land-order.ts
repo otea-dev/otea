@@ -14,7 +14,7 @@ import {
   setAsideBy,
 } from './next.ts';
 import { filesText, scanned, sharedFiles } from './overlap.ts';
-import { sessionEnded, sessionRuns } from './presence.ts';
+import { sessionOver, sessionRuns } from './presence.ts';
 import { type Priority, priorityOf } from './priority.ts';
 import { approvedTipOf } from './tips.ts';
 
@@ -206,7 +206,7 @@ function landsFirstFrom(
     if (!on) return [];
     const lease = activeLease(other.lease, at);
     const holder =
-      lease && !sessionEnded(ctx.db, lease.holder, () => at)
+      lease && !sessionOver(ctx.db, lease.holder, () => at)
         ? lease.holder
         : !lease && other.lease && sessionRuns(ctx.db, other.lease.holder, () => at)
           ? other.lease.holder

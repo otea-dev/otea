@@ -353,7 +353,9 @@ describe('the on-screen guide', () => {
       open(desk());
       await wait(3000);
       expect(box()).toBeNull();
-      await act(async () => takeReports({ available: true, invited: true, name: 'Ana' }));
+      await act(async () =>
+        takeReports({ available: true, invited: true, name: 'Ana', from: 'browser' }),
+      );
       await wait(3000);
       expect(box()?.textContent).toContain('Enviar comentario');
       await tap(buttonNamed(document.body, 'Entendido'));
@@ -362,7 +364,7 @@ describe('the on-screen guide', () => {
 
     it('takes it as known once a report was sent, and tells nothing', async () => {
       const kept = server();
-      takeReports({ available: true, invited: true, name: 'Ana' });
+      takeReports({ available: true, invited: true, name: 'Ana', from: 'browser' });
       open(desk());
       // The window reads «Mis reportes» as it opens: this person has one.
       await act(async () => void openReport({ view: 'toca', item: false, width: 1, height: 1 }));

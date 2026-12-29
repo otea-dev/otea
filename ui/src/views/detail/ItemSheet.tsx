@@ -535,7 +535,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
     asksOn: item.holderAsks,
     askedFor: item.asks?.for,
     gone: gone
-      ? { agent: gone.name, ended: gone.sessionEnded === true, quiet: quietFor(gone.lastSeen, now) }
+      ? { agent: gone.name, ended: gone.ended === true, quiet: quietFor(gone.lastSeen, now) }
       : undefined,
   });
   const standWords = tx(

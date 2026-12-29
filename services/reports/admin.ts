@@ -1,19 +1,22 @@
-// The owner's commands over the invitations. They go to the database through wrangler, with the
-// owner's own Cloudflare login: the service has no route that makes or revokes a code.
+// The owner's commands over the invitations and the way in to the panel. They go to the database
+// through wrangler, with the owner's own Cloudflare login: the service has no route that makes a
+// setup code.
 //
 //   node admin.ts create "<name>"
 //   node admin.ts list
 //   node admin.ts revoke <id>
+//   node admin.ts access-code
 //
 // `--local` acts on the database of `wrangler dev` instead of the deployed one.
 
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { newCode, readCode, sha256 } from './src/invitation.ts';
+import { ACCESS_CODE_MS, mintAccessCode } from './src/access-code.ts';
+import { mint, NAME } from './src/invitations.ts';
 
 export type Run = (sql: string) => Promise<Record<string, unknown>[]>;
 
-const USAGE = 'Usage: node admin.ts create "<name>" | list | revoke <id>   [--local]';
+const USAGE = 'Usage: node admin.ts create "<name>" | list | revoke <id> | access-code   [--local]';
 
 const day = (ms: unknown) =>
   typeof ms === 'number' ? new Date(ms).toISOString().slice(0, 10) : '-';
@@ -21,12 +24,11 @@ const day = (ms: unknown) =>
 export async function admin(args: string[], run: Run, print: (line: string) => void) {
   const [command, value, ...more] = args;
   if (command === 'create' && value && !more.length) {
-    // The name goes into a label of an issue, and into the SQL below: no quotes, no commas, no @.
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u.test(value)) {
+    // The rule also keeps the name safe inside the SQL below.
+    if (!NAME.test(value)) {
       throw new Error('A name has 1 to 40 letters, numbers, spaces, dots, _ or -.');
     }
-    const code = newCode();
-    const hash = await sha256(readCode(code) as string);
+    const { code, hash } = await mint();
     const [made] = await run(
       'INSERT INTO invitations (name, code_hash, created_at) ' +
         `VALUES ('${value}', '${hash}', ${Date.now()}) RETURNING id`,
@@ -48,6 +50,17 @@ export async function admin(args: string[], run: Run, print: (line: string) => v
         `WHERE id = ${value} AND revoked_at IS NULL RETURNING name`,
     );
     print(rows[0] ? `Revoked ${value} (${rows[0].name}).` : `No active invitation ${value}.`);
+  } else if (command === 'access-code' && !value) {
+    const { code, hash } = await mintAccessCode();
+    const expires = Date.now() + ACCESS_CODE_MS;
+    await run(
+      'INSERT INTO access_code (one, code_hash, expires_at) ' +
+        `VALUES (1, '${hash}', ${expires}) ON CONFLICT (one) ` +
+        'DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at',
+    );
+    print('This code registers one passkey, for 30 minutes, and replaces any earlier one.');
+    print('It is shown only now:');
+    print(code);
   } else {
     throw new Error(USAGE);
   }

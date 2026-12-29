@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { noBoardFitsLine } from '../core/agent-prompts.ts';
 import {
   ASSISTANT_SIGNALS,
   type AssistantSignalKind,
@@ -100,7 +101,7 @@ const lastHeard = (agent: AgentPresence) => latest(agent.lastSeen, agent.actedAt
 function assistantGone(agent: AgentPresence | undefined, nowMs: number): boolean {
   if (!agent) return true;
   if (agent.live) return false;
-  if (agent.sessionEnded) return true;
+  if (agent.ended) return true;
   return nowMs - Date.parse(lastHeard(agent)) >= ASSISTANT_HELD_MS;
 }
 
@@ -464,10 +465,10 @@ export const wakeText = (pending: AssistantPending, talk?: 'direct'): string => 
   if (kind === 'person_message') {
     // What follows the first line is the list of topics that rides with the message.
     const [head = '', ...rest] = (text ?? '').split('\n');
-    return `The person wrote to you${about}${head ? `: ${head}` : ''}. Read the conversation and answer.${rest.length === 0 ? '' : `\n${rest.join('\n')}`}`;
+    return `The person wrote to you${about}${head ? `: ${head}` : ''}. Read the conversation and answer. ${noBoardFitsLine()}${rest.length === 0 ? '' : `\n${rest.join('\n')}`}`;
   }
   if (kind === 'note_item')
-    return `The person captured a note in Notes${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea notes take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is yours only when you cannot launch a refiner: launch one if you can, else take it under your own name (otea notes take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea notes${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea notes close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;
+    return `The person captured a note in Notes${about}${said}. Your refiner, if one runs, takes it by itself within seconds (otea notes take --next --wait) and this wake then stops: look again before you act. A note this wake returns again, or one that no refiner session exists for, is a note nobody has: launch a refiner if you may, else take it now, even if you asked them to open a session, under your own name (otea notes take${ref ? ` ${ref}` : ' <id>'} --as <you>), read it (otea notes${ref ? ` ${ref}` : ''}) and refine it as the refiner text says (otea prompt --role refiner); never take it for a refiner that is not running. A duplicate, or a note that needs no item, is closed: otea notes close${ref ? ` ${ref}` : ' <id>'} --reason "<why>".`;
   if (kind === 'kind_changed')
     return `The person changed how you sorted their message${about}${said}. Read it (otea conversation) and act on it: a request becomes items (otea create ... --from-message ${ref ?? '<id>'}, then say what you made), a consultation is answered; do not ask again what they just decided.`;
   if (kind === 'ready_for_review')

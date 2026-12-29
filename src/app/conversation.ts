@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { noBoardFitsLine } from '../core/agent-prompts.ts';
 import type { AssistantView, AssistantWaiting } from '../core/assistant.ts';
 import type { Performer } from '../core/authority.ts';
 import { bandejaRef } from '../core/bandeja.ts';
@@ -60,6 +61,7 @@ import {
   selectAnswerOf,
   selectDefaultTurn,
   selectKindNews,
+  selectLastAssistantBefore,
   selectLastTraceOf,
   selectLatestUnanswered,
   selectMessage,
@@ -867,6 +869,28 @@ export function openQuestionsOfTurn(project: Project, root: number): number[] {
     .map(({ id }) => id);
 }
 
+// The assistant's questions that a message of the person's may have answered in their own words: still
+// open, asked before it, and either about one of `links` or the last thing the assistant asked or
+// answered before they wrote (a line of news since does not count). A tap answers its own question
+// and no other. Whether they did is for the assistant to say.
+export function openQuestionsBefore(
+  project: Project,
+  typed: number,
+  links: readonly string[],
+): number[] {
+  const message = requireMessage(project, typed);
+  const mode = message.choice?.mode;
+  if (message.author !== 'person' || mode === 'option' || mode === 'dismissed') return [];
+  const last = selectLastAssistantBefore(project.db, typed);
+  return selectOpenQuestions(project.db)
+    .filter(
+      (question) =>
+        question.id < typed &&
+        (question.id === last || question.links.some((item) => links.includes(item))),
+    )
+    .map(({ id }) => id);
+}
+
 // The message an item may be made from: the assistant's to ask, and a message of the person's turn
 // (a tap on a question included), never one of the assistant's own notices. Checked before the item
 // is made, so a refusal leaves nothing behind.
@@ -1508,6 +1532,8 @@ export function conversationText(
           `${read.problems.size} file(s) could not be made available at a path; they are still on the desk, and the person can send them again.`,
         ]),
     ...more,
+    // With every message of the person's, however late in the session: it is told nowhere else.
+    ...(fresh.size > 0 || read.unanswered !== undefined ? [noBoardFitsLine(!look.direct)] : []),
     // The messages' times are UTC, as every text's: what the person reads is their own clock.
     ...(read.messages.length === 0
       ? []
