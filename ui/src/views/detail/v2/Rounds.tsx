@@ -19,7 +19,8 @@ export type RoundPick = number | { compare: number };
 export function roundInFront(rounds: readonly PhoneRound[], pick: RoundPick | null) {
   const n = typeof pick === 'object' ? pick?.compare : pick;
   const seen = rounds.find((r) => r.n === n) ?? rounds[0];
-  const prior = seen && rounds.find((r) => r.n === seen.n - 1);
+  // The one handed in before it: a number nobody handed in is passed over.
+  const prior = seen && rounds.find((r) => r.n < seen.n);
   return { seen, prior, comparing: typeof pick === 'object' && pick !== null && !!prior };
 }
 

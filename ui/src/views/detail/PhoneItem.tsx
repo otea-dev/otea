@@ -1359,7 +1359,7 @@ export function PhoneItem(p: PhoneItemProps) {
         ) : shown ? (
           <RoundView
             r={shown}
-            prior={rounds.find((r) => r.n === shown.n - 1)}
+            prior={roundInFront(rounds, shown.n).prior}
             newest={shown === newest}
             now={now}
             notes={leave ? undefined : p.notes}
