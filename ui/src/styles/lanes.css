@@ -678,7 +678,16 @@
     .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
     > .row:not(.folded, .trow)
     > .lift {
+    /* no gap: an empty column would leave its own beside the title */
+    column-gap: 0;
     grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  }
+  .view.narrow
+    .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    > .row:not(.folded, .trow)
+    > .lift
+    > :is(.sev, .who, .a, .age) {
+    margin-left: 14px;
   }
   .view.narrow
     .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
