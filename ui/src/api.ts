@@ -48,7 +48,7 @@ import type { Drift } from '../../src/server/drift.ts';
 import type { RoundSame } from '../../src/server/round-same.ts';
 import type { FeedEvent } from './activity.ts';
 import type { BandejaEntry, BandejaView } from './bandeja.ts';
-import { apiUrl, currentProjectId } from './base.ts';
+import { apiUrl, currentProjectId, projectIdOf } from './base.ts';
 import type { WrittenBrief } from './brief.ts';
 import type {
   AssistantView,
@@ -313,7 +313,11 @@ async function post<T>(
   });
   const body: unknown = await response.json().catch(() => undefined);
   if (response.ok) return body as T;
-  if ((body as { error?: { code?: unknown } } | undefined)?.error?.code === 'project_deleted') {
+  // A write on another project's path says nothing of the project this page is on.
+  if (
+    (body as { error?: { code?: unknown } } | undefined)?.error?.code === 'project_deleted' &&
+    projectIdOf(path) === undefined
+  ) {
     markProjectGone({ id: currentProjectId() ?? '' });
   }
   if ([502, 503, 504].includes(response.status)) throw new Unheard(unreachable());
@@ -427,9 +431,16 @@ export async function clearWaitingOn(id: string): Promise<void> {
 }
 
 // A discard the person takes back (Reabrir): the item returns to the state it left.
-export async function reopenDropped(id: string): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/reopen-dropped`, {});
+export async function reopenDropped(id: string, project?: string): Promise<void> {
+  await post(`${scoped(project)}/api/items/${encodeURIComponent(id)}/reopen-dropped`, {});
 }
+
+// Another project's API, for what is answered from Te toca of every project: the write goes to the
+// project that asked, never to the one this page is on.
+const scoped = (project: string | undefined): string =>
+  project === undefined || project === currentProjectId()
+    ? ''
+    : `/p/${encodeURIComponent(project)}`;
 
 // The person's order of the work (app/priority.ts): «Fijar el orden» from a board's matrix (the
 // items in order; the board's earlier order goes), and «Poner arriba» / «Quitar de arriba».
@@ -713,13 +724,13 @@ export type AnswerWords =
 export type AnswerGiven = { question: number } & AnswerWords;
 
 // Your answer to an agent's question (otea ask): the turn goes back to the agent, in the same round.
-export async function postAnswer(id: string, given: AnswerGiven): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/answer`, given);
+export async function postAnswer(id: string, given: AnswerGiven, project?: string): Promise<void> {
+  await post(`${scoped(project)}/api/items/${encodeURIComponent(id)}/answer`, given);
 }
 
 // You take back the tap you just gave on an option of an agent's question (Deshacer): it asks again.
-export async function postUnanswer(id: string): Promise<void> {
-  await post(`/api/items/${encodeURIComponent(id)}/unanswer`, {});
+export async function postUnanswer(id: string, project?: string): Promise<void> {
+  await post(`${scoped(project)}/api/items/${encodeURIComponent(id)}/unanswer`, {});
 }
 
 // You let the item go on without a file its step asks for: its handoff stops asking for it.

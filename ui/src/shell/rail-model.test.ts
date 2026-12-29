@@ -20,7 +20,8 @@ describe('the rail’s current row', () => {
   });
 
   it('has none for the pages the rail does not list', () => {
-    expect(railKey({ view: 'projects' })).toBe(null);
+    expect(railKey({ view: 'projects' })).toBe('toca');
+    expect(railKey({ view: 'projects', list: true })).toBe(null);
     expect(railKey({ view: 'triage' })).toBe(null);
     expect(railKey({ view: 'brief', ids: ['A'] })).toBe(null);
   });

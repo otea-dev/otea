@@ -29,6 +29,9 @@ export function railKey(route: Route): RailKey {
       return 'performance';
     case 'hablar':
       return 'hablar';
+    // Every project's Te toca is Te toca; the projects themselves have no row.
+    case 'projects':
+      return route.list ? null : 'toca';
     default:
       return null;
   }

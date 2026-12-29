@@ -421,6 +421,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Why a project cannot be read is a sentence: it wraps, read whole. */
+.prow.inert .pl {
+  white-space: normal;
+}
 .prow .pw {
   display: inline-flex;
   align-items: center;

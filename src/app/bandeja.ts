@@ -67,7 +67,7 @@ import {
 } from './evidence.ts';
 import { sha256Of } from './file-content.ts';
 import { type Clock, requireItem, systemClock } from './items.ts';
-import { listAgents, sessionEnded } from './presence.ts';
+import { listAgents, sessionOver } from './presence.ts';
 import type { Project } from './project.ts';
 
 // The Bandeja (core/bandeja.ts): the person's rough captures, and the way a refiner turns each into
@@ -205,7 +205,7 @@ function stateOf(
 // wait): what they hold is held by nobody, not for the rest of the lease. Never for one heard
 // through no process Otea can watch.
 function goneHolders(db: DatabaseSync, at: string): string[] {
-  return selectHolders(db, at).filter((name) => sessionEnded(db, name, () => at));
+  return selectHolders(db, at).filter((name) => sessionOver(db, name, () => at));
 }
 
 // A refiner is there: connected, listening or at work on a note (so the notes are its next).

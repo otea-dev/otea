@@ -77,8 +77,8 @@ describe('the topbar', () => {
     expect(button.replace(/<!-- -->/g, '')).toMatch(
       /class="pelse"[^>]*>\+3<span class="pelse-w"> en otros</,
     );
-    expect(button).toMatch(/aria-label="[^"]*3 más te esperan en 2 proyectos/);
-    expect(html.replace(button, '')).not.toContain('más te esperan');
+    expect(button).toMatch(/aria-label="[^"]*3 más te tocan en 2 proyectos/);
+    expect(html.replace(button, '')).not.toContain('más te tocan');
     expect(topbar({ projects: [overview({ id: 'hm', current: true })] })).not.toContain(
       'class="pelse"',
     );
@@ -94,7 +94,7 @@ describe('the topbar', () => {
     ];
     const html = topbar({ projects, phone: true });
     expect(html.replace(/<!-- -->/g, '')).toMatch(/class="pelse"[^>]*>\+2</);
-    expect(html).toContain('2 más te esperan en 1 proyecto');
+    expect(html).toContain('2 más te tocan en 1 proyecto');
     expect(
       topbar({ projects: [overview({ id: 'hm', current: true })], phone: true }),
     ).not.toContain('class="pelse"');
@@ -263,7 +263,7 @@ describe('the project menu', () => {
       name: 'Mirefall',
       waiting: waiting(2),
     }),
-    overview({ id: 'quiet', name: 'Quiet', unavailable: 'The data is missing' }),
+    overview({ id: 'quiet', name: 'Quiet', unavailable: 'missing' }),
   ];
   const menu = (phone = false) => {
     setLanguage('es');
@@ -284,22 +284,33 @@ describe('the project menu', () => {
     );
   };
 
-  it('leads with Todos los proyectos and the total waiting', () => {
+  // The number of every project leaves out one that cannot be read: the chip says so, closed.
+  it('marks the selector’s chip and names the project it cannot read', () => {
+    setLanguage('es');
+    const html = topbar({ projects });
+    expect(html).toContain('unread-mark');
+    expect(html).toMatch(/aria-label="[^"]*No se pudo leer Quiet\./);
+  });
+
+  it('leads with every project’s row and its total, then the projects', () => {
     const html = menu();
-    expect(html).toContain('Todos los proyectos');
-    expect(html).toContain('lo que te toca, en todas partes');
-    expect(html).toMatch(/<span class="pw"><i class="dot"><\/i>5<\/span>/);
+    expect(html.indexOf('Todo lo que te toca')).toBeLessThan(
+      html.indexOf('Estado de los proyectos'),
+    );
+    expect(html).toContain('en todos los proyectos');
+    expect(html).toContain('<span class="visually-hidden">5 te tocan</span>');
   });
 
   it('ticks the project open now, opens another in this window, keeps an unreadable one inert', () => {
     const html = menu();
     expect(html).toMatch(/class="prow cur"[^>]*aria-current="page"/);
-    expect(html).toContain('3 te esperan');
+    expect(html).toContain('<span class="visually-hidden">3 te tocan</span>');
+    expect(html).not.toContain('<span class="pl">3 te tocan');
     expect(html).toContain('class="tick"');
     expect(html).toContain('<a class="prow" data-i="" href="/p/mirefall/#/">');
     expect(html).not.toContain('_blank');
     expect(html).toMatch(/class="prow inert" data-i="" aria-disabled="true"/);
-    expect(html).toContain('no se puede leer ahora');
+    expect(html).toContain('No se encontraron sus datos.');
   });
 
   it('ends with the project’s settings and how to start another', () => {

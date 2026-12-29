@@ -150,7 +150,7 @@ export function wakeScan(
     if (
       woken &&
       comer &&
-      !comer.sessionEnded &&
+      !comer.ended &&
       comer.holding.length === 0 &&
       Date.parse(at) - Date.parse(woken.at) < CLAIM_GRACE_MS
     ) {

@@ -7,13 +7,12 @@ import { type App, AppTestProvider } from '../app/context.tsx';
 import { workspace } from '../app/workspace.ts';
 import { agent, ago, inMinutes, item, moved, NOW, officialType } from '../derive/fixtures.ts';
 import { setLanguage } from '../i18n/i18n.ts';
-import type { CollectionView, ProjectOverview } from '../types.ts';
+import type { CollectionView } from '../types.ts';
 import { ActivityDrawer } from './ActivityDrawer.tsx';
 import { ConnectDialog, ConnectView } from './ConnectDialog.tsx';
 import { LandsAs, previewBlock } from './LandsAs.tsx';
 import { BeforeScan, DeviceRow, LanPanel } from './LanPanel.tsx';
 import { NewItemForm } from './NewItemForm.tsx';
-import { elsewhereBlocks, hereBlocks, ProjectsInbox } from './ProjectsInbox.tsx';
 import { Triage } from './Triage.tsx';
 
 afterEach(() => {
@@ -107,6 +106,7 @@ function fakeApp(o: Partial<App> = {}): App {
     openAgent: noop,
     closeAgent: noop,
     studioChanged: noop,
+    reloadProjects: noop,
     ...o,
   };
 }
@@ -247,233 +247,6 @@ describe('Nuevo ítem', () => {
     );
     expect(html).toContain('Sin título todavía');
     expect(html).toContain('data-h="ag"');
-  });
-});
-
-describe('Te espera', () => {
-  const salinas: ProjectOverview = {
-    id: 'salinas',
-    name: 'Salinas',
-    storage: 'common',
-    current: false,
-    paths: [{ path: 'D:/juegos/salinas' } as ProjectOverview['paths'][number]],
-    waiting: [
-      {
-        ...item({ id: 'SAL-12', title: 'La marea no sube' }),
-        state: 'sk3j9x__review',
-        stateName: 'Refinar (en revisión)',
-      },
-    ],
-    withAgents: 0,
-    open: 1,
-  };
-
-  it('lists this project open now, with what waits for you', () => {
-    setLanguage('es');
-    const blocks = hereBlocks(fakeApp(), 'Hollowmere');
-    expect(blocks[0]).toMatchObject({
-      kind: 'sec',
-      title: 'Hollowmere',
-      count: 2,
-      gloss: 'abierto ahora',
-    });
-    expect(blocks.filter((b) => b.kind === 'row').map((b) => b.key)).toEqual(['ERR-1', 'ERR-2']);
-  });
-
-  it('says of a row what Te toca says of it: who handed it in, and that nobody holds it', () => {
-    setLanguage('es');
-    const gone = item({
-      id: 'ERR-5',
-      title: 'El puente se cae',
-      state: 'fixing',
-      turn: 'agent',
-      expiredLease: { holder: 'quill', expiresAt: ago(30), gone: true },
-    });
-    const advised: FeedEvent[] = [
-      moved('ERR-1', 'verify', agent('quill'), { reason: 'Ya cruzan.' }),
-      { id: 902, itemId: 'ERR-1', type: 'noted', actor: agent('ada'), at: ago(5), data: {} },
-    ];
-    const blocks = hereBlocks(
-      fakeApp({ all: [items[0] as (typeof items)[0], gone], feed: advised }),
-      'Hollowmere',
-    );
-    const text = (key: string) =>
-      renderToStaticMarkup(
-        createElement(
-          'div',
-          null,
-          (blocks.find((b) => b.kind === 'row' && b.key === key) as { content: ReactNode }).content,
-        ),
-      );
-    expect(text('ERR-1')).toContain('entrega <b>quill</b>');
-    expect(text('ERR-5')).toContain('no lo tiene nadie');
-  });
-
-  it('says who takes your own step next, never that you opened it', () => {
-    setLanguage('es');
-    const own = item({
-      id: 'ERR-4',
-      title: 'Una idea mía',
-      state: bug.initial,
-      turn: 'human',
-      createdBy: { kind: 'human', name: 'me' },
-    });
-    const blocks = hereBlocks(fakeApp({ all: [own] }), 'Hollowmere');
-    const row = blocks.find((b) => b.kind === 'row' && b.key === 'ERR-4');
-    expect(row).toBeDefined();
-    const html = renderToStaticMarkup(
-      createElement('div', null, (row as { content: ReactNode }).content),
-    );
-    expect(html).toContain('Tu paso');
-    expect(html).not.toContain('lo abriste');
-    expect(html).toMatch(/después (lo toma un agente|lo hace|se cierra)/);
-  });
-
-  it('lists another project by its path, its rows saying where they open', () => {
-    setLanguage('es');
-    const blocks = elsewhereBlocks(salinas);
-    expect(blocks[0]).toMatchObject({ kind: 'sec', title: 'Salinas', gloss: 'D:/juegos/salinas' });
-    // Every project is on this same server: its rows open its page.
-    expect(blocks[1]).toMatchObject({ kind: 'row', inert: false, lane: 'you' });
-    const gone = elsewhereBlocks({ ...salinas, unavailable: 'The data is missing' });
-    expect(gone.find((block) => block.kind === 'row')).toMatchObject({ inert: true });
-    // What the row asks of you, in words and in the language on screen: never a step or a column
-    // name (field study 4: «Hacerlo (en revisión)»), never its id.
-    const html = renderToStaticMarkup(
-      createElement('div', null, (blocks[1] as { content: ReactNode }).content),
-    );
-    expect(html).toContain('para revisar');
-    expect(html).not.toContain('Refinar');
-    // A question says who asks.
-    const asked = elsewhereBlocks({
-      ...salinas,
-      waiting: [
-        {
-          ...item({ id: 'SAL-13', title: 'Cartel', turn: 'human' }),
-          state: 'sk3j9x__doing',
-          stateName: 'Hacerlo',
-          asks: { question: 1, by: 'quill', text: '¿Verde?', at: ago(3) },
-        },
-      ],
-    });
-    const question = renderToStaticMarkup(
-      createElement('div', null, (asked[1] as { content: ReactNode }).content),
-    );
-    expect(question).toContain('te pregunta quill');
-    expect(question).not.toContain('Hacerlo');
-    // The same id lives in several projects: the project's name goes right after it.
-    expect(html).toContain(
-      '<span class="id">SAL-12</span><span class="mpt"><span class="sep">·</span><span class="pid">Salinas</span></span>',
-    );
-    expect(html).not.toContain('sk3j9x');
-  });
-
-  // B69: a row of another project said «para revisar» for anything that was no question, a stuck
-  // item too. It says what the server read the item waits as.
-  it('says of another project’s row what it waits as: stuck, your step, a review', () => {
-    setLanguage('es');
-    const row = (waitsAs: 'stuck' | 'step' | 'review') => {
-      const blocks = elsewhereBlocks({
-        ...salinas,
-        waiting: [
-          {
-            ...item({
-              id: 'SAL-9',
-              title: 'Cartel',
-              turn: waitsAs === 'stuck' ? 'agent' : 'human',
-              ...(waitsAs === 'stuck'
-                ? { expiredLease: { holder: 'quill', expiresAt: ago(30), gone: true } }
-                : {}),
-            }),
-            waitsAs,
-          },
-        ],
-      });
-      const block = blocks[1] as { lane: string; look: string; content: ReactNode };
-      return { block, html: renderToStaticMarkup(createElement('div', null, block.content)) };
-    };
-    const stuck = row('stuck');
-    expect(stuck.html).toContain('<span class="stp warn">Retomar o reasignar</span>');
-    expect(stuck.html).not.toContain('para revisar');
-    expect(stuck.block).toMatchObject({ lane: 'ag', look: 'stuck' });
-    expect(row('step').html).toContain('<span class="stp you">Tu paso</span>');
-    expect(row('review').html).toContain('<span class="stp you">para revisar</span>');
-    expect(row('step').block).toMatchObject({ lane: 'you', look: 'yours' });
-  });
-
-  // D-ea0146 (confirm-rc17): the bar counted 2 (a question of the assistant about an item, a board
-  // nobody works) and this page read «Nada te espera aquí»: it listed items only. It lists what the
-  // bar counts, the same entries.
-  it('lists this project what is no item, the same entries the bar counts', () => {
-    setLanguage('es');
-    const asks = {
-      kind: 'assistant' as const,
-      ref: '23',
-      about: 'CAM-1',
-      title: '¿Retomamos CAM-1?',
-      since: ago(30),
-      by: 'claude-a',
-      text: '¿Retomamos CAM-1 o lo dejamos todo en espera?',
-      options: ['Retomar CAM-1', 'Todo en espera'],
-      turn: 23,
-    };
-    const board = {
-      kind: 'worker' as const,
-      ref: 'Código',
-      title: 'Código',
-      since: ago(40),
-      items: ['CAM-3'],
-      text: '1 ítem espera y no hay agente de trabajo en este tablero',
-    };
-    const app = fakeApp({
-      all: [],
-      pending: {
-        count: 2,
-        entries: [asks, board],
-        blocks: [],
-        queues: [],
-        assistant: null,
-      },
-    });
-
-    const blocks = hereBlocks(app, 'Hollowmere');
-
-    expect(blocks[0]).toMatchObject({ kind: 'sec', count: 2 });
-    expect(blocks.some((b) => b.kind === 'empty')).toBe(false);
-    expect(blocks.filter((b) => b.kind === 'row').map((b) => b.key)).toEqual([
-      'msg:23',
-      'worker:Código',
-    ]);
-  });
-
-  it('calls idle only a project with nothing open, and counts the agents’ work apart', () => {
-    setLanguage('es');
-    const quiet = (id: string, withAgents: number): ProjectOverview => ({
-      ...salinas,
-      id,
-      name: id,
-      waiting: [],
-      withAgents,
-      open: withAgents,
-    });
-    const html = render(
-      createElement(ProjectsInbox, {}),
-      fakeApp({ projects: [quiet('nogit', 0), quiet('p3', 1), quiet('p4', 1)] }),
-    );
-    expect(html).toContain('nogit no tiene nada abierto.');
-    expect(html).toContain('No se listan aquí: 2 ítems con agentes, en p3 y p4.');
-    expect(html).not.toContain('p3 y p4 no tienen nada abierto');
-  });
-
-  it('heads the all-projects page with the name of the Te toca list, on the lanes', () => {
-    setLanguage('es');
-    const html = render(createElement(ProjectsInbox, {}), fakeApp({ projects: [salinas] }));
-    expect(html).toContain('Todos los proyectos');
-    expect(html).toContain('Te toca en todas partes');
-    expect(html).not.toContain('Te espera');
-    expect(html).toContain('data-list="projects"');
-    expect(html).toContain('una fila de otro proyecto lo abre aquí');
-    expect(html).not.toContain('pestaña');
   });
 });
 

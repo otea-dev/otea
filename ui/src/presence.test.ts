@@ -97,13 +97,13 @@ describe('parseAgents', () => {
   it('reads when it last ran a command and whether its session ended', () => {
     const body = {
       agents: [
-        { name: 'a', lastSeen: 'x', actedAt: 'c', sessionEnded: true },
-        { name: 'b', lastSeen: 'y', actedAt: null, sessionEnded: 'no' },
+        { name: 'a', lastSeen: 'x', actedAt: 'c', ended: true },
+        { name: 'b', lastSeen: 'y', actedAt: null, ended: 'no' },
       ],
     };
     expect(parseAgents(body)).toEqual([
-      expect.objectContaining({ name: 'a', actedAt: 'c', sessionEnded: true }),
-      expect.objectContaining({ name: 'b', actedAt: null, sessionEnded: false }),
+      expect.objectContaining({ name: 'a', actedAt: 'c', ended: true }),
+      expect.objectContaining({ name: 'b', actedAt: null, ended: false }),
     ]);
   });
 

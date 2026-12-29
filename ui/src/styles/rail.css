@@ -182,6 +182,18 @@
 .nav > .nrow:hover .ic {
   color: var(--ink);
 }
+/* a number that leaves a project out, unread: a mark on the icon, folded or not, never a count */
+.pill .unread-mark,
+.prow .tile .unread-mark {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--ground);
+}
 /* a board that repeats an earlier board's icon carries one small letter */
 .nav .ic .ltr {
   position: absolute;

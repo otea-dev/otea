@@ -153,7 +153,8 @@ const BESIDE: Names = {
   'otea.review.aside.': (id) => `otea.review.aside.${id}.T-1.flow.mmd`,
 };
 // The names that are no one project's: preferences, what is kept by item or board, shared lists.
-const OF_NO_PROJECT = `otea. otea.answer. otea.browserNotices otea.browserNotices.asked
+const OF_NO_PROJECT = `otea. otea.all otea.all.back otea.all.place otea.answer.
+  otea.browserNotices otea.browserNotices.asked
   otea.collapsed otea.diff.layout otea.diff.wrap otea.expanded otea.gridWidth otea.ground otea.historyWidth
   otea.homeScreenHint otea.homeScreenHintSeen otea.installed otea.lanes otea.lanes.pressed
   otea.language otea.languageNote otea.listWidth otea.mark.drafts otea.matrix. otea.matrix.axes.

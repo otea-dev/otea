@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setAssistantAgentsMax } from '../app/assistant-agents.ts';
 import { listItems } from '../app/items.ts';
 import { pendingOf } from '../app/pending.ts';
 import { listAgents, processAlive } from '../app/presence.ts';
@@ -116,6 +117,47 @@ describe('an item whose holder’s session ended', () => {
     const claim = await otea('claim', 'TASKS-1', '--as', 'bea');
     expect(claim.code).toBe(0);
   }, 120_000);
+
+  // One judgement for «is anybody there»: what the item says of its holder and what the desk says of
+  // the agents. A wait the harness killed (a command's time limit) leaves its process noted, and the
+  // desk said «ana is doing it. No agent connected» once ana was quiet for a few minutes.
+  it('keeps its holder among the agents while the item says it works, after its wait was killed', async () => {
+    const harness = startHarness(repo.dir, [
+      oteaLine('wait', '--turn', 'agent', '--as', 'ana', '--timeout', '10m', '--collection', 'x'),
+      oteaLine('claim', 'TASKS-1', '--as', 'ana'),
+    ]);
+    harnesses.push(harness);
+    presetCollection(repo.dir, 'x');
+    // Another item waits on the board, and the person lets one agent work at a time.
+    await otea('create', '--collection', 'tasks', '--title', 'Second', '--description', 'D');
+    lookAt((project) => setAssistantAgentsMax(project, 1));
+    const waiter = () =>
+      lookAt((project) => selectListenerProcesses(project.db).get('ana'))?.waiter ?? null;
+    await until(() => waiter() !== null, 90_000);
+    // Only the wait, by the id Otea noted for it: the session that ran it lives on.
+    // Past the precision of a sighting (30 s), so the claim that follows is a later sign than the
+    // wait's last beat, as the one of a wait that ran to a time limit is.
+    await new Promise((resolve) => setTimeout(resolve, 35_000));
+    process.kill(waiter() as number);
+    await until(() => itemNow()?.lease?.holder === 'ana', 90_000);
+
+    // Quiet for longer than a listening window, inside the lease.
+    const later = () => new Date(Date.now() + 4 * 60_000).toISOString();
+    const item = lookAt((project) => listItems(project, {}, later).find((i) => i.id === 'TASKS-1'));
+    expect(item?.lease?.holder).toBe('ana');
+    expect(item?.expiredLease).toBeUndefined();
+    const ana = lookAt((project) => listAgents(project.db, later).find((a) => a.name === 'ana'));
+    expect(ana?.status).toBe('working');
+    // Every reader of «is it there» says the same: the board has its worker, the maximum holds, and
+    // nobody takes the item it is on.
+    const entries = lookAt((project) => pendingOf(project, later).entries) ?? [];
+    expect(entries.filter(({ kind }) => kind === 'worker')).toEqual([]);
+    for (const id of ['TASKS-2', 'TASKS-1']) {
+      const claim = await otea('claim', id, '--as', 'bea');
+      expect(claim.code, `bea claims ${id}`).not.toBe(0);
+    }
+    expect(itemNow()?.lease?.holder).toBe('ana');
+  }, 150_000);
 
   it('is no stuck item while another agent waits to take it: back in the queue, and said so', async () => {
     const harness = await workerOnIt();

@@ -1,4 +1,4 @@
-import { mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { addCollection } from '../app/collections.ts';
 import { pairDevice } from '../app/devices.ts';
 import { createItem } from '../app/items.ts';
 import { localProjects, memoryMachine, rememberLocalProject } from '../app/machine.ts';
-import { initProject, type Project } from '../app/project.ts';
+import { databasePath, initProject, oteaDir, type Project } from '../app/project.ts';
 import { tempGitRepo } from '../cli/testing.ts';
 import { machineProjects, openProjects } from './hub.ts';
 import { createServer, type OteaServer } from './server.ts';
@@ -181,5 +181,23 @@ describe('the projects of an Otea home', () => {
     expect(localProjects(machine)).toEqual([]);
     again.close();
     machine.close();
+  });
+
+  it('never says the folder of a project is gone when only its data cannot be opened', () => {
+    const env = { OTEA_HOME: home };
+    const local = initProject(repo(), { local: true }, env);
+    local.db.close();
+    writeFileSync(databasePath(oteaDir(local.root)), 'not a database'.repeat(100));
+    const machine = memoryMachine();
+    rememberLocalProject(machine, { id: local.identity.id, root: local.root });
+    const source = machineProjects(env, machine);
+    try {
+      const listed = source.list().find((each) => each.id === local.identity.id);
+      expect(listed?.unavailable).toBeDefined();
+      expect(listed?.paths).toEqual([expect.objectContaining({ missing: false })]);
+    } finally {
+      source.close();
+      machine.close();
+    }
   });
 });

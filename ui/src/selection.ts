@@ -10,7 +10,8 @@ export type ViewRoute =
   | { view: 'atasco' }
   | { view: 'board'; board: string }
   | { view: 'triage' }
-  | { view: 'projects' }
+  // Te toca of every project; `list` is the projects themselves (`#/projects/list`).
+  | { view: 'projects'; list?: true }
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
@@ -46,6 +47,9 @@ export const LAN_HASH = `#${LAN}`;
 
 // What waits for you in every project on this machine.
 export const PROJECTS_HASH = `#${PROJECTS}`;
+
+// The projects themselves: each one's state, who works there, adding one.
+export const PROJECT_LIST_HASH = `#${PROJECTS}/list`;
 
 // The settings of the project this server serves: its paths, repos and storage.
 export const SETTINGS_HASH = `#${SETTINGS}`;
@@ -115,7 +119,10 @@ export function routeFromHash(hash: string): Route {
   }
   if (path === LAN) return { view: 'lan' };
   if (path === `${SETTINGS}${LAN}`) return { view: 'lan', over: 'settings' };
-  if (path === PROJECTS) return { view: 'projects' };
+  if (path === `${PROJECTS}/list`) return { view: 'projects', list: true };
+  if (path === PROJECTS || path.startsWith(`${PROJECTS}/`)) {
+    return withItem({ view: 'projects' }, path.slice(PROJECTS.length));
+  }
   if (path === SETTINGS) return { view: 'settings' };
   if (path === PERFORMANCE) return { view: 'performance' };
   if (path === PREFERENCES) return { view: 'preferences' };
@@ -178,7 +185,7 @@ export function hashOf(route: Route): string {
     case 'triage':
       return `${TRIAGE_HASH}${item}`;
     case 'projects':
-      return PROJECTS_HASH;
+      return route.list ? PROJECT_LIST_HASH : `${PROJECTS_HASH}${item}`;
     case 'settings':
       return SETTINGS_HASH;
     case 'performance':

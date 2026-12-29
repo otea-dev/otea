@@ -7,81 +7,423 @@
   font-size: 15px;
   color: var(--ink);
 }
-.inbox .sec .gloss {
-  font-family: var(--serif);
-}
 .inbox-foot {
   padding-left: 72px;
   margin: -24px 0 48px;
   font: 400 italic 15px / 1.45 var(--serif);
   color: var(--ink-3);
 }
-/* The agents of every project, under the lanes: one quiet line each, the project they work in a link. */
-.inbox-agents {
-  padding-left: 72px;
-  margin: 8px 0 56px;
+.inbox-foot a {
+  color: inherit;
+  text-underline-offset: 3px;
 }
-.inbox-agents h2 {
-  font: 450 21px / 1.15 var(--serif);
-  font-variation-settings: "opsz" 24;
-  letter-spacing: -0.01em;
+.inbox-foot a:hover {
   color: var(--ink);
 }
-.inbox-agents .margin-label {
-  display: block;
-  margin: 4px 0 12px;
-  text-transform: none;
-  letter-spacing: 0;
-  font: 400 11.5px / 1.45 var(--mono);
+/* Te toca of every project may end in two lines: clear of the lanes' tail, close to each other. */
+.all .inbox-foot {
+  margin: 0 0 8px;
 }
-.inbox-agents ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--rule);
+.all .inbox-foot:last-of-type {
+  margin-bottom: 48px;
 }
-.inbox-agents li {
+/* ───────── Te toca of every project (#/projects) ───────── */
+.all-bar {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  min-height: 44px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--rule);
-  font: 400 15px / 1.35 var(--sans);
-  color: var(--ink-2);
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
 }
-.inbox-agents li b {
-  font-weight: 560;
+/* Te toca's two scopes, under its title and line; on every project's list, the quieter way to read
+   it stands at the far end of the same row, or under the scopes where both do not fit */
+.toca-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-top: 16px;
+}
+.toca-scope {
+  /* as wide as the switch: the guide lights this box */
+  width: fit-content;
+}
+.seg2.quiet {
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+/* On a phone the scope and the date do not fit on one line, and a second one would push the title
+   down from where it stands in this project: the switch under it already says «Todos». */
+@media (max-width: 480px) {
+  :is(.all, .all-list) .head .kicker-scope {
+    display: none;
+  }
+}
+/* The line under the title as tall as this project's, so the switch stays put between the two. */
+.inbox.all .dek {
+  line-height: 1.4;
+}
+/* Te toca, this project's and every one's: the words get the room. The call to act narrows with the
+   column (whole from a list of 938 px on); under 600 px the list's own rule narrows it (toca.css). */
+@container list (min-width: 600px) {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .a {
+    width: clamp(148px, calc(100cqw - 650px), 288px);
+  }
+}
+/* What the second line cannot hold goes whole to a third, never cut to a letter of the board or a
+   round with no number. A wrapped line starts on a part's dot, so the line reaches 14 px left of the
+   words and clips that strip (lanes.css; the phone does this in phone.css). */
+@media (min-width: 721px) {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m {
+    flex-wrap: wrap;
+    row-gap: 1px;
+    margin-left: -14px;
+    clip-path: inset(-4px -4px -4px 14px);
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row.child .m {
+    clip-path: inset(-4px -4px -4px 36px);
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m
+    > :first-child {
+    margin-left: 14px;
+  }
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"]) .row .m .sep {
+    width: 7px;
+    flex: none;
+    text-align: center;
+  }
+}
+/* The projects' state keeps its title on one line in a short window. */
+@media (min-width: 721px) and (max-width: 1076px) {
+  .all-list .head .display {
+    font-size: clamp(36px, 5.2vw, 56px);
+  }
+}
+.seg2.quiet .knob {
+  left: 0;
+}
+/* the mark of a project left out, on the selector's chip and its row */
+.pill,
+.prow .tile {
+  position: relative;
+}
+.pill > .unread-mark {
+  right: auto;
+  left: 25px;
+  bottom: 6px;
+}
+.all-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+/* a project's own heading, over its sections: its name folds it, then how many, and either where it
+   lives or, folded, what it holds */
+.all-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 26px 0 2px var(--pl);
+}
+.all-ph h2 {
+  font: 450 25px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 32;
+  letter-spacing: -0.012em;
   color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.inbox-agents .st {
-  font: 400 12px / 1 var(--mono);
+.all-ph h2 button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: left;
+  border-radius: 6px;
+}
+.all-ph h2 button .icon,
+.all-ph h2 button .ic {
+  flex: none;
+  align-self: center;
   color: var(--ink-3);
+  transition: rotate 200ms var(--ease);
 }
-.inbox-agents li[data-status="working"] .st {
+.all-ph h2 button[aria-expanded="false"] .icon,
+.all-ph h2 button[aria-expanded="false"] .ic {
+  rotate: -90deg;
+}
+.all-ph .ct {
+  font: 500 13px / 1 var(--mono);
   color: var(--you-ink);
 }
-.inbox-agents li[data-status="silent"] .st {
+.all-ph .gloss,
+.all-ph .sum {
+  font: 400 italic 14.5px / 1.35 var(--serif);
+  color: var(--ink-3);
+  min-width: 0;
+}
+.all-ph .rl {
+  flex: 1;
+  height: 1px;
+  min-width: 12px;
+  background: var(--rule);
+  align-self: center;
+}
+.lanes[data-list="projects"] .sec h3 {
+  font: 450 17px / 1.15 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* As the h2 of one project's Te toca on the phone: it wraps, never runs off the screen. */
+@media (max-width: 720px) {
+  .lanes[data-list="projects"] .sec h3 {
+    white-space: normal;
+    min-width: 0;
+  }
+}
+.row .m .mpt[data-project] .pid {
   color: var(--ink-2);
 }
-.inbox-agents a {
-  color: var(--ink-2);
+/* a question answered where it stands */
+.all-ask {
+  margin-top: 10px;
+  cursor: auto;
+}
+.all-ask .hb-ask {
+  margin: 0;
+}
+/* a row that also says its project has more to say than one line holds: whole parts go to a second */
+.all .row .m {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+.all .row .m .mpt[data-project] .pid {
+  /* the line's own height, or the cut below takes the tails of j, g and p with it */
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Where an item is (board and step) is one part, cut only when it is wider than what it may take. */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  min-width: 0;
+  /* without a dot it never starts a second line: what the id leaves of the first is all it takes */
+  max-width: calc(100% - 21px - var(--idch, 8) * 7px);
+}
+/* Inside it a long board name gives way first, never to a letter; then the step. A short one is
+   whole and as wide as its letters: a minimum width would leave a gap after it. */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bdc {
+  flex-shrink: 0;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bdc[data-long] {
+  flex-shrink: 1000;
+  min-width: 4em;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bds {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* After a project's name it may start a line, so it has a dot there for the line's strip to hide. */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .mpt[data-project]
+  + .bd {
+  max-width: 100%;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .mpt[data-project]
+  + .bd::before {
+  content: "·";
+  width: 7px;
+  flex: none;
+  text-align: center;
+  color: var(--rule-2);
+}
+
+/* the way back from another project to that list, over the page */
+.app[data-back] {
+  grid-template-rows: 60px auto minmax(0, 1fr);
+}
+.app[data-back] > .back-bar {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.app[data-back] > .rail,
+.app[data-back] > .main {
+  grid-row: 3;
+}
+.app[data-back][data-offline] {
+  grid-template-rows: 60px auto auto minmax(0, 1fr);
+}
+.app[data-back][data-offline] > .back-bar {
+  grid-row: 3;
+}
+.app[data-back][data-offline] > .rail,
+.app[data-back][data-offline] > .main {
+  grid-row: 4;
+}
+.back-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+.back-bar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+@media (max-width: 720px) {
+  .app[data-back] {
+    grid-template-rows: 56px auto minmax(0, 1fr);
+  }
+  .app[data-back][data-offline] {
+    grid-template-rows: 56px auto auto minmax(0, 1fr);
+  }
+  .back-bar {
+    justify-content: space-between;
+  }
+  /* the item's page fills the phone: the way back stays above it, and the page starts under it */
+  .app[data-back]:has(.main > .sheet) > .back-bar {
+    position: fixed;
+    z-index: 41;
+    inset: 0 0 auto;
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 16px 0;
+    background: var(--sheet);
+    border-bottom: 1px solid var(--rule);
+  }
+  .app[data-back] .main > .sheet {
+    top: calc(52px + env(safe-area-inset-top, 0px));
+  }
+  .all-ph {
+    padding-top: 22px;
+  }
+  .all-ph h2 {
+    font-size: 22px;
+  }
+}
+
+/* ───────── Proyectos (#/projects/list): each project, how it stands and who works there ───────── */
+.all-projects {
+  list-style: none;
+  margin: 0 0 64px;
+  padding: 0 0 0 72px;
+}
+.all-projects > li {
+  padding: 16px 0 18px;
+  border-top: 1px solid var(--rule);
+}
+.all-pl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.all-pl h2 {
+  font: 450 21px / 1.2 var(--serif);
+  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.all-pl h2 a,
+.all-state a {
+  color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--rule);
   text-underline-offset: 3px;
-  transition: color 160ms var(--ease);
 }
-.inbox-agents a:hover {
-  color: var(--ink);
+.all-pl h2 a {
+  text-decoration-color: transparent;
 }
-.inbox-agents .ct {
-  margin-left: auto;
-  font: 400 italic 14px / 1 var(--serif);
+.all-pl h2 a:hover {
+  text-decoration-color: currentColor;
+}
+.all-pl .st {
+  font: 400 12px / 1 var(--mono);
+  color: var(--you-ink);
+}
+.all-pl .gloss {
+  font: 400 italic 14px / 1.3 var(--serif);
   color: var(--ink-3);
 }
+.all-state {
+  margin: 6px 0 0;
+  font: 400 14.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+}
+.all-who {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.all-who li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font: 400 14px / 1.35 var(--sans);
+  color: var(--ink-2);
+}
+.all-who b {
+  font-weight: 560;
+  color: var(--ink);
+}
+.all-who .st {
+  font: 400 12px / 1 var(--mono);
+  color: var(--ink-3);
+}
+.all-who li[data-status="working"] .st {
+  color: var(--you-ink);
+}
+.all-who .ct,
+.all-nobody {
+  font: 400 italic 14px / 1.3 var(--serif);
+  color: var(--ink-3);
+}
+.all-nobody {
+  margin: 8px 0 0;
+}
 @media (max-width: 720px) {
-  .inbox-agents {
+  .all-projects {
     padding-left: 0;
   }
 }
@@ -1397,14 +1739,6 @@ textarea.ck-in {
 }
 .prj-first {
   margin-top: 0;
-}
-.inbox-add {
-  margin: 14px 0 0;
-}
-.inbox-add .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
 }
 .prj-dlg input.prj-path {
   font: 400 13.5px / 1.3 var(--mono);

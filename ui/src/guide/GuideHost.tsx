@@ -227,6 +227,16 @@ export function GuideHost() {
   useEffect(() => {
     if (knowsMeter) void postGuideSeen('meter', 'known').catch(() => undefined);
   }, [knowsMeter]);
+  // And opening Te toca of every project is knowing it is there.
+  const knowsEverywhere =
+    app.route.view === 'projects' &&
+    !app.route.list &&
+    app.session.canWrite &&
+    guide !== undefined &&
+    !guide.seen.some((s) => s.id === 'everywhere');
+  useEffect(() => {
+    if (knowsEverywhere) void postGuideSeen('everywhere', 'known').catch(() => undefined);
+  }, [knowsEverywhere]);
   // Whether to keep looking at the page. What only the page itself says (the editor's changes are
   // read from its button) may appear after this render, so in the editor the page is looked at; the
   // look itself reads the page as it is.
