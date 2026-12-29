@@ -1,8 +1,11 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
+import { sendsBack } from '../core/board/history.ts';
+import { stepIndex } from '../core/board/model.ts';
 import { GUIDE_SINCE, type GuideId } from '../core/guide.ts';
 import { listBoards } from '../store/boards.ts';
 import { assistantView } from './assistant-waiting.ts';
 import { hasOwnBoards } from './boards.ts';
+import { liveBoardOf } from './next.ts';
 import { agentTookATask } from './phone-offer.ts';
 import type { Project } from './project.ts';
 import { WAITING_ON } from './waiting-mark.ts';
@@ -43,15 +46,23 @@ function reviewed(project: Project): boolean {
   return false;
 }
 
-// An item the person sent back with notes that came back: their move out of a review into a step to
-// be done again, with a reason, and after it an agent's move on the same item (the next round).
+// An item the person sent back that came back: their move out of a review into a step to be done
+// again, with words or comments, and after it an agent's move on the same item (the next round).
 function cameBack(project: Project): boolean {
   const rows = project.db
     .prepare(
-      `SELECT item_id, actor_kind, data FROM events
-       WHERE type = 'transitioned' AND actor_kind IN ('human', 'agent') ORDER BY item_id, id`,
+      `SELECT e.item_id, e.actor_kind, e.data, i.collection FROM events e
+       JOIN items i ON i.id = e.item_id
+       WHERE e.type = 'transitioned' AND e.actor_kind IN ('human', 'agent')
+       ORDER BY e.item_id, e.id`,
     )
-    .iterate() as Iterable<{ item_id: string; actor_kind: string; data: string }>;
+    .iterate() as Iterable<{
+    item_id: string;
+    actor_kind: string;
+    data: string;
+    collection: string;
+  }>;
+  const boards = new Map<string, (state: string) => number>();
   let item = '';
   let sentBack = false;
   for (const row of rows) {
@@ -63,19 +74,30 @@ function cameBack(project: Project): boolean {
       if (sentBack) return true;
       continue;
     }
+    let rank = boards.get(row.collection);
+    if (rank === undefined) {
+      rank = rankOn(project, row.collection);
+      boards.set(row.collection, rank);
+    }
     try {
-      const data = JSON.parse(row.data) as { from?: unknown; to?: unknown; reason?: unknown };
-      if (typeof data.from !== 'string' || typeof data.to !== 'string') continue;
-      const from = positionOf(data.from);
-      const to = positionOf(data.to);
-      if (isClosed(from) || from.phase !== 'review' || isClosed(to) || to.phase !== 'doing')
-        continue;
-      if (typeof data.reason === 'string' && data.reason.trim() !== '') sentBack = true;
+      if (sendsBack(JSON.parse(row.data) as Record<string, unknown>, rank)) sentBack = true;
     } catch {
       // An event whose data cannot be read says nothing.
     }
   }
   return false;
+}
+
+// Where a state stands on the collection's board, its steps in order and each one's work before its
+// review; -1 with no board or no such step.
+function rankOn(project: Project, collection: string): (state: string) => number {
+  const def = liveBoardOf(project, collection)?.def;
+  return (state) => {
+    const position = positionOf(state);
+    if (!def || isClosed(position)) return -1;
+    const step = stepIndex(def, position.step);
+    return step < 0 ? -1 : step * 2 + (position.phase === 'doing' ? 0 : 1);
+  };
 }
 
 // More than one board of their own, an archived one included: they have made another for other work.

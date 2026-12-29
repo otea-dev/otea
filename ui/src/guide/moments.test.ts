@@ -266,15 +266,15 @@ describe('the returned item that comes back', () => {
     }));
     const collections = [{ name: 'Errores', types: [{ name: 'item', states }] }] as never;
     const second = item({ id: 'CAM-1', turn: 'human', round: 2 });
-    const after = (to: string) =>
+    const sentTo = (to: string) =>
       facts({
         ...open('CAM-1'),
         all: [second],
         collections,
         feed: [moved('CAM-1', to, you, { from: 'build__review' })],
       });
-    expect(due('round2', after('build'))).toBe(true);
-    expect(due('round2', after('ship'))).toBe(false);
+    expect(due('round2', sentTo('build'))).toBe(true);
+    expect(due('round2', sentTo('ship'))).toBe(false);
   });
 
   it('is due on an item of theirs in its second round, and not on a first one or one nobody waits on', () => {

@@ -1,8 +1,9 @@
 import type { ComputerView } from '../../../src/app/computer-view.ts';
-import { isClosed, positionOf } from '../../../src/core/board/engine.ts';
+import { sendsBack } from '../../../src/core/board/history.ts';
 import { GUIDE_MOMENTS, type GuideGroup, type GuideId, groupOf } from '../../../src/core/guide.ts';
 import { PROGRESS, progressIn } from '../../../src/core/progress.ts';
 import { isStuck, waitsForPerson } from '../../../src/core/waiting.ts';
+import { type RankOf, rankLookup } from '../activity.ts';
 import type { App } from '../app/context.tsx';
 import type { BoardSummary } from '../board-studio/api.ts';
 import { turnSince } from '../derive/when.ts';
@@ -548,10 +549,13 @@ export function factsOf(
   const waiting = app.all.find((i) => waitsForPerson(i, app.now));
   const heldAny = app.all.find((i) => held(i) && i.turn === 'agent');
   // What they sent back, and it came back: their own move out of a review, to be done again, with
-  // their words. A second round also comes from the doer taking its own item back or a closed item
-  // opened again, and then the person sent nothing.
+  // their words or comments. A second round also comes from the doer taking its own item back or
+  // a closed item opened again, and then the person sent nothing.
+  const rankOf = rankLookup(app.all, app.collections);
   const cameBack = (i: App['all'][number]) =>
-    waitsForPerson(i, app.now) && roundOf(i, app.feed) >= 2 && sentBackByPerson(app.feed, i.id);
+    waitsForPerson(i, app.now) &&
+    roundOf(i, app.feed) >= 2 &&
+    sentBackByPerson(app.feed, i.id, rankOf);
   const returned = app.all.find(cameBack);
   const stuck = app.all.find((i) => isStuck(i, app.now));
   // The progress note as its page reads it, from the events the feed already holds.
@@ -666,15 +670,13 @@ export function assistantDrafts(
 }
 
 // Whether the person sent this item back: a move of theirs out of a review into a step to be done
-// again, with their words (src/app/guide-known.ts reads the same of the records).
-export function sentBackByPerson(feed: App['feed'], id: string): boolean {
-  return feed.some((e) => {
-    if (e.itemId !== id || e.type !== 'transitioned' || e.actor.kind !== 'human') return false;
-    const { from, to, reason } = e.data;
-    if (typeof from !== 'string' || typeof to !== 'string') return false;
-    if (typeof reason !== 'string' || reason.trim() === '') return false;
-    const out = positionOf(from);
-    const into = positionOf(to);
-    return !isClosed(out) && out.phase === 'review' && !isClosed(into) && into.phase === 'doing';
-  });
+// again, with their words or their comments (src/app/guide-known.ts reads the same of the records).
+export function sentBackByPerson(feed: App['feed'], id: string, rankOf: RankOf): boolean {
+  return feed.some(
+    (e) =>
+      e.itemId === id &&
+      e.type === 'transitioned' &&
+      e.actor.kind === 'human' &&
+      sendsBack(e.data, (state) => rankOf(id, state)),
+  );
 }
