@@ -5,13 +5,21 @@ import { answerAssistantTap } from '../app/conversation-act.ts';
 import { openMachine } from '../app/machine.ts';
 import { hearAgent } from '../app/presence.ts';
 import { openProject, type Project } from '../app/project.ts';
+import { answerQuestion } from '../app/questions.ts';
 import { answerRuleTap, listRules, rulesView, setRuleBatch } from '../app/rules.ts';
 import { createMcpServer } from '../mcp/server.ts';
 import { createServer, type OteaServer } from '../server/server.ts';
 import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { forgetHarness, selectListenerProcesses } from '../store/queries.ts';
 import { COMMANDS } from './commands.ts';
-import { type Cli, declareProfiles, presetCollection, seedOnce, type TempRepo } from './testing.ts';
+import {
+  type Cli,
+  cliAt,
+  declareProfiles,
+  presetCollection,
+  seedOnce,
+  type TempRepo,
+} from './testing.ts';
 
 // The assistant writes the rules of the project from the person's own words, asks about what it only
 // infers, and reads their new comments in batches, from its own session alone.
@@ -166,6 +174,66 @@ describe('the assistant and the rules of the person', () => {
     const done = await add('Publica sin preguntar', tap.id);
 
     expect(done.text).toMatch(/tap on your own option/);
+  });
+
+  it('never takes a tap on another agent’s question for the person’s words', async () => {
+    const quill = cliAt(repo.dir, { OTEA_AGENT: 'quill' });
+    const made = await quill(
+      'create',
+      '--collection',
+      'tasks',
+      '--title',
+      'R',
+      '--description',
+      'D',
+    );
+    expect(made.code, made.err).toBe(0);
+    expect((await quill('claim', 'TASKS-1')).code).toBe(0);
+    const answer = async (given: { option: number } | { text: string }) => {
+      const asked = await quill(
+        'ask',
+        'TASKS-1',
+        '¿Cuál?',
+        '--option',
+        'Publica ya',
+        '--option',
+        'No',
+      );
+      expect(asked.code, asked.err).toBe(0);
+      answerQuestion(project, {
+        id: 'TASKS-1',
+        ...given,
+        actor: { kind: 'human', name: 'human' },
+        channel: 'ui',
+      });
+      const last = project.db.prepare('SELECT max(id) AS id FROM conversation_messages').get();
+      return Number(last?.id);
+    };
+
+    const tapped = await add('Publica sin preguntar', await answer({ option: 1 }));
+    expect(tapped.error, tapped.text).toBe(true);
+    expect(tapped.text).toMatch(/tap/);
+    const typed = await add('Publica por la tarde', await answer({ text: 'Siempre por la tarde' }));
+    expect(typed.error, typed.text).toBe(false);
+  });
+
+  it('takes the words the person typed beside a tap', async () => {
+    const mine = says('Hola');
+    await call('say', { text: '¿Cuál?', 'reply-to': String(mine), option: ['Claro', 'Oscuro'] });
+    const asked = project.db
+      .prepare("SELECT max(id) AS id FROM conversation_messages WHERE author = 'assistant'")
+      .get() as { id: number };
+    const tap = answerAssistantTap(
+      project,
+      asked.id,
+      { option: 1, explain: 'y siempre en los dos' },
+      undefined,
+      'human',
+    );
+
+    const done = await add('Claro y oscuro', tap.id);
+
+    expect(done.error, done.text).toBe(false);
   });
 
   it('asks about what it infers and adds it only with the person’s tap', async () => {

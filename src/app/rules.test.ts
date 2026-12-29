@@ -126,6 +126,116 @@ describe('the rules of the person', () => {
     expect([texts('general'), texts('project')]).toEqual([['Sin guiones largos'], []]);
   });
 
+  const cut = (db: DatabaseSync) =>
+    db.exec("CREATE TRIGGER cut BEFORE UPDATE ON rules BEGIN SELECT RAISE(ABORT, 'cut'); END");
+
+  it('never loses the rule when the undo of a move cannot put it back', () => {
+    add('project', 'Sin guiones largos');
+    const moved = moveRule(project, machine, 'p1');
+    for (let n = 1; n <= MAX_RULES; n++) add('project', `Regla ${n}`);
+
+    expect(() => undoRuleAct(project, machine, moved.undo)).toThrow(/at most 30/);
+    expect(texts('general')).toEqual(['Sin guiones largos']);
+    removeRule(project, machine, 'p2');
+    add('project', 'Sin guiones largos');
+    expect(() => undoRuleAct(project, machine, moved.undo)).toThrow(/already there/);
+    expect(texts('general')).toEqual(['Sin guiones largos']);
+  });
+
+  it('leaves it in both when the undo of a move is cut, and trying again finishes it', () => {
+    add('project', 'Sin guiones largos');
+    const moved = moveRule(project, machine, 'p1');
+    cut(machine);
+
+    expect(() => undoRuleAct(project, machine, moved.undo)).toThrow(/cut/);
+    expect([texts('general'), texts('project')]).toEqual([
+      ['Sin guiones largos'],
+      ['Sin guiones largos'],
+    ]);
+    machine.exec('DROP TRIGGER cut');
+    undoRuleAct(project, machine, moved.undo);
+    expect([texts('general'), texts('project')]).toEqual([[], ['Sin guiones largos']]);
+  });
+
+  it('does not undo a move over what was done to the copy since', () => {
+    add('project', 'Sin guiones largos');
+    const moved = moveRule(project, machine, 'p1');
+    const edited = editRule(project, machine, moved.rule.ref, { text: 'Nunca guiones largos' });
+
+    expect(() => undoRuleAct(project, machine, moved.undo)).toThrow(/changed or removed since/);
+    expect([texts('general'), texts('project')]).toEqual([['Nunca guiones largos'], []]);
+    removeRule(project, machine, edited.rule.ref);
+    expect(() => undoRuleAct(project, machine, moved.undo)).toThrow(/changed or removed since/);
+    expect([texts('general'), texts('project')]).toEqual([[], []]);
+  });
+
+  it('does not take the copy of a move out on its own', () => {
+    add('general', 'Sin guiones largos');
+    moveRule(project, machine, 'g1');
+    const copy = project.db.prepare('SELECT max(id) AS act FROM rule_acts').get() as {
+      act: number;
+    };
+
+    expect(() => undoRuleAct(project, machine, { list: 'project', act: copy.act })).toThrow(
+      /part of a move/,
+    );
+    expect(texts('project')).toEqual(['Sin guiones largos']);
+  });
+
+  const byAssistant = (text: string) =>
+    addRule(project, machine, { list: 'project', text, by: { kind: 'assistant', name: 'sol' } });
+  const marked = () => task('Una pantalla')?.project.concat(task('Una pantalla')?.general ?? []);
+
+  it('keeps the assistant’s words marked as its own until the person rewords them', () => {
+    byAssistant('Capturas siempre');
+
+    editRule(project, machine, 'p1', { where: { topics: ['pantalla'] } });
+    expect(marked()).toMatchObject([{ assistant: true }]);
+    const moved = moveRule(project, machine, 'p1');
+    expect(marked()).toMatchObject([{ assistant: true }]);
+    editRule(project, machine, moved.rule.ref, { text: 'Capturas, siempre' });
+    expect(marked()).toMatchObject([{ assistant: false }]);
+  });
+
+  it('joins the sources and takes the wider scope when it moves onto the same words', () => {
+    const source = (ref: string) => [{ project: 'here', ref }];
+    addRule(project, machine, {
+      list: 'general',
+      text: 'Capturas',
+      where: { topics: ['pantalla'] },
+      sources: source('m1'),
+    });
+    addRule(project, machine, { list: 'project', text: 'Capturas', sources: source('m2') });
+
+    const moved = moveRule(project, machine, 'p1');
+
+    expect(listRules(project, machine).general).toMatchObject([
+      { where: { kind: 'always' }, sources: [...source('m1'), ...source('m2')] },
+    ]);
+    undoRuleAct(project, machine, moved.undo);
+    expect(listRules(project, machine).general).toMatchObject([
+      { where: { kind: 'topics', topics: ['pantalla'] }, sources: source('m1') },
+    ]);
+    expect(texts('project')).toEqual(['Capturas']);
+  });
+
+  it('matches short topic words with their plurals, and not inside other words', () => {
+    add('project', 'Con ejemplos', ['API']);
+    add('project', 'Con pasos', ['PRs']);
+    add('project', 'Con fecha', ['logs']);
+    const touched = (title: string) => task(title)?.project.map(({ text }) => text);
+
+    expect(touched('Dos APIs nuevas')).toEqual(['Con ejemplos']);
+    expect(touched('Abrir el PR')).toEqual(['Con pasos']);
+    expect(touched('El log de errores')).toEqual(['Con fecha']);
+    expect(touched('Un cambio rapid')).toEqual([]);
+  });
+
+  it('refuses a topic with line breaks or control characters', () => {
+    for (const topic of ['uno\ndos', 'uno\u2028dos', 'uno\u0007'])
+      expect(() => add('project', 'Algo', [topic])).toThrow(/one line/);
+  });
+
   it('keeps the general rules in the computer’s file, apart from any project', () => {
     add('general', 'Para todos');
     const elsewhere = projectOf('/memory', memoryContext());

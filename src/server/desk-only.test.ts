@@ -220,6 +220,20 @@ describe('desk-only routes, with LAN access on', () => {
       expect((await post('/api/project/paths/forget', { path: moved }, 'desk')).status).toBe(200);
     });
 
+    it('does not let a paired device undo what would change the list of all projects', async () => {
+      await post('/api/rules', { list: 'project', text: 'Sin guiones largos' }, 'desk');
+      const moved = await post('/api/rules/p1/move', {}, 'desk');
+      const { undo } = (await moved.json()) as { undo: unknown };
+
+      const refused = await post('/api/rules/undo', undo, 'phone');
+
+      expect(refused.status).toBe(403);
+      expect(server.machine.prepare('SELECT removed_at FROM rules').all()).toEqual([
+        { removed_at: null },
+      ]);
+      expect((await post('/api/rules/undo', undo, 'desk')).status).toBe(200);
+    });
+
     it("lets the desk say who does the paperwork, and answer Otea's offer", async () => {
       const first = await post('/api/project/paperwork', { mode: 'otea' }, 'desk');
       expect(first.status).toBe(200);

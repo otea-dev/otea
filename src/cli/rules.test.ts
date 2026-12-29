@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { archiveBoard, deleteBoardForever } from '../app/board-archive.ts';
 import { openMachine } from '../app/machine.ts';
+import { liveBoards } from '../app/next.ts';
 import { openProject } from '../app/project.ts';
 import { addRule, listRules, removeRule } from '../app/rules.ts';
 import { itemRules } from '../app/task-rules.ts';
@@ -147,6 +149,43 @@ describe('the rules an agent reads', () => {
       expect(done.err).toMatch(/assistant/i);
     }
     expect((await quill('rules')).out).toContain('There are no rules yet.');
+  });
+
+  it('keeps the rules of a project that is deleted and kept, and restored', async () => {
+    const own = tempGitRepo();
+    const person = cliAt(own.dir);
+    await person('init');
+    const before = openProject(own.dir);
+    const { id } = before.identity;
+    const machine = openMachine();
+    addRule(before, machine, { list: 'project', text: 'Solo de este' });
+    machine.close();
+    before.db.close();
+
+    expect((await person('projects', 'delete', id)).code).toBe(0);
+    const restored = await person('projects', 'restore', id);
+    expect(restored.code, restored.err).toBe(0);
+
+    const done = await cliAt(own.dir, { OTEA_AGENT: 'quill' })('rules');
+    expect(done.out).toContain('p1  Solo de este');
+    own.remove();
+  });
+
+  it('never hands a rule of a deleted board to a later board of the same name', async () => {
+    add('project', 'Capturas en claro', { boards: ['Cambios'] });
+    const project = openProject(repo.dir);
+    const board = liveBoards(project).find(({ collection }) => collection === 'Cambios');
+    const who = { by: { kind: 'human', name: 'human' } } as const;
+    archiveBoard(project, board?.id ?? '', who);
+    deleteBoardForever(project, board?.id ?? '', { confirm: 'Cambios' });
+    project.db.close();
+    const person = cliAt(repo.dir);
+    const again = await person('board', 'add', 'Cambios', '--template', 'changes');
+    expect(again.code, again.err).toBe(0);
+    await quill('create', '--collection', 'Cambios', '--title', 'Otra', '--field', 'Qué quiero=x');
+
+    expect(await next('--claim', '--collection', 'Cambios')).not.toContain('Capturas en claro');
+    expect((await quill('rules')).out).toContain('Capturas en claro [boards: none left]');
   });
 
   it('takes the project’s rules with a deleted project and never the general ones', async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cliAt, declareProfiles, seededLocalRepo, type TempRepo } from '../cli/testing.ts';
 import { stateOf } from '../core/board/engine.ts';
 import { HUMAN_IN_UI } from '../server/writes.ts';
@@ -129,12 +129,13 @@ describe('the log of the comments the person left', () => {
     expect(rulesBatch(project)).toBeUndefined();
     note('Comentario 2');
 
-    const batch = rulesBatch(project, at(Date.now()), 1, alive);
+    const start = Date.now();
+    const batch = rulesBatch(project, at(start), 1, alive);
     expect(offered(batch?.text)).toEqual(['Comentario 1', 'Comentario 2']);
     // Its session lives: another wait, or another process over the same database, gets nothing.
     const other = openProject(repo.dir);
     try {
-      expect(rulesBatch(other, at(Date.now() + RULES_HELD_MS * 2), 1, alive)).toBeUndefined();
+      expect(rulesBatch(other, at(start + 1000), 1, alive)).toBeUndefined();
     } finally {
       other.db.close();
     }
@@ -150,6 +151,57 @@ describe('the log of the comments the person left', () => {
       seen.push(offered(rulesBatch(project, at(Date.now()), 2, alive)?.text).length);
 
     expect(seen).toEqual([2, 1, 1, 0]);
+  });
+
+  it('offers it again after a while when the session lives but never ended it, three times at most', () => {
+    due(1);
+    const start = Date.now();
+    const look = (n: number) =>
+      offered(rulesBatch(project, at(start + n * RULES_HELD_MS), 1, alive)?.text).length;
+
+    expect([0, 1, 2, 3, 4].map(look)).toEqual([1, 1, 1, 0, 0]);
+  });
+
+  // The reads of every event, the dear part of a look.
+  const reads = (look: () => void) => {
+    const spy = vi.spyOn(project.db, 'prepare');
+    look();
+    const count = spy.mock.calls.filter(([sql]) => sql.includes('FROM events ORDER BY id')).length;
+    spy.mockRestore();
+    return count;
+  };
+  const wordless = () => event(person, 'transitioned', { from: review, to: doing });
+
+  it('does not read every event again for moves that say nothing', () => {
+    project.db.prepare('UPDATE rule_settings SET batch_at = 2').run();
+    for (let n = 0; n < 5; n++) wordless();
+    // Words a later read leaves out: a move taken back.
+    sendBack('Un descuido');
+    undoMove(project, { id: 'CAM-1', from: review, ...HUMAN_IN_UI });
+    sendBack('Otro descuido');
+    undoMove(project, { id: 'CAM-1', from: review, ...HUMAN_IN_UI });
+    rulesBatch(project);
+
+    expect(
+      reads(() => {
+        for (let n = 0; n < 5; n++) {
+          wordless();
+          expect(rulesBatch(project)).toBeUndefined();
+        }
+      }),
+    ).toBe(0);
+  });
+
+  it('does not read every event at each look for an offered comment taken back since', () => {
+    project.db.prepare('UPDATE rule_settings SET batch_at = 1').run();
+    sendBack('Un descuido');
+    const start = Date.now();
+    expect(rulesBatch(project, at(start), 1, alive)).toBeDefined();
+    undoMove(project, { id: 'CAM-1', from: review, ...HUMAN_IN_UI });
+    const later = () => rulesBatch(project, at(start + RULES_HELD_MS), 1, alive);
+    expect(later()).toBeUndefined();
+
+    expect(reads(() => expect(later()).toBeUndefined())).toBe(0);
   });
 
   it('with no session known, waits before offering it again', () => {
