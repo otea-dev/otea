@@ -352,6 +352,16 @@ describe('a rule the assistant proposes', () => {
     expect(offered(root)).toEqual(['Sí', 'Para todos mis proyectos', 'No']);
   });
 
+  // The guide's box stands clear of what it lights: the question too, or it covers it.
+  it('lights the question of the card with its options', async () => {
+    const { root } = await open(conversation({ messages: proposal() }));
+    const lit = all(root, '[data-guide="rules"]')
+      .map((each) => text(each))
+      .join(' ');
+    expect(lit).toContain('¿Guardo esto como regla?');
+    expect(lit).toContain('Para todos mis proyectos');
+  });
+
   it('leaves out the general list on a paired phone, and says where it is done', async () => {
     const { root } = await open(conversation({ messages: proposal() }), {
       phone: true,

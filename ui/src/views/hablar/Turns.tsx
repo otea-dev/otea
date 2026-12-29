@@ -773,7 +773,14 @@ function Entry({
         landed={turn.root === hollow}
         className={chips.length > 0 ? 'has-branch' : undefined}
       >
-        <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+        {aboutRule(message) ? (
+          // The guide lights the question with its options: lit alone, the box would cover it.
+          <div data-guide={row.question === 'open' ? 'rules' : undefined}>
+            <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+          </div>
+        ) : (
+          <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+        )}
         {row.question === 'open' ? (
           <AskBody
             bare
