@@ -78,7 +78,7 @@ const boxes = (page) =>
   });
 
 try {
-  for (const width of [1300, 1500, 1900, 2560]) {
+  for (const width of [1300, 1500, 1900, 2048, 2560]) {
     const { page, context } = await open(width);
     for (const view of ['side', 'full']) {
       if (view === 'full') {
@@ -102,6 +102,13 @@ try {
         b,
       );
       say(`${name} no wider than 1100`, wide <= 1102, { wide });
+      if (view === 'side') {
+        const list = await page.evaluate(() => document.querySelector('.view.narrow').offsetWidth);
+        say(`${name} a list over 520 leaves the page its 1100`, list <= 521 || wide >= 1098, {
+          list,
+          wide,
+        });
+      }
       say(`${name} is centred`, near(column.left - sheet.left, sheet.right - column.right), b);
       say(`${name} title has the column`, near(b.title, wide), { title: b.title, wide });
       if (shots) await page.screenshot({ path: join(shots, `column-${width}-${view}.png`) });

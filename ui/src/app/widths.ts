@@ -12,9 +12,9 @@ export function readListw(value: string): number {
   return Number.isFinite(set) ? set : 520;
 }
 
-// What the item's page uses of the sheet on a wide window: its 1100 px column (item-v2.css), 80 of
-// padding and the scroll bar.
-const ITEM_USE = 1190;
+// What the item's page uses of the sheet on a wide window: its 1100 px column with 26 of its own at each
+// side (item-v2.css), 80 of padding and the scroll bar.
+const ITEM_USE = 1243;
 
 // The list's width beside an open item (SPEC §6.5): room is .main's width, stored what the person
 // dragged the divider to (otea.listWidth for lists and Pasos, otea.gridWidth for the table). The
