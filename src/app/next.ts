@@ -49,7 +49,6 @@ import {
   DONE,
   DROPPED,
   guardedBranch,
-  type Reviewer,
   SAME,
   type Step,
   stepById,
@@ -1951,7 +1950,6 @@ function refuseOwnWork(def: BoardDefinition, item: ItemRecord, who: string): nev
 function land(
   ctx: Context,
   item: ItemRecord,
-  board: LiveBoard,
   to: Position,
   input: BoardMoveInput,
   at: string,
@@ -2197,7 +2195,6 @@ export function handoffItem(
     const moved = land(
       ctx,
       item,
-      board,
       result.to,
       {
         ...input,
@@ -2250,7 +2247,7 @@ export function approveItem(
       if (result.code === 'own_work') refuseOwnWork(board.def, item, input.actor.name);
       refuse(board.def, item, result, input.way);
     }
-    const moved = land(ctx, item, board, result.to, input, at);
+    const moved = land(ctx, item, result.to, input, at);
     return { item: moved, text: handedText(board.def, item.id, result.to, 'Approved') };
   });
 }
@@ -2300,7 +2297,7 @@ export function sendBackItem(
     const result = sendBack(board.def, position, { by: input.actor, did });
     if (!result.ok && result.code === 'own_work') refuseOwnWork(board.def, item, input.actor.name);
     if (!result.ok) refuse(board.def, item, result);
-    const moved = land(ctx, item, board, result.to, input, at);
+    const moved = land(ctx, item, result.to, input, at);
     if (isClosed(result.to))
       return { item: moved, text: handedText(board.def, item.id, result.to) };
     const round = itemOnBoard(ctx, requireItem(ctx.db, item.id), board.def).round;
@@ -2368,7 +2365,7 @@ export function dropItem(ctx: Context, input: DropInput, now = systemClock): Boa
     if (input.actor.kind === 'agent' && input.via !== 'relay')
       assertMayWriteItem(ctx, item, input.actor, at);
     const to = dropTarget(board, item, input);
-    const moved = land(ctx, item, board, to, input, at);
+    const moved = land(ctx, item, to, input, at);
     return { item: moved, text: droppedText(board.def, item.id, to) };
   });
 }

@@ -398,7 +398,7 @@ import {
   takeSignInLink,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
-import { notePickup, selectRoles } from '../store/assistant.ts';
+import { notePickup } from '../store/assistant.ts';
 import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
 import { itemsMadeFrom } from '../store/conversation.ts';
 import { transaction } from '../store/database.ts';
