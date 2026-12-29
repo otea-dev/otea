@@ -6,6 +6,9 @@ import type { Rect } from '../layout.ts';
 import type { Point } from '../model.ts';
 import type { Beat, StoryFrame, Via } from './frame.ts';
 
+// What stands where a label may not: the words of an arrow, or a box.
+export type Taken = Rect & { box?: true };
+
 export type Geometry = {
   box: (id: string) => Rect | undefined;
   // The arrow's own stroke as points close enough to ride, from its start to its end.
@@ -17,19 +20,20 @@ export type Geometry = {
   // Whether the arrow has words written on it.
   worded?: (edge: string) => boolean;
   // What no label may cover when it rests by a box: the words of the arrows and the other boxes.
-  taken?: (box: string) => readonly Rect[];
+  taken?: (box: string) => readonly Taken[];
 };
 
 const meets = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 // The place a label would rest, or, where it would cover something there, the nearest one by its
-// box that covers nothing: beside the words, beside the box, under it.
+// box that covers nothing: beside the words, beside the box, under it. With every place taken, the one
+// that covers the arrows’ words least, a box before them.
 function clearOf(
   first: Point,
   r: Rect,
   size: { w: number; h: number },
-  taken: readonly Rect[],
+  taken: readonly Taken[],
 ): Point {
   const rect = (p: Point) => ({ x: p.x - size.w / 2, y: p.y - size.h / 2, ...size });
   const hits = (p: Point) => taken.filter((t) => meets(rect(p), t));
@@ -38,14 +42,30 @@ function clearOf(
   const left = Math.min(...over.map((t) => t.x)) - GAP - size.w / 2;
   const right = Math.max(...over.map((t) => t.x + t.w)) + GAP + size.w / 2;
   const middle = r.y + r.h / 2;
-  const free = [
+  const places = [
     { x: right, y: first.y },
     { x: left, y: first.y },
     { x: r.x + r.w + GAP + size.w / 2, y: middle },
     { x: r.x - GAP - size.w / 2, y: middle },
     { x: r.x + r.w / 2, y: r.y + r.h - BITE + size.h / 2 },
-  ].find((p) => !hits(p).length);
-  return free ?? first;
+  ];
+  const free = places.find((p) => !hits(p).length);
+  if (free) return free;
+  // How much of each kind a place covers: words first, then boxes.
+  const covered = (p: Point): [number, number] => {
+    const out: [number, number] = [0, 0];
+    const mine = rect(p);
+    for (const t of hits(p)) {
+      const w = Math.min(mine.x + mine.w, t.x + t.w) - Math.max(mine.x, t.x);
+      const h = Math.min(mine.y + mine.h, t.y + t.h) - Math.max(mine.y, t.y);
+      out[t.box ? 1 : 0] += w * h;
+    }
+    return out;
+  };
+  const [best] = [first, ...places]
+    .map((p) => ({ p, over: covered(p) }))
+    .sort((a, b) => a.over[0] - b.over[0] || a.over[1] - b.over[1]);
+  return best?.p ?? first;
 }
 
 // How far before the box's right corner a label there starts.

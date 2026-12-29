@@ -127,7 +127,8 @@ export function StoryLayer({
         }),
         ...[...world.querySelectorAll<HTMLElement>('.dl-box[data-id]')].flatMap((el) => {
           const id = el.dataset.id as string;
-          return id === own ? [] : (canvas.current?.boxRect(id) ?? []);
+          const rect = id === own ? undefined : canvas.current?.boxRect(id);
+          return rect ? [{ ...rect, box: true as const }] : [];
         }),
       ],
       stroke: (id) => {
