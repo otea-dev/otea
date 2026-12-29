@@ -61,6 +61,9 @@ export const GUIDE_MOMENTS = [
   // «Te toca» of every project (#/projects): told the first time two projects have something that
   // waits for the person.
   { id: 'everywhere', group: 'news', version: '0.37.0', rests: 'later' },
+  // The progress note an agent leaves on an item (app/progress.ts): told on the first item opened
+  // that has one.
+  { id: 'progress', group: 'news', version: '0.38.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

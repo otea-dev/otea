@@ -59,7 +59,8 @@ describe('the topbar', () => {
     const html = topbar();
     expect(html).toContain('aria-label="Hollowmere, cambiar de proyecto"');
     expect(html).toContain('<span class="tile" aria-hidden="true">Ho</span>');
-    expect(html).toContain('<span class="nm">Hollowmere</span>');
+    // A name longer than the pill is read in its tooltip.
+    expect(html).toContain('<span class="nm" title="Hollowmere">Hollowmere</span>');
   });
 
   it('says what waits in other projects, only when something does', () => {

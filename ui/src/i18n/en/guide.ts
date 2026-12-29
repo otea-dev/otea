@@ -237,6 +237,13 @@ export const guide = {
   'guide.everywhere.points': 'the switch between this project and all, at the top of Your turn',
   'guide.everywhere.ask': 'What is my turn across all my projects?',
   'guide.everywhere.when': 'Appears when things are on your turn in two projects.',
+  'guide.progress.title': 'Where an agent left it',
+  'guide.progress.body':
+    'An agent can write here what it tried and what is left. Whoever takes the item next reads it.',
+  'guide.progress.tip': 'These are the agent’s words: Otea does not check them.',
+  'guide.progress.points': 'the progress note',
+  'guide.progress.ask': 'What is the progress note an agent leaves on an item?',
+  'guide.progress.when': 'Appears the first time you open an item with a progress note.',
 
   'guide.language.title': 'Otea’s language',
   'guide.language.body':

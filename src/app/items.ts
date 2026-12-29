@@ -17,6 +17,7 @@ import { assertStandsAlone } from '../core/hierarchy.ts';
 import { type Actor, formatItemId, OTEA_ACTOR } from '../core/item.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
 import { type ItemType, typeFor, typeOf } from '../core/preset.ts';
+import { type ProgressNote, progressIn } from '../core/progress.ts';
 import { type ChildrenSummary, childrenSummary, type RelationRef } from '../core/relations.ts';
 import type { Surface } from '../core/surface.ts';
 import { itemMoves } from '../core/views.ts';
@@ -590,6 +591,9 @@ export type ItemView = ItemWithEvents & {
   // While it waits for the person: the commits of other branches its branch carries into the base,
   // as its handoff saw them (app/carried.ts). Said beside Aprobar, never a block.
   carried?: Carried[];
+  // What the last holder left of what it tried and what is left, while the item was not handed on
+  // since (core/progress.ts): its words, under its name, with its time.
+  progress?: ProgressNote;
   // While it waits for the person: which hand-in this is (app/hand-in-rounds.ts). The page's moves
   // carry it, so one made of an older one is refused.
   handIn?: string;
@@ -682,6 +686,7 @@ export function showItem(
   const cardFiles = responsive === undefined ? new Set<number>() : responsiveFileIds(ctx, item.id);
   const board = boardBlockOf(ctx, item);
   const archived = archivedBoardOf(ctx.db, item.id);
+  const progress = progressIn(item.events);
   const archivedId =
     archived === undefined ? undefined : findBoardOfCollection(ctx.db, item.collection)?.id;
   return {
@@ -705,6 +710,7 @@ export function showItem(
     ...(changed === undefined ? {} : { requestChanged: changed }),
     ...(advice.length === 0 ? {} : { advice }),
     ...(carried.length === 0 ? {} : { carried }),
+    ...(progress === undefined ? {} : { progress }),
     // Which hand-in the page shows, none yet too (the open step alone): a move made on it says so.
     handIn: handInIdOf(ctx, item),
     ...(noChange === undefined ? {} : { noChange }),

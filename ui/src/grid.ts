@@ -204,7 +204,9 @@ export function columnWidth(column: GridColumn, compact: boolean): number {
     case 'title':
       return 0;
     case 'severity':
-      return compact ? 52 : 112;
+      // Compact, it draws only its bars, but its head still reads whole: the word, its padding and
+      // the menu's caret.
+      return compact ? Math.max(52, monoWidth(column.label.length) + 28) : 112;
     case 'who':
       // The agent's mark or your chip, never the name; its head reads whole.
       return 52;

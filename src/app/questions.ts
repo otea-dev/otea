@@ -55,7 +55,7 @@ import { assertSaidInHablar, NOTE_ACT, RELAYED_HUMAN } from './relay.ts';
 import { liftSetAside, SET_ASIDE_LIFTED } from './set-aside.ts';
 
 // What an item's drop says of why, when the person's tap on an option that drops it was the reason.
-const droppedOnAnswer: Record<Lang, string> = {
+export const droppedOnAnswer: Record<Lang, string> = {
   en: "Dropped on the person's answer",
   es: 'Descartado con la respuesta de la persona',
 };

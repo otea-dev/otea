@@ -16,6 +16,7 @@ import type { Layout } from '../../src/core/modules.ts';
 import type { NotifyPrefs } from '../../src/core/notify/planner.ts';
 import type { PendingEntry } from '../../src/core/pending.ts';
 import type { FieldRequirement, Labels } from '../../src/core/preset.ts';
+import type { ProgressNote } from '../../src/core/progress.ts';
 import type { ChildrenSummary, RelationRef, RelationView } from '../../src/core/relations.ts';
 import type { Unread } from '../../src/server/hub.ts';
 import type { AskedEntry, ProjectStarting } from '../../src/server/projects.ts';
@@ -283,6 +284,8 @@ export type ItemView = Omit<ItemWithEvents, 'relations'> & {
   altered?: { id: number; filename: string }[];
   // While it waits for the person: the delivery changes no code, and why, as its handoff said.
   noChange?: { why: string; by: string };
+  // What its holder said it tried and what is left, until the item changes step: the agent's words.
+  progress?: ProgressNote;
   // Otea's own run of the project's checks on the commit handed in (src/app/checks-run.ts).
   checks?: ChecksView;
   // The same, when Otea ran none on it: that it ran none, and why (src/app/checks-notes.ts).

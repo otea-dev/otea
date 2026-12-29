@@ -161,6 +161,8 @@ describe('the conversation as a thread', () => {
       );
       expect(answered.message.links).toEqual([made]);
       expect(answered.warnings.join(' ')).toMatch(new RegExp(`${fromNote} came from the note B-`));
+      // The assistant's text no longer says this: the warning does.
+      expect(answered.warnings.join(' ')).toContain('Mention it in a notice');
       expect(turnsOfItem(project, fromNote)).toEqual([]);
       // A notice may mention it all the same.
       const notice = sayAsAssistant(
