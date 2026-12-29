@@ -67,8 +67,8 @@ describe('the list’s width beside the detail', () => {
   it('keeps a list at 520 px until the item’s page has all it uses, then grows it up to 640', () => {
     // Windows from a laptop to full HD: the list is as it was, the panel takes the rest.
     for (const room of [1039, 1240, 1639]) expect(listWidth(room, 'list')).toBe(520);
-    // Past that, the list takes what the page's column (1190 px with its padding) leaves.
-    expect(listWidth(1790, 'list')).toBe(591);
+    // Past that, the list takes what the page's column (1243 px with its padding) leaves.
+    expect(listWidth(1790, 'list')).toBe(538);
     expect(listWidth(2300, 'list')).toBe(640);
     expect(listWidth(3500, 'cards')).toBe(640);
   });
