@@ -1,6 +1,6 @@
 // Te toca's list beside an open item, on the real page of this computer's server, measured by its
 // boxes: no text loses its first letters or leaves its box, the board, the step and the round are
-// whole words, a title takes the row's width less the age and at most two lines, the line that says
+// whole words, a title takes the row's width less the age and at most three lines, the line that says
 // no agent hears an item at most two. At windows 1280 to 2560, in this project's list and every one's,
 // Spanish and English. One line per page, what is wrong only when it fails.
 //   npx vite build ui && node scripts/toast-check/narrow-rows-check.mjs [captures] [--root <tree>]
@@ -207,7 +207,7 @@ const measure = () => {
       range.setEnd(node, word.index + word[0].length);
       const rects = [...range.getClientRects()].filter((r) => r.width > 0);
       if (rects.length === 0) continue;
-      // A title and a long line say «…» after two lines: what is past them is not drawn.
+      // A title says «…» after three lines and a long line after two: what is past them is not drawn.
       const clamp = el.closest('.tt, [data-unheard] > span');
       if (clamp && rects[0].top > clamp.getBoundingClientRect().bottom - 2) continue;
       // A dot that starts a wrapped line is clipped on purpose.
@@ -234,7 +234,7 @@ const measure = () => {
     const lines = Math.round(holder.getBoundingClientRect().height / line);
     const cut =
       holder.scrollWidth > holder.clientWidth + 1 || holder.scrollHeight > holder.clientHeight + 3;
-    if (lines > 2) say('title-over-two-lines', holder, `${lines} `);
+    if (lines > 3) say('title-over-three-lines', holder, `${lines} `);
     if (cut && lines < 2) say('title-cut-on-one-line', holder);
     // What stands after the title: the holder's mark where the list is wide enough, else the age.
     const next = [...holder.closest('.row').querySelectorAll('.sev, .who, .age')].find(

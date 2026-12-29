@@ -486,6 +486,87 @@ export function scan({ names }) {
     }
   }
 
+  // A list's column of what comes after the title (who asks, the age) wider than anything any row
+  // says in it, beside a title that wraps or is cut: that room is the title's.
+  const wideOf = (cell) => {
+    const rects = [...cell.querySelectorAll('button, input, svg, img')].map((e) =>
+      e.getBoundingClientRect(),
+    );
+    const w = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = w.nextNode(); node; node = w.nextNode())
+      if (node.data.trim() && !hidden(node.parentElement)) rects.push(...rectsOf(node));
+    if (!rects.length) return 0;
+    const box = cell.getBoundingClientRect();
+    return (
+      Math.max(...rects.map((r) => Math.min(r.right, box.right))) -
+      Math.min(...rects.map((r) => r.left))
+    );
+  };
+  for (const list of document.querySelectorAll('.lanes')) {
+    if (!list.checkVisibility()) continue;
+    const rows = [...list.querySelectorAll(':scope > .row:not(.trow, .ghost)')].filter((r) =>
+      r.checkVisibility(),
+    );
+    const long = rows
+      .map((r) => r.querySelector('.lift .t'))
+      .find((t) => {
+        if (!t || hidden(t)) return false;
+        const line = parseFloat(css(t).lineHeight) || 23;
+        return t.getBoundingClientRect().height > line * 1.5 || t.scrollHeight > t.clientHeight + 3;
+      });
+    if (!long) continue;
+    for (const column of ['a', 'age']) {
+      const cells = rows
+        .map((r) => r.querySelector(`:scope > .lift > .${column}`))
+        .filter((c) => c && c.getBoundingClientRect().width > 1);
+      if (!cells.length) continue;
+      const slack = Math.min(
+        ...cells.map((c) => c.getBoundingClientRect().width - Math.max(...cells.map(wideOf))),
+      );
+      if (slack > 40)
+        add(
+          'loose-column',
+          { el: cells[0], text: long.textContent.trim() },
+          `${Math.round(slack)}px of the .${column} column empty in all ${cells.length} rows`,
+          cells[0].getBoundingClientRect(),
+        );
+    }
+  }
+
+  // A control past the side of the card or the bar it stands in.
+  const framed = (e) =>
+    parseFloat(css(e).borderRightWidth) > 0 ||
+    parseFloat(css(e).borderBottomWidth) > 0 ||
+    css(e).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+    css(e).boxShadow !== 'none';
+  for (const el of document.querySelectorAll(
+    'button, input, select, textarea, a.btn, [role="button"]',
+  )) {
+    if (hidden(el) || /absolute|fixed/.test(css(el).position)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 6 || r.right <= 0 || r.left >= W) continue;
+    let box = up(el);
+    for (; box && box !== document.body; box = up(box)) {
+      const s = css(box);
+      // Past a box that scrolls sideways or floats over the page, the frame around it says nothing.
+      if (/auto|scroll/.test(s.overflowX) || /absolute|fixed/.test(s.position)) {
+        if (!framed(box)) box = null;
+        break;
+      }
+      if (framed(box) && s.display !== 'inline' && s.display !== 'contents') break;
+    }
+    if (!box || box === document.body || /auto|scroll/.test(css(box).overflowX)) continue;
+    const o = box.getBoundingClientRect();
+    const out = Math.max(r.right - o.right, o.left - r.left);
+    if (out > 1.5)
+      add(
+        'control-out',
+        { el, text: el.getAttribute('aria-label') || el.textContent.trim() },
+        `${Math.round(out)}px past ${path(box)}`,
+        r,
+      );
+  }
+
   // A placeholder or a chosen value wider than its field.
   const ctx = document.createElement('canvas').getContext('2d');
   for (const el of document.querySelectorAll('input, select')) {

@@ -9,6 +9,7 @@
 //   node scripts/toast-check/cut-text-check.mjs --part seed-es     seed a language and keep it
 //   node scripts/toast-check/cut-text-check.mjs --clean            remove what was seeded
 //   [--out <dir>]     where <part>.json and the captures go (default: .local/cut-texts)
+//   [--light] [--capture]    the light theme; a capture of every view at every width
 //   [--widths 1024,1920] [--only <state name, a regex>] [--shots 30] [--jobs 2]
 //
 // The projects (long and short names, every state of an item) are seeded once per language in the
@@ -80,6 +81,7 @@ const W = {
     jot: 'Revisar con la contadora si las facturas de envíos al exterior llevan otro impuesto distinto.',
     other: 'tienda',
     otherBoard: 'Tareas',
+    draft: 'Reclamos de quienes compran por mayor',
   },
   en: {
     project: 'web-de-la-tienda-artesanal',
@@ -118,6 +120,7 @@ const W = {
     jot: 'Check with the accountant whether the invoices for shipments abroad carry a different tax.',
     other: 'shop',
     otherBoard: 'Tasks',
+    draft: 'Complaints of the people who buy wholesale',
   },
 };
 
@@ -129,8 +132,9 @@ const MEANT = [
     why: 'the rounds of a phone item are a strip that scrolls sideways past the screen',
   },
   {
+    // Only against the header: two message blocks over each other are still found.
     kinds: /^overlap$/,
-    sel: /div\.hb-|header\.head>div\.hb-title|section\.hb-main>div\.hb-top/,
+    with: /header\.head>div\.hb-title|section\.hb-main>div\.hb-top/,
     where: /^phone-talk@/,
     why: "the thread's messages scroll under the phone assistant's sticky header",
   },
@@ -152,7 +156,14 @@ const MEANT = [
   },
 ];
 const meant = (f, where) =>
-  MEANT.some((m) => m.kinds.test(f.kind) && m.sel.test(f.sel) && (!m.where || m.where.test(where)));
+  MEANT.some(
+    (m) =>
+      m.kinds.test(f.kind) &&
+      (!m.sel || m.sel.test(f.sel)) &&
+      // An overlap names two elements, the second in its detail: either one may be the header.
+      (!m.with || m.with.test(f.sel) || m.with.test(f.detail)) &&
+      (!m.where || m.where.test(where)),
+  );
 
 // ── the project ──
 const diff = (
@@ -279,6 +290,13 @@ async function seed(story, lang, png) {
   // One more review, the one the toast state approves: the others stay as they are.
   ids.toast = await make(L, s.title[4]);
   await deliver(ids.toast, 1);
+  // A board an agent drafted and handed in: what the phone reads before it publishes it.
+  const made = JSON.parse(
+    await otea(['board', 'draft', '--new', s.draft, '--why', s.say, '--json'], s.boss),
+  );
+  ids.draft = made.item;
+  const definition = file('tablero.json', await otea(['board', 'draft', ids.draft], s.boss));
+  await otea(['board', 'draft', ids.draft, '--file', definition], s.boss);
   return { ids, deliver };
 }
 
@@ -327,6 +345,33 @@ const seeded = (lang) => {
     return null;
   }
 };
+
+// The reports of an invited person, answered in the browser: nothing reaches a service.
+const stubReports = (context) =>
+  context.route(/\/api\/reports(\/|\?|$)/, async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^.*\/api\/reports/, '');
+    const json =
+      path === '/draft'
+        ? route.request().method() === 'GET'
+          ? { draft: null }
+          : { draft: { ...route.request().postDataJSON(), key: 'seeded' } }
+        : path === '/mine'
+          ? {
+              outcome: 'ok',
+              at: Date.now(),
+              reports: [],
+            }
+          : path === '/news'
+            ? { news: null }
+            : {
+                available: true,
+                invited: true,
+                name: 'Prueba',
+                from: 'browser',
+                platform: 'windows',
+              };
+    await route.fulfill({ json });
+  });
 
 // Seeds a language's projects once; the parts read them until `--clean` (or the whole run) ends.
 async function prepare(lang) {
@@ -606,6 +651,19 @@ function states(group, lang, ctx) {
         fresh: true,
         act: (page) => click(page, button(page, /^(Descartar|Discard|Drop)/)),
       }),
+      at('report', '#/', {
+        fresh: true,
+        reports: true,
+        act: (page) => click(page, first(page, '.rep-btn')),
+      }),
+      at('report-write', '#/', {
+        fresh: true,
+        reports: true,
+        act: async (page) => {
+          await click(page, first(page, '.rep-btn'));
+          await click(page, button(page, /^(Seguir sin imagen|Continue without)/));
+        },
+      }),
       at('toast-approved', `${b}/i/${ids.toast}`, {
         once: true,
         act: async (page) => {
@@ -643,6 +701,19 @@ function states(group, lang, ctx) {
     ...items.map((k) => at(`phone-item-${k}`, `${b}/i/${ids[k]}`)),
     at('phone-talk', '#/hablar'),
     at('phone-topic', '#/hablar/t1'),
+    at('phone-board-review', `#/i/${ids.draft}`),
+    at('phone-board-lines', `#/i/${ids.draft}`, {
+      fresh: true,
+      act: (page) => click(page, first(page, '.br-nsrow')),
+    }),
+    at('phone-report', '#/', {
+      fresh: true,
+      reports: true,
+      act: async (page) => {
+        await click(page, first(page, '.tabbar button >> nth=-1'));
+        await click(page, button(page, /^(Enviar (un )?comentario|Send (a )?(comment|feedback))/));
+      },
+    }),
     at('phone-triage', '#/triage'),
     at('phone-preferences', '#/preferences'),
     at('phone-guide', '#/guide'),
@@ -674,15 +745,18 @@ async function part(name) {
       { cwd: data.project, env: { ...process.env, OTEA_HOME: join(data.base, 'home') } },
     ).catch(() => {});
     story.desk = await serve(data.base, data.project);
-    const open = async (viewport, storage = {}) => {
+    const open = async (viewport, storage = {}, reports = false) => {
       const context = await browser.newContext({
         viewport,
         locale: lang === 'es' ? 'es-ES' : 'en-US',
         reducedMotion: 'reduce',
-        colorScheme: 'dark',
+        colorScheme: process.argv.includes('--light') ? 'light' : 'dark',
         isMobile: phone,
         hasTouch: phone,
+        // A service worker would answer before the stubbed routes.
+        ...(reports ? { serviceWorkers: 'block' } : {}),
       });
+      if (reports) await stubReports(context);
       await context.addInitScript(
         ([lang, storage]) => {
           localStorage.setItem('otea.language', lang);
@@ -709,6 +783,7 @@ async function part(name) {
         const { context, page } = await open(
           { width: widths[0], height: phone ? 800 : 1000 },
           { ...state.storage, 'otea.sidebar': fold },
+          state.reports,
         );
         // Vite runs one dev server per folder: the other language's part may have it for a while.
         for (let i = 0; state.harness && !vite && i < 60; i++)
@@ -738,6 +813,9 @@ async function part(name) {
             }
             const list = await page.evaluate(scan, { names });
             const where = `${state.name}@${width}${fold === 'folded' ? 'f' : ''}`;
+            // Every view as it stands, to read by eye.
+            if (process.argv.includes('--capture'))
+              await page.screenshot({ path: join(OUT, `${name}-${where}.png`) });
             const fresh = [];
             for (const f of list.filter((f) => !meant(f, where))) {
               const key = `${f.kind}|${f.sel}`;
