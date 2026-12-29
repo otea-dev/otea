@@ -474,8 +474,8 @@
      whole words and never ellipsed: nowrap left it the whole line and the title a letter (D-2644ae). */
   .row .age {
     width: auto;
-    min-width: 48px;
-    max-width: 7em;
+    min-width: 40px;
+    max-width: 6.5em;
     white-space: normal;
   }
   .row .t {

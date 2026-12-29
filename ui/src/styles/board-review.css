@@ -720,3 +720,8 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* «Pedir un cambio» keeps one line: publishing takes what is left. */
+.br-page .p-dock .btns.two {
+  grid-template-columns: auto minmax(0, 1fr);
+}

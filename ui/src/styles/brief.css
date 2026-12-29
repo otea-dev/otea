@@ -103,8 +103,8 @@
   color: var(--ink);
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
 }
 .brief-after {
@@ -179,6 +179,7 @@
 }
 .brief-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -187,6 +188,8 @@
 }
 .brief-acts {
   display: inline-flex;
+  flex-wrap: wrap;
+  margin-left: auto;
   gap: 8px;
 }
 .brief-body {
