@@ -761,7 +761,8 @@ export function sessionOpen(
 }
 
 // Whether the agent's session runs now: some process it was heard listening through (its MCP
-// server, its wait) still runs. Never for an agent heard through none, such as one at the command
+// server, its wait) still runs, or its wait was killed and it went on under a harness that beats
+// (`sessionOver` says it is there). Never for an agent heard through none, such as one at the command
 // line between its commands: nothing tells. A lease of it that ran out is still its own then
 // (P1-R3-6): it may be at work on a long step with no otea call.
 export function sessionRuns(
@@ -772,11 +773,10 @@ export function sessionRuns(
 ): boolean {
   const processes = selectListenerProcesses(db).get(agent);
   if (!processes) return false;
-  return !listenersEnded(
-    processes,
-    runningProcesses(db, now, alive),
-    harnessBeats(runningProcesses(db, now, alive, HARNESS_BEAT_MS)),
-  );
+  const beats = harnessBeats(runningProcesses(db, now, alive, HARNESS_BEAT_MS));
+  if (!listenersEnded(processes, runningProcesses(db, now, alive), beats)) return true;
+  const { harness, harnessStarted } = processes;
+  return harness !== null && beats(harness, harnessStarted) && !sessionOver(db, agent, now, alive);
 }
 
 // Whether the agent's session is alive now (P7-R3-11): a process it listens through (its MCP
@@ -1458,12 +1458,9 @@ export function nameFor(
     if (!heard?.session) return true;
     return heard.session !== session && alive(heard.session);
   };
-  // Its session ended: every process it was heard listening through is gone (P4-R3-2). Its
-  // lease is then the returning session's to carry on, and its last acts no other terminal's.
-  const listeners = selectListenerProcesses(db);
-  const harnessRuns = harnessLives(db, now, processes);
-  const ended = (agent: AgentPresence) =>
-    listenersEnded(listeners.get(agent.name), alive, harnessRuns);
+  // Its session ended (P4-R3-2), never a killed wait alone. Its lease is then the returning
+  // session's to carry on, and its last acts no other terminal's.
+  const ended = (agent: AgentPresence) => sessionOver(db, agent.name, now, processes);
   // A lease keeps a name busy only while its session is alive: one heard through nothing that
   // runs, quiet past the listening window, left it to whoever comes back under it (P7-R3-11).
   const holds = (agent: AgentPresence) =>
