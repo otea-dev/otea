@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setAssistantAgentsMax } from '../app/assistant-agents.ts';
 import { listItems } from '../app/items.ts';
 import { pendingOf } from '../app/pending.ts';
 import { listAgents, processAlive } from '../app/presence.ts';
@@ -127,6 +128,9 @@ describe('an item whose holder’s session ended', () => {
     ]);
     harnesses.push(harness);
     presetCollection(repo.dir, 'x');
+    // Another item waits on the board, and the person lets one agent work at a time.
+    await otea('create', '--collection', 'tasks', '--title', 'Second', '--description', 'D');
+    lookAt((project) => setAssistantAgentsMax(project, 1));
     const waiter = () =>
       lookAt((project) => selectListenerProcesses(project.db).get('ana'))?.waiter ?? null;
     await until(() => waiter() !== null, 90_000);
@@ -144,6 +148,15 @@ describe('an item whose holder’s session ended', () => {
     expect(item?.expiredLease).toBeUndefined();
     const ana = lookAt((project) => listAgents(project.db, later).find((a) => a.name === 'ana'));
     expect(ana?.status).toBe('working');
+    // Every reader of «is it there» says the same: the board has its worker, the maximum holds, and
+    // nobody takes the item it is on.
+    const entries = lookAt((project) => pendingOf(project, later).entries) ?? [];
+    expect(entries.filter(({ kind }) => kind === 'worker')).toEqual([]);
+    for (const id of ['TASKS-2', 'TASKS-1']) {
+      const claim = await otea('claim', id, '--as', 'bea');
+      expect(claim.code, `bea claims ${id}`).not.toBe(0);
+    }
+    expect(itemNow()?.lease?.holder).toBe('ana');
   }, 150_000);
 
   it('is no stuck item while another agent waits to take it: back in the queue, and said so', async () => {
