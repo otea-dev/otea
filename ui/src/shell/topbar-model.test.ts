@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentStatus } from '../../../src/core/agent-status.ts';
 import { agent as actor, ago, inMinutes, item, moved, NOW } from '../derive/fixtures.ts';
-import { setLanguage } from '../i18n/i18n.ts';
+import { setLanguage, t } from '../i18n/i18n.ts';
 import type { Agent } from '../presence.ts';
+import { unreadLine } from '../projects.ts';
 import type { ProjectAgent, ProjectOverview } from '../types.ts';
 import {
   agentCounts,
@@ -143,13 +144,18 @@ describe('the project menu’s rows', () => {
     expect(rows.find((r) => r.id === 'old')?.line).toBe('nada te toca');
   });
 
-  it('keeps a project it cannot read inert, saying so', () => {
-    setLanguage('es');
-    const { rows } = projectRows(here, [overview({ id: 'quiet', unavailable: 'missing' })], 0);
-    expect(rows.find((r) => r.id === 'quiet')).toMatchObject({
-      inert: true,
-      line: 'no se puede leer ahora',
-    });
+  it('keeps a project it cannot read inert, saying why as «Todos» does', () => {
+    for (const unavailable of ['missing', 'newer', 'damaged', 'unreadable'] as const) {
+      const project = overview({
+        id: 'quiet',
+        unavailable,
+        paths: [{ path: '/old', missing: true }] as ProjectOverview['paths'],
+      });
+      const row = projectRows(here, [project], 0).rows.find((r) => r.id === 'quiet');
+      expect(row?.inert).toBe(true);
+      expect(unreadLine(project)).toContain(row?.line);
+      expect(row?.line).toBe(t(`projects.why.${unavailable}`));
+    }
   });
 
   // The path is in the row's own line, on the phone too: a tooltip is nothing there.
