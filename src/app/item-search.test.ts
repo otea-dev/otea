@@ -3,6 +3,7 @@ import type { Actor } from '../core/item.ts';
 import { appendEvent } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { ITEM_HITS_AT_MOST, itemHitsText, searchItems } from './item-search.ts';
+import { droppedOnAnswer } from './questions.ts';
 import { memoryContext } from './testing.ts';
 
 // P3C-R2-8: a decision made in an item's thread was invisible to a topic search, so the agent said
@@ -74,14 +75,28 @@ describe('searching the items', () => {
     seedItem('CAM-1', 'Listado de pedidos');
     said('CAM-1', 'transitioned', fede, { from: 'a', to: 'b', reason: 'Todavía sin paginación.' });
     seedItem('CAM-2', 'Otra cosa');
-    const publish = { from: 'a', to: 'b', reason: 'publish', board_version: 2 };
-    said('CAM-2', 'transitioned', fede, publish);
-    said('CAM-2', 'transitioned', fede, { from: 'a', to: 'b', reason: 'migrate' });
+    const move = (actor: Actor, reason: string, more = {}) =>
+      said('CAM-2', 'transitioned', actor, { from: 'a', to: 'b', reason, ...more });
+    move(fede, 'publish', { board_version: 2 });
+    move(fede, 'restore', { unpublished_board: 'x' });
+    move(fede, 'migrate');
+    move(fede, 'Published the board Criaturas', { published_board: 'x', board_version: 1 });
+    move(fede, `${droppedOnAnswer.en}: Criaturas`);
+    move(quill, 'No code change: nothing was merged');
 
     expect(searchItems(ctx, 'paginación')).toMatchObject([
       { id: 'CAM-1', said: 'Todavía sin paginación.', by: 'fede', kind: 'move', person: true },
     ]);
-    expect(searchItems(ctx, 'publish migrate')).toEqual([]);
+    expect(searchItems(ctx, 'publish restore migrate criaturas merged')).toEqual([]);
+  });
+
+  it('finds no send-back the person took back', () => {
+    seedItem('CAM-1', 'Listado de pedidos');
+    said('CAM-1', 'transitioned', fede, { from: 'a', to: 'b', reason: 'Sin paginación.' });
+    const { id } = ctx.db.prepare('SELECT max(id) AS id FROM events').get() as { id: number };
+    said('CAM-1', 'transitioned', fede, { from: 'b', to: 'a', undoes: id });
+
+    expect(searchItems(ctx, 'paginación')).toEqual([]);
   });
 
   it('finds an item by its title and fields too, and ranks the one with the most words first', () => {
