@@ -9,6 +9,7 @@ import {
   type Box,
   clean,
   type Diagram,
+  framesLeft,
   idMaker,
   LIMITS,
   type Link,
@@ -166,8 +167,11 @@ export function remove(
   const paths = Object.fromEntries(
     left.flatMap((e) => (doc.paths[e.id] ? [[e.id, doc.paths[e.id] as Hand]] : [])),
   );
+  const { frames: had, ...rest } = doc;
+  const frames = framesLeft(had, doc.edges, left);
   return {
-    ...doc,
+    ...rest,
+    ...(frames ? { frames } : {}),
     positions,
     paths,
     nodes: doc.nodes.filter((n) => !boxes.has(n.id)),

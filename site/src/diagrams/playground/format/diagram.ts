@@ -222,6 +222,58 @@ function handOf(v: unknown, span: Record<'x' | 'y', [number, number]>): Hand | u
   return hand.path || hand.label !== undefined ? hand : undefined;
 }
 
+// The frames of a sequence after its arrows changed: each stands round what is left of it, a way
+// with no message left goes (the first one's place is taken by the next, under its name), and a
+// frame round nothing goes. So the file never names an arrow that is not there.
+export function framesLeft(
+  frames: readonly Frame[] | undefined,
+  before: readonly Link[],
+  after: readonly Link[],
+): Frame[] | undefined {
+  const was = before.map((e) => e.id);
+  const now = new Map(after.map((e, i) => [e.id, i]));
+  const inOrder = (a: string, b: string) => (now.get(a) as number) - (now.get(b) as number);
+  const kept: Frame[] = [];
+  for (const frame of frames ?? []) {
+    const starts = [frame.from, ...(frame.branches ?? []).map((b) => b.from)].map((id) =>
+      was.indexOf(id),
+    );
+    starts.push(was.indexOf(frame.to) + 1);
+    const ways = starts.slice(0, -1).flatMap((start, i) => {
+      const left = was.slice(start, starts[i + 1]).filter((id) => now.has(id));
+      const label = i ? frame.branches?.[i - 1]?.label : frame.label;
+      return left.length ? [{ left: left.sort(inOrder), ...(label ? { label } : {}) }] : [];
+    });
+    const [first, ...rest] = ways;
+    if (!first) continue;
+    const all = ways.flatMap((w) => w.left).sort(inOrder);
+    const { label: _, branches: __, ...same } = frame;
+    const next: Frame = {
+      ...same,
+      ...(first.label ? { label: first.label } : {}),
+      from: all[0] as string,
+      to: all.at(-1) as string,
+      ...(rest.length
+        ? {
+            branches: rest.map(({ left, label }) => ({
+              from: left[0] as string,
+              ...(label ? { label } : {}),
+            })),
+          }
+        : {}),
+    };
+    // Messages put in another order may leave one the format does not take: it goes.
+    try {
+      framesOf(
+        { frames: [...kept, next] },
+        after.map(({ id, from, to }) => ({ id, from, to })),
+      );
+      kept.push(next);
+    } catch {}
+  }
+  return kept.length ? kept : undefined;
+}
+
 export type Read = { ok: true; diagram: Diagram } | { ok: false; why: string };
 
 const over = (v: unknown, max: number) => Array.isArray(v) && v.length > max;
