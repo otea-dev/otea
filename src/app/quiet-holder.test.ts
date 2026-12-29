@@ -9,7 +9,7 @@ import { clockSignature } from './liveness.ts';
 import { itemNextText } from './next.ts';
 import { leaveNote, noteWaiting } from './notes.ts';
 import { pendingOf, pendingText } from './pending.ts';
-import { listAgents, noteHarness, seeAgent, waitBeat } from './presence.ts';
+import { listAgents, nameFor, noteHarness, seeAgent, waitBeat } from './presence.ts';
 import { useStartProbe } from './process-start.ts';
 import { memoryContext, publishAs } from './testing.ts';
 
@@ -79,6 +79,46 @@ describe('a holder known only through its parent’s process', () => {
     expect(pending.count).toBe(0);
     expect(pending.quiet).toEqual([{ id, title: 'A', holder: ana.name, since: at(0)() }]);
     expect(pendingText(pending)).toContain('no sign since');
+  });
+
+  it('knows nothing of a session: the holder is at work, then without signal, never gone', () => {
+    const other = createItem(
+      ctx,
+      { collection: 'Cambios', title: 'B', fields: { fwhat: 'B' }, actor: you, channel: 'ui' },
+      at(0),
+    ).id;
+    seeAgent(ctx.db, { agent: bea.name, channel: 'cli', call: true }, at(0));
+    claimItem(ctx, { id: other, actor: bea }, at(0));
+    const status = (ms: number) =>
+      listAgents(ctx.db, at(ms)).find(({ name }) => name === bea.name)?.status;
+
+    expect(status(4 * MIN)).toBe('working');
+    expect(status(10 * MIN)).toBe('silent');
+  });
+
+  // A wait its harness killed stays noted, dead, while the agent goes on: a command, a live harness.
+  const killedThenCalled = (callAt: number) => {
+    const waiter = 99_999_999;
+    waitBeat(
+      ctx.db,
+      { agent: ana.name, channel: 'cli', waiter, folder: 'D:/work/shop' },
+      at(1 * MIN),
+    ).run();
+    seeAgent(ctx.db, { agent: ana.name, channel: 'cli', call: true }, at(callAt));
+    noteHarness(ctx.db, ana.name, process.pid, at(callAt), true, STARTED);
+  };
+
+  it('keeps the item of such a holder once its lease ran out, while its harness beats', () => {
+    killedThenCalled(20 * MIN);
+
+    expect(() => claimItem(ctx, { id, actor: bea }, at(21 * MIN))).toThrow(/still/);
+    expect(requireItem(ctx.db, id).lease?.holder).toBe(ana.name);
+  });
+
+  it('never offers the name of such a holder to another session', () => {
+    killedThenCalled(2 * MIN);
+
+    expect(nameFor(ctx.db, { folder: 'D:/work/shop' }, at(3 * MIN)).name).toBeNull();
   });
 
   it('keeps a holder whose wait was killed, and who ran a command after it, from reading as away', () => {
