@@ -4,13 +4,14 @@ import type { Lang } from '../core/board/templates.ts';
 import type { Message } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import { parseRuleRef } from '../core/rules.ts';
-import { cutText } from '../core/topics.ts';
 import { listBoards } from '../store/boards.ts';
+import { selectMessage } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
   insertClash,
   selectClash,
-  selectClashes,
+  selectClashStates,
+  selectOpenClashes,
   selectReview,
   selectRule,
   updateClash,
@@ -22,7 +23,15 @@ import { type Clock, createItem, systemClock } from './items.ts';
 import { liveBoardOf } from './next.ts';
 import type { Env, Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
-import { type ClashSide, openClashes, type Snapshot, snapshotNow } from './review-due.ts';
+import {
+  type ClashSide,
+  closeMootClashes,
+  fileLine,
+  LINES,
+  type Snapshot,
+  snapshotNow,
+  stands,
+} from './review-due.ts';
 import { editRule, removeRule, undoRuleAct } from './rules.ts';
 
 // The assistant's answer to a clash review (app/review-due.ts) and the person's tap on its cards.
@@ -31,7 +40,6 @@ import { editRule, removeRule, undoRuleAct } from './rules.ts';
 // they settled is not asked again while both its texts stay as they were.
 
 export const MAX_CLASHES = 3;
-const LINE_CUT = 300;
 
 const normal = (text: string) => text.replace(/\s+/g, ' ').trim();
 
@@ -46,29 +54,49 @@ function sideOf(snapshot: Snapshot, named: string): ClashSide {
     if (!rule) throw refused(`no rule ${given}`);
     return { kind: 'rule', ref: given, list, text: rule.text };
   }
-  const at = given.indexOf(':');
-  const path = given.slice(0, Math.max(at, 0)).trim();
-  const words = normal(given.slice(at + 1));
-  const file = snapshot.files.find((each) => each.path === path && !each.problem);
-  if (at < 1 || !file)
+  // The longest path first: a name may hold a colon of its own.
+  const file = [...snapshot.files]
+    .sort((a, b) => b.path.length - a.path.length)
+    .find((each) => !each.problem && given.startsWith(`${each.path}:`));
+  if (!file)
     throw refused(`"${given}" is no rule ref (g1, p3) nor "<a file of the review>: <its words>"`);
-  const line =
+  const words = normal(given.slice(file.path.length + 1));
+  const lines =
     words.length < 3
-      ? undefined
-      : file.text.split(/\r?\n/).find((each) => normal(each).includes(words));
+      ? []
+      : [
+          ...new Set(
+            file.text
+              .split(LINES)
+              .filter((each) => normal(each).includes(words))
+              .map(fileLine),
+          ),
+        ];
+  const [line, another] = lines;
   if (line === undefined)
-    throw refused(`no line of ${path} says "${words}": give the words of one line, as written`);
-  return { kind: 'file', path, text: cutText(line.trim(), LINE_CUT) };
+    throw refused(
+      `no line of ${file.path} says "${words}": give the words of one line, as written`,
+    );
+  if (another !== undefined)
+    throw refused(
+      `more than one line of ${file.path} says "${words}": give more words of the one you mean`,
+    );
+  return { kind: 'file', path: file.path, text: line, at: file.at };
 }
 
-// The same two texts are the same clash, whichever order or ref.
+// The same two texts are the same clash, whichever order or ref. A file is told by where it is, not
+// by how it is shown, which changes when the project gets another folder.
 const keyOf = (sides: readonly ClashSide[]) =>
   createHash('sha256')
     .update(
       JSON.stringify(
         sides
           .map((side) =>
-            JSON.stringify([side.kind, side.kind === 'file' ? side.path : '', side.text]),
+            JSON.stringify(
+              side.kind === 'file'
+                ? [side.kind, side.at?.root, side.at?.rel, side.text]
+                : [side.kind, side.text],
+            ),
           )
           .sort(),
       ),
@@ -143,11 +171,17 @@ export function answerReview(
         'invalid_transition',
         'No review was handed to you: run otea rules review to read the texts first',
       );
-    const known = new Map(selectClashes(project.db).map((clash) => [clash.key, clash]));
+    closeMootClashes(project.db, (side) => !stands(side, snapshot), now());
+    const known = selectClashStates(project.db);
+    const settledKeys = new Set(
+      known.flatMap(({ key, outcome, answered }) => (outcome !== null || answered ? [key] : [])),
+    );
+    const open = known.filter((clash) => clash.open === 1);
+    const openKeys = new Set(open.map(({ key }) => key));
     const fresh = [...new Map(pairs.map((pair) => [keyOf(pair), pair])).entries()];
-    const settled = fresh.filter(([key]) => (known.get(key)?.outcome ?? null) !== null).length;
-    const asking = fresh.filter(([key]) => !known.has(key));
-    if (asking.length + openClashes(project.db).length > MAX_CLASHES)
+    const settled = fresh.filter(([key]) => settledKeys.has(key)).length;
+    const asking = fresh.filter(([key]) => !settledKeys.has(key) && !openKeys.has(key));
+    if (asking.length + open.length > MAX_CLASHES)
       throw new OteaError(
         'invalid_fields',
         `Not asked: at most ${MAX_CLASHES} clashes wait for the person at a time; ask the clearest ones, the rest at a later review`,
@@ -202,8 +236,30 @@ const deskOnly = () =>
     { kind: 'desk_only' },
   );
 
-// An item of the person's that asks for a rule file to change, on a board of theirs: the first that
-// takes one, a board of code changes before the others.
+// What the item says must change. Its act is the person's tap, but the words are not theirs: Otea
+// says which it wrote, and quotes line by line what it read and what they typed.
+function itemBody(
+  file: ClashSide & { kind: 'file' },
+  kept: ClashSide,
+  note: string,
+  lang: Lang,
+): string {
+  const es = lang === 'es';
+  const quoted = (text: string) => text.split(LINES).map((line) => `> ${line}`);
+  return [
+    es
+      ? 'Esto lo escribió Otea cuando tocaste un choque entre dos textos. No son palabras tuyas, salvo lo que va bajo «Lo que escribiste».'
+      : 'Otea wrote this when you tapped on a clash between two texts. These are not your words, except under «What you typed».',
+    es ? `${file.path} dice (citado del archivo):` : `${file.path} says (quoted from the file):`,
+    ...quoted(file.text),
+    es ? 'Se mantiene (citado):' : 'What holds (quoted):',
+    ...quoted(kept.text),
+    ...(note === '' ? [] : [es ? 'Lo que escribiste:' : 'What you typed:', ...quoted(note)]),
+  ].join('\n');
+}
+
+// An item of the person's that asks for a rule file to change, on a board of theirs that has a text
+// to hold it: one that asks for it in its form first, a board of code changes before the others.
 function fileItem(
   project: Project,
   file: ClashSide & { kind: 'file' },
@@ -220,21 +276,20 @@ function fileItem(
     lang === 'es'
       ? `Ajustar ${file.path}: choca con una regla`
       : `Change ${file.path}: it clashes with a rule`;
-  const body = [
-    lang === 'es' ? `${file.path} dice: «${file.text}»` : `${file.path} says: «${file.text}»`,
-    lang === 'es' ? `Se mantiene: «${kept.text}»` : `What holds: «${kept.text}»`,
-    ...(note === '' ? [] : [note]),
-  ].join('\n');
+  const body = itemBody(file, kept, note, lang);
   for (const board of [...own].sort((a, b) => branch(a) - branch(b))) {
-    const long = board.def.form.find(({ ref }) => {
-      const kind = board.def.parts[ref]?.kind;
-      return kind === 'long' || kind === 'text';
-    });
+    const parts = [
+      ...board.def.form.flatMap(({ ref }) => board.def.parts[ref] ?? []),
+      ...Object.values(board.def.parts),
+    ];
+    const holds =
+      parts.find(({ kind }) => kind === 'long') ?? parts.find(({ kind }) => kind === 'text');
+    if (!holds) continue;
     try {
       return createItem(project, {
         collection: board.collection,
         title,
-        ...(long ? { fields: { [board.def.parts[long.ref]?.key ?? long.ref]: body } } : {}),
+        fields: { [holds.key ?? holds.name]: body },
         actor: { kind: 'human', name: 'human' },
         channel: 'ui',
       }).id;
@@ -245,9 +300,22 @@ function fileItem(
   }
   throw new OteaError(
     'invalid_transition',
-    'Nothing was changed: there is no board of yours to put the change on. Make one first, or keep what the file says',
+    'Nothing was changed: there is no board of yours to put the change on. Make one with a text field first, or keep what the file says',
     { kind: 'rule', why: 'no_board' },
   );
+}
+
+// Whether a rule is already as a tap on it would leave it: removed, or saying what they typed.
+function leftAs(
+  project: Project,
+  machine: DatabaseSync,
+  side: ClashSide & { kind: 'rule' },
+  note: string,
+): boolean {
+  const db = side.list === 'general' ? machine : project.db;
+  const found = selectRule(db, side.list, parseRuleRef(side.ref).id);
+  if (!found) return false;
+  return note === '' ? found.removed : !found.removed && found.rule.text === note;
 }
 
 // The person's tap (or words) on a clash, their answer recorded by `answer` in the same act. `desk`:
@@ -266,6 +334,17 @@ export function answerClashTap(
   return joinTransaction(project.db, () => {
     const clash = selectClash(project.db, question);
     if (!clash || clash.outcome !== null) return answer(given);
+    const changed = (what: string) =>
+      new OteaError('invalid_transition', `Nothing was changed: ${what} since this was asked`, {
+        kind: 'rule',
+        why: 'changed',
+      });
+    // Closed: what it named is gone, or the assistant took it back.
+    if (!selectOpenClashes(project.db).some(({ message_id }) => message_id === question)) {
+      const card = selectMessage(project.db, question);
+      if (card?.closed?.why === 'moot') throw changed('one of its two texts changed');
+      return answer(given);
+    }
     if (given.delegate)
       throw new OteaError('invalid_fields', 'Only you decide which of your rules holds');
     const sides = JSON.parse(clash.sides) as [ClashSide, ClashSide];
@@ -283,23 +362,27 @@ export function answerClashTap(
     const kept = sides[picked];
     const lost = sides[picked === 0 ? 1 : 0];
     if (lost.kind === 'rule' && lost.list === 'general' && !desk) throw deskOnly();
+    const snapshot = snapshotNow(project, env);
+    // Both sides as they stand now: what is kept is there, so a pair never loses both.
+    if (!stands(kept, snapshot)) throw changed('the text you keep changed or is gone');
+    // The rule that lost already is as this tap leaves it: a tap that died between the two
+    // databases is finished by tapping again.
+    const gone =
+      lost.kind === 'rule' && !stands(lost, snapshot) && leftAs(project, machine, lost, note);
+    if (!gone && !stands(lost, snapshot)) throw changed('the other text changed or is gone');
     const reviewed = selectReview(project.db).done_print;
-    const untouched = reviewed !== null && snapshotNow(project, env).print === reviewed;
+    const untouched = reviewed !== null && snapshot.print === reviewed;
     const message = answer(left);
     if (lost.kind === 'file') {
       const item = fileItem(project, lost, kept, note);
       updateClash(project.db, question, { ...done, outcome: 'item', item });
       return message;
     }
-    const { id } = parseRuleRef(lost.ref);
-    const db = lost.list === 'general' ? machine : project.db;
-    const found = selectRule(db, lost.list, id);
-    if (!found || found.removed || found.rule.text !== lost.text)
-      throw new OteaError(
-        'invalid_transition',
-        'Nothing was changed: that rule was changed or removed since this was asked',
-        { kind: 'rule', why: 'changed' },
-      );
+    if (gone) {
+      updateClash(project.db, question, { ...done, outcome: note === '' ? 'removed' : 'reworded' });
+      closeMootClashes(project.db, (side) => !stands(side, snapshot), now());
+      return message;
+    }
     const { undo } =
       note === ''
         ? removeRule(project, machine, lost.ref, now)

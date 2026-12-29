@@ -5,6 +5,7 @@ import { BOARD_MOVES, rankOf, sendsBack, withoutUndone } from '../core/board/his
 import { stepById } from '../core/board/model.ts';
 import { NOTE_LEFT, notesOf } from '../core/board/notes.ts';
 import { OteaError } from '../core/errors.ts';
+import { oneLine } from '../core/quote.ts';
 import { cutText } from '../core/topics.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
@@ -291,13 +292,16 @@ export function rulesBatch(
     }
     if (chosen.length === 0) return undefined;
     for (const { id } of chosen) markLogOffered(db, id, now(), takenBy ?? null);
-    const words = chosen.flatMap(({ title, text }) => [cutText(title, 60), cutText(text, CUT)]);
+    const words = chosen.flatMap(({ title, text }) => [
+      cutText(oneLine(title), 60),
+      cutText(oneLine(text), CUT),
+    ]);
     return { events: chosen.map(({ id }) => id), text: batchText(lines, direct), words };
   });
 }
 
 const lineOf = (comment: Comment) =>
-  `${comment.ref} · ${comment.item} "${cutText(comment.title, 60)}" · ${comment.step}, round ${comment.round} · ${comment.kind.replace('_', ' ')}${comment.file ? ` on ${comment.file}` : ''}: "${cutText(comment.text, CUT)}"`;
+  `${comment.ref} · ${comment.item} "${cutText(oneLine(comment.title), 60)}" · ${oneLine(comment.step)}, round ${comment.round} · ${comment.kind.replace('_', ' ')}${comment.file ? ` on ${oneLine(comment.file)}` : ''}: "${cutText(oneLine(comment.text), CUT)}"`;
 
 function batchText(lines: readonly string[], direct: boolean): string {
   return [

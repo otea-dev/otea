@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MAX_RULE_CHARS, MAX_RULES, rulesSection } from '../core/rules.ts';
 import { openDatabase } from '../store/database.ts';
 import { MIGRATIONS, migrate } from '../store/migrations.ts';
-import { insertRuleAct } from '../store/rules.ts';
+import { insertRuleAct, selectClashStates, selectReview } from '../store/rules.ts';
 import { openMachine } from './machine.ts';
 import type { Project } from './project.ts';
 import { addRule, editRule, listRules, moveRule, removeRule, undoRuleAct } from './rules.ts';
@@ -290,6 +290,8 @@ describe('a project database from before the rules', () => {
         other: null,
       }),
     ).not.toThrow();
+    expect(selectReview(db)).toMatchObject({ asked_at: null, offers: 0 });
+    expect(selectClashStates(db)).toEqual([]);
     db.close();
   });
 });

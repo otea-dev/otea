@@ -4,6 +4,7 @@ import type { Context } from './context.ts';
 import { type Clock, systemClock } from './items.ts';
 import { pendingStamp } from './pending.ts';
 import { type AgentPresence, listAgents, presenceSignatureOf, processAlive } from './presence.ts';
+import { reviewStamp } from './review-due.ts';
 import { sortingOf } from './sorting.ts';
 import { agentsFull } from './wake-hearing.ts';
 
@@ -40,7 +41,7 @@ export function clockSignature(ctx: Context, now: Clock = systemClock): string {
   // The older conversation's sorting line moves with time alone too (a taken batch not answered is
   // held only so long): it is the topics' list that reads it, and no count of the person's.
   // The maximum of agents frees up with time too (an agent between two items is no longer counted).
-  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}|${agentsFull(ctx, now) ? 'full' : ''}|${sortingOf(ctx, now, processAlive, false) ?? ''}`;
+  return `${livenessSignature(ctx.db, now)}${pendingStamp(ctx, now)}|${agentsFull(ctx, now) ? 'full' : ''}|${reviewStamp(ctx.db, now)}|${sortingOf(ctx, now, processAlive, false) ?? ''}`;
 }
 
 // What a desk's stream compares between two changes: who is there and what each is doing (the

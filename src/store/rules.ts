@@ -422,6 +422,27 @@ export function selectClashes(db: DatabaseSync): ClashRow[] {
   return db.prepare('SELECT * FROM rule_clashes ORDER BY message_id').all() as ClashRow[];
 }
 
+// Whether the person answered each card, by a tap or by words of their own: read from the message,
+// so there is one source of what still waits.
+export function selectClashStates(
+  db: DatabaseSync,
+): (ClashRow & { open: 0 | 1; answered: 0 | 1 })[] {
+  return db
+    .prepare(
+      `SELECT c.*, m.closed_at IS NULL AND a.answered = 0 AS open, a.answered AS answered
+       FROM rule_clashes c
+       JOIN conversation_messages m ON m.id = c.message_id
+       JOIN (SELECT q.message_id AS id, EXISTS (SELECT 1 FROM conversation_messages p
+               WHERE p.author = 'person' AND p.reply_to = q.message_id) AS answered
+             FROM rule_clashes q) a ON a.id = c.message_id
+       ORDER BY c.message_id`,
+    )
+    .all() as (ClashRow & { open: 0 | 1; answered: 0 | 1 })[];
+}
+
+export const selectOpenClashes = (db: DatabaseSync): ClashRow[] =>
+  selectClashStates(db).filter(({ open }) => open === 1);
+
 export function updateClash(
   db: DatabaseSync,
   message: number,

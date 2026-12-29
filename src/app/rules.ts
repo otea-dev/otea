@@ -47,6 +47,7 @@ import { type Clock, systemClock } from './items.ts';
 import { liveBoards } from './next.ts';
 import type { Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
+import { closeMootClashes } from './review-due.ts';
 import { commentsOf, settleComments } from './rules-log.ts';
 
 // The person's rules: the general list (machine.db, every project of this computer) and the
@@ -196,7 +197,7 @@ export function editRule(
   const db = dbOf(list, project, machine);
   const text = change.text === undefined ? undefined : checkedRuleText(change.text);
   const where = change.where === undefined ? undefined : whereFor(project, list, change.where);
-  return joinTransaction(db, () => {
+  const written = joinTransaction(db, () => {
     const { rule, row } = liveRule(db, list, id);
     const next = text ?? rule.text;
     assertRoom(db, list, next, id);
@@ -215,6 +216,8 @@ export function editRule(
     const act = note(db, id, 'edited', at, PERSON_RULE, before);
     return { rule: ruleOf(db, list, id), undo: { list, act } };
   });
+  closeGone(project, machine, now());
+  return written;
 }
 
 export function removeRule(
@@ -225,7 +228,7 @@ export function removeRule(
 ): RuleWrite {
   const { list, id } = parseRuleRef(ref);
   const db = dbOf(list, project, machine);
-  return joinTransaction(db, () => {
+  const written = joinTransaction(db, () => {
     const { row } = liveRule(db, list, id);
     const at = now();
     const before = snapshotOf(row);
@@ -233,6 +236,8 @@ export function removeRule(
     const act = note(db, id, 'removed', at, PERSON_RULE, before);
     return { rule: ruleOf(db, list, id), undo: { list, act } };
   });
+  closeGone(project, machine, now());
+  return written;
 }
 
 // Where a rule applies once two that say the same are one: wherever either did.
@@ -296,6 +301,21 @@ function arrive(target: DatabaseSync, to: RuleList, rule: Rule, at: string): Mov
   return { id: there.id, at: made, made };
 }
 
+// The cards of a clash review that name a rule no longer there, as it was, ask nothing now.
+function closeGone(project: Project, machine: DatabaseSync, at: string): void {
+  const live = {
+    general: selectRules(machine, 'general'),
+    project: selectRules(project.db, 'project'),
+  };
+  closeMootClashes(
+    project.db,
+    (side) =>
+      side.kind === 'rule' &&
+      !live[side.list].some(({ ref, text }) => ref === side.ref && text === side.text),
+    at,
+  );
+}
+
 // From one list to the other. The two are two databases, so the destination is written first: a
 // process killed in between leaves the rule in both (never in none), and moving it again finds it
 // there and only takes it out of the old one.
@@ -318,11 +338,33 @@ export function moveRule(
     );
   const at = now();
   const moved = joinTransaction(target, () => arrive(target, to, rule, at));
+  // What is taken out of the old list is what was copied: changed meanwhile, nothing moves.
   const act = joinTransaction(source, () => {
-    const before = snapshotOf(liveRule(source, list, id).row);
+    const current = liveRule(source, list, id);
+    if (JSON.stringify(current.rule) !== JSON.stringify(rule)) return undefined;
+    const before = snapshotOf(current.row);
     updateRule(source, id, { ...before, removed_at: at, removed_why: 'moved' });
     return note(source, id, 'moved_out', at, PERSON_RULE, before, JSON.stringify(moved));
   });
+  if (act === undefined) {
+    if (moved.made !== null)
+      joinTransaction(target, () =>
+        putBack(
+          target,
+          to,
+          actOn(target, moved.made as number),
+          at,
+          'retracted',
+          String(moved.made),
+        ),
+      );
+    throw new OteaError(
+      'invalid_transition',
+      'Nothing was moved: that rule changed meanwhile. Try again',
+      { kind: 'rule', why: 'changed' },
+    );
+  }
+  closeGone(project, machine, at);
   return { rule: ruleOf(target, to, moved.id), undo: { list, act } };
 }
 
@@ -412,14 +454,20 @@ export function undoRuleAct(
 ): Rule {
   const db = dbOf(list, project, machine);
   const act = actOn(db, id);
-  if (act.act === 'moved_out') return undoMove(project, machine, list, act, now());
+  if (act.act === 'moved_out') {
+    const back = undoMove(project, machine, list, act, now());
+    closeGone(project, machine, now());
+    return back;
+  }
   if (act.other === 'move')
     throw notUndoable('That was part of a move: undo the move, or change the rule where it is');
-  return joinTransaction(db, () => {
+  const written = joinTransaction(db, () => {
     if (lastRuleAct(db, act.rule_id) !== id)
       throw notUndoable('The rule was changed since: change it where it is');
     return putBack(db, list, act, now(), why, String(id));
   });
+  closeGone(project, machine, now());
+  return written;
 }
 
 // What the person removed or refused, which the assistant never adds again from the same words.

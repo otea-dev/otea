@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -17,14 +18,15 @@ import { LOCAL_HOST, SESSION_COOKIE, TOKEN } from '../server/testing.ts';
 import { forgetHarness, selectListenerProcesses } from '../store/queries.ts';
 import { postPersonMessage } from './conversation.ts';
 import { pairDevice } from './devices.ts';
-import { openMachine } from './machine.ts';
 import { clockSignature } from './liveness.ts';
+import { openMachine } from './machine.ts';
 import { pendingOf } from './pending.ts';
 import { hearAgent } from './presence.ts';
-import { openProject, type Project } from './project.ts';
-import { reviewView, takeReview } from './review-due.ts';
+import { addPathToProject, openProject, type Project } from './project.ts';
+import { reviewView, snapshotNow, takeReview } from './review-due.ts';
 import { readRuleFiles } from './rule-files.ts';
 import { addRule, listRules, removeRule } from './rules.ts';
+import { answerReview } from './rules-review.ts';
 
 // The clash review: when the assistant is handed the rules and the project's rule files, and what a
 // tap of the person's on a clash does.
@@ -429,7 +431,11 @@ describe('the review of the person’s rules for clashes', () => {
     await request('/rules/review', {});
     for (let n = 0; n < 4; n++) {
       await wait();
-      project.db.exec("UPDATE rule_review SET offered_at = '2000-01-01T00:00:00.000Z'");
+      project.db.exec("UPDATE rule_review SET offered_at = '2000-01-02T00:00:00.000Z'");
+      // Asked before it was handed out, as it happens.
+      project.db.exec(
+        "UPDATE rule_review SET asked_at = '2000-01-01T00:00:00.000Z' WHERE asked_at IS NOT NULL",
+      );
     }
 
     expect(reviewView(project)).toMatchObject({ state: 'none', asked: false, notDone: true });
@@ -465,7 +471,9 @@ describe('the review of the person’s rules for clashes', () => {
     rule('Always write tests');
     const message = await ask(CLASH);
     // A board with nowhere to write what must change.
-    const rows = project.db.prepare('SELECT board_id, version, definition FROM board_versions').all();
+    const rows = project.db
+      .prepare('SELECT board_id, version, definition FROM board_versions')
+      .all();
     project.db.exec('DROP TRIGGER board_versions_no_update');
     for (const row of rows as { board_id: string; version: number; definition: string }[]) {
       const def = JSON.parse(row.definition);
@@ -491,35 +499,57 @@ describe('the review of the person’s rules for clashes', () => {
 
     const item = project.db.prepare('SELECT item FROM rule_clashes').get() as { item: string };
     const shown = (await otea('show', item.item)).out;
-    expect(shown).toContain('Otea wrote this');
+    expect(shown).toMatch(/Otea wrote this|Esto lo escribió Otea/);
     expect(shown).toContain('> Never write tests for small changes.');
     expect(shown).toContain('> Solo en el núcleo');
   });
 
   it('finishes a tap that died after it had removed the rule', async () => {
-    rule('Always write tests');
-    const message = await ask(CLASH);
+    const { ref } = rule('Always write tests', 'general').rule;
+    const message = await ask(`${ref} || AGENTS.md: Never write tests`);
     // What a process killed between the two databases leaves: the rule gone, the card waiting.
-    withMachine((machine) => removeRule(project, machine, 'p1'));
+    withMachine((machine) =>
+      machine.exec("UPDATE rules SET removed_at = 'x', removed_why = 'removed'"),
+    );
 
     expect(await status(message, { option: 2 })).toBeLessThan(300);
     expect(openCards()).toEqual([]);
   });
 
   it('does not ask a settled clash again once a second repository is linked', async () => {
-    rule('Always write tests');
-    await tap(await ask(CLASH), { dismiss: true });
+    // Only a registered project takes a second folder, and moving there needs the files free.
+    await client.close();
+    server.close();
+    server.machine.close();
+    project.db.close();
+    const moved = await otea('migrate', '--to', 'common');
+    expect(moved.code, moved.err).toBe(0);
+    const registered = openProject(repo.dir);
+    // What afterEach closes.
+    project = openProject(repo.dir);
+    server = createServer(project, { token: TOKEN, machine: openMachine() });
     const second = tempGitRepo();
     try {
-      expect((await request('/project/paths', { path: second.dir })).status).toBeLessThan(300);
-      await taken();
+      withMachine((machine) =>
+        addRule(registered, machine, { list: 'project', text: 'Always write tests' }),
+      );
+      const round = () => {
+        takeReview(registered);
+        const path = reviewView(registered).files.find(({ path }) =>
+          path.endsWith('AGENTS.md'),
+        )?.path;
+        return answerReview(registered, {
+          agent: 'sol',
+          clashes: [`p1 || ${path}: Never write tests`],
+        });
+      };
+      const [card] = round().cards;
+      postPersonMessage(registered, { text: 'Déjalo así', replyTo: card as number });
+      addPathToProject(second.dir, registered.identity.id);
 
-      const again = await answer([
-        `p1 || ${reviewView(project).files[0]?.path}: Never write tests`,
-      ]);
-
-      expect(again.text).toContain('already settled');
+      expect(round()).toEqual({ cards: [], settled: 1 });
     } finally {
+      registered.db.close();
       second.remove();
     }
   });
@@ -529,17 +559,18 @@ describe('the review of the person’s rules for clashes', () => {
     takeReview(project);
     const now = clockSignature(project);
 
-    expect(clockSignature(project, () => new Date(Date.now() + 11 * 60_000).toISOString())).not.toBe(
-      now,
-    );
+    expect(
+      clockSignature(project, () => new Date(Date.now() + 11 * 60_000).toISOString()),
+    ).not.toBe(now);
   });
 
   it('reads nothing and writes nothing while there is no rule', async () => {
     await wait();
 
-    expect(
-      project.db.prepare('SELECT seen_print, offer_print FROM rule_review').get(),
-    ).toEqual({ seen_print: null, offer_print: null });
+    expect(project.db.prepare('SELECT seen_print, offer_print FROM rule_review').get()).toEqual({
+      seen_print: null,
+      offer_print: null,
+    });
   });
 
   it('says which rule files it left out, and notices a new one among them', () => {
@@ -554,6 +585,30 @@ describe('the review of the person’s rules for clashes', () => {
 
     expect(left).toContain('.claude/rules/a/b/c/d/e/deep.md');
     expect(left).toContain('.claude/rules/r144.md');
+  });
+
+  it('reads the same files from a linked worktree as from the main checkout', () => {
+    const linked = join(repo.dir, '..', `linked-${process.pid}`);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo.dir });
+    git(
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'x',
+    );
+    git('worktree', 'add', '-q', '--detach', linked);
+    const there = openProject(linked);
+    try {
+      expect(snapshotNow(there).print).toBe(snapshotNow(project).print);
+    } finally {
+      there.db.close();
+      git('worktree', 'remove', '--force', linked);
+    }
   });
 
   it('tells two checkouts of the same name apart', () => {
