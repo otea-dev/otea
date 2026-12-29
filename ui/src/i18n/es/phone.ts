@@ -14,7 +14,7 @@ export const phone = {
   'phone.desk': 'Studio y Configuración están en el equipo.',
   'phone.newItem': 'Nuevo ítem',
   'phone.close': 'Cerrar',
-  // Buscar ítems: la lupa de la barra de arriba
+  // Buscar ítems: la primera fila de la barra lateral; en el teléfono, la lupa de arriba
   'phone.search': 'Buscar',
   'phone.search.field': 'Buscar ítems',
   'phone.search.placeholder': 'Un título, un id o una palabra',

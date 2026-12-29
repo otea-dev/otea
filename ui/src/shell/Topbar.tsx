@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AgentsLimit } from '../../../src/core/assistant-link.ts';
 import { isUnknown } from '../../../src/core/profile.ts';
 import { clockOf } from '../activity.ts';
@@ -30,7 +30,7 @@ import { type Agent, statusWord } from '../presence.ts';
 import { addProject } from '../projects/dialogs.ts';
 import { leftOutOf, waitingElsewhere } from '../projects.ts';
 import type { ViewRoute } from '../selection.ts';
-import { isMac } from '../version.ts';
+import { useEvenPills } from './even-pills.ts';
 import {
   type AgentRow,
   agentCounts,
@@ -652,10 +652,9 @@ function AgentsPill() {
   );
 }
 
-// The search of the items: in the pills' own skin, round on the phone, with its word and Ctrl+K on
-// the desk.
+// The search of the items on the phone: a round magnifier beside the agents. On the desk it is the
+// rail's first row (Rail.tsx), so the bar holds the two pills and the mark.
 function SearchButton() {
-  const app = useApp();
   const open = useSearchOpen().open;
   return (
     <button
@@ -665,11 +664,9 @@ function SearchButton() {
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-label={t('phone.search')}
-      data-tip={app.phone ? undefined : isMac() ? '⌘K' : 'Ctrl+K'}
       onClick={() => (open ? closeSearch() : openSearch())}
     >
       <Icon name="search" />
-      {app.phone ? null : <span className="sbtn-w">{t('phone.search')}</span>}
     </button>
   );
 }
@@ -678,8 +675,10 @@ export function Topbar() {
   const app = useApp();
   const yours = waitingCount(app) > 0;
   const working = app.all.some((it) => lookOf(it, app.now) === 'working');
+  const bar = useRef<HTMLElement>(null);
+  useEvenPills(bar, app.phone);
   return (
-    <header className="topbar">
+    <header className="topbar" ref={bar}>
       <div className="tb-start">
         <ProjectPill />
       </div>
@@ -687,7 +686,7 @@ export function Topbar() {
         <Brand yours={yours} working={working} />
       </div>
       <div className="tb-end">
-        <SearchButton />
+        {app.phone ? <SearchButton /> : null}
         <AgentsPill />
       </div>
     </header>

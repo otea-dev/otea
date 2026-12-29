@@ -89,6 +89,7 @@ import { linkScene } from './link-scene.ts';
 import { installLinkFetch, linkShellScene } from './link-shell-scenes.ts';
 import {
   appOf,
+  bump,
   chatCase,
   db,
   guideState,
@@ -169,9 +170,40 @@ const talk = linkScene(params.get('link'));
 // A toast raised from the page the check drives (probe.mjs), as the product raises its own.
 (window as unknown as { raiseToast: typeof toast }).raiseToast = toast;
 
+// The desk's bar as the check wants it (topbar.mjs): the project's name, how many agents work and
+// what waits in other projects, changed while the page stands.
+type Bar = { name: string; working: number; elsewhere: number };
+let bar: Bar | undefined;
+(window as unknown as { setBar: (b: Bar) => void }).setBar = (b) => {
+  bar = b;
+  setElsewhere(b.elsewhere);
+  bump();
+};
+function barred(app: ReturnType<typeof appOf>): ReturnType<typeof appOf> {
+  if (!bar) return app;
+  const { name, working } = bar;
+  const agents = Array.from({ length: working }, (_, i) => ({
+    name: `agente-de-cambios-${i + 1}`,
+    harness: 'claude-code',
+    holding: ['CAM-1'],
+    lastSeen: new Date(db().now).toISOString(),
+    live: true,
+    status: 'working',
+    profile: null,
+  }));
+  return {
+    ...app,
+    project: { id: 'hm', name, icon: null },
+    agents: agents as unknown as ReturnType<typeof appOf>['agents'],
+    ...(app.projects
+      ? { projects: app.projects.map((p) => (p.current ? { ...p, name } : p)) }
+      : {}),
+  };
+}
+
 function Harness() {
   useSyncExternalStore(subscribe, version);
-  const app = appOf();
+  const app = barred(appOf());
   app.short = window.matchMedia('(max-height: 700px)').matches;
   return (
     <AppTestProvider

@@ -1,5 +1,5 @@
 /* The item page, redesigned (harness only for now: views/detail/v2). One column that ends at the
-   column's one right edge (--col), reading text at one measure inside it (--read: see the end of this
+   column's one right edge (--col): every block, its text too, has that width (see the end of this
    file). Top to bottom: the head, what holds
    the item back, what was asked, what was delivered (a summary with small previews that open the
    reader), the decision, and everything else folded. Every part that had a margin label on the left
@@ -17,7 +17,7 @@
 .sheet-bar:has(~ .d-grid.iv2) {
   max-width: calc(var(--col) + 80px);
 }
-/* From a 1300 px window the column is 1100 px, its text 740, and it stands in the middle of the
+/* From a 1300 px window the column is 1100 px and stands in the middle of the
    sheet, the bar and the decision bar (item-v2-bar.css) on its edges. --edge is its distance from the
    sheet's sides: at least the page's 40 px and the assistant's 26. */
 @media (min-width: 1300px) {
@@ -26,7 +26,6 @@
     --edge: max(66px, (100cqw - var(--item-col)) / 2);
   }
   .sheet-in > .d-grid.iv2 {
-    --read: 740px;
     width: 100%;
     max-width: calc(var(--item-col) + 52px);
     margin-inline: auto;
@@ -268,17 +267,6 @@
   gap: 12px;
   align-items: start;
 }
-@container detail (min-width: 56rem) {
-  .iv2-parts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .iv2-part:has(.ev-module),
-  .iv2-part:has(.dg-module),
-  .iv2-parts > .evidence:has(.dg-module),
-  .iv2-part[data-module="diff"] {
-    grid-column: 1 / -1;
-  }
-}
 /* A part the board asks for and nothing was attached to: one slim line, not a card. */
 .iv2-part.empty {
   display: flex;
@@ -432,8 +420,6 @@
 .iv2-rows {
   display: grid;
   gap: 8px;
-  /* a row of a diff or a list is read across, never stretched over a wide screen */
-  max-width: 640px;
 }
 .iv2-stat {
   margin: 0;
@@ -841,9 +827,6 @@
 /* Read down the page like the rest of it: the round's line, each note and its answer start at the
    left edge and share one width, told apart by who says it, its colour and its mark, the answer a
    step in under its note. The conversation in Asistente and the phone keep their two sides. */
-.d-grid.iv2 .nt-thread {
-  max-width: var(--read);
-}
 .d-grid.iv2 .nt-ex .when::before {
   display: none;
 }
@@ -870,11 +853,15 @@
   max-width: none;
 }
 
-/* ───────── one measure for the reading text ───────── */
-/* Every block of text of the page ends at one edge (tokens.css --read), whatever its own font: a
-   `ch` of each gave each a different one. The route, the files, the tables and the diffs keep the
-   column's. A phone and a sheet narrower than this are not touched. */
-@container detail (min-width: 50rem) {
+/* ───────── one width ───────── */
+/* On the desk's page every block starts at the column's left edge and ends at its right one: text,
+   notes, boxes, code, documents, tables, logs and pictures (the caps their own sheets give them are
+   lifted here). Buttons and one-line rows are as wide as they need. The phone, a sheet under 720 px
+   and the reader are not touched. */
+@media (min-width: 721px) {
+  .d-grid.iv2 .headline {
+    text-wrap: wrap;
+  }
   .d-grid.iv2
     :is(
       .standfirst,
@@ -883,11 +870,12 @@
       .iv2-blocked,
       .iv2-req,
       .iv2-notes,
-      .iv2-lead .note,
-      section.note,
-      .d-sec.field .md,
+      .note,
+      .note blockquote,
+      .md,
       .qa,
       .qa .q,
+      .qa-answers dl,
       .st-body,
       .receipt,
       .waitkids,
@@ -896,17 +884,71 @@
       .bi-draft,
       .decisions,
       .acts .said,
+      .acts .said.unheard,
+      .acts .said.offline,
+      .acts .said.warn,
       .iv2-decision .acts,
+      textarea,
+      .lwell,
       .ev-doc-body,
       .ev-changes-body,
       .ev-gaps,
       .rd .md,
-      .rd p
+      .rd p,
+      .nt-thread,
+      .nt-apick,
+      .figs
     ) {
-    max-width: var(--read);
-  }
-  .d-grid.iv2 .note blockquote {
     max-width: none;
+  }
+  .d-grid.iv2 .figs.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Small previews share the row in equal tiles that end at both edges; a picture is shown whole,
+     centred in its tile, never blown up. */
+  .d-grid.iv2 .iv2-thumbs {
+    flex-wrap: wrap;
+  }
+  .d-grid.iv2 .iv2-th {
+    flex: 1 1 240px;
+    width: auto;
+  }
+  .d-grid.iv2 .iv2-th-pic {
+    height: 200px;
+  }
+  .d-grid.iv2 .iv2-th-pic img {
+    object-fit: scale-down;
+    object-position: center;
+  }
+  .d-grid.iv2 .iv2-morebtn {
+    flex-basis: 100%;
+  }
+  /* Files drawn whole: each takes the width (a diff, a document, a table, a log never half of it);
+     pictures share it. */
+  .d-grid.iv2 ul.evidence {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .d-grid.iv2 ul.evidence > li {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .d-grid.iv2 ul.evidence > li:has(.ev-figure) {
+    flex-basis: 280px;
+  }
+  /* A recording narrower than the column stands in its middle, as a picture does. */
+  .d-grid.iv2 video {
+    display: block;
+    margin-inline: auto;
+  }
+  /* The rounds' cards share their rows too, a last one alone taking its row. */
+  .d-grid.iv2 .bi-rounds {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .d-grid.iv2 .bi-rounds > .rd {
+    flex: 1 1 280px;
   }
 }
 

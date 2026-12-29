@@ -78,6 +78,17 @@
   background: none;
 }
 
+/* the search of the items, the rail's first row: over the lists, so it never scrolls away */
+.rsearch {
+  flex: none;
+  /* with the label's own 10 px, the 22 px that part the other groups */
+  margin-bottom: 12px;
+}
+.nav > button[aria-expanded="true"] {
+  background: var(--sel);
+  color: var(--ink);
+}
+
 /* the lists scroll inside the rail when a project has many boards; the pill scrolls with them */
 .navs {
   position: relative;

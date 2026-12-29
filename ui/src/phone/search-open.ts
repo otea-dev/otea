@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { isMac } from '../version.ts';
 
-// Whether the search is open: the magnifier in the top bar or Ctrl+K (⌘K) opens it, it closes
-// itself. Each opening starts blank (`seq`).
+// Whether the search is open: the rail's row on the desk, the magnifier in the phone's top bar or
+// Ctrl+K (⌘K) opens it, it closes itself. Each opening starts blank (`seq`).
 type SearchState = { open: boolean; seq: number };
 
 let state: SearchState = { open: false, seq: 0 };
