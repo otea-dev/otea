@@ -131,6 +131,8 @@ export type Moment = {
   desk?: true;
   // Lights one of the things it names, not every one in sight: the open card, else the latest.
   one?: true;
+  // Lit too where it stands in the same row, and left out where the box then fits nowhere clear.
+  also?: string;
   // Only for who has an invitation to send reports: nobody else is told it or finds it on the page.
   invited?: true;
   // The `data-guide` names it lights, on a computer and on a phone.
@@ -481,6 +483,8 @@ export const MOMENTS: readonly Moment[] = [
     group: 'news',
     // Their first rule, or the card that proposes one: in the conversation or on the page.
     lights: { desk: ['rules'], phone: ['rules'] },
+    // The card's options, lit with its question while the box can stand clear of both.
+    also: 'rules-options',
     canBe: onView('hablar', 'rules'),
     due: (f) => f.ruled && view(f.route, 'hablar', 'rules'),
     where: (f) => (f.ruleListed ? { route: { view: 'rules' } } : null),

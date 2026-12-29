@@ -124,8 +124,11 @@ const LIGHTS = {
   editor: { desk: ['try', 'publish'], phone: [] },
   lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
   direct: { desk: ['assistant-row'], phone: [] },
-  rules: { desk: ['rules'], phone: ['rules'] },
+  rules: { desk: ['rules', 'rules-options'], phone: ['rules', 'rules-options'] },
 };
+// Where the card is too tall for the box to stand clear of it, only its question is lit and the box
+// stands below it, over the options.
+const NARROW = { rules: { sizes: ['412x690'], names: ['rules'] } };
 
 const fails = [];
 const told = [];
@@ -268,7 +271,8 @@ async function momentCase(browser, url, id, size, theme) {
   });
   const off = await page.evaluate(markOff);
   if (off > 1) fails.push(`${tag}: the mark is drawn ${off.toFixed(0)} px off its place`);
-  const names = LIGHTS[id][size.phone ? 'phone' : 'desk'];
+  const narrow = NARROW[id]?.sizes.includes(size.name) ? NARROW[id] : undefined;
+  const names = narrow?.names ?? LIGHTS[id][size.phone ? 'phone' : 'desk'];
   const m = await page.evaluate(measure, { names });
   check(m !== null, `${tag}: no box`);
   if (!m) {
@@ -280,6 +284,15 @@ async function momentCase(browser, url, id, size, theme) {
   check(m.named, `${tag}: the box has no name`);
   check(m.focusIn, `${tag}: the focus is not in the box`);
   check(!m.covers, `${tag}: the box covers what it lights`);
+  if (narrow) {
+    const under = await page.evaluate(
+      (name) =>
+        document.querySelector('.gd-box').getBoundingClientRect().top >=
+        document.querySelector(`[data-guide="${name}"]`).getBoundingClientRect().bottom,
+      names[0],
+    );
+    check(under, `${tag}: the box does not stand below the question`);
+  }
   check(!m.coversAsk, `${tag}: the box covers the assistant's button`);
   check(m.inView, `${tag}: the box leaves the window (${JSON.stringify(m.box)})`);
   check(m.clipped.length === 0, `${tag}: clipped: ${m.clipped.join(', ')}`);

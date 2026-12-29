@@ -71,6 +71,15 @@ export function litOf(m: Pick<Moment, 'lights' | 'one'>, phone: boolean): HTMLEl
   return out;
 }
 
+// The rest of a moment's row, lit only where there is room for it too.
+export function alsoOf(m: Pick<Moment, 'lights' | 'one' | 'also'>, phone: boolean): HTMLElement[] {
+  if (m.also === undefined) return [];
+  const rows = new Set((litOf(m, phone) ?? []).map((el) => el.closest('.hb-row')));
+  return [...rows].flatMap((row) =>
+    row ? [...row.querySelectorAll<HTMLElement>(`[data-guide="${m.also}"]`)].filter(visible) : [],
+  );
+}
+
 // A moment as it is told: what «Mostrarme dónde» lights where the moment names its own.
 const momentAs = (id: GuideId, asked: boolean | undefined): Moment => {
   const m = momentOf(id);
@@ -436,6 +445,7 @@ export function GuideHost() {
         canAsk={shown.canAsk}
         pair={pairs ? { notices: shown.facts.notices } : null}
         els={() => litOf(m, appRef.current.phone)}
+        more={() => alsoOf(m, appRef.current.phone)}
         onOff={() => void postGuideOn(false).catch(() => undefined)}
         onRead={() => read(shown)}
         onClose={(why) => void closed(why)}

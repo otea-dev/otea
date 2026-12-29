@@ -814,7 +814,7 @@ function Entry({
             personOnly={message.asks === 'rule' || message.asks === 'rule_clash'}
             {...(withheld.length ? { withheld } : {})}
             {...(makes.length ? { makes } : {})}
-            {...(aboutRule(message) ? { guide: 'rules' } : {})}
+            {...(aboutRule(message) ? { guide: 'rules-options' } : {})}
             retract={() => onRetract(message)}
             dismiss={
               canPutAway({ card: message.action, options: message.options })

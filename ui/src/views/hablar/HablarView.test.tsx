@@ -361,7 +361,8 @@ describe('a rule the assistant proposes', () => {
   // The guide's box stands clear of what it lights: the question too, or it covers it.
   it('lights the question of the card with its options', async () => {
     const { root } = await open(conversation({ messages: proposal() }));
-    const lit = all(root, '[data-guide="rules"]')
+    // The options are lit beside it where the box has room (guide-check's rules case).
+    const lit = all(root, '[data-guide="rules"], [data-guide="rules-options"]')
       .map((each) => text(each))
       .join(' ');
     expect(lit).toContain('¿Guardo esto como regla?');
