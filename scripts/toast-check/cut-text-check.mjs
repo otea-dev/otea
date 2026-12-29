@@ -121,6 +121,34 @@ const W = {
   },
 };
 
+// What the scan finds and is meant, each with its reason: the kinds, the element, and where.
+const MEANT = [
+  {
+    kinds: /^(scrolls-sideways|out-of-window)$/,
+    sel: /fieldset\.p-rseg>/,
+    why: 'the rounds of a phone item are a strip that scrolls sideways past the screen',
+  },
+  {
+    kinds: /^overlap$/,
+    sel: /div\.hb-|header\.head>div\.hb-title|section\.hb-main>div\.hb-top/,
+    where: /^phone-talk@/,
+    why: "the thread's messages scroll under the phone assistant's sticky header",
+  },
+  {
+    kinds: /^early-wrap$/,
+    sel: /div\.md\.brief-md>/,
+    why: 'the brief is a document: its lines keep a readable measure (72ch)',
+  },
+  {
+    kinds: /^stub$/,
+    sel: /div\.row(\.closed)?\.trow>.*span\.tt/,
+    where: /-item[^@]*@1024f$/,
+    why: 'a table in a 360 px pane: two lines of the title, the whole in its tooltip',
+  },
+];
+const meant = (f, where) =>
+  MEANT.some((m) => m.kinds.test(f.kind) && m.sel.test(f.sel) && (!m.where || m.where.test(where)));
+
 // ── the project ──
 const diff = (
   label,
@@ -461,6 +489,8 @@ const click = async (page, locator) => {
 };
 const button = (page, name) => page.getByRole('button', { name }).locator('visible=true').first();
 
+const ABSENT = new Error('not in this build');
+
 // A state: where it is, what is pressed to get there (`act`), whether a resize loses it (`fresh`), and
 // whether the rail folded is tried too.
 function states(group, lang, ctx) {
@@ -470,6 +500,11 @@ function states(group, lang, ctx) {
   const at = (name, hash, extra = {}) => ({ name, hash, ...extra });
   const enlarge = async (page) => click(page, button(page, /^(Ampliar|Expand)/));
   const view = (mode) => ({ storage: { [`otea.view.${s.board}`]: mode } });
+  // Comparing two rounds on the desk: a build without that bar has no such state.
+  const compare = async (page) => {
+    if (!(await page.locator('.rbar').count())) throw ABSENT;
+    await click(page, first(page, '.rbar > .btn'));
+  };
   const items = ['review', 'waiting', 'question', 'stuck', 'done', 'rounds', 'working'];
   if (group === 'toca')
     return [
@@ -503,15 +538,13 @@ function states(group, lang, ctx) {
       at('item-compare-enlarged', `${b}/i/${ids.rounds}`, {
         act: async (page) => {
           await enlarge(page);
-          await click(page, first(page, '.rbar > .btn'));
+          await compare(page);
         },
       }),
     ];
   if (group === 'review')
     return [
-      at('item-compare', `${b}/i/${ids.rounds}`, {
-        act: (page) => click(page, first(page, '.rbar > .btn')),
-      }),
+      at('item-compare', `${b}/i/${ids.rounds}`, { act: compare }),
       at('reader', `${b}/i/${ids.review}`, {
         fresh: true,
         act: (page) =>
@@ -701,7 +734,7 @@ async function part(name) {
             const list = await page.evaluate(scan, { names });
             const where = `${state.name}@${width}${fold === 'folded' ? 'f' : ''}`;
             const fresh = [];
-            for (const f of list) {
+            for (const f of list.filter((f) => !meant(f, where))) {
               const key = `${f.kind}|${f.sel}`;
               let entry = found.get(key);
               if (!entry) {
@@ -742,10 +775,13 @@ async function part(name) {
             }
           }
         } catch (e) {
-          failed.push(`${state.name} ${fold}: ${String(e.message).split('\n')[0]}`);
-          await page
-            .screenshot({ path: join(OUT, `${name}-failed-${state.name}-${fold}.png`) })
-            .catch(() => {});
+          if (e === ABSENT) console.log(`  skipped ${state.name} ${fold}: ${e.message}`);
+          else {
+            failed.push(`${state.name} ${fold}: ${String(e.message).split('\n')[0]}`);
+            await page
+              .screenshot({ path: join(OUT, `${name}-failed-${state.name}-${fold}.png`) })
+              .catch(() => {});
+          }
         }
         await context.close();
       }

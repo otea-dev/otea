@@ -443,13 +443,30 @@ export function scan({ names }) {
       css(e).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
       css(e).boxShadow !== 'none';
     let row = boxed(block) ? null : up(block);
+    // The padding of the boxes on the way up is theirs, never room for the words.
+    let padded = 0;
     for (let n = 0; row && row !== document.body && n < 4; n++, row = boxed(row) ? null : up(row)) {
       const o = row.getBoundingClientRect();
-      const free = o.right - parseFloat(css(row).paddingRight) - r.right;
+      const free = o.right - padded - parseFloat(css(row).paddingRight) - r.right;
+      padded += parseFloat(css(row).paddingRight);
       if (free < 24) continue;
       const beside = (q) =>
         q.right > r.right + 4 && q.left < o.right && q.top < r.bottom && q.bottom > r.top;
+      // A column of a grid (or of a row that does not wrap) keeps its place at every height: what it
+      // leaves empty beside this text is its own, never room for it.
+      const columns =
+        /grid/.test(css(row).display) ||
+        (/flex/.test(css(row).display) &&
+          css(row).flexWrap === 'nowrap' &&
+          !/column/.test(css(row).flexDirection));
+      const reserved =
+        columns &&
+        [...row.children].some((c) => {
+          const q = c.getBoundingClientRect();
+          return !c.contains(block) && q.width > 1 && q.left >= r.right - 4;
+        });
       const busy =
+        reserved ||
         taken.some((q) => !block.contains(q.el) && row.contains(q.el) && beside(q)) ||
         [...row.querySelectorAll('img, svg, canvas, input')].some(
           (e) => !block.contains(e) && !hidden(e) && beside(e.getBoundingClientRect()),
