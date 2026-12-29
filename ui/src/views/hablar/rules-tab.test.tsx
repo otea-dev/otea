@@ -149,6 +149,34 @@ describe('the rules tab of the assistant view', () => {
     expect(texts(root)).toEqual(['Español neutro.']);
   });
 
+  it('keeps a note about the project on the conversation alone below 1240 px', async () => {
+    const offer = {
+      phoneOffer: { paired: false, taken: true, notices: false },
+      agents: [
+        {
+          name: 'codex',
+          harness: null,
+          holding: [],
+          lastSeen: new Date(NOW).toISOString(),
+          live: true,
+        },
+      ],
+      guide: {
+        on: false,
+        seen: [],
+        lastToldAt: null,
+        updated: false,
+        now: new Date(NOW).toISOString(),
+      },
+    } as Partial<App>;
+    const told = await open({}, offer);
+    expect(told.root.querySelector('.phonenote')).not.toBeNull();
+    await press(tabs(told.root, '.hb-tabs')[2]);
+    expect(told.root.querySelector('.phonenote')).toBeNull();
+    await press(tabs(told.root, '.hb-tabs')[0]);
+    expect(told.root.querySelector('.phonenote')).not.toBeNull();
+  });
+
   it('shows one list at a time and adds to the one in view', async () => {
     const { root, sent } = await open({ rules: {} });
     expect(texts(root)).toEqual(['Español neutro.']);

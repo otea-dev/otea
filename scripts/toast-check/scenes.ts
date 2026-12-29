@@ -1931,6 +1931,7 @@ export function guideState(
       now: new Date(NOW).toISOString(),
       big,
       ruled,
+      ruleListed: ruled,
     },
     phonePaired: paired,
   });

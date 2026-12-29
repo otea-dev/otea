@@ -131,11 +131,17 @@ export function RuleEditor({
       {kind === 'topics' ? (
         <label className="rl-topics">
           <span className="rl-label">{t('rules.topics.label')}</span>
-          <input
-            type="text"
+          <textarea
+            rows={1}
             value={topics}
             placeholder={t('rules.topics.example')}
-            onChange={(event) => setTopics(event.target.value)}
+            // One list of names: Enter saves, as the rule's own field does.
+            onChange={(event) => setTopics(event.target.value.replace(/[\r\n]+/g, ' '))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              save();
+            }}
           />
           {tooMuch ? (
             <span className="rl-hint warn-t" role="status">

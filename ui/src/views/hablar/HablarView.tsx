@@ -1234,7 +1234,9 @@ export function HablarView({
                   : undefined
               }
             />
-            {note}
+            {/* A note about the project stands over the conversation alone: never between the tabs and
+              the topics or the rules. */}
+            {wide || tab === 'chat' ? note : null}
             {inTopic ? null : <UpdateReady />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own

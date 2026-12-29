@@ -85,6 +85,14 @@ const W = {
     otherBoard: 'Tareas',
     draft: 'Reclamos de quienes compran por mayor',
     rules: {
+      long: 'El costo de envío y el plazo de entrega se muestran antes de pedir los datos de la tarjeta, también cuando la compra es por mayor o sale del país, y el correo de confirmación los repite enteros.',
+      longWords: [
+        'envíos al exterior',
+        'ventas por mayor',
+        'correos de confirmación',
+        'medios de pago',
+        'facturación',
+      ],
       general: 'Si cambias algo que se ve, muéstrame capturas en escritorio y en teléfono.',
       topics: 'No agregues dependencias nuevas sin preguntarme antes.',
       words: ['dependencias', 'paquetes'],
@@ -133,6 +141,14 @@ const W = {
     otherBoard: 'Tasks',
     draft: 'Complaints of the people who buy wholesale',
     rules: {
+      long: 'The shipping cost and the delivery time show before the card details are asked for, also for bulk orders and orders that leave the country, and the confirmation email repeats both of them whole.',
+      longWords: [
+        'orders that leave the country',
+        'bulk orders',
+        'confirmation emails',
+        'payment methods',
+        'invoicing',
+      ],
       general: 'If you change something visible, show me screenshots on desktop and phone.',
       topics: 'Do not add new dependencies without asking me first.',
       words: ['dependencies', 'packages'],
@@ -250,6 +266,7 @@ async function seed(story, lang, png) {
       { list: 'general', text: s.rules.general },
       { list: 'general', text: s.rules.topics, where: { topics: s.rules.words } },
       { list: 'project', text: s.rules.board, where: { boards: [L] } },
+      { list: 'project', text: s.rules.long, where: { topics: s.rules.longWords } },
     ],
   });
   const make = async (board, title, fields = [`${s.want}=${s.say}`]) => {
@@ -626,6 +643,12 @@ function states(group, lang, ctx) {
     const line = page.getByText(/^(Reglas que recibió|Rules it was given)/).locator('visible=true');
     await click(page, line.first());
   };
+  // The «Reglas» tab of the assistant's view, and its editor open on a rule.
+  const editRule = (words) => async (page) => {
+    const rule = page.locator('.rl-panel .rl-rule:visible', { hasText: words });
+    await click(page, rule.locator('.rl-more'));
+    await click(page, page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }));
+  };
   if (group === 'toca')
     return [
       at('toca', '#/'),
@@ -765,6 +788,16 @@ function states(group, lang, ctx) {
           await click(page, page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }));
         },
       }),
+      at('rules-tab', '#/hablar/rules/project', { fresh: true }),
+      at('rules-tab-general', '#/hablar/rules/general', { fresh: true }),
+      at('rules-tab-topics', '#/hablar/rules/project', {
+        fresh: true,
+        act: editRule(s.rules.long),
+      }),
+      at('rules-tab-boards', '#/hablar/rules/project', {
+        fresh: true,
+        act: editRule(s.rules.board),
+      }),
       at('settings', '#/settings'),
       at('settings-phone', '#/settings/lan'),
       at('guide-page', '#/guide'),
@@ -783,6 +816,8 @@ function states(group, lang, ctx) {
     at('phone-board', b),
     ...items.map((k) => at(`phone-item-${k}`, `${b}/i/${ids[k]}`)),
     at('phone-rules', '#/rules'),
+    at('phone-rules-tab', '#/hablar/rules/project', { fresh: true }),
+    at('phone-rules-tab-general', '#/hablar/rules/general', { fresh: true }),
     at('phone-item-rules', `${b}/i/${ids.review}`, { fresh: true, act: given }),
     at('phone-talk', '#/hablar'),
     at('phone-topic', '#/hablar/t1'),

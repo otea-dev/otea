@@ -177,7 +177,7 @@ const addOnPage = async (list, text, topics) => {
   await section.locator('textarea.rl-input').fill(text);
   if (topics) {
     await section.getByText('Según el tema', { exact: true }).click();
-    await section.locator('.rl-topics input').fill(topics);
+    await section.locator('.rl-topics textarea').fill(topics);
   }
   await section.getByRole('button', { name: 'Guardar' }).click();
   await section.locator('.rl-rule', { hasText: text }).waitFor();

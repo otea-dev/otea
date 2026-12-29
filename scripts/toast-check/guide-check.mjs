@@ -641,6 +641,46 @@ async function pageChecks(browser, url) {
     });
   }
   await context.close();
+  if (ONLY.has('rules')) for (const each of SIZES) await rulesShown(browser, url, each);
+}
+
+// «Mostrarme dónde» on the rules: the assistant's view, with the box beside the «Reglas» tab.
+async function rulesShown(browser, url, size) {
+  const tag = `Mostrarme dónde, rules ${size.name}`;
+  const { context, page } = await open(browser, url, size, 'light', 'guide-page', ['rules']);
+  await page.waitForSelector('.gs-lane');
+  await page.waitForTimeout(1600);
+  await page.click('[data-m="rules"] button.gs-show');
+  const came = await page
+    .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+    .then(() => true)
+    .catch(() => false);
+  check(came, `${tag}: the box never came`);
+  if (came) {
+    await page.waitForTimeout(900);
+    const at = await page.evaluate(() => {
+      const box = document.querySelector('.gd-box').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('[data-guide="rules-tab"]')]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      return tabs.map((t) => ({
+        covered:
+          box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top,
+        away: Math.hypot(
+          Math.max(box.left - t.right, t.left - box.right, 0),
+          Math.max(box.top - t.bottom, t.top - box.bottom, 0),
+        ),
+      }));
+    });
+    check(at.length === 1, `${tag}: ${at.length} «Reglas» tabs in sight`);
+    check(at.length === 1 && !at[0].covered, `${tag}: the box covers the tab`);
+    check(
+      at.length === 1 && at[0].away < 90,
+      `${tag}: the box is away from the tab ${at[0]?.away}`,
+    );
+    await page.screenshot({ path: join(SHOTS, `show-rules-${size.name}.png`) });
+  }
+  await context.close();
 }
 
 const { child, url } = await startVite();

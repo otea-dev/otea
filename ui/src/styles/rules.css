@@ -67,7 +67,8 @@
   font: 450 19px / 1.4 var(--serif);
   font-variation-settings: "opsz" 20;
   color: var(--ink);
-  text-wrap: pretty;
+  /* A rule breaks only where the line ends: no balancing, no shorter last lines. */
+  text-wrap: wrap;
   overflow-wrap: anywhere;
 }
 /* The facts of a line, parted by a dot that goes with what follows it. */
@@ -158,7 +159,7 @@
   border-top: 1px solid var(--rule);
 }
 .rl-input,
-.rl-topics input {
+.rl-topics textarea {
   box-sizing: border-box;
   width: 100%;
   border: 1px solid var(--rule-2);
@@ -173,13 +174,15 @@
   resize: none;
   field-sizing: content;
 }
-.rl-topics input {
+.rl-topics textarea {
   max-width: 420px;
   padding: 8px 12px;
   font: 450 15px / 1.4 var(--sans);
+  resize: none;
+  field-sizing: content;
 }
 .rl-input:focus-visible,
-.rl-topics input:focus-visible {
+.rl-topics textarea:focus-visible {
   outline: 2px solid var(--you);
   outline-offset: 1px;
 }
@@ -355,6 +358,19 @@
   font: 400 italic 13.5px / 1 var(--serif);
   color: var(--ink-3);
 }
+/* Shown to the agent in case the task touched them: quieter than what was given for sure. */
+.rl-maybe {
+  margin-top: 12px;
+}
+.rl-maybe p {
+  margin: 0 0 6px;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.rl-received .rl-maybe li {
+  font-size: 15px;
+  color: var(--ink-2);
+}
 .rl-received .rl-left {
   margin-top: 8px;
   font: 400 italic 14.5px / 1.45 var(--serif);
@@ -450,7 +466,7 @@
 .rl-panel .rl-add {
   justify-self: start;
 }
-.rl-panel .rl-topics input {
+.rl-panel .rl-topics textarea {
   max-width: 100%;
   min-width: 0;
 }
