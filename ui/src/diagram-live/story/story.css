@@ -63,6 +63,10 @@
   font: 600 13.5px / 1.2 var(--sans);
   color: var(--sheet);
 }
+/* A phone gives it less: it stands beside its box in a narrow window (chipRoom, StoryLayer.tsx). */
+[data-phone] .ds-chip {
+  scale: clamp(1, calc(var(--ik, 1) * 0.75), 2);
+}
 .ds-chip[data-kind="pair"] {
   height: 52px;
   gap: 2px;

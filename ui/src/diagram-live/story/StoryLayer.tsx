@@ -34,21 +34,23 @@ function strokeOf(world: Element, edge: string): Point[] | undefined {
   });
 }
 
-const around = (p: Point, chip: Chip): Rect => {
-  const { w, h } = chipSize(chip);
-  return { x: p.x - w / 2, y: p.y - h / 2, w, h };
-};
+const around = (p: Point, { w, h }: { w: number; h: number }): Rect => ({
+  x: p.x - w / 2,
+  y: p.y - h / 2,
+  w,
+  h,
+});
 
 // Under this width the drawing's window is a phone's.
 const NARROW = 520;
 
-// A rect grown about its middle.
-const grown = (r: Rect, by: number): Rect => ({
-  x: r.x - (r.w * (by - 1)) / 2,
-  y: r.y - (r.h * (by - 1)) / 2,
-  w: r.w * by,
-  h: r.h * by,
-});
+// A label grows as the drawing shrinks, as story.css draws it: its room in the world at the zoom
+// `k`, less on a phone, where there is less to give.
+export const chipRoom = (chip: Chip, k: number, phone: boolean) => {
+  const by = Math.min(2, Math.max(1, (phone ? 0.75 : 0.9) / k));
+  const { w, h } = chipSize(chip);
+  return { w: w * by, h: h * by };
+};
 
 const padded = (r: Rect, by: number): Rect => ({
   x: r.x - by,
@@ -133,7 +135,13 @@ export function StoryLayer({
         return strokes.get(id);
       },
     };
-    const script = storyScript(frame, geo, chipSize);
+    const view = world.closest<HTMLElement>('.dl-view');
+    const narrow = (view?.clientWidth ?? 0) < NARROW;
+    const phone = !!world.closest('[data-phone]');
+    // The zoom the step is read at: a narrow window's may go down to the least that reads.
+    const zoom = narrow ? READABLE : 1 / (Number(world.style.getPropertyValue('--ik')) || 1);
+    const size = (chip: Chip) => chipRoom(chip, zoom, phone);
+    const script = storyScript(frame, geo, size);
     took(reduced() ? 0 : script.total);
     setShown({ run, ...script });
 
@@ -149,12 +157,8 @@ export function StoryLayer({
         // A message's words stand over its line.
         return box ? [sequence ? { ...box, y: box.y - 34, h: box.h + 34 } : box] : [];
       });
-      const rest = script.actors.map((a) => around(a.keys.at(-1) as Point, a));
-      // Labels grow as the drawing shrinks (story.css): on a narrow window their room is bigger.
-      const narrow = (world.closest<HTMLElement>('.dl-view')?.clientWidth ?? 0) < NARROW;
-      const seen = script.actors.flatMap((a) =>
-        a.keys.at(-1)?.o ? [grown(around(a.keys.at(-1) as Point, a), narrow ? 1.4 : 1)] : [],
-      );
+      const rest = script.actors.map((a) => around(a.keys.at(-1) as Point, size(a)));
+      const seen = rest.filter((_, i) => script.actors[i]?.keys.at(-1)?.o);
       // Beside its box a label may not fit a narrow window at the usual size: it goes smaller.
       const least = narrow ? READABLE : undefined;
       const heads = sequence && !lines.length ? frame.nodes.flatMap((id) => geo.box(id) ?? []) : [];
@@ -184,10 +188,7 @@ export function StoryLayer({
       const going = script.actors.at(-1);
       if (!going) return;
       // What happens before the last run (a change at the box it leaves) is seen first.
-      const before = union([
-        ...script.actors.slice(0, -1).map((a) => around(a.keys.at(-1) as Point, a)),
-        around(going.keys[0] as Point, going),
-      ]);
+      const before = union([...rest.slice(0, -1), around(going.keys[0] as Point, size(going))]);
       const last = union(rest.slice(-1));
       if (!before || !last) return;
       canvas.current?.show(padded(before, 100), { bottom });

@@ -86,7 +86,8 @@ const GAP = 6;
 // How far down into a box its label sits.
 const BITE = 4;
 // A label of one line (chipSize), and how far under the box's top edge its middle then sits.
-const LINE_TALL = 30;
+// One line is 30 high, up to half as much again where it is drawn bigger; two lines are 52 or more.
+const LINE_TALL = 45;
 const ASTRIDE = -1;
 // In a sequence the label rides a little under the line, never over the message's words.
 const UNDER = 8;
