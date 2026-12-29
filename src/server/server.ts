@@ -135,6 +135,7 @@ import { reopenDropped } from '../app/reopen-dropped.ts';
 import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
 import { setReviewMark } from '../app/review-marks.ts';
+import { answerRuleTap, retractRuleTap } from '../app/rules.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
 import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
@@ -260,6 +261,7 @@ import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } fro
 import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
 import { reportsApi } from './reports-api.ts';
 import { roundSame } from './round-same.ts';
+import { rulesApi } from './rules-api.ts';
 import {
   type Client,
   deviceCookie,
@@ -1006,6 +1008,18 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       )
       .route('/', removalApi(project, doors))
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
+      // The person's rules: the desk writes them, the phone reads and undoes (app/rules.ts).
+      .route(
+        '/',
+        rulesApi(project, {
+          auth,
+          machine,
+          changed: (general) => {
+            if (general) doors.changed();
+            live.feed.notify();
+          },
+        }),
+      )
       .route(
         '/',
         assistantRoutes(project, {
@@ -1740,13 +1754,22 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           // Sent again under the same key (a phone that never heard back): the first result.
           return replaying(c, project, given, 201, () => {
             const asked = messageIdOf(c.req.param('id'));
-            const message = answerAssistantTap(
+            // A tap on a rule the assistant proposed adds it, in the same act (app/rules.ts).
+            const message = answerRuleTap(
               project,
+              machine,
               asked,
               given,
-              undefined,
-              HUMAN_IN_UI.actor.name,
-              surfaceOf(c),
+              () =>
+                answerAssistantTap(
+                  project,
+                  asked,
+                  given,
+                  undefined,
+                  HUMAN_IN_UI.actor.name,
+                  surfaceOf(c),
+                ),
+              auth.canConfigure(c),
             );
             // A tap on one of Otea's drawn answers is the person's style from now on.
             if (keepAnsweredStyle(project, machine, asked, message)) doors.changed();
@@ -1759,7 +1782,15 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .post('/conversation/messages/:id/unanswer', (c) => {
         assertWritable(c, auth);
         return replaying(c, project, null, 200, () => {
-          const question = retractAnswer(project, messageIdOf(c.req.param('id')));
+          const asked = messageIdOf(c.req.param('id'));
+          const question = retractRuleTap(
+            project,
+            machine,
+            asked,
+            () => retractAnswer(project, asked),
+            auth.canConfigure(c),
+          );
+          if (question.asks === 'rule') doors.changed();
           // The answer taken back takes the style it kept with it.
           if (question.asks === 'diagram_style') {
             setDiagramStyle(machine, undefined);

@@ -317,11 +317,14 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
+import { addAssistantRule, listRules, proposeRule } from '../app/rules.ts';
+import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { shotAdvice } from '../app/shots.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
+import { ruleWords } from '../app/task-rules.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
 import { deletedAt, deletedMessage, keptProjects, tidyTrash } from '../app/trash.ts';
 import { turnsAreOn } from '../app/turns.ts';
@@ -375,6 +378,7 @@ import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
+import type { Rule } from '../core/rules.ts';
 import { timeText } from '../core/time.ts';
 import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
@@ -2042,6 +2046,7 @@ ${text}`;
           ...found.printed,
           ...(held?.printed ?? []),
           ...(shown.progress ? [progressPrinted(shown.progress)] : []),
+          ...ruleWords(project),
         ],
       };
     });
@@ -2677,6 +2682,7 @@ const next: Command = {
           ...(asked?.printed ?? []),
           ...(held?.printed ?? []),
           ...(progress ? [progressPrinted(progress)] : []),
+          ...(answer.item === null ? [] : ruleWords(project)),
         ],
       };
     });
@@ -7960,6 +7966,168 @@ const sortOlderCommand: Command = {
   },
 };
 
+// The person's rules (app/rules.ts). Anyone reads them; only the project's assistant, from its own
+// session, writes one, from words that are the person's. The person's side is the desk's alone.
+const ruleLine = (rule: Rule) => {
+  const where =
+    rule.where.kind === 'always'
+      ? ''
+      : rule.where.kind === 'boards'
+        ? ` [boards: ${rule.where.boards.join(', ')}]`
+        : ` [topics: ${rule.where.topics.join(', ')}]`;
+  const by = rule.added.by.kind === 'person' ? 'the person' : 'the assistant';
+  const changed = rule.changed ? `, changed ${rule.changed.at.slice(0, 10)}` : '';
+  return `${rule.ref}  ${rule.text}${where}  (added by ${by} ${rule.added.at.slice(0, 10)}${changed})`;
+};
+
+const logLine = (comment: Comment) =>
+  `${comment.ref}  ${comment.item} · ${comment.step}, round ${comment.round} · ${comment.kind.replace('_', ' ')}${comment.outcome ? ` · ${comment.outcome}` : ''}: "${comment.text}"`;
+
+const rulesCommand: Command = {
+  name: 'rules',
+  summary:
+    "The person's rules, how they like to work: the list for all their projects and this project's. --log: their comments on tasks that no rule came from yet",
+  args: [],
+  options: {
+    all: { flag: true, about: 'every rule (the default)' },
+    log: { flag: true },
+  },
+  execute: (input) =>
+    withReader(input, (project) => {
+      if (input.flag('log')) {
+        const comments = commentsOf(project).filter(({ outcome }) => outcome === undefined);
+        return {
+          data: comments,
+          text:
+            comments.length === 0
+              ? 'No comment of the person waits to be looked at.'
+              : comments.map(logLine).join('\n'),
+          theirs: comments.map(({ text }) => text),
+        };
+      }
+      const machine = openMachine();
+      try {
+        const lists = listRules(project, machine);
+        const block = (title: string, rules: Rule[]) =>
+          rules.length === 0 ? [] : [title, ...rules.map(ruleLine)];
+        const lines = [
+          ...block('All their projects:', lists.general),
+          ...block('This project:', lists.project),
+        ];
+        return {
+          data: lists,
+          text: lines.length === 0 ? 'There are no rules yet.' : lines.join('\n'),
+          theirs: [...lists.general, ...lists.project].map(({ text }) => text),
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const RULE_OPTIONS = {
+  from: {
+    multiple: true,
+    placeholder: 'ref',
+    about: "the person's words it comes from: m<message id> or c<comment>",
+  },
+  board: { multiple: true, placeholder: 'name', about: 'only for this board' },
+  topic: { multiple: true, placeholder: 'word', about: 'only for tasks that say this word' },
+} as const;
+
+// Only the assistant's own proven session writes a rule.
+function asBoundAssistant<T>(input: Input, does: string, use: (project: Project) => T): T {
+  const bound = sessionVerdictOf(input) === 'bound';
+  return withAgent(input, (project) => {
+    requireAssistant(project.db, input.actor.name, does);
+    if (!bound)
+      throw new OteaError(
+        'forbidden',
+        `Otea could not tie this command to ${input.actor.name}'s own session, and only that session writes the person's rules. Run it from the session that waits for the person`,
+      );
+    return use(project);
+  });
+}
+
+const ruleInput = (input: Input) => ({
+  agent: input.actor.name,
+  text: input.args[0] ?? '',
+  from: input.options('from'),
+  where: { boards: input.options('board'), topics: input.options('topic') },
+});
+
+const rulesAdd: Command = {
+  name: 'rules add',
+  summary:
+    'For the assistant: keep what the person said plainly as a rule of this project (never the list for all their projects). --from their words; Otea tells them in one line with Undo',
+  args: ['text'],
+  options: {
+    ...RULE_OPTIONS,
+    'reply-to': { placeholder: 'id', about: 'that line answers this message of theirs' },
+  },
+  execute: (input) =>
+    asBoundAssistant(input, 'adds a rule (rules add)', (project) => {
+      const machine = openMachine();
+      try {
+        const replyTo = input.option('reply-to');
+        const { rule, said } = addAssistantRule(project, machine, {
+          ...ruleInput(input),
+          ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
+        });
+        return {
+          data: { rule, message: said.message.id },
+          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const rulesPropose: Command = {
+  name: 'rules propose',
+  summary:
+    'For the assistant: ask the person to keep as a rule what you only infer: a card they tap (yes, for all their projects, or no). --from their words',
+  args: ['text'],
+  options: RULE_OPTIONS,
+  execute: (input) =>
+    asBoundAssistant(input, 'proposes a rule (rules propose)', (project) => {
+      const machine = openMachine();
+      try {
+        const said = proposeRule(project, machine, ruleInput(input));
+        return {
+          data: { message: said.message.id },
+          text: `Asked in message ${said.message.id}: nothing is added unless they tap it.`,
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const rulesSettle: Command = {
+  name: 'rules settle',
+  summary:
+    'For the assistant: end comments of the batch that became no rule: --task (only that task) and --asked (you asked them in the chat), comma separated',
+  args: [],
+  options: {
+    task: { multiple: true, placeholder: 'refs' },
+    asked: { multiple: true, placeholder: 'refs' },
+  },
+  execute: (input) => {
+    const given = { task: input.options('task'), asked: input.options('asked') };
+    if (given.task.length + given.asked.length === 0)
+      throw new UsageError('rules settle needs --task c<n>,c<n> or --asked c<n>');
+    return asBoundAssistant(input, 'ends the comments (rules settle)', (project) => {
+      const settled = settleRefs(project, given);
+      return {
+        data: settled,
+        text: `Settled ${settled.task.length + settled.asked.length} comments.`,
+      };
+    });
+  },
+};
+
 // What waits for the person, as Otea counts it from the records: for the assistant to say «what
 // waits for you today» and to notice what became theirs, instead of remembering.
 const pending: Command = {
@@ -8271,6 +8439,11 @@ const OWN_COMMANDS: readonly Command[] = [
   conversation,
   say,
   sortOlderCommand,
+  // The longer names first: a command is the first whose words all match.
+  rulesAdd,
+  rulesPropose,
+  rulesSettle,
+  rulesCommand,
   pending,
   escalate,
   advise,

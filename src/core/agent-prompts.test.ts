@@ -241,7 +241,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
   it('does not grow: the assistant text is no longer than it is', () => {
     // Raised once by about 100 to 250 characters after the halving: a review found protecting rules
     // lost in it (a request no board fits, the older conversation, a question the person settled).
-    const was = { en: [15_697, 12_204, 12_650], es: [16_391, 12_695, 12_900] } as const;
+    // Raised by one line in 0.40: what to do with a lasting preference, which no command can say
+    // before the assistant has read it.
+    const was = { en: [15_826, 12_333, 12_788], es: [16_516, 12_820, 13_042] } as const;
     for (const lang of ['en', 'es'] as const) {
       const [onboarding, boards, direct] = was[lang];
       const size = (facts: { ownBoards?: boolean; direct?: boolean }) =>

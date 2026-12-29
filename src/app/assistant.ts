@@ -58,6 +58,7 @@ import {
   selectListener,
   selectListenerProcesses,
 } from '../store/queries.ts';
+import { unmarkLogOffered } from '../store/rules.ts';
 import { assistantAgents } from './assistant-agents.ts';
 import { isDirect, type LinkRecord, linkRecord } from './assistant-link.ts';
 import type { Context } from './context.ts';
@@ -67,6 +68,7 @@ import { viewingText } from './message-context.ts';
 import { boardRoundOf, liveBoards } from './next.ts';
 import { olderWake } from './older.ts';
 import { type AgentPresence, listAgents, processAlive, runningProcesses } from './presence.ts';
+import { rulesBatch } from './rules-log.ts';
 import { type UnheardItem, wakeScan } from './wake-hearing.ts';
 
 // The project's assistant (0.8): one agent with the role `assistant`, which talks with the person
@@ -793,6 +795,8 @@ type Marks = {
   stretches: { key: string; was: string | null }[];
   // The older turns a batch offered; none of them for the tidy step.
   older?: number[];
+  // The comments of the log a batch offered (kind rules).
+  comments?: number[];
   // The stretches of the items a start is for, which nothing marks until it ends.
   start?: string[];
 };
@@ -805,6 +809,7 @@ export function returnAssistantWake(db: DatabaseSync, wake: AssistantWake): void
   for (const { key, was } of marks?.stretches ?? []) untellStretch(db, key, was);
   // The offer is not spent: a later look offers it anew.
   if (marks?.older) unmarkOffered(db, marks.older);
+  if (marks?.comments) unmarkLogOffered(db, marks.comments);
 }
 
 // The news a wake carries, to know it again: the signals and stretches it was taken from, else what
@@ -1011,7 +1016,21 @@ function wakeOf(
   const owed = owedWake(ctx, wait, now);
   if (owed) return owed;
   const unheard = unheardWake(ctx, wait, now, processes);
-  return unheard && !passed(unheard) ? unheard : olderOf(ctx, wait, now);
+  if (unheard && !passed(unheard)) return unheard;
+  return commentsWake(ctx, wait, now) ?? olderOf(ctx, wait, now);
+}
+
+// The person's new comments on tasks, once there are as many as their number, when nothing else
+// waits (app/rules-log.ts). No signal and no state: it counts for the person in nothing.
+function commentsWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake | undefined {
+  if (wait.older !== true) return undefined;
+  const name = assistantName(ctx.db);
+  const session = name === undefined ? undefined : sessionOf(ctx.db, name, processAlive);
+  const batch = rulesBatch(ctx, now, session, processAlive, wait.talk === 'direct');
+  if (batch === undefined) return undefined;
+  const wake: AssistantWake = { kind: 'rules', text: batch.text };
+  marked.set(wake, { signals: [], stretches: [], comments: batch.events });
+  return wake;
 }
 
 // The last reason of all, when nothing else waits for the assistant: a batch of the conversation older

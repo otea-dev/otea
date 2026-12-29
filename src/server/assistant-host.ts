@@ -494,7 +494,8 @@ export class AssistantHost {
     // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
     // a start it asked for is judged anew.
     if (wake.start) this.startAgain(wake.start);
-    else if (wake.kind !== 'older' && this.wasCut(wake)) this.resume = wake;
+    else if (wake.kind !== 'older' && wake.kind !== 'rules' && this.wasCut(wake))
+      this.resume = wake;
   }
 
   private wantStart(ids: readonly string[] = []): void {
@@ -567,7 +568,11 @@ export class AssistantHost {
     // Its own command, in this turn or one let go before, may have taken the news off the list:
     // then only this server still has it.
     if (wake.start) this.startAgain(wake.start);
-    else if (wake.kind !== 'older' && all.some((news) => this.ranNews.has(news)))
+    else if (
+      wake.kind !== 'older' &&
+      wake.kind !== 'rules' &&
+      all.some((news) => this.ranNews.has(news))
+    )
       this.resume = wake;
   }
 

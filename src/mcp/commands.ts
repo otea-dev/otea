@@ -29,6 +29,11 @@ export const AGENT_COMMANDS = [
   'say',
   // Answers the batch of older conversation (before topics) the assistant's wait returns.
   'sort-older',
+  // The person's rules: every agent reads them; the assistant adds, proposes and ends comments.
+  'rules',
+  'rules add',
+  'rules propose',
+  'rules settle',
   // What waits for the person, counted by Otea (the assistant reads it), and what an agent tells
   // the assistant to relay (a worker or a refiner).
   'pending',
@@ -135,6 +140,7 @@ export const READ_ONLY = new Set([
   'events',
   'wait',
   'pending',
+  'rules',
   'whoami',
 ]);
 

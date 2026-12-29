@@ -73,7 +73,9 @@ export type MessageChoice = {
 // option (never the assistant's label). A `return` is the same for an item at a step of the person's
 // own: their tap hands it back to an earlier agent step (`to`), with the note as the reason; the
 // round is the one of that step.
-export type MessageAsks = 'diagram_style';
+// `rule`: a rule the assistant proposes, which only the person's tap adds; `rule_added`: its line
+// saying it added one, which the page offers to undo (app/rules.ts).
+export type MessageAsks = 'diagram_style' | 'rule' | 'rule_added';
 
 export const ACTION_KINDS = ['send_back', 'drop', 'return'] as const;
 export type MessageAction = {

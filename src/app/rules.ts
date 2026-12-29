@@ -1,0 +1,683 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { Message } from '../core/conversation.ts';
+import { OteaError } from '../core/errors.ts';
+import {
+  assistantWording,
+  checkedRuleText,
+  checkedWhere,
+  MAX_RULES,
+  parseRuleRef,
+  type Rule,
+  type RuleBy,
+  type RuleList,
+  type RuleSource,
+  type RuleWhere,
+  ruleRef,
+} from '../core/rules.ts';
+import { selectMessage } from '../store/conversation.ts';
+import { joinTransaction } from '../store/database.ts';
+import {
+  deleteRefusal,
+  insertRefusal,
+  insertRule,
+  insertRuleAct,
+  insertRuleCard,
+  lastRuleAct,
+  type RuleCardRow,
+  selectRefusals,
+  selectRemovedSources,
+  selectRule,
+  selectRuleAct,
+  selectRuleCard,
+  selectRuleCards,
+  selectRuleSettings,
+  selectRules,
+  snapshotOf,
+  updateRule,
+  updateRuleBatchAt,
+  updateRuleCard,
+  whereValues,
+} from '../store/rules.ts';
+import { assistantName, requireAssistant } from './assistant.ts';
+import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
+import { type Clock, systemClock } from './items.ts';
+import { liveBoards } from './next.ts';
+import type { Project } from './project.ts';
+import { projectLanguage } from './project-language.ts';
+import { commentsOf, settleComments } from './rules-log.ts';
+
+// The person's rules: the general list (machine.db, every project of this computer) and the
+// project's. The person adds, edits, removes and moves them on the signed-in desk; the project's
+// assistant adds to the project list only, from words that are the person's (a message or a
+// comment), and proposes what it infers with a card the person taps. An agent never writes
+// otherwise. Every write keeps who and when and can be undone by the act it returns. `rulesFor` is
+// the one reading of which rules go with a task.
+
+export type RuleUndo = { list: RuleList; act: number };
+export type RuleWrite = { rule: Rule; undo: RuleUndo };
+
+export const PERSON_RULE: RuleBy = { kind: 'person', name: 'human' };
+
+export type WhereInput = {
+  boards?: readonly string[] | undefined;
+  topics?: readonly string[] | undefined;
+};
+
+const dbOf = (list: RuleList, project: Project, machine: DatabaseSync) =>
+  list === 'general' ? machine : project.db;
+
+export function listRules(project: Project, machine: DatabaseSync) {
+  return {
+    general: selectRules(machine, 'general'),
+    project: selectRules(project.db, 'project'),
+  };
+}
+
+// The boards of this project a rule names, by their collection; a name no board has is refused.
+function whereFor(project: Project, list: RuleList, input: WhereInput): RuleWhere {
+  const where = checkedWhere(list, input);
+  if (where.kind !== 'boards') return where;
+  const boards = liveBoards(project);
+  return {
+    kind: 'boards',
+    boards: where.boards.map((named) => {
+      const wanted = named.toLocaleLowerCase();
+      const found = boards.find(
+        (board) =>
+          board.collection.toLocaleLowerCase() === wanted ||
+          board.def.name.toLocaleLowerCase() === wanted,
+      );
+      if (!found)
+        throw new OteaError(
+          'not_found',
+          `No published board "${named}": ${boards.map(({ def }) => def.name).join(', ') || 'there is none'}`,
+        );
+      return found.collection;
+    }),
+  };
+}
+
+// The limit and the exact duplicates, judged inside the transaction that writes. `self`: the rule
+// being edited or put back.
+function assertRoom(db: DatabaseSync, list: RuleList, text: string, self?: number): void {
+  const rules = selectRules(db, list).filter(({ id }) => id !== self);
+  const same = rules.find((rule) => rule.text === text);
+  if (same)
+    throw new OteaError('invalid_fields', `That rule is already there (${same.ref})`, {
+      kind: 'rule',
+      why: 'duplicate',
+    });
+  if (rules.length >= MAX_RULES)
+    throw new OteaError(
+      'invalid_fields',
+      `The ${list} list takes at most ${MAX_RULES} rules: remove or join some first`,
+      { kind: 'rule', why: 'full' },
+    );
+}
+
+function note(
+  db: DatabaseSync,
+  rule: number,
+  act: 'added' | 'edited' | 'removed' | 'moved_out' | 'undone',
+  at: string,
+  by: RuleBy,
+  before: unknown = null,
+  other: string | null = null,
+): number {
+  return insertRuleAct(db, {
+    rule_id: rule,
+    act,
+    at,
+    by_kind: by.kind,
+    by_name: by.name,
+    before: before === null ? null : JSON.stringify(before),
+    other,
+  });
+}
+
+function ruleOf(db: DatabaseSync, list: RuleList, id: number): Rule {
+  const found = selectRule(db, list, id);
+  if (!found) throw new OteaError('not_found', `No rule ${ruleRef(list, id)}`);
+  return found.rule;
+}
+
+function liveRule(db: DatabaseSync, list: RuleList, id: number) {
+  const found = selectRule(db, list, id);
+  if (!found || found.removed)
+    throw new OteaError('not_found', `No rule ${ruleRef(list, id)} (it may have been removed)`, {
+      kind: 'rule',
+      why: 'gone',
+    });
+  return found;
+}
+
+export function addRule(
+  project: Project,
+  machine: DatabaseSync,
+  input: {
+    list: RuleList;
+    text: string;
+    where?: WhereInput | undefined;
+    by?: RuleBy | undefined;
+    sources?: readonly RuleSource[] | undefined;
+  },
+  now: Clock = systemClock,
+): RuleWrite {
+  const { list } = input;
+  const by = input.by ?? PERSON_RULE;
+  const text = checkedRuleText(input.text);
+  const where = whereFor(project, list, input.where ?? {});
+  const db = dbOf(list, project, machine);
+  return joinTransaction(db, () => {
+    assertRoom(db, list, text);
+    const at = now();
+    const id = insertRule(db, {
+      text,
+      where,
+      added: { at, by },
+      sources: [...(input.sources ?? [])],
+    });
+    const act = note(db, id, 'added', at, by);
+    return { rule: ruleOf(db, list, id), undo: { list, act } };
+  });
+}
+
+export function editRule(
+  project: Project,
+  machine: DatabaseSync,
+  ref: string,
+  change: { text?: string | undefined; where?: WhereInput | undefined },
+  now: Clock = systemClock,
+): RuleWrite {
+  const { list, id } = parseRuleRef(ref);
+  const db = dbOf(list, project, machine);
+  const text = change.text === undefined ? undefined : checkedRuleText(change.text);
+  const where = change.where === undefined ? undefined : whereFor(project, list, change.where);
+  return joinTransaction(db, () => {
+    const { rule, row } = liveRule(db, list, id);
+    const next = text ?? rule.text;
+    assertRoom(db, list, next, id);
+    const at = now();
+    const before = snapshotOf(row);
+    updateRule(db, id, {
+      ...before,
+      text: next,
+      where_kind: where?.kind ?? before.where_kind,
+      where_values: where ? JSON.stringify(whereValues(where)) : before.where_values,
+      changed_at: at,
+      changed_kind: 'person',
+      changed_name: PERSON_RULE.name,
+    });
+    const act = note(db, id, 'edited', at, PERSON_RULE, before);
+    return { rule: ruleOf(db, list, id), undo: { list, act } };
+  });
+}
+
+export function removeRule(
+  project: Project,
+  machine: DatabaseSync,
+  ref: string,
+  now: Clock = systemClock,
+): RuleWrite {
+  const { list, id } = parseRuleRef(ref);
+  const db = dbOf(list, project, machine);
+  return joinTransaction(db, () => {
+    const { row } = liveRule(db, list, id);
+    const at = now();
+    const before = snapshotOf(row);
+    updateRule(db, id, { ...before, removed_at: at, removed_why: 'removed' });
+    const act = note(db, id, 'removed', at, PERSON_RULE, before);
+    return { rule: ruleOf(db, list, id), undo: { list, act } };
+  });
+}
+
+// From one list to the other. The two are two databases, so the destination is written first: a
+// process killed in between leaves the rule in both (never in none), and moving it again finds it
+// there and only takes it out of the old one.
+export function moveRule(
+  project: Project,
+  machine: DatabaseSync,
+  ref: string,
+  now: Clock = systemClock,
+): RuleWrite {
+  const { list, id } = parseRuleRef(ref);
+  const to: RuleList = list === 'general' ? 'project' : 'general';
+  const source = dbOf(list, project, machine);
+  const target = dbOf(to, project, machine);
+  const { rule } = liveRule(source, list, id);
+  if (to === 'general' && rule.where.kind === 'boards')
+    throw new OteaError(
+      'invalid_fields',
+      'A rule for some boards belongs to this project: change where it applies before moving it',
+      { kind: 'rule', why: 'general_boards' },
+    );
+  const at = now();
+  const made = joinTransaction(target, () => {
+    const there = selectRules(target, to).find((each) => each.text === rule.text);
+    if (there) return { id: there.id, created: false };
+    assertRoom(target, to, rule.text);
+    const added = insertRule(target, {
+      text: rule.text,
+      where: rule.where,
+      added: rule.added,
+      changed: { at, by: PERSON_RULE },
+      sources: rule.sources,
+    });
+    note(target, added, 'added', at, PERSON_RULE);
+    return { id: added, created: true };
+  });
+  const act = joinTransaction(source, () => {
+    const before = snapshotOf(liveRule(source, list, id).row);
+    updateRule(source, id, { ...before, removed_at: at, removed_why: 'moved' });
+    const other = made.created ? String(made.id) : null;
+    return note(source, id, 'moved_out', at, PERSON_RULE, before, other);
+  });
+  return { rule: ruleOf(target, to, made.id), undo: { list, act } };
+}
+
+// Puts back what one act did, while nothing else was done to that rule since. Undoing an addition
+// removes it (and, unless `retracted`, its source is not used again).
+export function undoRuleAct(
+  project: Project,
+  machine: DatabaseSync,
+  { list, act: id }: RuleUndo,
+  now: Clock = systemClock,
+  why: 'removed' | 'retracted' = 'removed',
+): Rule {
+  const db = dbOf(list, project, machine);
+  const act = selectRuleAct(db, id);
+  if (!act || act.act === 'undone')
+    throw new OteaError('not_undoable', 'There is nothing to undo there');
+  if (lastRuleAct(db, act.rule_id) !== id)
+    throw new OteaError('not_undoable', 'The rule was changed since: change it where it is');
+  const at = now();
+  if (act.act === 'moved_out' && act.other !== null) {
+    const to: RuleList = list === 'general' ? 'project' : 'general';
+    const target = dbOf(to, project, machine);
+    const there = selectRule(target, to, Number(act.other));
+    if (there && !there.removed)
+      joinTransaction(target, () => {
+        const before = snapshotOf(there.row);
+        updateRule(target, there.rule.id, { ...before, removed_at: at, removed_why: 'moved' });
+        note(target, there.rule.id, 'removed', at, PERSON_RULE, before);
+      });
+  }
+  return joinTransaction(db, () => {
+    const found = selectRule(db, list, act.rule_id);
+    if (!found) throw new OteaError('not_found', 'That rule is gone');
+    const current = snapshotOf(found.row);
+    if (act.act === 'added') {
+      updateRule(db, act.rule_id, { ...current, removed_at: at, removed_why: why });
+    } else {
+      const before = JSON.parse(act.before ?? 'null') as ReturnType<typeof snapshotOf>;
+      assertRoom(db, list, before.text, act.rule_id);
+      updateRule(db, act.rule_id, before);
+    }
+    note(db, act.rule_id, 'undone', at, PERSON_RULE, current);
+    return ruleOf(db, list, act.rule_id);
+  });
+}
+
+// What the person removed or refused, which the assistant never adds again from the same words.
+function barred(project: Project, machine: DatabaseSync): Set<string> {
+  const here = project.identity.id;
+  const removed = [...selectRemovedSources(project.db), ...selectRemovedSources(machine)];
+  return new Set([
+    ...removed.filter((source) => source.project === here).map(({ ref }) => ref),
+    ...selectRefusals(project.db),
+  ]);
+}
+
+// The sources the assistant names, each proven to be the person's own words: a message of theirs
+// with words of theirs (a tap on an option is the assistant's words), or a comment of the log.
+function personSources(
+  project: Project,
+  machine: DatabaseSync,
+  from: readonly string[],
+): { sources: RuleSource[]; comments: number[] } {
+  const refs = [...new Set(from.flatMap((each) => each.split(',')).map((each) => each.trim()))]
+    .filter(Boolean)
+    .map((ref) => (/^\d+$/.test(ref) ? `m${ref}` : ref));
+  if (refs.length === 0)
+    throw new OteaError(
+      'invalid_fields',
+      "Say whose words it comes from: --from m<message id> (a message of the person's) or c<comment> (otea rules --log)",
+    );
+  const out = { sources: [] as RuleSource[], comments: [] as number[] };
+  const refused = barred(project, machine);
+  let comments: Set<string> | undefined;
+  for (const ref of refs) {
+    const found = /^([mc])([1-9]\d*)$/.exec(ref);
+    const id = Number(found?.[2]);
+    if (!found) throw new OteaError('invalid_fields', `"${ref}" is no m<id> nor c<id>`);
+    if (found[1] === 'm') assertPersonWords(project, id);
+    else {
+      comments ??= new Set(commentsOf(project).map((comment) => comment.ref));
+      if (!comments.has(ref))
+        throw new OteaError(
+          'forbidden',
+          `Not added: ${ref} is no comment of the person's (an agent's words, a relayed word, a note taken back and Otea's own lines are not)`,
+        );
+      out.comments.push(id);
+    }
+    if (refused.has(ref))
+      throw new OteaError(
+        'forbidden',
+        `Not added: the person removed or refused a rule from ${ref}; do not add it again from those words`,
+      );
+    out.sources.push({ project: project.identity.id, ref });
+  }
+  return out;
+}
+
+function assertPersonWords(project: Project, id: number): void {
+  const message = selectMessage(project.db, id);
+  const refused = (why: string) => new OteaError('forbidden', `Not added: message ${id} ${why}`);
+  if (!message) throw refused('is not there');
+  if (message.author !== 'person') throw refused("is not the person's");
+  const { choice } = message;
+  if (choice?.mode === 'delegated' || choice?.mode === 'dismissed')
+    throw refused('is a tap, not their words');
+  if (choice?.mode === 'option' && choice.option !== null) {
+    const asked = message.replyTo === null ? undefined : selectMessage(project.db, message.replyTo);
+    if (message.text === asked?.options[choice.option - 1])
+      throw refused('is a tap on your own option, not their words');
+  }
+  if (message.text.trim() === '') throw refused('has no words');
+}
+
+type AssistantRule = {
+  agent: string;
+  text: string;
+  where?: WhereInput | undefined;
+  from: readonly string[];
+};
+
+const ADDED_LINE = {
+  en: (text: string) => `I saved this rule for this project: "${text}"`,
+  es: (text: string) => `Guardé esta regla para este proyecto: «${text}»`,
+};
+
+// A rule the person said plainly: added to the project's list at once and told in one line, which
+// the page offers to undo.
+export function addAssistantRule(
+  project: Project,
+  machine: DatabaseSync,
+  input: AssistantRule & { replyTo?: number | undefined },
+  now: Clock = systemClock,
+): RuleWrite & { said: Said } {
+  requireAssistant(project.db, input.agent, 'adds a rule (rules add)');
+  return joinTransaction(project.db, () => {
+    const { sources, comments } = personSources(project, machine, input.from);
+    const written = addRule(
+      project,
+      machine,
+      {
+        list: 'project',
+        text: input.text,
+        where: input.where,
+        by: { kind: 'assistant', name: input.agent },
+        sources,
+      },
+      now,
+    );
+    const { rule, undo } = written;
+    const said = sayAsAssistant(
+      project,
+      {
+        agent: input.agent,
+        text: ADDED_LINE[projectLanguage(project)](rule.text),
+        asks: 'rule_added',
+        ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
+      },
+      now,
+    );
+    insertRuleCard(project.db, {
+      message_id: said.message.id,
+      kind: 'added',
+      text: rule.text,
+      where_kind: rule.where.kind,
+      where_values: JSON.stringify(whereValues(rule.where)),
+      sources: JSON.stringify(sources),
+      options: '[]',
+      outcome: 'project',
+      list: 'project',
+      rule_id: rule.id,
+      act_id: undo.act,
+    });
+    settleComments(project.db, comments, 'rule');
+    return { ...written, said };
+  });
+}
+
+export type RuleOption = 'project' | 'general' | 'no';
+
+const OPTION_WORDS: Record<RuleOption, { en: string; es: string }> = {
+  project: { en: 'Yes', es: 'Sí' },
+  general: { en: 'For all my projects', es: 'Para todos mis proyectos' },
+  no: { en: 'No', es: 'No' },
+};
+
+const PROPOSAL = {
+  en: (text: string, where: string) => `Shall I keep this as a rule${where}? "${text}"`,
+  es: (text: string, where: string) => `¿Guardo esto como regla${where}? «${text}»`,
+};
+
+function wherePhrase(project: Project, where: RuleWhere, lang: 'en' | 'es'): string {
+  if (where.kind === 'always') return '';
+  if (where.kind === 'topics') {
+    const topics = where.topics.join(', ');
+    return lang === 'es' ? ` (temas: ${topics})` : ` (topics: ${topics})`;
+  }
+  const boards = liveBoards(project);
+  const names = where.boards
+    .map((each) => boards.find((board) => board.collection === each)?.def.name ?? each)
+    .join(', ');
+  return lang === 'es' ? ` (solo en ${names})` : ` (only on ${names})`;
+}
+
+// What the assistant infers is asked: a card the person taps, which counts as any question does.
+// Nothing is added until they do, and only their tap writes the general list.
+export function proposeRule(
+  project: Project,
+  machine: DatabaseSync,
+  input: AssistantRule,
+  now: Clock = systemClock,
+): Said {
+  requireAssistant(project.db, input.agent, 'proposes a rule (rules propose)');
+  const text = checkedRuleText(input.text);
+  const where = whereFor(project, 'project', input.where ?? {});
+  return joinTransaction(project.db, () => {
+    const { sources, comments } = personSources(project, machine, input.from);
+    const lists = listRules(project, machine);
+    const there = [...lists.general, ...lists.project].find((rule) => rule.text === text);
+    if (there) throw new OteaError('invalid_fields', `That rule is already there (${there.ref})`);
+    const waiting = selectRuleCards(project.db).find(
+      (card) =>
+        card.kind === 'proposal' &&
+        card.outcome === null &&
+        card.text === text &&
+        selectMessage(project.db, card.message_id)?.closed === null,
+    );
+    if (waiting)
+      throw new OteaError(
+        'invalid_fields',
+        `Already asked in message ${waiting.message_id}: wait for their tap`,
+      );
+    const lang = projectLanguage(project);
+    // A general rule has no boards, so a rule for boards is offered to this project alone.
+    const options: RuleOption[] =
+      where.kind === 'boards' ? ['project', 'no'] : ['project', 'general', 'no'];
+    const said = sayAsAssistant(
+      project,
+      {
+        agent: input.agent,
+        text: PROPOSAL[lang](text, wherePhrase(project, where, lang)),
+        options: options.map((option) => OPTION_WORDS[option][lang]),
+        asks: 'rule',
+      },
+      now,
+    );
+    insertRuleCard(project.db, {
+      message_id: said.message.id,
+      kind: 'proposal',
+      text,
+      where_kind: where.kind,
+      where_values: JSON.stringify(whereValues(where)),
+      sources: JSON.stringify(sources),
+      options: JSON.stringify(options),
+      outcome: null,
+      list: null,
+      rule_id: null,
+      act_id: null,
+    });
+    settleComments(project.db, comments, 'asked');
+    return said;
+  });
+}
+
+const deskOnly = () =>
+  new OteaError(
+    'forbidden',
+    'The rules of all your projects are changed on the computer: answer this one there',
+    { kind: 'desk_only' },
+  );
+
+const cardWhere = (card: RuleCardRow): WhereInput => {
+  const values = JSON.parse(card.where_values) as string[];
+  if (card.where_kind === 'boards') return { boards: values };
+  if (card.where_kind === 'topics') return { topics: values };
+  return {};
+};
+
+// The person's tap (or words) on a proposal, with their answer recorded by `answer` in the same
+// act: only their tap adds the rule. `desk`: the signed-in browser of this computer, the only one
+// that writes the general list. Any other message is answered as ever.
+export function answerRuleTap(
+  project: Project,
+  machine: DatabaseSync,
+  question: number,
+  given: GivenAnswer,
+  answer: () => Message,
+  desk: boolean,
+  now: Clock = systemClock,
+): Message {
+  return joinTransaction(project.db, () => {
+    const card = selectRuleCard(project.db, question);
+    if (card?.kind !== 'proposal' || card.outcome !== null) return answer();
+    if (given.delegate)
+      throw new OteaError('invalid_fields', 'Only you decide what becomes a rule');
+    const options = JSON.parse(card.options) as RuleOption[];
+    const picked = given.option === undefined ? undefined : options[given.option - 1];
+    const chosen = given.dismiss ? 'no' : (picked ?? 'words');
+    if (chosen === 'general' && !desk) throw deskOnly();
+    const message = answer();
+    const sources = JSON.parse(card.sources) as RuleSource[];
+    const to = { outcome: chosen, list: null, rule_id: null, act_id: null };
+    if (chosen === 'no') {
+      for (const { ref } of sources) insertRefusal(project.db, ref, now());
+    }
+    if (chosen !== 'project' && chosen !== 'general') {
+      updateRuleCard(project.db, question, to);
+      return message;
+    }
+    const there = selectRules(dbOf(chosen, project, machine), chosen).find(
+      (rule) => rule.text === card.text,
+    );
+    const written = there
+      ? undefined
+      : addRule(
+          project,
+          machine,
+          {
+            list: chosen,
+            text: card.text,
+            where: cardWhere(card),
+            by: { kind: 'assistant', name: assistantName(project.db) ?? 'assistant' },
+            sources,
+          },
+          now,
+        );
+    updateRuleCard(project.db, question, {
+      outcome: chosen,
+      list: chosen,
+      rule_id: written?.rule.id ?? there?.id ?? null,
+      act_id: written?.undo.act ?? null,
+    });
+    return message;
+  });
+}
+
+// The person takes back their tap on a proposal (the answer route's Deshacer): what it wrote goes
+// back too, and the proposal waits again.
+export function retractRuleTap(
+  project: Project,
+  machine: DatabaseSync,
+  question: number,
+  retract: () => Message,
+  desk: boolean,
+  now: Clock = systemClock,
+): Message {
+  return joinTransaction(project.db, () => {
+    const card = selectRuleCard(project.db, question);
+    if (card?.kind === 'proposal' && card.list === 'general' && !desk) throw deskOnly();
+    const message = retract();
+    if (card?.kind !== 'proposal' || card.outcome === null) return message;
+    if (card.outcome === 'no')
+      for (const { ref } of JSON.parse(card.sources) as RuleSource[])
+        deleteRefusal(project.db, ref);
+    if (card.list !== null && card.act_id !== null)
+      undoRuleAct(project, machine, { list: card.list, act: card.act_id }, now, 'retracted');
+    updateRuleCard(project.db, question, {
+      outcome: null,
+      list: null,
+      rule_id: null,
+      act_id: null,
+    });
+    return message;
+  });
+}
+
+export function setRuleBatch(project: Project, batchAt: unknown): number {
+  if (!Number.isInteger(batchAt) || (batchAt as number) < 1 || (batchAt as number) > 100)
+    throw new OteaError('invalid_fields', 'Comments before a review: a number from 1 to 100');
+  updateRuleBatchAt(project.db, batchAt as number);
+  return batchAt as number;
+}
+
+// What the page reads: both lists, the boards a rule may name, the review's number and what the
+// assistant said about a rule (by the message, so the thread can show its card or its Undo).
+export function rulesView(project: Project, machine: DatabaseSync) {
+  const here = project.identity.id;
+  const view = (rule: Rule) => ({
+    ...rule,
+    assistantWording: assistantWording(rule),
+    sources: rule.sources.map((source) => ({ ...source, here: source.project === here })),
+  });
+  const { general, project: own } = listRules(project, machine);
+  return {
+    general: general.map(view),
+    project: own.map(view),
+    limit: MAX_RULES,
+    batchAt: selectRuleSettings(project.db).batchAt,
+    boards: liveBoards(project).map((board) => ({
+      collection: board.collection,
+      name: board.def.name,
+    })),
+    said: selectRuleCards(project.db).map((card) => ({
+      message: card.message_id,
+      kind: card.kind,
+      text: card.text,
+      outcome: card.outcome,
+      ...(card.list !== null && card.rule_id !== null
+        ? { rule: ruleRef(card.list, card.rule_id) }
+        : {}),
+      // The act the line's Undo sends, while it can still be undone.
+      ...(card.kind === 'added' &&
+      card.act_id !== null &&
+      lastRuleAct(project.db, card.rule_id ?? 0) === card.act_id
+        ? { undo: { list: 'project' as const, act: card.act_id } }
+        : {}),
+    })),
+  };
+}

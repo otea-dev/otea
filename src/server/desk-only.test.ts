@@ -72,6 +72,13 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/boards/b1/archive', body: () => ({}) },
   { path: '/api/boards/b1/unarchive', body: () => ({}) },
   { method: 'DELETE', path: '/api/boards/b1', body: () => ({ confirm: 'Criaturas' }) },
+  // The person's rules: what every agent is told of how they work (app/rules.ts).
+  { path: '/api/rules', body: () => ({ list: 'project', text: 'x' }) },
+  { path: '/api/rules/undo', body: () => ({ list: 'general', act: 1 }) },
+  { path: '/api/rules/settings', body: () => ({ batchAt: 3 }) },
+  { path: '/api/rules/p1/move', body: () => ({}) },
+  { method: 'PUT', path: '/api/rules/p1', body: () => ({ text: 'y' }) },
+  { method: 'DELETE', path: '/api/rules/p1', body: () => ({}) },
 ];
 
 describe('desk-only routes, with LAN access on', () => {
