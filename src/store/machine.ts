@@ -126,6 +126,7 @@ const GENERAL_RULES = `
     changed_at TEXT,
     changed_kind TEXT,
     changed_name TEXT,
+    reworded INTEGER NOT NULL DEFAULT 0,
     sources TEXT NOT NULL DEFAULT '[]',
     removed_at TEXT,
     removed_why TEXT

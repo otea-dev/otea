@@ -15,7 +15,7 @@ const COMMON_WORDS = new Set(
 );
 
 // The words of a text as a search compares them: folded, split on anything not a letter or digit.
-const wordsOf = (text: string) =>
+export const wordsOf = (text: string) =>
   folded(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word !== '');

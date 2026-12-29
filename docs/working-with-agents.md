@@ -215,7 +215,7 @@ otea rules settle --task c35,c36          # the assistant: comments that were on
 - `otea next` (and its MCP tool) carries a short section, «How the person likes to work», with the rules that touch the item: the general ones, then the project's. Where two differ, this project's files come first, then its list, then the general one. A rule never lets an agent approve, land or drop anything. With no rules, nothing is printed. Otea records on the item what each agent was given. That says what was given, never that it was followed.
 - Only you add, change, remove and move rules on your signed-in computer. No agent's command writes the list for all your projects. A paired phone reads both lists, answers the assistant's card for this project and undoes what was done to the project's list.
 - The project's assistant, from its own session, saves to the project's list what you said plainly, tells you in one line that can be undone, and asks before saving what it only infers. It must name your words (`--from`: a message of yours or a comment), and words you removed a rule from, or refused, are not used again.
-- Your comments when you send a task back, approve it or drop it, and your notes, are read from the item's history. After 10 new ones (the number can be changed) the assistant's wait hands them to it, once, when nothing else waits for it.
+- Your comments when you send a task back, approve it or drop it, and your notes, are read from the item's history. After 10 new ones (the number can be changed) the assistant's wait hands them to it when nothing else waits for it. If it does not end them, they are handed again after 10 minutes, three times at most.
 - A list holds 30 rules of up to 200 characters.
 
 ## The profile an agent runs as

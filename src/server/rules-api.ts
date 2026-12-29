@@ -10,6 +10,7 @@ import {
   removeRule,
   rulesView,
   setRuleBatch,
+  undoNeedsDesk,
   undoRuleAct,
 } from '../app/rules.ts';
 import { commentsOf } from '../app/rules-log.ts';
@@ -70,7 +71,7 @@ export function rulesApi(project: Project, doors: RulesDoors): Hono<OteaEnv> {
       assertWritable(c, auth);
       const body = await bodyOf(c.req, Undo);
       // The list of all projects is the computer's alone.
-      if (body.list === 'general') assertDesk(c, auth);
+      if (undoNeedsDesk(project, body)) assertDesk(c, auth);
       const rule = undoRuleAct(project, machine, body);
       doors.changed(true);
       return c.json({ rule });

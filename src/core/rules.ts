@@ -1,5 +1,5 @@
 import { OteaError } from './errors.ts';
-import { searchWords, wordsHeld } from './search-words.ts';
+import { searchWords, wordsHeld, wordsOf } from './search-words.ts';
 
 // The person's rules («how I like to work»): two lists, the general one (every project of this
 // computer) and the project's own, both of the same shape. Otea matches them to an item with no
@@ -32,6 +32,8 @@ export type Rule = {
   where: RuleWhere;
   added: { at: string; by: RuleBy };
   changed?: { at: string; by: RuleBy };
+  // The person wrote its words since: a move or a change of where it applies is not that.
+  reworded?: true;
   sources: RuleSource[];
 };
 
@@ -43,16 +45,20 @@ export function parseRuleRef(ref: string): { list: RuleList; id: number } {
   return { list: found[1] === 'g' ? 'general' : 'project', id: Number(found[2]) };
 }
 
-// A rule is one line of the person's: the words stay as they are, and a line break (which would let
-// one rule pose as part of what Otea prints around it) is refused.
-export function checkedRuleText(text: string): string {
-  const said = text.trim();
-  if (said === '') throw new OteaError('invalid_fields', 'A rule needs words');
+// A line break or a control character would let a rule pose as part of what Otea prints around it.
+function assertOneLine(said: string, what: string): void {
   if (/[\p{Cc}\u2028\u2029]/u.test(said))
     throw new OteaError(
       'invalid_fields',
-      'A rule is one line: no line breaks or control characters',
+      `${what} is one line: no line breaks or control characters`,
     );
+}
+
+// A rule is one line of the person's: the words stay as they are.
+export function checkedRuleText(text: string): string {
+  const said = text.trim();
+  if (said === '') throw new OteaError('invalid_fields', 'A rule needs words');
+  assertOneLine(said, 'A rule');
   if (said.length > MAX_RULE_CHARS)
     throw new OteaError(
       'invalid_fields',
@@ -81,6 +87,7 @@ export function checkedWhere(
     return { kind: 'boards', boards };
   }
   if (topics.length === 0) return { kind: 'always' };
+  for (const topic of topics) assertOneLine(topic, 'A topic');
   if (topics.length > MAX_TOPICS || topics.some((each) => each.length > MAX_TOPIC_CHARS))
     throw new OteaError(
       'invalid_fields',
@@ -89,19 +96,27 @@ export function checkedWhere(
   return { kind: 'topics', topics };
 }
 
+// One is the other's plural, short words too (PR, PRs), which a search leaves as they are.
+const plural = (one: string, other: string) => one === `${other}s` || one === `${other}es`;
+
 // Whether the rule touches a task: always, its board, or a word of its topics among the words of the
 // task's title, fields and board name. In doubt it is included (any one word is enough).
 export function ruleTouches(rule: Rule, task: { collection: string; words: string }): boolean {
   const { where } = rule;
   if (where.kind === 'always') return true;
   if (where.kind === 'boards') return where.boards.includes(task.collection);
-  return wordsHeld(task.words, searchWords(where.topics.join(' '))) > 0;
+  const topics = searchWords(where.topics.join(' '));
+  if (wordsHeld(task.words, topics) > 0) return true;
+  const words = wordsOf(task.words);
+  return topics.some(([topic = '']) =>
+    words.some((word) => plural(word, topic) || plural(topic, word)),
+  );
 }
 
 // Written by the assistant and not reworded by the person since: said so wherever an agent reads it,
 // so its words are never taken for the person's.
 export const assistantWording = (rule: Rule) =>
-  rule.added.by.kind === 'assistant' && rule.changed?.by.kind !== 'person';
+  rule.added.by.kind === 'assistant' && !rule.reworded;
 
 export type GivenRule = { ref: string; text: string; assistant: boolean };
 

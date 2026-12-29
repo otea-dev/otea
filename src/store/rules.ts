@@ -21,6 +21,7 @@ type RuleRow = {
   changed_at: string | null;
   changed_kind: 'person' | 'assistant' | null;
   changed_name: string | null;
+  reworded: number;
   sources: string;
   removed_at: string | null;
   removed_why: string | null;
@@ -35,6 +36,8 @@ export type RuleSnapshot = Pick<
   | 'changed_at'
   | 'changed_kind'
   | 'changed_name'
+  | 'reworded'
+  | 'sources'
   | 'removed_at'
   | 'removed_why'
 >;
@@ -78,6 +81,7 @@ function toRule(list: RuleList, row: RuleRow): Rule {
           },
         }
       : {}),
+    ...(row.reworded ? { reworded: true as const } : {}),
     sources: JSON.parse(row.sources) as RuleSource[],
   };
 }
@@ -94,14 +98,14 @@ export function selectRule(db: DatabaseSync, list: RuleList, id: number) {
 
 export function insertRule(
   db: DatabaseSync,
-  rule: Pick<Rule, 'text' | 'where' | 'added' | 'changed' | 'sources'>,
+  rule: Pick<Rule, 'text' | 'where' | 'added' | 'changed' | 'reworded' | 'sources'>,
 ): number {
   const result = db
     .prepare(
       `INSERT INTO rules (text, where_kind, where_values, added_at, added_kind, added_name,
-        changed_at, changed_kind, changed_name, sources)
+        changed_at, changed_kind, changed_name, reworded, sources)
        VALUES (:text, :kind, :values, :addedAt, :addedKind, :addedName, :changedAt, :changedKind,
-        :changedName, :sources)`,
+        :changedName, :reworded, :sources)`,
     )
     .run({
       text: rule.text,
@@ -113,6 +117,7 @@ export function insertRule(
       changedAt: rule.changed?.at ?? null,
       changedKind: rule.changed?.by.kind ?? null,
       changedName: rule.changed?.by.name ?? null,
+      reworded: rule.reworded ? 1 : 0,
       sources: JSON.stringify(rule.sources),
     });
   return Number(result.lastInsertRowid);
@@ -122,14 +127,16 @@ export function updateRule(db: DatabaseSync, id: number, to: RuleSnapshot): void
   db.prepare(
     `UPDATE rules SET text = :text, where_kind = :where_kind, where_values = :where_values,
       changed_at = :changed_at, changed_kind = :changed_kind, changed_name = :changed_name,
-      removed_at = :removed_at, removed_why = :removed_why WHERE id = :id`,
+      reworded = :reworded, sources = :sources, removed_at = :removed_at, removed_why = :removed_why WHERE id = :id`,
   ).run({ ...to, id });
 }
 
 export function snapshotOf(row: RuleSnapshot): RuleSnapshot {
   const { text, where_kind, where_values, changed_at, changed_kind, changed_name } = row;
-  const { removed_at, removed_why } = row;
+  const { reworded, sources, removed_at, removed_why } = row;
   return {
+    reworded,
+    sources,
     text,
     where_kind,
     where_values,
@@ -274,7 +281,8 @@ export type LogRow = {
   offered_at: string | null;
   taken_by: number | null;
   offers: number;
-  outcome: 'rule' | 'asked' | 'task' | null;
+  // none: looked at and no comment (taken back since, say), so it is not looked at again.
+  outcome: 'rule' | 'asked' | 'task' | 'none' | null;
 };
 
 export function selectLogRows(db: DatabaseSync): Map<number, LogRow> {
@@ -316,20 +324,42 @@ export function settleLog(db: DatabaseSync, event: number, outcome: LogRow['outc
   ).run(event, outcome);
 }
 
-// Cheap: the person's records newer than the watermark that no batch offered. A move that says
-// nothing is counted here and left out when it is read.
-export function countUnoffered(db: DatabaseSync, since: number): number {
-  const row = db
+// Cheap: the person's records newer than the watermark that may hold words of theirs and were not
+// offered or set aside. The log's reading has the last word (app/rules-log.ts).
+export function selectUnoffered(db: DatabaseSync, since: number): number[] {
+  const rows = db
     .prepare(
-      `SELECT count(*) AS n FROM events WHERE id > ? AND actor_kind = 'human'
-         AND type IN ('transitioned', 'note_left', 'option_chosen')
-         AND id NOT IN (SELECT event_id FROM rule_log)`,
+      `SELECT id FROM events WHERE id > ? AND actor_kind = 'human'
+         AND id NOT IN (SELECT event_id FROM rule_log)
+         AND coalesce(json_extract(data, '$.via'), 'page') = 'page'
+         AND coalesce(json_extract(data, '$.channel'), 'ui') = 'ui'
+         AND (
+           (type = 'transitioned' AND json_type(data, '$.board_version') IS NULL
+             AND trim(coalesce(json_extract(data, '$.text'), json_extract(data, '$.note'),
+               json_extract(data, '$.reason'), '')) <> '')
+           OR (type = 'note_left' AND coalesce(json_extract(data, '$.relayed'), 0) <> 1
+             AND trim(coalesce(json_extract(data, '$.text'), '')) <> '')
+           OR (type = 'option_chosen' AND trim(coalesce(json_extract(data, '$.comment'), '')) <> '')
+         )`,
     )
-    .get(since);
-  return Number(row?.n ?? 0);
+    .all(since) as { id: number }[];
+  return rows.map(({ id }) => id);
 }
 
-// Events are only added, so this says whether anything happened since.
-export function lastEvent(db: DatabaseSync): number {
-  return Number(db.prepare('SELECT coalesce(max(id), 0) AS id FROM events').get()?.id ?? 0);
+// A board deleted for good leaves every rule that named it, so a later board of the same name is
+// not taken for it. A rule left with no board applies nowhere until the person says where.
+export function forgetRuleBoard(db: DatabaseSync, collection: string): void {
+  const without = (values: string) =>
+    JSON.stringify((JSON.parse(values) as string[]).filter((each) => each !== collection));
+  const rules = db.prepare("SELECT id, where_values FROM rules WHERE where_kind = 'boards'").all();
+  for (const { id, where_values } of rules as { id: number; where_values: string }[])
+    db.prepare('UPDATE rules SET where_values = ? WHERE id = ?').run(without(where_values), id);
+  // And what an undo would put back.
+  const acts = db.prepare('SELECT id, before FROM rule_acts WHERE before IS NOT NULL').all();
+  for (const { id, before } of acts as { id: number; before: string }[]) {
+    const was = JSON.parse(before) as RuleSnapshot;
+    if (was.where_kind !== 'boards') continue;
+    const next = JSON.stringify({ ...was, where_values: without(was.where_values) });
+    db.prepare('UPDATE rule_acts SET before = ? WHERE id = ?').run(next, id);
+  }
 }

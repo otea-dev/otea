@@ -1350,6 +1350,7 @@ export const MIGRATIONS = [
     changed_at TEXT,
     changed_kind TEXT,
     changed_name TEXT,
+    reworded INTEGER NOT NULL DEFAULT 0,
     sources TEXT NOT NULL DEFAULT '[]',
     removed_at TEXT,
     removed_why TEXT
@@ -1396,7 +1397,7 @@ export const MIGRATIONS = [
     offered_at TEXT,
     taken_by INTEGER,
     offers INTEGER NOT NULL DEFAULT 0,
-    outcome TEXT CHECK (outcome IN ('rule', 'asked', 'task'))
+    outcome TEXT CHECK (outcome IN ('rule', 'asked', 'task', 'none'))
   );
   CREATE TABLE rule_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),

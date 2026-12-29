@@ -8,12 +8,11 @@ import { OteaError } from '../core/errors.ts';
 import { cutText } from '../core/topics.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
-  countUnoffered,
   type LogRow,
-  lastEvent,
   markLogOffered,
   selectLogRows,
   selectRuleSettings,
+  selectUnoffered,
   settleLog,
 } from '../store/rules.ts';
 import type { Context } from './context.ts';
@@ -127,7 +126,8 @@ export function commentsOf(ctx: Context): Comment[] {
     );
     const moves: Transition[] = [];
     const add = (event: Event, what: Omit<Comment, 'ref' | 'id' | 'item' | 'title' | 'at'>) => {
-      const outcome = outcomes.get(event.id)?.outcome;
+      const found = outcomes.get(event.id)?.outcome;
+      const outcome = found === 'none' ? undefined : found;
       out.push({
         ref: `c${event.id}`,
         id: event.id,
@@ -238,12 +238,10 @@ const BATCH_CHARS = 12_000;
 
 export type RulesBatch = { events: number[]; text: string };
 
-// The state of a database at the last look that offered nothing.
-const looked = new WeakMap<DatabaseSync, string>();
-
 // The batch the assistant's wait returns, once: the new comments when there are as many as the
-// person's number, taken in one transaction so two waits never both get them. One whose session
-// ended without ending them is offered again (a kill loses nothing), a few times at most.
+// person's number, taken in one transaction so two waits never both get them. One not ended is
+// offered again once its session is gone, or after a while (its wait was killed, its turn failed):
+// a kill loses nothing, and a few times at most.
 export function rulesBatch(
   ctx: Context,
   now: Clock = systemClock,
@@ -257,21 +255,24 @@ export function rulesBatch(
   const released = (row: LogRow) =>
     row.outcome === null &&
     row.offers < RULES_OFFERS &&
-    (row.taken_by !== null
-      ? !alive(row.taken_by)
-      : nowMs - Date.parse(row.offered_at ?? '') >= RULES_HELD_MS);
-  // Cheap first, as an idle wait looks often: nothing to offer again, and either too few events of
-  // the person's or none since a look that already found too few comments.
-  const known = selectLogRows(db);
-  const stamp = `${lastEvent(db)}:${batchAt}:${known.size}`;
+    ((row.taken_by !== null && !alive(row.taken_by)) ||
+      // No time kept (put back unread) is due.
+      !(nowMs - Date.parse(row.offered_at ?? '') < RULES_HELD_MS));
+  // Cheap first, as an idle wait looks often.
   if (
-    ![...known.values()].some(released) &&
-    (looked.get(db) === stamp || countUnoffered(db, since) < batchAt)
+    ![...selectLogRows(db).values()].some(released) &&
+    selectUnoffered(db, since).length < batchAt
   )
     return undefined;
   return joinTransaction(db, () => {
+    const every = commentsOf(ctx);
+    // What may have held words and holds none now is set aside, so no later look reads for it.
+    const real = new Set(every.map(({ id }) => id));
+    const open = [...selectLogRows(db).values()].filter(({ outcome }) => outcome === null);
+    for (const id of [...selectUnoffered(db, since), ...open.map(({ event_id }) => event_id)])
+      if (!real.has(id)) settleLog(db, id, 'none');
     const rows = selectLogRows(db);
-    const comments = commentsOf(ctx).filter(({ id }) => id > since);
+    const comments = every.filter(({ id }) => id > since);
     const fresh = comments.filter(({ id }) => !rows.has(id));
     const lost = comments.filter(({ id }) => {
       const row = rows.get(id);
@@ -288,10 +289,7 @@ export function rulesBatch(
       lines.push(line);
       size += line.length + 1;
     }
-    if (chosen.length === 0) {
-      looked.set(db, stamp);
-      return undefined;
-    }
+    if (chosen.length === 0) return undefined;
     for (const { id } of chosen) markLogOffered(db, id, now(), takenBy ?? null);
     return { events: chosen.map(({ id }) => id), text: batchText(lines, direct) };
   });

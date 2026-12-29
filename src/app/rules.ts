@@ -6,6 +6,7 @@ import {
   checkedRuleText,
   checkedWhere,
   MAX_RULES,
+  MAX_TOPICS,
   parseRuleRef,
   type Rule,
   type RuleBy,
@@ -23,6 +24,7 @@ import {
   insertRuleAct,
   insertRuleCard,
   lastRuleAct,
+  type RuleAct,
   type RuleCardRow,
   selectRefusals,
   selectRemovedSources,
@@ -207,6 +209,7 @@ export function editRule(
       changed_at: at,
       changed_kind: 'person',
       changed_name: PERSON_RULE.name,
+      reworded: next === rule.text ? before.reworded : 1,
     });
     const act = note(db, id, 'edited', at, PERSON_RULE, before);
     return { rule: ruleOf(db, list, id), undo: { list, act } };
@@ -231,6 +234,67 @@ export function removeRule(
   });
 }
 
+// Where a rule applies once two that say the same are one: wherever either did.
+function wider(one: RuleWhere, other: RuleWhere): RuleWhere {
+  if (one.kind === 'always' || other.kind === 'always') return { kind: 'always' };
+  const values = [...new Set([...whereValues(one), ...whereValues(other)])];
+  if (one.kind === other.kind && (one.kind === 'boards' || values.length <= MAX_TOPICS))
+    return one.kind === 'boards'
+      ? { kind: 'boards', boards: values }
+      : { kind: 'topics', topics: values };
+  throw new OteaError(
+    'invalid_fields',
+    'The same rule is in the other list for other boards or topics: change where one applies first',
+  );
+}
+
+const sourcesOf = (...rules: Rule[]) => [
+  ...new Map(
+    rules.flatMap((rule) => rule.sources).map((each) => [`${each.project} ${each.ref}`, each]),
+  ).values(),
+];
+
+// What a move did on the other list, kept on its act for the undo: the rule there, its last act
+// then, and the act of the move itself (none when the rule was there and nothing changed).
+type Moved = { id: number; at: number; made: number | null };
+
+function arrive(target: DatabaseSync, to: RuleList, rule: Rule, at: string): Moved {
+  const there = selectRules(target, to).find((each) => each.text === rule.text);
+  if (!there) {
+    assertRoom(target, to, rule.text);
+    const id = insertRule(target, {
+      text: rule.text,
+      where: rule.where,
+      added: rule.added,
+      changed: { at, by: PERSON_RULE },
+      ...(rule.reworded ? { reworded: true as const } : {}),
+      sources: rule.sources,
+    });
+    const made = note(target, id, 'added', at, PERSON_RULE, null, 'move');
+    return { id, at: made, made };
+  }
+  const where = wider(there.where, rule.where);
+  const sources = sourcesOf(there, rule);
+  const reworded = assistantWording(there) && !assistantWording(rule);
+  const same =
+    !reworded && JSON.stringify([where, sources]) === JSON.stringify([there.where, there.sources]);
+  if (same) return { id: there.id, at: lastRuleAct(target, there.id), made: null };
+  const { row } = liveRule(target, to, there.id);
+  const before = snapshotOf(row);
+  updateRule(target, there.id, {
+    ...before,
+    where_kind: where.kind,
+    where_values: JSON.stringify(whereValues(where)),
+    sources: JSON.stringify(sources),
+    reworded: reworded ? 1 : before.reworded,
+    changed_at: at,
+    changed_kind: 'person',
+    changed_name: PERSON_RULE.name,
+  });
+  const made = note(target, there.id, 'edited', at, PERSON_RULE, before, 'move');
+  return { id: there.id, at: made, made };
+}
+
 // From one list to the other. The two are two databases, so the destination is written first: a
 // process killed in between leaves the rule in both (never in none), and moving it again finds it
 // there and only takes it out of the old one.
@@ -252,27 +316,88 @@ export function moveRule(
       { kind: 'rule', why: 'general_boards' },
     );
   const at = now();
-  const made = joinTransaction(target, () => {
-    const there = selectRules(target, to).find((each) => each.text === rule.text);
-    if (there) return { id: there.id, created: false };
-    assertRoom(target, to, rule.text);
-    const added = insertRule(target, {
-      text: rule.text,
-      where: rule.where,
-      added: rule.added,
-      changed: { at, by: PERSON_RULE },
-      sources: rule.sources,
-    });
-    note(target, added, 'added', at, PERSON_RULE);
-    return { id: added, created: true };
-  });
+  const moved = joinTransaction(target, () => arrive(target, to, rule, at));
   const act = joinTransaction(source, () => {
     const before = snapshotOf(liveRule(source, list, id).row);
     updateRule(source, id, { ...before, removed_at: at, removed_why: 'moved' });
-    const other = made.created ? String(made.id) : null;
-    return note(source, id, 'moved_out', at, PERSON_RULE, before, other);
+    return note(source, id, 'moved_out', at, PERSON_RULE, before, JSON.stringify(moved));
   });
-  return { rule: ruleOf(target, to, made.id), undo: { list, act } };
+  return { rule: ruleOf(target, to, moved.id), undo: { list, act } };
+}
+
+// Whether an undo writes the list of all projects, which is the computer's alone: one of that list,
+// or the undo of a move, which writes both.
+export function undoNeedsDesk(project: Project, { list, act }: RuleUndo): boolean {
+  return list === 'general' || selectRuleAct(project.db, act)?.act === 'moved_out';
+}
+
+const notUndoable = (why: string) => new OteaError('not_undoable', why);
+
+function actOn(db: DatabaseSync, id: number): RuleAct {
+  const act = selectRuleAct(db, id);
+  if (!act || act.act === 'undone') throw notUndoable('There is nothing to undo there');
+  return act;
+}
+
+// Puts a rule back as it was before an act (an addition: removes it).
+function putBack(
+  db: DatabaseSync,
+  list: RuleList,
+  act: RuleAct,
+  at: string,
+  why: 'removed' | 'retracted' | 'moved',
+  other: string,
+): Rule {
+  const found = selectRule(db, list, act.rule_id);
+  if (!found) throw new OteaError('not_found', 'That rule is gone');
+  const current = snapshotOf(found.row);
+  if (act.act === 'added') {
+    updateRule(db, act.rule_id, { ...current, removed_at: at, removed_why: why });
+  } else {
+    const before = JSON.parse(act.before ?? 'null') as ReturnType<typeof snapshotOf>;
+    assertRoom(db, list, before.text, act.rule_id);
+    updateRule(db, act.rule_id, before);
+  }
+  note(db, act.rule_id, 'undone', at, PERSON_RULE, current, other);
+  return ruleOf(db, list, act.rule_id);
+}
+
+// A move is undone where it came from first and only then in the list it went to, so a kill or a
+// refusal half way leaves the rule in both, never in none; the same undo again finishes it. What
+// was done to the copy since is never discarded, nor a removed one brought back.
+function undoMove(
+  project: Project,
+  machine: DatabaseSync,
+  list: RuleList,
+  act: RuleAct,
+  at: string,
+): Rule {
+  const db = dbOf(list, project, machine);
+  const to: RuleList = list === 'general' ? 'project' : 'general';
+  const target = dbOf(to, project, machine);
+  const moved = JSON.parse(act.other ?? 'null') as Moved;
+  const untouched = () => {
+    const there = selectRule(target, to, moved.id);
+    return there !== undefined && !there.removed && lastRuleAct(target, moved.id) === moved.at;
+  };
+  const rule = joinTransaction(db, () => {
+    const last = selectRuleAct(db, lastRuleAct(db, act.rule_id));
+    const cut = last?.act === 'undone' && last.other === String(act.id);
+    if (cut && moved.made !== null && untouched()) return ruleOf(db, list, act.rule_id);
+    if (cut) throw notUndoable('There is nothing to undo there');
+    if (last?.id !== act.id) throw notUndoable('The rule was changed since: change it where it is');
+    if (!untouched())
+      throw notUndoable(
+        'The rule was changed or removed since it was moved: change it where it is',
+      );
+    return putBack(db, list, act, at, 'moved', String(act.id));
+  });
+  const { made } = moved;
+  if (made !== null)
+    joinTransaction(target, () => {
+      if (untouched()) putBack(target, to, actOn(target, made), at, 'moved', 'move');
+    });
+  return rule;
 }
 
 // Puts back what one act did, while nothing else was done to that rule since. Undoing an addition
@@ -285,36 +410,14 @@ export function undoRuleAct(
   why: 'removed' | 'retracted' = 'removed',
 ): Rule {
   const db = dbOf(list, project, machine);
-  const act = selectRuleAct(db, id);
-  if (!act || act.act === 'undone')
-    throw new OteaError('not_undoable', 'There is nothing to undo there');
-  if (lastRuleAct(db, act.rule_id) !== id)
-    throw new OteaError('not_undoable', 'The rule was changed since: change it where it is');
-  const at = now();
-  if (act.act === 'moved_out' && act.other !== null) {
-    const to: RuleList = list === 'general' ? 'project' : 'general';
-    const target = dbOf(to, project, machine);
-    const there = selectRule(target, to, Number(act.other));
-    if (there && !there.removed)
-      joinTransaction(target, () => {
-        const before = snapshotOf(there.row);
-        updateRule(target, there.rule.id, { ...before, removed_at: at, removed_why: 'moved' });
-        note(target, there.rule.id, 'removed', at, PERSON_RULE, before);
-      });
-  }
+  const act = actOn(db, id);
+  if (act.act === 'moved_out') return undoMove(project, machine, list, act, now());
+  if (act.other === 'move')
+    throw notUndoable('That was part of a move: undo the move, or change the rule where it is');
   return joinTransaction(db, () => {
-    const found = selectRule(db, list, act.rule_id);
-    if (!found) throw new OteaError('not_found', 'That rule is gone');
-    const current = snapshotOf(found.row);
-    if (act.act === 'added') {
-      updateRule(db, act.rule_id, { ...current, removed_at: at, removed_why: why });
-    } else {
-      const before = JSON.parse(act.before ?? 'null') as ReturnType<typeof snapshotOf>;
-      assertRoom(db, list, before.text, act.rule_id);
-      updateRule(db, act.rule_id, before);
-    }
-    note(db, act.rule_id, 'undone', at, PERSON_RULE, current);
-    return ruleOf(db, list, act.rule_id);
+    if (lastRuleAct(db, act.rule_id) !== id)
+      throw notUndoable('The rule was changed since: change it where it is');
+    return putBack(db, list, act, now(), why, String(id));
   });
 }
 
@@ -376,11 +479,14 @@ function assertPersonWords(project: Project, id: number): void {
   if (!message) throw refused('is not there');
   if (message.author !== 'person') throw refused("is not the person's");
   const { choice } = message;
+  // The trace of a tap on an agent's question (an item's, a note's): the words are the asker's.
+  if (choice?.mode === 'option' && message.replyTo === null)
+    throw refused('is a tap on an option an agent wrote, not their words');
   if (choice?.mode === 'delegated' || choice?.mode === 'dismissed')
     throw refused('is a tap, not their words');
   if (choice?.mode === 'option' && choice.option !== null) {
     const asked = message.replyTo === null ? undefined : selectMessage(project.db, message.replyTo);
-    if (message.text === asked?.options[choice.option - 1])
+    if (!asked || message.text === asked.options[choice.option - 1])
       throw refused('is a tap on your own option, not their words');
   }
   if (message.text.trim() === '') throw refused('has no words');

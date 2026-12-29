@@ -7973,7 +7973,7 @@ const ruleLine = (rule: Rule) => {
     rule.where.kind === 'always'
       ? ''
       : rule.where.kind === 'boards'
-        ? ` [boards: ${rule.where.boards.join(', ')}]`
+        ? ` [boards: ${rule.where.boards.join(', ') || 'none left'}]`
         : ` [topics: ${rule.where.topics.join(', ')}]`;
   const by = rule.added.by.kind === 'person' ? 'the person' : 'the assistant';
   const changed = rule.changed ? `, changed ${rule.changed.at.slice(0, 10)}` : '';
