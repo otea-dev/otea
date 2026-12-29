@@ -238,20 +238,78 @@ describe('the assistant and the rules of the person', () => {
     ]);
   });
 
-  it('names the rules a new one looks like, and says how to replace one', async () => {
+  const addNew = (text: string, from: number) =>
+    call('rules_add', { text, from: [String(from)], new: true });
+  it('writes nothing when a new line is close to a rule, and gives the two commands', async () => {
     await add('Capturas en claro y oscuro', says('Capturas en claro y oscuro'));
     const message = says('Las capturas solo en claro');
+    const before = said().length;
 
     const done = await add('Capturas solo en claro', message);
 
-    expect(done.text).toContain('p1 "Capturas en claro y oscuro"');
+    expect(done.error, done.text).toBe(false);
+    expect(done.text).toMatch(/^Nothing is saved yet/);
+    expect(done.text).toContain('p1 (this project, always): "Capturas en claro y oscuro"');
     expect(done.text).toContain('replaces');
+    expect(done.text).toMatch(/\bnew\b/);
+    expect(texts()).toEqual(['Capturas en claro y oscuro']);
+    expect(said()).toHaveLength(before);
+
+    const other = await addNew('Capturas solo en claro', message);
+
+    expect(other.error, other.text).toBe(false);
     expect(texts()).toHaveLength(2);
+  });
 
-    const replaced = await replace('Capturas solo en claro', 'p1', message);
+  const two = async () => {
+    await add('Capturas del panel en claro', says('Capturas del panel en claro'));
+    await addNew('Capturas del panel en oscuro', says('Capturas del panel en oscuro'));
+  };
 
-    expect(replaced.error, replaced.text).toBe(false);
-    expect(texts()).toEqual(['Capturas solo en claro']);
+  it('says to ask which when a correction fits two rules, and takes the answer', async () => {
+    await two();
+    const message = says('No, las capturas del panel solo del movil');
+
+    for (const done of [
+      await add('Capturas del panel solo del movil', message),
+      await replace('Capturas del panel solo del movil', 'p1', message),
+    ]) {
+      expect(done.error, done.text).toBe(false);
+      expect(done.text).toMatch(/^Nothing is (saved|changed) yet/);
+      expect(done.text).toContain('more than one');
+      expect(done.text).toContain(
+        '--option "Capturas del panel en claro" --option "Capturas del panel en oscuro"',
+      );
+    }
+    expect(texts()).toEqual(['Capturas del panel en claro', 'Capturas del panel en oscuro']);
+
+    await call('say', {
+      text: 'Which one?',
+      option: ['Capturas del panel en claro', 'Capturas del panel en oscuro'],
+      recommend: 1,
+      'reply-to': String(message),
+    });
+    const card = project.db.prepare('SELECT max(id) AS id FROM conversation_messages').get() as {
+      id: number;
+    };
+    answerAssistantTap(project, card.id, { option: 1 });
+
+    const done = await replace('Capturas del panel solo del movil', 'p1', message);
+
+    expect(done.text).toMatch(/^Replaced p1/);
+    expect(texts()).toEqual(['Capturas del panel solo del movil', 'Capturas del panel en oscuro']);
+  });
+
+  it('replaces at once when their words name one of the two', async () => {
+    await two();
+
+    const done = await replace(
+      'Capturas del panel solo del movil',
+      'p2',
+      says('La de oscuro, del movil'),
+    );
+
+    expect(done.text).toMatch(/^Replaced p2/);
   });
 
   const general = (text: string) =>
@@ -331,24 +389,6 @@ describe('the assistant and the rules of the person', () => {
       expect(done.text).toContain('propose');
     }
     expect(texts()).toHaveLength(3);
-  });
-
-  it('merges only what this message added, and Undo brings back all it took', async () => {
-    await add('Capturas en claro y oscuro', says('Capturas en claro y oscuro'));
-    await add('Capturas claro', says('Capturas claro'));
-    const message = says('Las capturas solo en claro');
-    await add('Capturas solo en claro', message);
-    const before = lists().project;
-
-    await replace('Las capturas solo en claro', 'p1', message);
-
-    expect(texts()).toEqual(['Las capturas solo en claro', 'Capturas claro']);
-    expect(said().map(({ now }) => now?.state)).not.toContain('removed');
-
-    await post('/rules/undo', said().at(-1)?.undo);
-
-    expect(lists().project).toEqual(before);
-    expect(said()[2]?.now?.state).toBe('there');
   });
 
   it('takes a rule only from words of the person’s', async () => {
