@@ -18,14 +18,14 @@
       }
     ],
     "fixes": [
+      "Search moved to the side bar, and the top bar is symmetric again.",
       "The notes stand beside the picture instead of covering it.",
+      "On an item, text, code and pictures share one width.",
       "The assistant's button no longer covers what is under it.",
       "Long titles wrap beside an open item.",
       "An old picture says which round it is from.",
       "The outlines on changed pictures say what their colours mean.",
-      "«Rearrange» shows only when there is something to rearrange.",
-      "Every icon is in sight in the picker.",
-      "On an item, text, code and pictures share one width."
+      "«Rearrange» shows only when there is something to rearrange."
     ]
   },
   "es": {
@@ -45,14 +45,14 @@
       }
     ],
     "fixes": [
+      "Buscar pasó a la barra lateral, y la barra de arriba vuelve a ser simétrica.",
       "Las notas quedan al lado de la imagen en vez de taparla.",
+      "En la tarea, textos, código e imágenes comparten un mismo ancho.",
       "El botón del asistente ya no tapa lo que está debajo.",
       "Los títulos largos bajan de línea junto a un ítem abierto.",
       "Una imagen vieja dice de qué ronda es.",
       "Los contornos de las imágenes que cambiaron dicen qué significan sus colores.",
-      "«Reacomodar» aparece solo cuando hay algo que reacomodar.",
-      "Todos los íconos se ven en el selector.",
-      "En la tarea, textos, código e imágenes comparten un mismo ancho."
+      "«Reacomodar» aparece solo cuando hay algo que reacomodar."
     ]
   }
 }

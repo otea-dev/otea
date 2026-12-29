@@ -13,7 +13,7 @@ export const phone = {
   'phone.desk': 'Studio and Settings are on the computer.',
   'phone.newItem': 'New item',
   'phone.close': 'Close',
-  // Search items: the magnifier in the top bar
+  // Search items: the rail's first row, the magnifier in the phone's top bar
   'phone.search': 'Search',
   'phone.search.field': 'Search items',
   'phone.search.placeholder': 'A title, an id or a word',

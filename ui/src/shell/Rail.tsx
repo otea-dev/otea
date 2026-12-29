@@ -23,17 +23,19 @@ import { type Drive, drive } from '../motion/drive.ts';
 import { reduced } from '../motion/reduced.ts';
 import { AssistantOrb } from '../orb/AssistantOrb.tsx';
 import { waitingCount, waitingRead } from '../pending.ts';
+import { closeSearch, openSearch, useSearchOpen } from '../phone/search-open.ts';
 import { phoneDoor } from '../phone-offer.ts';
 import { ReportEntry } from '../report/ReportEntry.tsx';
 import { studioHash, type ViewRoute } from '../selection.ts';
 import { UpdateRow } from '../update/UpdateRow.tsx';
+import { isMac } from '../version.ts';
 import { focusContentSoon, livePlace } from './focus-content.ts';
 import { PrefsButton } from './Preferences.tsx';
 import { type BoardIcon, boardEntries, foldClip, type RailKey, railKey } from './rail-model.ts';
 import { shellUi, useShellUi } from './shell-ui.ts';
 
 // The rail (SPEC §7.2, mock:159-198, 1420-1458, 4038-4069): the head (fold, + Nuevo ítem, named so
-// it never reads as a new view, P7-14), vistas with Hablar (the assistant's mark, lit while it
+// it never reads as a new view, P7-14), the search of the items, vistas with Hablar (the assistant's mark, lit while it
 // listens), Te toca and Atasco (what waits for you),
 // the boards with yours / open, Nuevo tablero, the project's Studio, settings and performance (set
 // up and reviewed now and then), one selection pill that slides to the row in view, and
@@ -367,6 +369,39 @@ export function ProjectMenu({ on }: { on: boolean }) {
   );
 }
 
+// The search of the items: the rail's first row, over the views, with its keys quiet at its end. The
+// phone keeps its magnifier in the top bar.
+function SearchRow() {
+  const open = useSearchOpen().open;
+  const keys = isMac() ? '⌘K' : 'Ctrl K';
+  const label = t('phone.search');
+  return (
+    <div className="nav rsearch">
+      <button
+        type="button"
+        data-search=""
+        // Said only with the rail folded: unfolded, the row says it all.
+        data-tip={`${label} · ${keys}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={label}
+        aria-keyshortcuts={isMac() ? 'Meta+K' : 'Control+K'}
+        onClick={() => (open ? closeSearch() : openSearch())}
+      >
+        <span className="ic" aria-hidden="true">
+          <Icon name="search" />
+        </span>
+        <span className="lb" aria-hidden="true">
+          {label}
+        </span>
+        <span className="pair" aria-hidden="true">
+          {keys}
+        </span>
+      </button>
+    </div>
+  );
+}
+
 export function Rail() {
   const app = useApp();
   const ws = useWorkspace();
@@ -448,6 +483,7 @@ export function Rail() {
           </button>
         ) : null}
       </div>
+      {app.phone ? null : <SearchRow />}
       <div className="navs" ref={navs}>
         <i className="rsel" aria-hidden="true" />
         <div className="rail-label first">{t('nav.views')}</div>

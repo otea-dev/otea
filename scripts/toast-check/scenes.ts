@@ -370,6 +370,11 @@ function set(next: Partial<Db>) {
   for (const fn of listeners) fn();
 }
 
+// Draws the page again after a check changed what it draws from (main.tsx).
+export function bump(): void {
+  set({});
+}
+
 // The thread link-scene.ts shows, in place of the scene's own.
 export function setThread(
   lines: (Partial<Message> & { id: number; author: Message['author'] })[],
