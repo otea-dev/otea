@@ -9,7 +9,7 @@ import { clockSignature } from './liveness.ts';
 import { itemNextText } from './next.ts';
 import { leaveNote, noteWaiting } from './notes.ts';
 import { pendingOf, pendingText } from './pending.ts';
-import { listAgents, noteHarness, seeAgent } from './presence.ts';
+import { listAgents, noteHarness, seeAgent, waitBeat } from './presence.ts';
 import { useStartProbe } from './process-start.ts';
 import { memoryContext, publishAs } from './testing.ts';
 
@@ -81,19 +81,20 @@ describe('a holder known only through its parent’s process', () => {
     expect(pendingText(pending)).toContain('no sign since');
   });
 
-  it('knows nothing of a session: the holder is at work, then without signal, never gone', () => {
+  it('keeps a holder whose wait was killed, and who ran a command after it, from reading as away', () => {
     const other = createItem(
       ctx,
       { collection: 'Cambios', title: 'B', fields: { fwhat: 'B' }, actor: you, channel: 'ui' },
       at(0),
     ).id;
-    seeAgent(ctx.db, { agent: bea.name, channel: 'cli', call: true }, at(0));
-    claimItem(ctx, { id: other, actor: bea }, at(0));
+    waitBeat(ctx.db, { agent: bea.name, channel: 'cli', waiter: 500 }, at(0)).run();
+    seeAgent(ctx.db, { agent: bea.name, channel: 'cli', call: true }, at(1 * MIN));
+    claimItem(ctx, { id: other, actor: bea }, at(1 * MIN));
     const status = (ms: number) =>
-      listAgents(ctx.db, at(ms)).find(({ name }) => name === bea.name)?.status;
+      listAgents(ctx.db, at(ms), () => false).find(({ name }) => name === bea.name)?.status;
 
     expect(status(4 * MIN)).toBe('working');
-    expect(status(10 * MIN)).toBe('silent');
+    expect(status(12 * MIN)).toBe('silent');
   });
 
   it('goes with its next command', () => {
