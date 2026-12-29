@@ -304,7 +304,8 @@ export function Temas({
   const months = useMemo(() => monthMarks(span.from, span.to), [span]);
   return (
     <div className="tm hb-out">
-      <h2 className="hb-h">{t('topics.title')}</h2>
+      {/* Its tab says the name to the eye. */}
+      <h2 className="visually-hidden">{t('topics.title')}</h2>
       <NotesLine bandeja={bandeja} openAt={notesOpen} />
       <label className="hb-search tm-search">
         <input

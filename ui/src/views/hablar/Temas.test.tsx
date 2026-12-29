@@ -251,7 +251,11 @@ describe('the list of topics', () => {
     expect(rows[0]).toContain('6 mensajes');
     // A topic with no item says its last words and who said them, not that somebody did.
     expect(rows[1]).toContain('Tu asistente: «Propongo Sapurro y Grilón»');
-    expect(all(root, '[role=tab]').map((tab) => text(tab))).toEqual(['Conversación', 'Temas · 7']);
+    expect(all(root, '.hb-tabs [role=tab]').map((tab) => text(tab))).toEqual([
+      'Conversación',
+      'Temas · 7',
+      'Reglas',
+    ]);
   });
 
   it('searches by name and says when nothing holds the words', async () => {

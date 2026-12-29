@@ -137,7 +137,14 @@ function View({ route }: { route: Route }): ReactNode {
     case 'computer':
       return <ComputerPage />;
     case 'hablar':
-      return <HablarView turn={route.turn} bandeja={route.bandeja} topic={route.topic} />;
+      return (
+        <HablarView
+          turn={route.turn}
+          bandeja={route.bandeja}
+          topic={route.topic}
+          rules={route.rules}
+        />
+      );
     case 'studio':
       return <BoardStudio page={route.page} canWrite={app.session.canConfigure} />;
     case 'modules':

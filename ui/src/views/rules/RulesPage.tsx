@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   addRule,
   editRule,
@@ -70,6 +70,10 @@ type ListProps = {
   log: readonly LogComment[];
   canEdit: boolean;
   changed: () => void;
+  // The rule an address asks to light.
+  lit?: string | undefined;
+  // Whether the first line is what the guide lights (the page's; the tab's never is).
+  guided?: boolean;
 };
 
 function Row({
@@ -79,8 +83,20 @@ function Row({
   canEdit,
   changed,
   first,
+  lit,
 }: ListProps & { rule: RuleView; first: boolean }) {
   const app = useApp();
+  const line = useRef<HTMLLIElement>(null);
+  const isLit = lit === rule.ref;
+  // Lit for a moment, and brought into sight.
+  const [glow, setGlow] = useState(false);
+  useEffect(() => {
+    if (!isLit) return;
+    setGlow(true);
+    line.current?.scrollIntoView?.({ block: 'nearest' });
+    const timer = setTimeout(() => setGlow(false), 2400);
+    return () => clearTimeout(timer);
+  }, [isLit]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
@@ -129,7 +145,12 @@ function Row({
     );
   return (
     // The first rule of the page is what the guide lights.
-    <li className="rl-rule" {...(first ? { 'data-guide': 'rules' } : {})}>
+    <li
+      ref={line}
+      className="rl-rule"
+      data-lit={glow || undefined}
+      {...(first ? { 'data-guide': 'rules' } : {})}
+    >
       <p className="rl-text">{rule.text}</p>
       <p className="rl-meta">
         <span className={onNoBoard(rule.where) ? 'rl-where warn-t' : 'rl-where'}>
@@ -193,8 +214,8 @@ function Row({
   );
 }
 
-function RuleLines(props: ListProps) {
-  const { list, view, canEdit, changed } = props;
+export function RuleLines(props: ListProps) {
+  const { list, view, canEdit, changed, guided = false } = props;
   const rules = view[list];
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -226,7 +247,7 @@ function RuleLines(props: ListProps) {
               key={rule.ref}
               {...props}
               rule={rule}
-              first={at === 0 && (list === 'general' || view.general.length === 0)}
+              first={guided && at === 0 && (list === 'general' || view.general.length === 0)}
             />
           ))}
         </ul>
@@ -340,7 +361,8 @@ function Log({ log }: { log: readonly LogComment[] }) {
   );
 }
 
-export function RulesPage() {
+// What both places of the rules read, again after each write made here: the page and the tab.
+export function useRules() {
   const app = useApp();
   const [writes, setWrites] = useState(0);
   const changed = () => setWrites((n) => n + 1);
@@ -348,7 +370,19 @@ export function RulesPage() {
   const rules = useRemote(fetchRules, version, app.connection);
   const comments = useRemote(fetchRuleLog, version, app.connection);
   const review = useRemote(fetchRulesReview, version, app.connection);
+  // The phone and a browser without a session read them.
   const canEdit = app.session.canConfigure && !app.phone;
+  return { rules, comments, review, changed, canEdit };
+}
+
+export function RulesPage() {
+  const app = useApp();
+  const { rules, comments, review, changed, canEdit } = useRules();
+  const atLog = app.route.view === 'rules' && app.route.log === true;
+  const ready = rules.status === 'ready' && comments.status === 'ready';
+  useEffect(() => {
+    if (atLog && ready) document.getElementById('rules-log')?.scrollIntoView?.({ block: 'start' });
+  }, [atLog, ready]);
   const head = (
     <header className="head" data-enter="head">
       <div className="kicker">
@@ -380,7 +414,7 @@ export function RulesPage() {
   const log = comments.value;
   const list = (name: RuleList) => (
     <PageSection name={t(`rules.${name}`)} sub={t(`rules.${name}.sub`)}>
-      <RuleLines list={name} view={view} log={log} canEdit={canEdit} changed={changed} />
+      <RuleLines list={name} view={view} log={log} canEdit={canEdit} changed={changed} guided />
     </PageSection>
   );
   return (
@@ -397,7 +431,7 @@ export function RulesPage() {
       <div className="pj-body" data-enter="fade">
         {list('general')}
         {list('project')}
-        <PageSection name={t('rules.log')} sub={t('rules.log.sub')}>
+        <PageSection id="rules-log" name={t('rules.log')} sub={t('rules.log.sub')}>
           <Batch batchAt={view.batchAt} canEdit={canEdit} changed={changed} />
           <Log log={log} />
         </PageSection>

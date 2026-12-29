@@ -2,6 +2,9 @@
 // conversation and what an item's agent was given. It is never said that anyone followed them.
 export const rules = {
   'rules.title': 'Rules',
+  'rules.tab.project': 'This project',
+  'rules.tab.general': 'General',
+  'rules.tab.log': 'Log: what you said on tasks',
   'rules.kicker': 'How you like to work',
   'rules.dek':
     'What you say once about how to work. Otea gives it to every agent whose task it touches.',

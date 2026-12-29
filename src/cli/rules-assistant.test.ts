@@ -152,16 +152,16 @@ describe('the assistant and the rules of the person', () => {
     const now = () => said()[0]?.now;
     const person = <T>(act: (machine: ReturnType<typeof openMachine>) => T) => withMachine(act);
     await add('Capturas en claro y oscuro', says('Siempre capturas en claro y oscuro'));
-    expect(now()).toEqual({ state: 'there', list: 'project' });
+    expect(now()).toEqual({ state: 'there', list: 'project', ref: 'p1' });
 
     person((machine) => editRule(project, machine, 'p1', { text: 'Capturas en claro' }));
-    expect(now()).toEqual({ state: 'edited', list: 'project' });
+    expect(now()).toEqual({ state: 'edited', list: 'project', ref: expect.any(String) });
 
     const up = person((machine) => moveRule(project, machine, 'p1'));
-    expect(now()).toEqual({ state: 'moved', list: 'general' });
+    expect(now()).toEqual({ state: 'moved', list: 'general', ref: 'g1' });
 
     const down = person((machine) => moveRule(project, machine, up.rule.ref));
-    expect(now()).toEqual({ state: 'edited', list: 'project' });
+    expect(now()).toEqual({ state: 'edited', list: 'project', ref: expect.any(String) });
 
     person((machine) => removeRule(project, machine, down.rule.ref));
     expect(now()).toEqual({ state: 'removed' });

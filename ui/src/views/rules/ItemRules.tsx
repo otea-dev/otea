@@ -3,7 +3,7 @@ import { fetchItemRules, type ItemRules } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
-import { RULES_HASH } from '../../selection.ts';
+import { rulesAt, rulesHash } from '../../selection.ts';
 import { dayWords } from './words.ts';
 
 // «Reglas que recibió»: the rules each agent was given on an item, as they were then, and how many
@@ -50,7 +50,7 @@ export function RulesReceived({
             <ul>
               {each.given.map((rule) => (
                 <li key={rule.ref}>
-                  {rule.text}
+                  <a href={rulesHash(app.route, rulesAt(rule.ref))}>{rule.text}</a>
                   {rule.assistant ? <small> {t('rules.received.assistant')}</small> : null}
                 </li>
               ))}
@@ -63,7 +63,7 @@ export function RulesReceived({
           ) : null}
         </section>
       ))}
-      <a className="rl-see" href={RULES_HASH}>
+      <a className="rl-see" href={rulesHash(app.route)}>
         {t('rules.see')}
       </a>
     </div>

@@ -814,7 +814,8 @@ export function setRuleBatch(project: Project, batchAt: unknown): number {
 // What became of a rule the assistant's card saved, followed through its moves from one list to the
 // other: the one reading the thread's line says.
 export type SaidNow =
-  | { state: 'there' | 'edited' | 'moved'; list: RuleList }
+  // `ref`: the rule as it is named now, which a move changes.
+  | { state: 'there' | 'edited' | 'moved'; list: RuleList; ref: string }
   // It left the list of all projects for another project.
   | { state: 'left' | 'undone' | 'removed' };
 
@@ -831,8 +832,9 @@ function whatBecame(
     const found = selectRule(db, list, id);
     if (!found) break;
     if (!found.removed) {
-      if (list !== from.list) return { state: 'moved', list };
-      return { state: found.rule.text === from.text ? 'there' : 'edited', list };
+      const ref = ruleRef(list, id);
+      if (list !== from.list) return { state: 'moved', list, ref };
+      return { state: found.rule.text === from.text ? 'there' : 'edited', list, ref };
     }
     const last = selectRuleAct(db, lastRuleAct(db, id));
     if (found.row.removed_why !== 'moved' || last?.act !== 'moved_out')

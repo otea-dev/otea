@@ -232,7 +232,7 @@ export function ProjectMenuBody({ project, rows, total, onClose }: ProjectMenuPr
         {app.phone ? (
           <>
             {/* The rules are read on the phone, which has no other way to them. */}
-            <button type="button" onClick={() => away({ view: 'rules' })}>
+            <button type="button" onClick={() => away({ view: 'hablar', rules: {} })}>
               {t('rules.title')}
             </button>
             <span>{t('prj.deskOnly')}</span>

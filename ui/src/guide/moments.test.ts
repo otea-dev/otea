@@ -821,6 +821,8 @@ describe('the news of the rules', () => {
     const where = (ruleListed: boolean) =>
       momentOf('rules').where(facts({ guide: guideOf({ ruled: true, ruleListed }) }));
     expect(where(false)).toBeNull();
-    expect(where(true)).toEqual({ route: { view: 'rules' } });
+    expect(where(true)).toEqual({ route: { view: 'hablar' } });
+    // What it lights there is the tab.
+    expect(momentOf('rules').shows).toEqual({ desk: ['rules-tab'], phone: ['rules-tab'] });
   });
 });

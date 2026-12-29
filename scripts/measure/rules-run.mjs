@@ -123,6 +123,7 @@ let server;
 let browser;
 let desk;
 let phone;
+let signIn;
 let origin;
 let id;
 let token;
@@ -261,7 +262,7 @@ async function main() {
   id = (await json(['projects', 'current'])).id;
 
   browser = await chromium.launch({ headless: true });
-  const signIn = async (viewport) => {
+  signIn = async (viewport) => {
     const context = await browser.newContext({
       viewport,
       locale: 'es-ES',
@@ -622,6 +623,44 @@ async function main() {
       must((await refOf('project', CASH)) !== undefined, 'the rule was removed anyway');
       must(!/esa regla cambió/.test(told), `it blames a rule when the file changed: ${told}`);
       return told;
+    },
+  );
+
+  await step(
+    '7 «Ver las reglas» opens the tab beside the conversation with the rule lit; it adds to the list in view; Back returns; at 390 px it is a third tab',
+    async () => {
+      const TAB_RULE = 'Los correos salen una sola vez';
+      const ADDED = 'Responde en pocas líneas';
+      const said = await say('los correos salen siempre una sola vez');
+      await drain();
+      await otea(
+        ['rules', 'add', TAB_RULE, '--from', `m${said}`, '--reply-to', `${said}`],
+        ASSISTANT,
+      );
+      await go(desk, hashes.talk);
+      const line = desk.locator('.hb-row', { hasText: TAB_RULE }).getByRole('link', {
+        name: 'Ver las reglas',
+      });
+      await line.last().click();
+      const panel = desk.locator('.hb-side .rl-panel');
+      await panel.locator('.rl-rule[data-lit]', { hasText: TAB_RULE }).waitFor();
+      await shot(desk, '7-lit');
+      must(/#\/hablar\/rules\/p\d+$/.test(desk.url()), `the address: ${desk.url()}`);
+      must(await desk.locator('.hb-composer textarea').isVisible(), 'the conversation left');
+      await panel.getByRole('radio', { name: 'Generales' }).click();
+      await panel.getByRole('button', { name: 'Agregar una regla' }).click();
+      await panel.locator('textarea.rl-input').fill(ADDED);
+      await panel.getByRole('button', { name: 'Guardar' }).click();
+      await panel.locator('.rl-rule', { hasText: ADDED }).waitFor();
+      must((await refOf('general', ADDED)) !== undefined, 'not added to the general list');
+      await desk.goBack();
+      await until('Back returns to the conversation', async () => /#\/hablar$/.test(desk.url()));
+      phone ??= await signIn({ width: 390, height: 844 });
+      await go(phone, '#/hablar');
+      await phone.getByRole('tab', { name: 'Reglas' }).filter({ visible: true }).click();
+      await phone.locator('.rl-panel .rl-rule', { hasText: TAB_RULE }).waitFor();
+      await shot(phone, '7-390');
+      return 'tab, lit rule, general list, Back and the 390 px tab';
     },
   );
 }

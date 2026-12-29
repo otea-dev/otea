@@ -26,7 +26,7 @@ With more than one project, **Your turn** has a switch at the top, **This projec
 
 **Project status**, in the project menu, shows each project, how it stands and who works there, adds a project and links to **Computer resources**.
 
-**Rules**, in the phone’s project menu, opens your [rules](working-with-agents.md#the-rules-you-set-once): you read both lists there, ask for their review and see what the assistant saved.
+**Rules**, a tab of the assistant beside Topics (the phone’s project menu leads there too), opens your [rules](working-with-agents.md#the-rules-you-set-once): you read both lists there, ask for their review and see what the assistant saved.
 
 ## A phone: on the same network, or through Tailscale
 

@@ -341,6 +341,16 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.rl-received li a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+.rl-received li a:hover,
+.rl-received li a:focus-visible {
+  text-decoration-color: var(--rule-2);
+}
 .rl-received li small {
   font: 400 italic 13.5px / 1 var(--serif);
   color: var(--ink-3);
@@ -405,4 +415,101 @@
 .rl-fix:hover {
   color: var(--ink);
   text-decoration-color: currentColor;
+}
+
+/* The «Reglas» tab of the assistant's view: the page's lines in the side column's width. */
+.rl-panel {
+  container: rlpanel / inline-size;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.rl-panel .rl-scope {
+  justify-self: start;
+  max-width: 100%;
+}
+.rl-sub {
+  font: 400 11.5px / 1.45 var(--mono);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.rl-panel .rl-sub + .rl-sub {
+  margin-top: -8px;
+}
+.rl-panel .pj-signin {
+  margin: 0;
+}
+.rl-panel .rl-text,
+.rl-panel .rl-input {
+  font-size: 16.5px;
+}
+.rl-panel .rl-more {
+  margin-left: 8px;
+}
+.rl-panel .rl-add {
+  justify-self: start;
+}
+.rl-panel .rl-topics input {
+  max-width: 100%;
+  min-width: 0;
+}
+.rl-panel .rl-review {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+/* Three choices do not stand side by side in the column: one under the other, the chosen one
+   marked in place. */
+@container rlpanel (max-width: 420px) {
+  .rl-panel .rl-applies {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+  .rl-panel .rl-applies .seg2 {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 12px;
+  }
+  .rl-panel .rl-applies .seg2 .knob {
+    display: none;
+  }
+  .rl-panel .rl-applies .seg2 button {
+    justify-content: flex-start;
+    border-radius: 9px;
+  }
+  .rl-panel .rl-applies .seg2 button.on {
+    background: var(--sheet);
+  }
+}
+.rl-rule[data-lit] {
+  border-radius: 8px;
+  background: var(--well);
+  box-shadow: 0 0 0 8px var(--well);
+}
+.rl-rule {
+  transition:
+    background-color 600ms var(--o-drift),
+    box-shadow 600ms var(--o-drift);
+}
+.rl-tolog {
+  justify-self: start;
+  padding: 4px 0;
+  font: 500 13px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-tolog:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  .rl-tolog {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }

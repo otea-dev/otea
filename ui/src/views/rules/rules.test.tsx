@@ -321,11 +321,42 @@ describe('the rules an item’s agent was given', () => {
     await press(line);
     expect(page.root.textContent).toContain('Muéstrame capturas.');
     expect(page.root.textContent).toContain('2 reglas no se le dieron');
+    // Each rule opens the tab on its list, lit.
+    expect(page.root.querySelector('.rl-received li a')?.getAttribute('href')).toBe(
+      '#/hablar/rules/g1',
+    );
     expect(calls.read.filter((path) => path === '/api/items/ERR-214/rules')).toHaveLength(1);
   });
 });
 
 describe('what the thread says became of a saved rule', () => {
+  it('links the tab of the assistant view with the rule lit, over where the person is', async () => {
+    server({
+      '/api/rules': {
+        ...view,
+        said: [
+          {
+            message: 5,
+            kind: 'added',
+            text: 'x',
+            outcome: 'project',
+            rule: 'p1',
+            now: { state: 'moved', list: 'general', ref: 'g1' },
+          },
+        ],
+      },
+    });
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW, route: { view: 'hablar', topic: 't3' } })}>
+        <RulesRead need clash={false}>
+          <RuleSaid message={{ id: 5, asks: 'rule_added' } as Message} />
+        </RulesRead>
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(page.root.querySelector('a')?.getAttribute('href')).toBe('#/hablar/t3/rules/g1');
+  });
+
   const line = async (now: SaidNow) => {
     server({
       '/api/rules': {
@@ -346,9 +377,9 @@ describe('what the thread says became of a saved rule', () => {
   };
 
   it.each([
-    [{ state: 'moved', list: 'general' }, 'Ahora está en todos tus proyectos.'],
+    [{ state: 'moved', list: 'general', ref: 'g1' }, 'Ahora está en todos tus proyectos.'],
     [{ state: 'removed' }, 'La quitaste de tus reglas.'],
-    [{ state: 'edited', list: 'project' }, 'La cambiaste después.'],
+    [{ state: 'edited', list: 'project', ref: 'p1' }, 'La cambiaste después.'],
     [{ state: 'undone' }, 'Deshecha'],
   ] as const)('says %o', async (now, words) => {
     expect(await line(now)).toContain(words);

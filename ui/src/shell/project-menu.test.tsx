@@ -38,6 +38,6 @@ describe('the project menu', () => {
     expect(rules !== undefined).toBe(offered);
     if (!rules) return;
     await press(rules);
-    await vi.waitFor(() => expect(go).toHaveBeenCalledWith({ view: 'rules' }));
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith({ view: 'hablar', rules: {} }));
   });
 });

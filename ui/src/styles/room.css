@@ -192,7 +192,8 @@
   }
   .hb[data-tab="out"]:not([data-none]) .hb-top > .head {
     order: 2;
-    flex: 1 1 0;
+    /* beside the three tabs where there is room to read it, else on its own line under them */
+    flex: 1 1 180px;
     display: flex;
     min-width: 0;
   }
@@ -367,6 +368,8 @@
   }
   .hb:not([data-none]) .tm-bar {
     flex: 1 1 100%;
+    /* a long topic's name ends in its ellipsis, inside the line */
+    min-width: 0;
   }
 
   /* ── 5. what folds ── */
@@ -473,6 +476,14 @@
   }
   .hb-te {
     min-width: 0;
+  }
+}
+
+/* Three tabs and the pill share a line: on a narrow phone the pill's word gives way to its number
+   (its title is still there for a reader). */
+@container hbtop (max-width: 27em) {
+  .hb-te-short {
+    display: none;
   }
 }
 

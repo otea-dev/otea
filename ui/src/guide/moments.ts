@@ -487,7 +487,9 @@ export const MOMENTS: readonly Moment[] = [
     also: 'rules-options',
     canBe: onView('hablar', 'rules'),
     due: (f) => f.ruled && view(f.route, 'hablar', 'rules'),
-    where: (f) => (f.ruleListed ? { route: { view: 'rules' } } : null),
+    // «Mostrarme dónde» lights the tab of the assistant view.
+    shows: { desk: ['rules-tab'], phone: ['rules-tab'] },
+    where: (f) => (f.ruleListed ? { route: { view: 'hablar' } } : null),
     // A long thread holds many marks: one card or line is lit, never all of them.
     one: true,
     asks: true,

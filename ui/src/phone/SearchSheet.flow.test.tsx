@@ -34,6 +34,54 @@ const field = () => document.querySelector<HTMLInputElement>('input.srch-input')
 const rows = () => [...document.querySelectorAll('.srow')].map((row) => row.textContent);
 
 describe('the phone search sheet', () => {
+  it('offers the rules tab by its name and finds a rule by its words, with its list', async () => {
+    const rule = (ref: string, text: string) => ({ ref, text });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://127.0.0.1').pathname;
+      const body = path.endsWith('/rules')
+        ? {
+            general: [rule('g1', 'Show me captures')],
+            project: [rule('p1', 'Login copy is short')],
+          }
+        : { messages: [] };
+      return new Response(JSON.stringify(body), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const went: unknown[] = [];
+    const view = mount(
+      <AppTestProvider value={{ ...app, go: (to: unknown) => void went.push(to) } as App}>
+        <SearchSheet />
+      </AppTestProvider>,
+    );
+    await settle();
+    openSearch();
+    await settle();
+    await typeInto(field(), 'reglas');
+    await settle();
+    expect(rows()).toEqual([expect.stringContaining('Rules')]);
+    await press(document.querySelector('.srow'));
+    expect(went).toEqual([{ view: 'hablar', rules: {} }]);
+
+    openSearch();
+    await settle();
+    await typeInto(field(), 'captures');
+    await settle();
+    expect(rows()).toEqual(['Show me capturesGeneral rule']);
+    await press(document.querySelector('.srow'));
+    expect(went.at(-1)).toEqual({ view: 'hablar', rules: { list: 'general', rule: 'g1' } });
+
+    // Items stay first.
+    openSearch();
+    await settle();
+    await typeInto(field(), 'login');
+    await settle();
+    expect(rows()[0]).toContain('CAM-1');
+    expect(rows()[1]).toContain('Rule of this project');
+    view.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it('finds items by their words and opens the one pressed, blank on each opening', async () => {
     const view = mount(
       <AppTestProvider value={app}>

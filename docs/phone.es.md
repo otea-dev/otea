@@ -1,4 +1,4 @@
-<!-- otea-es source=ba3ccb8a3258 sections=d25f05,2093b3,fe4394 -->
+<!-- otea-es source=94a7b7c2d4ce sections=d25f05,546148,fe4394 -->
 # Varios proyectos y un teléfono
 
 ## Varios proyectos
@@ -27,7 +27,7 @@ Con más de un proyecto, **Te toca** tiene arriba un cambio, **Este proyecto** o
 
 **Estado de los proyectos**, en el menú de proyectos, muestra cada proyecto, cómo está y quién trabaja en él, agrega un proyecto y enlaza a **Recursos del equipo**.
 
-**Reglas**, en el menú de proyectos del teléfono, abre tus [reglas](working-with-agents.md#las-reglas-que-dices-una-sola-vez): ahí lees las dos listas, pides su revisión y ves lo que guardó el asistente.
+**Reglas**, una pestaña del asistente al lado de Temas (el menú de proyectos del teléfono también lleva ahí), abre tus [reglas](working-with-agents.md#las-reglas-que-dices-una-sola-vez): ahí lees las dos listas, pides su revisión y ves lo que guardó el asistente.
 
 ## Un teléfono: en la misma red, o con Tailscale
 

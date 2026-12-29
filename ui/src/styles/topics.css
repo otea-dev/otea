@@ -756,7 +756,8 @@ button.tm-quote:hover {
 
 /* ── narrow: the list is a tab, the open topic a page: no tabs over it, its way back is in its head ── */
 @media (max-width: 1239px) {
-  .hb[data-topic] .hb-tabs {
+  /* (the rules asked from a topic are a tab: the tabs are its way back) */
+  .hb[data-topic][data-tab="chat"] .hb-tabs {
     display: none;
   }
 }

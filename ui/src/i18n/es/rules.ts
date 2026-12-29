@@ -2,6 +2,9 @@
 // conversación y lo que recibió el agente de un ítem. Nunca se dice que alguien las cumplió.
 export const rules = {
   'rules.title': 'Reglas',
+  'rules.tab.project': 'Este proyecto',
+  'rules.tab.general': 'Generales',
+  'rules.tab.log': 'Bitácora: lo que comentaste en las tareas',
   'rules.kicker': 'Cómo te gusta trabajar',
   'rules.dek':
     'Lo que dices una vez sobre cómo trabajar. Otea se lo da a cada agente cuando toca su tarea.',

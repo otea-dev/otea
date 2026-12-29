@@ -12,7 +12,7 @@ import type { Message } from '../../conversation.ts';
 import { useRemote } from '../../hooks.ts';
 import { t } from '../../i18n/i18n.ts';
 import { toast } from '../../kit/index.ts';
-import { hashFor, RULES_HASH } from '../../selection.ts';
+import { hashFor, rulesAt, rulesHash } from '../../selection.ts';
 import { refusalWords } from './words.ts';
 
 // What the conversation shows under a message of the assistant's about a rule: the one it added
@@ -146,7 +146,9 @@ export function RuleSaid({ message }: { message: Message }) {
           {t('toast.undo')}
         </button>
       ) : null}
-      <a href={RULES_HASH}>{t('rules.see')}</a>
+      <a href={rulesHash(app.route, rulesAt('ref' in now ? now.ref : undefined))}>
+        {t('rules.see')}
+      </a>
     </p>
   );
 }
