@@ -36,9 +36,7 @@
   font: 400 italic 14px / 1 var(--serif);
   color: var(--ink-3);
   margin-left: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
   min-width: 0;
 }
 .sh .sec .rl {
@@ -349,6 +347,23 @@
 }
 
 /* ───────── widths ───────── */
+/* A narrow window: the board's name keeps the room, the route is drawn smaller and the two actions
+   stand one over the other. */
+@media (min-width: 901px) and (max-width: 1180px) {
+  .brow {
+    grid-template-columns: 150px minmax(0, 1fr) auto;
+    column-gap: 16px;
+  }
+  .brow .minir {
+    width: 100%;
+    height: auto;
+  }
+  .brow .bacts {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+}
 @media (max-width: 900px) {
   .starts {
     grid-template-columns: minmax(0, 1fr);
