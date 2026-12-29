@@ -804,3 +804,15 @@ describe('the news of the line of the rounds', () => {
     expect(roundsNews(1)).toBe(false);
   });
 });
+
+describe('the news of the rules', () => {
+  // A rule saved or proposed is where the guide can light it: the conversation or the page.
+  it('is due only once a rule is there, in the conversation or on the page of rules', () => {
+    const on = (ruled: boolean, route: Route) =>
+      due('rules', facts({ guide: guideOf({ ruled }), route }));
+    expect(on(true, { view: 'hablar' })).toBe(true);
+    expect(on(true, { view: 'rules' })).toBe(true);
+    expect(on(true, { view: 'toca' })).toBe(false);
+    expect(on(false, { view: 'hablar' })).toBe(false);
+  });
+});
