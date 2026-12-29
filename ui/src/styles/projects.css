@@ -199,11 +199,6 @@
   flex-wrap: wrap;
   row-gap: 1px;
 }
-/* a long name is cut, never sent to a line of its own: the board after it has no dot, and a wrapped
-   line's first 14 px are the dot's */
-.all .row .m .mpt[data-project] {
-  max-width: min(16em, 55%);
-}
 .all .row .m .mpt[data-project] .pid {
   /* the line's own height, or the cut below takes the tails of j, g and p with it */
   line-height: 18px;
@@ -211,8 +206,55 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.all .row .m .bd .bdc {
-  max-width: 11em;
+/* Where an item is (board and step) is one part, cut only when it is wider than what it may take. */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  min-width: 0;
+  /* without a dot it never starts a second line: what the id leaves of the first is all it takes */
+  max-width: calc(100% - 21px - var(--idch, 8) * 7px);
+}
+/* inside it the board gives way first, never to a letter; then the step */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bdc {
+  min-width: 4em;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .bd
+  > .bds {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* After a project's name it may start a line, so it has a dot there for the line's strip to hide. */
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .mpt[data-project]
+  + .bd {
+  max-width: 100%;
+}
+.lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+  .row
+  .m:not(.pw-sub, :has(> .ask-kind))
+  > .mpt[data-project]
+  + .bd::before {
+  content: "·";
+  width: 7px;
+  flex: none;
+  text-align: center;
+  color: var(--rule-2);
 }
 
 /* the way back from another project to that list, over the page */
