@@ -378,7 +378,9 @@ export function bumpKindNews(db: DatabaseSync, root: number): void {
 export function selectLastAssistantBefore(db: DatabaseSync, id: number): number | undefined {
   const row = db
     .prepare(
-      `SELECT MAX(id) AS id FROM conversation_messages WHERE author = 'assistant' AND id < ?`,
+      // A line of news (it answers nothing and asks nothing) is not what the person was answering.
+      `SELECT MAX(id) AS id FROM conversation_messages
+       WHERE author = 'assistant' AND id < ? AND (reply_to IS NOT NULL OR options IS NOT NULL)`,
     )
     .get(id) as { id: number | null };
   return row.id ?? undefined;

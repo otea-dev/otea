@@ -64,11 +64,11 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
   it('names the question the person may have answered by typing, not after a tap', () => {
     const first = ask('Highlight the matches?');
     const second = ask('Sort them too?');
-    const { message } = postPersonMessage(project, { text: 'yes, sort them', by: 'person' });
-    expect(turnFor(message.id)).toContain(`otea say --withdraw ${second.id} --as ada`);
-
     const tapped = answerAssistantQuestion(project, first.id, { option: 1 });
     expect(turnFor(tapped.id)).not.toContain('--withdraw');
+
+    const { message } = postPersonMessage(project, { text: 'yes, sort them', by: 'person' });
+    expect(turnFor(message.id)).toContain(`otea say --withdraw ${second.id} --as ada`);
   });
 
   it('comes with the notes and their places under its path', () => {

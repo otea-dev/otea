@@ -870,17 +870,22 @@ export function openQuestionsOfTurn(project: Project, root: number): number[] {
 }
 
 // The assistant's questions that a message of the person's may have answered in their own words: still
-// open, asked before it, and either about an item of the answer's turn or the last thing the
-// assistant said before they wrote. Whether it did is for the assistant to say.
-export function openQuestionsBefore(project: Project, answer: Message): number[] {
-  const { replyTo, links, options } = answer;
-  if (replyTo === null || options.length > 0) return [];
-  if (requireMessage(project, replyTo).author !== 'person') return [];
-  const last = selectLastAssistantBefore(project.db, replyTo);
+// open, asked before it, and either about one of `links` or the last thing the assistant asked or
+// answered before they wrote (a line of news since does not count). A tap answers its own question
+// and no other. Whether they did is for the assistant to say.
+export function openQuestionsBefore(
+  project: Project,
+  typed: number,
+  links: readonly string[],
+): number[] {
+  const message = requireMessage(project, typed);
+  const mode = message.choice?.mode;
+  if (message.author !== 'person' || mode === 'option' || mode === 'dismissed') return [];
+  const last = selectLastAssistantBefore(project.db, typed);
   return selectOpenQuestions(project.db)
     .filter(
       (question) =>
-        question.id < replyTo &&
+        question.id < typed &&
         (question.id === last || question.links.some((item) => links.includes(item))),
     )
     .map(({ id }) => id);
@@ -1527,10 +1532,8 @@ export function conversationText(
           `${read.problems.size} file(s) could not be made available at a path; they are still on the desk, and the person can send them again.`,
         ]),
     ...more,
-    // Once a session, as the rest of how to answer: the wake says it with each message.
-    ...(look.howTo !== false && (fresh.size > 0 || owedNow.length > 0)
-      ? [noBoardFitsLine(!look.direct)]
-      : []),
+    // With every message of the person's, however late in the session: it is told nowhere else.
+    ...(fresh.size > 0 || read.unanswered !== undefined ? [noBoardFitsLine(!look.direct)] : []),
     // The messages' times are UTC, as every text's: what the person reads is their own clock.
     ...(read.messages.length === 0
       ? []

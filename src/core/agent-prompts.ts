@@ -315,7 +315,7 @@ export const greetingLine = (lang: Lang, as: string): string => GREETING[lang](a
 // `commands: false` for the program Otea holds, which answers by writing.
 export const noBoardFitsLine = (commands = true): string =>
   `No board here fits it? Make no item; in your answer offer a board that would, as options${
-    commands ? ' (on a yes: `otea board draft --help`)' : ''
+    commands ? ' (on a yes: `otea board draft`)' : ''
   }.`;
 
 const ROLE_WORDS = {

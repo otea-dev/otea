@@ -78,14 +78,16 @@ describe('what the assistant is told at its moment', () => {
   it('says that no start is to be told before the agent is launched, once a request is answered', async () => {
     presetCollection(repo.dir, 'tasks');
     const sent = person('add the login page');
-    await ok(
-      ...['create', '--collection', 'tasks', '--title', 'Login page'],
-      ...['--from-message', String(sent.id), '--as', 'sol'],
-    );
+    const made = JSON.parse(
+      await ok(
+        ...['create', '--collection', 'tasks', '--title', 'Login page'],
+        ...['--from-message', String(sent.id), '--as', 'sol', '--json'],
+      ),
+    ) as { id: string };
 
     const said = await ok(
-      ...['say', 'Queued as TAS-1.', '--reply-to', String(sent.id)],
-      ...['--request', '--links', 'TAS-1', '--as', 'sol'],
+      ...['say', `Queued as ${made.id}.`, '--reply-to', String(sent.id)],
+      ...['--request', '--links', made.id, '--as', 'sol'],
     );
     expect(said).toContain('only after you launched one');
 

@@ -444,8 +444,7 @@ export function addAssistantSource(source: AssistantSource): () => void {
 function directWakeText({ kind, ref, text }: AssistantPending): string | undefined {
   const about = ref ? ` (${ref})` : '';
   const said = text ? `: ${text}` : '';
-  if (kind === 'person_message')
-    return `The person wrote to you${about}. ${noBoardFitsLine(false)}`;
+  if (kind === 'person_message') return `The person wrote to you${about}.`;
   if (kind === 'kind_changed')
     return `The person changed how you sorted their message${about}${said}. Act on it: a request becomes items (otea create ... --from-message ${ref ?? '<id>'}, then write here what you made), a consultation is answered by writing; do not ask again what they just decided.`;
   if (kind === 'ready_for_review')
