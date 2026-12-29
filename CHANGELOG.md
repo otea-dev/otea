@@ -15,6 +15,18 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.39.0](https://github.com/otea-dev/otea/compare/v0.38.0...v0.39.0) (2026-12-29)
+
+
+### Features
+
+* **ui:** rounds in one line, drawings that fit, and the open item in the middle ([1bc7cb1](https://github.com/otea-dev/otea/commit/1bc7cb155912f41d38080ec5660d6194b76a546b))
+
+
+### Bug fixes
+
+* **ui:** one width for the open item, and a symmetric top bar ([308bb3f](https://github.com/otea-dev/otea/commit/308bb3f9e9098d2e5b376012d6ff643a6490348c))
+
 ## [0.38.0](https://github.com/otea-dev/otea/compare/v0.37.0...v0.38.0) (2026-12-29)
 
 
