@@ -25,7 +25,7 @@
       "The outlines on changed pictures say what their colours mean.",
       "«Rearrange» shows only when there is something to rearrange.",
       "Every icon is in sight in the picker.",
-      "On a wide window the open item stands in the middle."
+      "On an item, text, code and pictures share one width."
     ]
   },
   "es": {
@@ -52,7 +52,7 @@
       "Los contornos de las imágenes que cambiaron dicen qué significan sus colores.",
       "«Reacomodar» aparece solo cuando hay algo que reacomodar.",
       "Todos los íconos se ven en el selector.",
-      "En una ventana ancha el ítem abierto queda en el medio."
+      "En la tarea, textos, código e imágenes comparten un mismo ancho."
     ]
   }
 }
