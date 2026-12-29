@@ -176,12 +176,9 @@
   transform-origin: 0 100%;
 }
 .sec .gloss {
-  font: 400 italic 14px / 1 var(--serif);
+  font: 400 italic 14px / 1.3 var(--serif);
   color: var(--ink-3);
   margin-left: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   min-width: 0;
 }
 .sec .rl {
@@ -531,7 +528,9 @@
   color: var(--ink);
   font-weight: 500;
   padding-top: 3px;
-  width: 196px;
+  /* One width for every row of a list, from the list's own: who asks and what it acts with stand on
+     one line as soon as the list has the room. */
+  width: clamp(184px, 30cqw, 340px);
 }
 .row .a small {
   display: block;
@@ -559,6 +558,12 @@
   overflow-wrap: anywhere;
   min-width: 0;
   width: 108px;
+}
+/* In a list that is not wide, «2 min» needs no 108 px: the title takes them. */
+@container list (min-width: 600px) and (max-width: 999px) {
+  .row:not(.trow) .age {
+    width: 72px;
+  }
 }
 /* Beside an item the age keeps its whole words ("quedan 1 h 42"); the title gives way instead. */
 .view.narrow .row .age {
@@ -665,7 +670,7 @@
   }
   /* The title keeps room for its words: the call to act and the age give way first. */
   .row .a {
-    width: 148px;
+    width: clamp(148px, 30cqw, 196px);
   }
   .row .age {
     width: auto;
@@ -805,15 +810,25 @@
     max-width: 8em;
   }
   /* The board and the step are a part like the others, with its dot: where the line wraps, the dot
-     is what the clipped strip takes, never the first letters. */
-  .view.narrow .lanes .row .m:not(.pw-sub) > .bd {
+     is what the clipped strip takes, never the first letters. In every list of items. */
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd:not(:empty),
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd {
     position: relative;
+    display: inline-flex;
+    gap: 0.3em;
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
     padding-left: 14px;
   }
-  .view.narrow .lanes .row .m:not(.pw-sub) > .bd::before {
+  .view.narrow .lanes .row .m:not(.pw-sub) > .bd:not(:empty)::before,
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd::before {
     content: "·";
     position: absolute;
     left: 0;
@@ -823,27 +838,48 @@
     color: var(--rule-2);
   }
   /* Whole words: the step goes to a line of its own before anything is cut. */
-  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd {
+  :is(
+      .view.narrow .lanes,
+      .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    )
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd {
     display: flex;
     flex-wrap: wrap;
     row-gap: 1px;
   }
-  .view.narrow .lanes .row .m:not(.pw-sub, :has(> .ask-kind)) > .bd > :is(.bdc, .bds) {
+  :is(
+      .view.narrow .lanes,
+      .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"])
+    )
+    .row
+    .m:not(.pw-sub, :has(> .ask-kind))
+    > .bd
+    > :is(.bdc, .bds) {
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
+    margin-left: 0;
     overflow: visible;
     white-space: normal;
     overflow-wrap: break-word;
   }
-  /* «open an agent in…» wraps, two lines at most. */
-  .view.narrow .row .m > .mpt[data-unheard],
-  .view.narrow .row .m > .mpt[data-aside] {
+  /* What a part says in a sentence (the question asked, why nobody has it, what the agent said of a
+     long step) takes a line of its own if it must, and two lines before an «…». */
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m:not(.pw-sub)
+    > .mpt:is([data-asks], [data-unheard], [data-notice], [data-aside]):not([data-lines]) {
     flex: 0 1 auto;
     min-width: 0;
+    max-width: 100%;
   }
-  .view.narrow .row .m > .mpt[data-unheard] > :last-child,
-  .view.narrow .row .m > .mpt[data-aside] > :last-child {
+  .lanes:is([data-list="toca"], [data-list="atasco"], [data-list="projects"], [data-list="board"])
+    .row
+    .m:not(.pw-sub)
+    > .mpt:is([data-asks], [data-unheard], [data-notice], [data-aside]):not([data-lines])
+    > :last-child {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { canPutAway } from '../../../../src/core/conversation.ts';
 import { activeLease } from '../../active-lease.ts';
 import { clockOf } from '../../activity.ts';
@@ -555,18 +555,13 @@ export function TocaRow({
             {it.title}
           </span>
         </div>
-        {/* How wide the id is, in characters: what is left beside it is all «where it is» may take
-            (projects.css). */}
-        <div className="m" data-leaf="" style={{ '--idch': it.id.length } as CSSProperties}>
+        <div className="m" data-leaf="">
           <span className="id" data-s={`${sid}:id`}>
             {it.id}
           </span>
           {tag}
           <span className="bd">
-            {/* A long name may be cut, down to a few letters; a short one never. */}
-            <span className="bdc" data-long={it.collection.length > 8 ? '' : undefined}>
-              {it.collection}
-            </span>
+            <span className="bdc">{it.collection}</span>
             <span className="bds">› {stateWord(type, it.state)}</span>
           </span>
           {/* What is asked, in the row: two questions on items of one name were told apart only by
@@ -664,14 +659,14 @@ export function TocaRow({
         {delivered && (delivered.note || files) ? (
           <div className="p-said" data-leaf="">
             <AgentMark name={delivered.agent} />
-            <span>
+            {/* The note keeps to two lines; what was delivered stands under it, never clamped away. */}
+            <span className="p-said-tx">
               {delivered.note ? (
                 <q>
                   <Ticked text={delivered.note} />
                 </q>
               ) : null}
-              {delivered.note && files ? ' · ' : null}
-              {files}
+              {files ? <span>{files}</span> : null}
             </span>
           </div>
         ) : null}

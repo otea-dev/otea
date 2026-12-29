@@ -31,16 +31,6 @@
   background: var(--rule);
   transform: translateY(-3px);
 }
-/* the call to act names who does it and the profile it acts with: room for both on one line */
-.panel .row .a {
-  width: 288px;
-}
-/* a narrow window: the title keeps room for its words, the call to act wraps instead */
-@container list (max-width: 599px) {
-  .panel .row .a {
-    width: 148px;
-  }
-}
 .row .a small .pw {
   white-space: nowrap;
 }
@@ -231,6 +221,10 @@
   flex: 1 1 240px;
   gap: 2px;
   min-width: 0;
+}
+/* this card's title is a whole sentence: the buttons go under it before it wraps beside them */
+aside.phonenote.paperwork-card .pn-words {
+  flex-basis: 540px;
 }
 .pn-words b {
   font: 500 14px / 1.35 var(--sans);
