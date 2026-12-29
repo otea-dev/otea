@@ -10,6 +10,7 @@ import {
   diagramOf,
   FORMAT,
   finite,
+  framesLeft,
   idMaker,
   type Link,
   VERSION,
@@ -287,10 +288,13 @@ export function applyText(doc: Diagram, prev: string, next: string, dress: Dress
       ...(had?.said ? { said: had.said } : {}),
     };
   });
+  const { frames: had, ...rest } = doc;
+  const frames = framesLeft(had, doc.edges, edges);
   return {
     ok: true,
     diagram: {
-      ...doc,
+      ...rest,
+      ...(frames ? { frames } : {}),
       title: b.title && b.title !== a.title ? b.title : doc.title,
       nodes,
       edges,
@@ -350,11 +354,13 @@ function sameNames(read: Diagram, doc: Diagram): Diagram {
   // What Mermaid has no words for stays with its box and its zone.
   const boxes = new Map(doc.nodes.map((n) => [n.id, n]));
   const nodes = read.nodes.map((n) => {
-    const { description, files, said } = boxes.get(n.id) ?? {};
+    const { description, files, said, when, row } = boxes.get(n.id) ?? {};
     return {
       ...n,
       ...(description ? { description } : {}),
       ...(files ? { files } : {}),
+      ...(when ? { when } : {}),
+      ...(row ? { row } : {}),
       ...(said ? { said } : {}),
     };
   });
@@ -385,7 +391,14 @@ export function applyFull(doc: Diagram, prev: string, next: string, dress: Dress
   if (!notes || notes === notesOf(prev)) return applyText(doc, headOf(prev), head, dress);
   const read = openMermaid(next);
   if (!read.ok) return read;
-  const diagram = sameNames(read.diagram, doc);
+  // The text has no words for the form or its frames: they stay with the drawing.
+  const named = sameNames(read.diagram, doc);
+  const frames = framesLeft(doc.frames, doc.edges, named.edges);
+  const diagram = {
+    ...named,
+    ...(doc.view ? { view: doc.view } : {}),
+    ...(frames ? { frames } : {}),
+  };
   if (!sameHead) return { ok: true, diagram };
   // Only a line of positions was touched: what it does not mention stays where it was.
   const kept = diagram.nodes.flatMap((n) => {

@@ -2,6 +2,9 @@
 // same arrangement (layout.ts), the same arrows (route.ts) and the same places for their words.
 
 import type { Hue } from '../../../../../src/core/diagram-look.ts';
+import { boxHeight, boxWidth, sheetPath } from '../../../../../ui/src/diagram-live/box-size.ts';
+import { formBoxes, formScene } from '../../../../../ui/src/diagram-live/forms/form.ts';
+import type { Scene } from '../../../../../ui/src/diagram-live/forms/scene.ts';
 import {
   arrange,
   nameGround,
@@ -16,7 +19,7 @@ import {
   dressBox,
   outlineOf,
 } from '../../../../../ui/src/diagram-live/looks.ts';
-import { type Drawn, hung } from '../../../../../ui/src/diagram-live/model.ts';
+import { type Drawn, type DrawnNode, hung } from '../../../../../ui/src/diagram-live/model.ts';
 import {
   groundOf,
   type Route,
@@ -30,13 +33,17 @@ import type { Dress } from '../format/mermaid-write.ts';
 export const BOX = { w: 216, h: 64 };
 
 export function drawnOf(doc: Diagram): Drawn {
-  return hung({
+  const view: Drawn = {
     nodes: doc.nodes.map((n) => ({
       id: n.id,
       label: n.label,
       ...(n.kind ? { kind: n.kind } : {}),
       ...(n.zone ? { zone: n.zone } : {}),
       ...(n.status ? { status: n.status } : {}),
+      // A form writes names whole, so its boxes are as tall as the icon leaves the name room.
+      ...(doc.view && n.icon && n.icon !== 'none' ? { icon: n.icon } : {}),
+      ...(n.when ? { when: n.when } : {}),
+      ...(n.row ? { row: n.row } : {}),
       mine: [],
     })),
     edges: doc.edges.map((e) => ({
@@ -45,10 +52,13 @@ export function drawnOf(doc: Diagram): Drawn {
       to: e.to,
       ...(e.label ? { label: e.label } : {}),
       ...(e.style ? { style: e.style } : {}),
+      ...(e.headless ? { arrow: 'none' as const } : {}),
       mine: [],
     })),
     zones: doc.zones,
-  });
+  };
+  if (!doc.view) return hung(view);
+  return { ...view, form: doc.view, ...(doc.frames ? { frames: doc.frames } : {}) };
 }
 
 const mineBox = (n: Box) => ({
@@ -96,9 +106,11 @@ export const dress: Dress = (box, doc) => {
   return { shape: d.shape ?? own, hue: d.hue };
 };
 
-// The boxes with no place get one, around those that have theirs.
+// The boxes with no place get one, around those that have theirs. A sequence, a timeline and a
+// comparison have none of their own: the order of the file places them, and what the file keeps for
+// a flow is left as it is.
 export function placed(doc: Diagram, aspect = 1.8): Diagram {
-  if (doc.nodes.every((n) => doc.positions[n.id])) return doc;
+  if (doc.view || doc.nodes.every((n) => doc.positions[n.id])) return doc;
   const view = drawnOf(doc);
   const all = arrange(view, doc.positions, aspect);
   const positions: Positions = {};
@@ -119,26 +131,54 @@ export type Picture = {
   routes: Map<string, Route>;
   labels: Map<string, { x: number; y: number }>;
   zones: Map<string, Rect>;
+  // Of a sequence, a timeline or a comparison: what the form draws besides boxes and arrows, as
+  // the app works it out. `zones` are then its grounds, by their keys.
+  scene: Scene | undefined;
 };
 
-// The geometry, as the canvas works it out from the same places.
-export function pictureOf(doc: Diagram): Picture {
-  const drawn = drawnOf(doc);
+// The outline of a box as tall as it is: a form's box grows with its name, and a sheet holds it.
+export function outlineAt(
+  picture: Picture,
+  node: DrawnNode,
+): { outline: string; face?: string | undefined; detail?: string | undefined } {
+  const shape = picture.dressed.get(node.id)?.shape;
+  const height = picture.boxes.get(node.id)?.h ?? BOX.h;
+  if (height > BOX.h) return { outline: sheetPath(height, shape === 'rect' ? 0 : 12) };
+  return outlineOf(node.kind, shape);
+}
+
+// The geometry, as the canvas works it out from the same places. `narrow`: of a phone, where a
+// form stands its own way.
+export function pictureOf(doc: Diagram, narrow = false): Picture {
+  const drawn = formBoxes(drawnOf(doc), narrow);
+  const scene = formScene(drawn, narrow);
+  const positions: Positions = scene?.positions ?? doc.positions;
   const dressed = dressedOf(doc);
   const boxes = new Map<string, Shaped>();
   for (const n of drawn.nodes) {
-    const p = doc.positions[n.id];
+    const p = positions[n.id];
     if (!p) continue;
     const outline = outlineOf(n.kind, dressed.get(n.id)?.shape);
-    boxes.set(n.id, { ...p, ...BOX, edge: outline.edge, bleed: outline.bleed });
+    boxes.set(n.id, {
+      ...p,
+      w: boxWidth(n),
+      h: scene ? boxHeight(n) : BOX.h,
+      edge: outline.edge,
+      bleed: outline.bleed,
+    });
   }
-  const zones = zoneRects(drawn.nodes, drawn.zones, doc.positions);
-  const names = drawn.zones.flatMap((z) => {
-    const r = zones.get(z.id);
-    return r ? [nameGround(r, z.label)] : [];
-  });
-  const hands = new Map(Object.entries(doc.paths));
-  const routes = routeAll(boxes, drawn.edges, undefined, names, undefined, hands, true);
+  const zones = scene
+    ? new Map(scene.grounds.map((g) => [g.key, g.rect]))
+    : zoneRects(drawn.nodes, drawn.zones, positions);
+  const names = scene
+    ? []
+    : drawn.zones.flatMap((z) => {
+        const r = zones.get(z.id);
+        return r ? [nameGround(r, z.label)] : [];
+      });
+  const hands = new Map(scene ? [] : Object.entries(doc.paths));
+  const routes =
+    scene?.routes ?? routeAll(boxes, drawn.edges, undefined, names, undefined, hands, true);
   const words = new Map(drawn.edges.flatMap((e) => (e.label ? [[e.id, e.label]] : [])));
   const written: Rect[] = [...boxes.values()].map(groundOf);
   written.push(...names);
@@ -150,7 +190,11 @@ export function pictureOf(doc: Diagram): Picture {
     zoneHues: zoneHuesOf(doc),
     boxes,
     routes,
-    labels: spreadLabels(routes, words, written),
+    // A sequence's words stand where its routes put them.
+    labels: scene?.routes
+      ? new Map([...scene.routes].map(([id, r]) => [id, r.label]))
+      : spreadLabels(routes, words, written),
     zones,
+    scene,
   };
 }

@@ -36,6 +36,7 @@ import {
   dressArrow,
   dressBox,
   fittingLooks,
+  hueIn,
   type Looks,
   lookOn,
   NO_LOOKS,
@@ -144,7 +145,7 @@ function Held({
 }
 
 // How the boxes may stand: as they are first, then narrower from top to bottom.
-type Try = { narrow: boolean; shape: number; kept: boolean };
+type Try = { narrow: boolean; shape: number; kept: boolean; tight?: boolean };
 
 export default function Still({
   item,
@@ -212,6 +213,7 @@ export default function Still({
   const edge = room !== undefined && room < NARROW_ROOM ? EDGE_NARROW : EDGE;
   const liking = useLiking();
   const changes = useMemo(() => (before ? compareDiagrams(before, doc) : []), [before, doc]);
+  const comparing = before !== undefined;
   const asSent = usePictures(item, file, doc);
   const pictures = from ?? asSent;
   const base = useMemo(
@@ -236,7 +238,12 @@ export default function Still({
     const placed = Object.keys(kept?.layout.positions ?? {}).length > 0;
     const tries: Try[] = [{ narrow: phone, shape: arrangementShape(phone, placed), kept: true }];
     if (base.form) {
-      if (!phone) tries.push({ narrow: true, shape: 0, kept: false });
+      if (!phone) {
+        // Three options stay side by side where they read without the rows' names beside them.
+        if (base.form === 'compare')
+          tries.push({ narrow: false, shape: 0, kept: false, tight: true });
+        tries.push({ narrow: true, shape: 0, kept: false });
+      }
     } else if (phone || !placed) {
       // What the person placed on the desk stands there; a phone too tight for it gets a column.
       tries.push({ narrow: true, shape: arrangementShape(true, false), kept: false });
@@ -255,7 +262,11 @@ export default function Still({
       | undefined;
     for (const how of tries) {
       const made = formBoxes(base, how.narrow);
-      const scene = formScene(quietZones(made, kept?.looks.style), how.narrow);
+      const scene = formScene(
+        quietZones(made, kept?.looks.style, comparing),
+        how.narrow,
+        how.tight,
+      );
       const arranged = Object.keys(kept?.layout.positions ?? {}).length > 0;
       // Where nobody arranged it, a box is as tall as all it says: a still picture cuts no words.
       const view =
@@ -319,7 +330,7 @@ export default function Still({
       if (room === undefined || !whole || whole.w * least + edge * 2 <= room + 1) break;
     }
     return out as NonNullable<typeof out>;
-  }, [kept, base, phone, room, edge, changes, wires]);
+  }, [kept, base, phone, room, edge, changes, comparing, wires]);
   const { view, scene, positions, least, whole } = laid;
   const style = kept?.looks.style;
   const hands = useMemo(
@@ -329,19 +340,27 @@ export default function Still({
   const dressed = useMemo(() => {
     const looks = kept?.looks ?? NO_LOOKS;
     return new Map(
-      view.nodes.map((n) => [n.id, dressBox(n, lookOn(looks.boxes, n.id), style, liking)]),
+      view.nodes.map((n) => [
+        n.id,
+        dressBox(n, lookOn(looks.boxes, n.id), style, liking, comparing),
+      ]),
     );
-  }, [view, kept, style, liking]);
+  }, [view, kept, style, liking, comparing]);
   const arrows = useMemo(() => {
     const worn = fittingLooks((kept?.looks ?? NO_LOOKS).arrows, wires);
-    return new Map(view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style)]));
-  }, [view, kept, wires, style]);
+    return new Map(
+      view.edges.map((e) => [e.id, dressArrow(e, lookOn(worn, e.id), style, comparing)]),
+    );
+  }, [view, kept, wires, style, comparing]);
   const zoneHues = useMemo(
     () =>
       new Map<string, Hue>(
-        view.zones.flatMap((z) => (z.color && style?.colour !== false ? [[z.id, z.color]] : [])),
+        view.zones.flatMap((z) => {
+          const hue = style?.colour === false ? undefined : hueIn(z.color, comparing);
+          return hue ? [[z.id, hue]] : [];
+        }),
       ),
-    [view, style],
+    [view, style, comparing],
   );
   const stage = `${item ?? 'said'}/${file}`;
   const selection = useMemo(() => (found ? new Set([`n:${found}`]) : NONE), [found]);

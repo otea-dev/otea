@@ -71,6 +71,28 @@ body:has(.ask-btn) .sheet:has(.d-decide .iv2-bar) {
   padding: var(--bar-pad-y) 40px calc(var(--bar-pad-y) + 2px);
 }
 
+/* a wide window: the decision and the line of what was seen share the column's edges (item-v2.css) */
+@media (min-width: 1300px) {
+  .sheet-in > .d-grid.iv2 ~ .d-decide .iv2-bar-in {
+    max-width: none;
+    padding-inline: var(--edge);
+  }
+  .sheet-in > .d-grid.iv2 ~ .d-decide :is(.iv2-b-segs, .iv2-b-bar) {
+    inset-inline: var(--edge);
+  }
+}
+
+/* which round the decision is of */
+.iv2-b-acting {
+  margin: 0;
+  font: 400 13px / 1.4 var(--sans);
+  color: var(--ink-2);
+  text-align: center;
+}
+.iv2-bar-away {
+  margin-inline: auto;
+}
+
 /* the pair: equal buttons, an even gap, sharing the width */
 .iv2-bar-btns {
   display: grid;

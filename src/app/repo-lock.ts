@@ -15,6 +15,9 @@
 // moved is checked to be the very lock that was judged dead (its token); if it was another's live lock
 // it is put back and this process is told it is busy. It never throws: what cannot be done is `failed`.
 //
+// A lock whose content cannot be read is judged by its beat alone: its holder renews it even then
+// (`touch`), so one nobody touched for `staleMs` is dead; a newer one is refused, naming the file.
+//
 // Waiting for a busy lock has an end: `waitMs`, and then the answer is `busy` with who holds it and
 // since when, for the person to read.
 import { randomBytes } from 'node:crypto';
@@ -28,6 +31,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  type Stats,
   statSync,
   unlinkSync,
   utimesSync,
@@ -64,9 +68,36 @@ export type Taken =
 
 type Held = { pid: number; start: number | null; at: number; token: string };
 
-function readHolder(file: string): Held | undefined {
+// The system would not say what the lock is (another process has it open, too many files): it is
+// not known to be dead, so nobody takes it. «It does not exist» is the one failure that says so.
+class Unknown extends Error {}
+
+const unlessGone = (error: unknown): void => {
+  const code = (error as NodeJS.ErrnoException).code;
+  // A folder under the name is no lock, and the system did say what it is.
+  if (code !== 'ENOENT' && code !== 'EISDIR') throw new Unknown((error as Error).message);
+};
+
+// The lock's own entry, which may answer when its content does not; none when even that does not.
+function entryOf(file: string): Stats | undefined {
   try {
-    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    return lstatSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+// Who the lock names; none when there is no lock or what is there says nothing.
+function readHolder(file: string): Held | undefined {
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    unlessGone(error);
+    return undefined;
+  }
+  try {
+    const raw: unknown = JSON.parse(text);
     if (raw === null || typeof raw !== 'object') return undefined;
     const { pid, start, at, token } = raw as Record<string, unknown>;
     if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return undefined;
@@ -84,7 +115,8 @@ async function live(file: string, held: Held | undefined, env: LockEnv): Promise
   let touched = held.at;
   try {
     touched = Math.max(touched, statSync(file).mtimeMs);
-  } catch {
+  } catch (error) {
+    unlessGone(error);
     return false;
   }
   if (env.now() - touched > (env.staleMs ?? LOCK_STALE_MS)) return false;
@@ -126,7 +158,16 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
     rmSync(temp, { force: true });
     return { kind: 'failed', why: `the lock could not be written: ${(error as Error).message}` };
   }
-  const mine = () => readHolder(lock)?.token === token;
+  // The file that was linked into place, to know it by when it cannot be read.
+  let linked: number | undefined;
+  // Not known is not «ours»: a push waits for a look that says so.
+  const mine = () => {
+    try {
+      return readHolder(lock)?.token === token;
+    } catch {
+      return false;
+    }
+  };
   const release = (): void => {
     try {
       // Only its own: another's lock, taken meanwhile, stays.
@@ -135,9 +176,17 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
       // Nothing to do: it ends by its beat.
     }
   };
+  // Its beat goes on while it cannot be read: a holder that lives is never taken for a dead one.
+  const beats = () => {
+    try {
+      return readHolder(lock)?.token === token;
+    } catch {
+      return !!linked && entryOf(lock)?.ino === linked;
+    }
+  };
   const touch = (): void => {
     try {
-      if (mine()) {
+      if (beats()) {
         const at = new Date();
         utimesSync(lock, at, at);
       }
@@ -152,6 +201,7 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
       let busy: Taken = { kind: 'failed', why: 'the lock could not be taken' };
       try {
         linkSync(temp, lock);
+        linked = entryOf(lock)?.ino;
         return { kind: 'held', release, touch, held: mine };
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code ?? '';
@@ -168,8 +218,27 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             why: `the lock could not be linked: ${(error as Error).message}`,
           };
       }
-      const judged = readHolder(lock);
-      if (await live(lock, judged, env)) {
+      let judged: Held | undefined;
+      let stands: boolean | string;
+      // A lock that cannot be read and that nobody has touched for long.
+      let abandoned: Stats | undefined;
+      try {
+        judged = readHolder(lock);
+        stands = await live(lock, judged, env);
+      } catch (error) {
+        if (!(error instanceof Unknown)) throw error;
+        const seen = entryOf(lock);
+        const touched = Math.max(judged?.at ?? 0, seen?.mtimeMs ?? 0);
+        if (seen && env.now() - touched > (env.staleMs ?? LOCK_STALE_MS)) {
+          abandoned = seen;
+          stands = false;
+        } else {
+          stands = `${lock} (${error.message}). If no landing or check of this repository is running, delete that file and run the command again`;
+        }
+      }
+      if (typeof stands === 'string') {
+        busy = { kind: 'failed', why: `the lock could not be looked at: ${stands}` };
+      } else if (stands) {
         busy = { kind: 'busy', pid: judged?.pid ?? 0, since: judged?.at ?? 0 };
       } else {
         // Dead, planted or unreadable. Moved away, not deleted: of two processes that judged it dead
@@ -194,11 +263,20 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             };
         }
         if (moved) {
-          const taken = readHolder(away);
-          const same =
-            judged?.token === taken?.token &&
-            judged?.pid === taken?.pid &&
-            judged?.at === taken?.at;
+          let taken: Held | undefined;
+          let looked = true;
+          try {
+            taken = readHolder(away);
+          } catch {
+            looked = false;
+          }
+          const gone = abandoned && entryOf(away);
+          const same = abandoned
+            ? gone?.ino === abandoned.ino && gone?.mtimeMs === abandoned.mtimeMs
+            : looked &&
+              judged?.token === taken?.token &&
+              judged?.pid === taken?.pid &&
+              judged?.at === taken?.at;
           if (!same) {
             // What was moved is not the lock that was judged: a live lock another process had just
             // made. Put it back; this process is told it is busy.
@@ -209,7 +287,11 @@ export async function takeRepoLock(dir: string, env: LockEnv): Promise<Taken> {
             }
             busy = { kind: 'busy', pid: taken?.pid ?? 0, since: taken?.at ?? 0 };
           }
-          rmSync(away, { force: true });
+          try {
+            rmSync(away, { force: true });
+          } catch {
+            // Left beside the lock under its own name: it is no lock.
+          }
           if (same && ++retaken > SPINS)
             return { kind: 'failed', why: 'a dead lock was taken over again and again' };
           if (same) continue;

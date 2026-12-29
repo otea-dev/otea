@@ -2,14 +2,13 @@
 // boxes, the glow and the traveller over them, and what is not on the route gone quiet.
 
 import { useSyncExternalStore } from 'react';
-import { outlineOf } from '../../../../../ui/src/diagram-live/looks.ts';
 import type { Op } from '../export/ops.ts';
 import { type Theme, withPaint } from '../export/palette.ts';
 import { edgeOps, litOf, travelOps, zoneOps } from '../export/scene.ts';
 import type { OnRoute } from '../play/on-route.ts';
 import { type Frame, frameAt } from '../play/timeline.ts';
 import type { Player } from './player.ts';
-import type { Picture } from './view.ts';
+import { outlineAt, type Picture } from './view.ts';
 
 export function Ops({ ops }: { ops: readonly Op[] }) {
   return ops.map((op, i) => {
@@ -88,7 +87,7 @@ export function Playback({
       const box = picture.boxes.get(node.id);
       const lit = litOf(moment, node.id);
       if (!box || (!lit.glow && !lit.ring)) continue;
-      const { outline } = outlineOf(node.kind, picture.dressed.get(node.id)?.shape);
+      const { outline } = outlineAt(picture, node);
       const at = (stroke: string, width: number, opacity: number): Op => ({
         k: 'group',
         x: box.x,

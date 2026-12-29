@@ -1,7 +1,6 @@
 // How a `.diagram.json` is read: each value checked, a refusal that names the place.
 
-import { DIAGRAM_LIMITS } from './diagram-limits.ts';
-import { DIAGRAM_ID } from './note-place.ts';
+import { DIAGRAM_ID, DIAGRAM_LIMITS } from './diagram-limits.ts';
 import { oneLine } from './quote.ts';
 
 export class Unreadable extends Error {}

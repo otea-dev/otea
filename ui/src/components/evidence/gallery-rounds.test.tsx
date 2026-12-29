@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../../test-dom.tsx';
 import { setLanguage } from '../../i18n/i18n.ts';
 import type { Evidence } from '../../types.ts';
-import { ImageGallery } from './ImageViews.tsx';
+import { ImageGallery, ImageSingle } from './ImageViews.tsx';
 import { ItemReview } from './item-evidence.ts';
 
 // The desk gallery only named the round of each picture (#481): comparing two rounds' pictures took
@@ -153,5 +153,27 @@ describe('the desk gallery when a round attached the same file again', () => {
       ]),
     );
     expect(unknown.textContent).not.toContain('no cambió');
+  });
+});
+
+describe('a picture that stands alone', () => {
+  const single = (shown: Evidence) => {
+    const into = document.createElement('div');
+    document.body.append(into);
+    root = createRoot(into);
+    act(() =>
+      root?.render(
+        <ItemReview.Provider value={{ roundOf }}>
+          <ImageSingle evidence={shown} />
+        </ItemReview.Provider>,
+      ),
+    );
+    return into.textContent ?? '';
+  };
+
+  it('says its round when it is an earlier one, and nothing on the newest', () => {
+    expect(single(cover1)).toContain('round 1');
+    act(() => root?.unmount());
+    expect(single(cover2)).not.toContain('round 2');
   });
 });

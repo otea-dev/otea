@@ -37,7 +37,7 @@ Usa solo estos nombres. `kind` ya le da a la caja su forma, color e icono: pon `
 
 - `kind`: client, person, phone, service, worker, schedule, store, queue, files, external, ai, security
 - `shape`: rect, rounded, pill, diamond, ellipse, hexagon, drum, queue, document, note
-- `color`: amber, copper, rose, plum, violet, teal, olive, slate (ni verde, ni rojo, ni azul: en un diagrama significan agregado, quitado y de la persona)
+- `color`: amber, copper, rose, plum, violet, teal, olive, slate, green, red (verde y rojo solo en un dibujo que no compara nada: junto a una versión anterior significan agregado y quitado; azul no: es el de la persona)
 - `line`: solid, dashed, dotted
 - `icon`: box, window, person, users, phone, service, sync, calendar, clock, database, queue, server, cloud, folder, file, external, link, globe, wifi, chip, terminal, code, gear, lock, key, shield, mail, chat, bell, card, coin, cart, package, truck, home, pin, camera, search, chart, upload, bolt, flag, star, check, warning
 

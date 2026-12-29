@@ -56,18 +56,21 @@ describe('a page beside a sheet (Configuración, Rendimiento, Studio)', () => {
     expect(readListw('')).toBe(520);
   });
 
-  it('keeps the lists as they were', () => {
-    expect(splitOf(2000, 'list', null)).toEqual({ listw: 680, overlay: false });
+  it('gives a very wide window’s list its 640 px, and a table and a page what they had', () => {
+    expect(splitOf(2300, 'list', null)).toEqual({ listw: 640, overlay: false });
     expect(splitOf(2600, 'table', null)).toEqual({ listw: 1320, overlay: false });
     expect(splitOf(2284, 'page', null)).toEqual({ listw: 1235, overlay: false });
   });
 });
 
 describe('the list’s width beside the detail', () => {
-  it('gives a list a third of the room, between 520 and 783 px', () => {
-    expect(listWidth(1196, 'list')).toBe(520);
-    expect(listWidth(2000, 'list')).toBe(680);
-    expect(listWidth(3000, 'list')).toBe(783);
+  it('keeps a list at 520 px until the item’s page has all it uses, then grows it up to 640', () => {
+    // Windows from a laptop to full HD: the list is as it was, the panel takes the rest.
+    for (const room of [1039, 1240, 1639]) expect(listWidth(room, 'list')).toBe(520);
+    // Past that, the list takes what the page's column (1243 px with its padding) leaves.
+    expect(listWidth(1790, 'list')).toBe(538);
+    expect(listWidth(2300, 'list')).toBe(640);
+    expect(listWidth(3500, 'cards')).toBe(640);
   });
 
   it('keeps 440 px for the sheet, and never goes under 340', () => {

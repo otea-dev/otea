@@ -8,7 +8,7 @@ import { frameAt, type Plan, type Timing, timingOf } from '../play/timeline.ts';
 import { say } from '../seams/lang.ts';
 import { type Face, facesFor, rangesOf, type Written } from './faces.ts';
 import { gifWriter, paletteOf } from './gif.ts';
-import { FAMILY, fontsReady, type Inside, measureBoxes } from './measure.tsx';
+import { FAMILY, fontsReady, measureBoxes, measureForm } from './measure.tsx';
 import { mp4, type Sample } from './mp4.ts';
 import { type Op, paintOps, svgOps } from './ops.ts';
 import { type Theme, withPaint } from './palette.ts';
@@ -16,10 +16,10 @@ import { boundsOf, type Scene, sceneOf } from './scene.ts';
 
 export type Look = { theme: Theme; background: boolean };
 
-async function measured(picture: Picture): Promise<Map<string, Inside>> {
+async function measured(picture: Picture) {
   // a canvas draws with what is loaded and waits for nothing: the diagram's own characters are asked for
   await fontsReady(JSON.stringify(picture.doc));
-  return measureBoxes(picture);
+  return { inside: measureBoxes(picture), form: measureForm(picture) };
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene, scale: number): void {
@@ -56,8 +56,10 @@ export const fitScale = (w: number, h: number, scale: number): number =>
   Math.min(scale, MOST_SIDE / Math.max(w, h), Math.sqrt(MOST_AREA / (w * h)));
 
 export async function pngOf(picture: Picture, look: Look, scale: number) {
-  const inside = await measured(picture);
-  const scene = withPaint(look.theme, (paint) => sceneOf(picture, inside, paint, look));
+  const { inside, form } = await measured(picture);
+  const scene = withPaint(look.theme, (paint) =>
+    sceneOf(picture, inside, paint, { ...look, form }),
+  );
   const by = fitScale(scene.w, scene.h, scale);
   const canvas = canvasOf(Math.round(scene.w * by), Math.round(scene.h * by));
   drawScene(contextOf(canvas), scene, by);
@@ -123,8 +125,10 @@ async function fontsOf(ops: readonly Op[]): Promise<string> {
 }
 
 export async function svgOf(picture: Picture, look: Look) {
-  const inside = await measured(picture);
-  const scene = withPaint(look.theme, (paint) => sceneOf(picture, inside, paint, look));
+  const { inside, form } = await measured(picture);
+  const scene = withPaint(look.theme, (paint) =>
+    sceneOf(picture, inside, paint, { ...look, form }),
+  );
   const body = svgOps(scene.ops);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.w}" height="${scene.h}" viewBox="${scene.x} ${scene.y} ${scene.w} ${scene.h}">` +
@@ -164,7 +168,7 @@ export async function movieOf(
   { theme, speed, wide }: MovieOptions,
   fps: number,
 ): Promise<Ready> {
-  const inside = await measured(picture);
+  const { inside, form } = await measured(picture);
   const plan = planOf(on, speed, false);
   const timing = timingOf(plan);
   const bounds = boundsOf(
@@ -188,6 +192,7 @@ export async function movieOf(
       withPaint(theme, (paint) =>
         sceneOf(picture, inside, paint, {
           background: true,
+          form,
           moment: { on, frame: frameAt(plan, time, timing) },
         }),
       ),

@@ -1711,6 +1711,19 @@ li[data-flag="true"] .rv-nbody b {
 .rv[data-notes="off"] .rv-notes-btn {
   display: none;
 }
+/* With room for both, the notes stand beside the work instead of over it: the picture is read
+   while what is written about it is read. */
+@media (min-width: 1101px) {
+  .rv-main:has(> .rv-panel) {
+    grid-template-columns: 308px minmax(0, 1fr) 392px;
+  }
+  .rv-main > .rv-panel {
+    position: static;
+    width: auto;
+    min-height: 0;
+    box-shadow: none;
+  }
+}
 @media (max-width: 1100px) {
   .rv-name {
     display: none;

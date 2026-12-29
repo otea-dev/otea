@@ -236,10 +236,10 @@ const measure = () => {
       holder.scrollWidth > holder.clientWidth + 1 || holder.scrollHeight > holder.clientHeight + 3;
     if (lines > 3) say('title-over-three-lines', holder, `${lines} `);
     if (cut && lines < 2) say('title-cut-on-one-line', holder);
-    // What stands after the title: the holder's mark where the list is wide enough, else the age.
-    const next = [...holder.closest('.row').querySelectorAll('.sev, .who, .age')].find(
-      (el) => shown(el) && el.getBoundingClientRect().width > 0,
-    );
+    // What stands right after the title, by where it is drawn: the age, or who has it.
+    const next = [...holder.closest('.row').querySelectorAll('.sev, .who, .a, .age')]
+      .filter((el) => shown(el) && el.getBoundingClientRect().width > 0)
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
     if (next && (lines > 1 || cut)) {
       const room = next.getBoundingClientRect().left - holder.getBoundingClientRect().right;
       if (room > 24) say('title-narrow', holder, `${Math.round(room)}px free `);

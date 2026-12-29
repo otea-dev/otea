@@ -100,7 +100,13 @@ export const labelWidth = (label: string): number => label.length * 6.2;
 
 // A round you sent back, at the step it was sent back from.
 export type DipSpec = { at: number; label: string };
-export type Dip = { x: number; d: string; label?: string };
+export type Dip = {
+  x: number;
+  d: string;
+  label?: string;
+  // Where the label is written.
+  text?: { x: number; anchor: 'start' | 'middle' | 'end' };
+};
 
 // Where a step's n loops stand in the room the lane has beside it: the first 50 px off, the next 40
 // apart and 28 wide; with more than fit, they close up and narrow, so none leaves the lane.
@@ -149,33 +155,37 @@ export function dipsOf(g: RouteGeom, dips: readonly DipSpec[]): Dip[] {
     });
     late.push(lateness.get(dp.at) ?? 0);
   }
-  return nameApart(out, late);
+  return nameApart(out, late, g.W);
 }
 
 // Two names that would touch are not both drawn (on a phone, three steps are 126 px apart and a
 // name is 130 wide): the newest round keeps its words, an older one is shortened to its first part
 // («ronda 1»), and when even that would touch, it goes: its dip stays (D-5cb337).
-function nameApart(dips: Dip[], late: readonly number[]): Dip[] {
+function nameApart(dips: Dip[], late: readonly number[], W: number): Dip[] {
   const kept: Array<[number, number]> = [];
-  const free = (x: number, label: string) => {
-    const half = labelWidth(label) / 2;
-    return kept.every(([a, b]) => x - half >= b + 4 || x + half <= a - 4);
+  // Centred under its dip; where that would pass an edge of the route, it starts or ends there.
+  const stand = (x: number, label: string) => {
+    const wide = labelWidth(label);
+    // 2 px in at the left: the italic's first letter leans past its start.
+    if (x - wide / 2 < 2) return { text: { x: 2, anchor: 'start' as const }, a: 2, b: 2 + wide };
+    if (x + wide / 2 > W) return { text: { x: W, anchor: 'end' as const }, a: W - wide, b: W };
+    return { text: { x, anchor: 'middle' as const }, a: x - wide / 2, b: x + wide / 2 };
   };
   const byLateness = dips.map((_, i) => i).sort((p, q) => (late[q] ?? 0) - (late[p] ?? 0));
-  const named = new Map<number, string>();
+  const named = new Map<number, Pick<Dip, 'label' | 'text'>>();
   for (const i of byLateness) {
     const dip = dips[i];
     if (!dip?.label) continue;
     const short = dip.label.split(' · ')[0] ?? dip.label;
-    const label = [dip.label, short].find((l) => free(dip.x, l));
-    if (label === undefined) continue;
-    kept.push([dip.x - labelWidth(label) / 2, dip.x + labelWidth(label) / 2]);
-    named.set(i, label);
+    for (const label of [dip.label, short]) {
+      const { text, a, b } = stand(dip.x, label);
+      if (!kept.every(([from, to]) => a >= to + 4 || b <= from - 4)) continue;
+      kept.push([a, b]);
+      named.set(i, { label, text });
+      break;
+    }
   }
-  return dips.map(({ label: _label, ...dip }, i) => {
-    const label = named.get(i);
-    return label === undefined ? dip : { ...dip, label };
-  });
+  return dips.map(({ label: _label, ...dip }, i) => ({ ...dip, ...named.get(i) }));
 }
 
 // A step's review is a stop of its own with no name: with the item standing there, its step's name
