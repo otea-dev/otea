@@ -1,4 +1,4 @@
-<!-- otea-es source=e7afa200123f sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,e322f0,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
+<!-- otea-es source=2a627a05f2be sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,b6b72a,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -215,8 +215,8 @@ otea rules review                         # the assistant: your rules and the ru
 ```
 
 - `otea next` (y su herramienta MCP) lleva una sección corta, «How the person likes to work», con las reglas que tocan el ítem: primero las generales y luego las del proyecto. Cuando dos se contradicen, mandan los archivos de este proyecto, después su lista y después la general. Una regla nunca permite a un agente aprobar, integrar ni descartar nada. Sin reglas, no se imprime nada. Otea registra en el ítem lo que recibió cada agente. Eso dice qué se le dio, nunca que lo haya cumplido.
-- Solo tú agregas, cambias, quitas y mueves reglas en tu equipo con la sesión iniciada. Ningún comando de un agente escribe la lista de todos tus proyectos. Un teléfono emparejado lee las dos listas, responde la tarjeta del asistente para este proyecto y deshace lo hecho en la lista del proyecto.
-- Las lees y las cambias en la página **Reglas**, a la que se llega desde la configuración del proyecto: cada regla dice dónde se aplica, quién la escribió y de qué salió, y debajo la bitácora lista tus comentarios y qué pasó con cada uno. La página de un ítem dice qué reglas recibió su agente. Bajo el título, **Revisar mis reglas** pide la revisión de contradicciones y una línea dice cuándo se hizo la última, qué está esperando y qué tarjetas siguen abiertas.
+- Tú agregas, cambias, quitas y mueves reglas solo en tu equipo con la sesión iniciada; el único que escribe además es el asistente del proyecto, que agrega a la lista de este proyecto (abajo). Ningún comando de un agente escribe la lista de todos tus proyectos. Un teléfono emparejado lee las dos listas, responde la tarjeta del asistente para este proyecto y deshace lo hecho en la lista del proyecto.
+- Las lees y las cambias en la página **Reglas**, a la que se llega desde la configuración del proyecto (en un teléfono emparejado, desde el menú del proyecto): cada regla dice dónde se aplica, quién la escribió y de qué salió, y debajo la bitácora lista tus comentarios y qué pasó con cada uno. La página de un ítem dice qué reglas recibió su agente. Bajo el título, **Revisar mis reglas** pide la revisión de contradicciones y una línea dice cuándo se hizo la última, qué está esperando y qué tarjetas siguen abiertas.
 - El asistente del proyecto, desde su propia sesión, guarda en la lista del proyecto lo que dijiste con claridad, te lo cuenta en una línea que se puede deshacer y pregunta antes de guardar lo que solo deduce. Tiene que nombrar tus palabras (`--from`: un mensaje tuyo o un comentario), y las palabras de una regla que quitaste, o que rechazaste, no vuelven a usarse.
 - Tus comentarios al devolver, aprobar o descartar una tarea, y tus notas, se leen del historial del ítem. Cuando hay 10 nuevos (el número se puede cambiar), la espera del asistente se los entrega cuando no tiene nada más pendiente. Si no los cierra, se le entregan de nuevo a los 10 minutos, tres veces como máximo.
 - Cada lista admite 30 reglas de hasta 200 caracteres.
