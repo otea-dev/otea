@@ -506,9 +506,12 @@ export function DeliverySection({
   written = false,
   holder,
   tabs,
+  compared,
 }: {
   // The line of the rounds, when there is more than one.
   tabs?: ReactNode;
+  // Two rounds side by side: it takes the place of all that stands under that line.
+  compared?: ReactNode;
   // The agent that has the item: with only the person's own files, named as who has not delivered.
   holder?: string | undefined;
   // The delivery holds text as well (the step's fields): no files is then no «no evidence».
@@ -569,85 +572,93 @@ export function DeliverySection({
     <section className="iv2-delivery" aria-labelledby="iv2-delivery-h">
       <header className="iv2-sec-head">
         <h2 id="iv2-delivery-h">{t('iv2.delivery')}</h2>
-        {round !== null ? (
-          <span className="iv2-sub">{t('iv2.deliveryRound', { n: round })}</span>
-        ) : null}
-        <span className="iv2-sec-act">
-          {canWrite && canAttach && id ? <AttachFile id={id} /> : null}
-          {onRead && canWrite && total > 0 ? (
-            <Button
-              size="sm"
-              variant="quiet"
-              className="iv2-review ev-read-all"
-              aria-label={t('iv2.reviewAria')}
-              onClick={() => onRead()}
-            >
-              {t('iv2.review')}
-            </Button>
-          ) : null}
-        </span>
+        {compared ? null : (
+          <>
+            {round !== null ? (
+              <span className="iv2-sub">{t('iv2.deliveryRound', { n: round })}</span>
+            ) : null}
+            <span className="iv2-sec-act">
+              {canWrite && canAttach && id ? <AttachFile id={id} /> : null}
+              {onRead && canWrite && total > 0 ? (
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  className="iv2-review ev-read-all"
+                  aria-label={t('iv2.reviewAria')}
+                  onClick={() => onRead()}
+                >
+                  {t('iv2.review')}
+                </Button>
+              ) : null}
+            </span>
+          </>
+        )}
       </header>
       {tabs}
-      <YourFiles files={delivery.yours}>{yours}</YourFiles>
-      {lead ? <div className="iv2-lead">{lead}</div> : null}
-      {merge ? (
-        <div className="iv2-merge bstrip drift merge" role="status">
-          {merge}
-        </div>
-      ) : null}
-      {summary && !(onlyCard && nothingDrawn) ? (
-        <p className="iv2-summary mono">{summary}</p>
-      ) : null}
-      {inRound && fresh === 0 && others > 0 && !inCard ? (
-        <p className="iv2-empty">
-          {past === undefined ? t('evidence.noneRound') : t('iv2.round.noFiles', { n: past })}
-        </p>
-      ) : null}
-      {nothingDrawn && !written ? (
-        <p className="iv2-empty">
-          {inCard
-            ? t('sheet.evidence.inCard')
-            : delivery.yours.length === 0 || delivery.looseBefore.length > 0
-              ? t('sheet.noEvidence')
-              : holder
-                ? t('sheet.noFiles.agent', { agent: holder })
-                : t('sheet.noFiles.nobody')}
-        </p>
-      ) : null}
-      <div className="iv2-parts" data-key="evidence">
-        {unmet.map((part) => (
-          <NoneRound key={part.key} part={part} past={past} />
-        ))}
-        {delivery.parts.map((part) => (
-          <PartCard
-            key={part.key}
-            part={part}
-            marks={marks}
-            onRead={onRead}
-            canWrite={canWrite}
-            noted={noted}
-          />
-        ))}
-        {loose}
-      </div>
-      {unchanged.length > 0 ? (
-        <p className="iv2-unchanged">
-          {t('iv2.unchanged', {
-            count: unchanged.length,
-            names: unchanged.map((p) => p.title).join(', '),
-          })}
-        </p>
-      ) : null}
-      {extra}
-      {gaps ? <EvidenceGaps gaps={gaps} folded={folded} /> : null}
-      {earlier ? (
-        <details className="iv2-fold iv2-earlier ev-earlier">
-          <summary>
-            <span>{inRound ? earlierWords(others, past) : t('iv2.f.earlier')}</span>
-          </summary>
-          <div className="iv2-fold-body">{earlier}</div>
-        </details>
-      ) : null}
+      {compared ?? (
+        <>
+          <YourFiles files={delivery.yours}>{yours}</YourFiles>
+          {lead ? <div className="iv2-lead">{lead}</div> : null}
+          {merge ? (
+            <div className="iv2-merge bstrip drift merge" role="status">
+              {merge}
+            </div>
+          ) : null}
+          {summary && !(onlyCard && nothingDrawn) ? (
+            <p className="iv2-summary mono">{summary}</p>
+          ) : null}
+          {inRound && fresh === 0 && others > 0 && !inCard ? (
+            <p className="iv2-empty">
+              {past === undefined ? t('evidence.noneRound') : t('iv2.round.noFiles', { n: past })}
+            </p>
+          ) : null}
+          {nothingDrawn && !written ? (
+            <p className="iv2-empty">
+              {inCard
+                ? t('sheet.evidence.inCard')
+                : delivery.yours.length === 0 || delivery.looseBefore.length > 0
+                  ? t('sheet.noEvidence')
+                  : holder
+                    ? t('sheet.noFiles.agent', { agent: holder })
+                    : t('sheet.noFiles.nobody')}
+            </p>
+          ) : null}
+          <div className="iv2-parts" data-key="evidence">
+            {unmet.map((part) => (
+              <NoneRound key={part.key} part={part} past={past} />
+            ))}
+            {delivery.parts.map((part) => (
+              <PartCard
+                key={part.key}
+                part={part}
+                marks={marks}
+                onRead={onRead}
+                canWrite={canWrite}
+                noted={noted}
+              />
+            ))}
+            {loose}
+          </div>
+          {unchanged.length > 0 ? (
+            <p className="iv2-unchanged">
+              {t('iv2.unchanged', {
+                count: unchanged.length,
+                names: unchanged.map((p) => p.title).join(', '),
+              })}
+            </p>
+          ) : null}
+          {extra}
+          {gaps ? <EvidenceGaps gaps={gaps} folded={folded} /> : null}
+          {earlier ? (
+            <details className="iv2-fold iv2-earlier ev-earlier">
+              <summary>
+                <span>{inRound ? earlierWords(others, past) : t('iv2.f.earlier')}</span>
+              </summary>
+              <div className="iv2-fold-body">{earlier}</div>
+            </details>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

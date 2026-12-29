@@ -1773,14 +1773,13 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               now={app.now}
             />
           ) : null;
+        // The comparison stands inside the delivery's own section: the line of the rounds is never
+        // drawn anew, so the focus stays on it and what it says is heard.
+        let compared: ReactNode;
         if (comparing && front && prior) {
           const current = front === newest;
-          return (
-            <section className="iv2-delivery" aria-label={t('iv2.delivery')}>
-              <header className="iv2-sec-head">
-                <h2>{t('iv2.delivery')}</h2>
-              </header>
-              {tabs}
+          compared = (
+            <>
               {/* What bears on approving stays where it can be approved. */}
               {current && mergeNode ? (
                 <div className="iv2-merge bstrip drift merge" role="status">
@@ -1800,7 +1799,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                   {live ? <EvidenceGaps gaps={evidenceGaps(live, item)} required /> : null}
                 </>
               ) : null}
-            </section>
+            </>
           );
         }
         // An earlier round, as the phone shows it: what was handed in then, its files and your note.
@@ -1877,6 +1876,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
         return (
           <DeliverySection
             tabs={tabs}
+            compared={compared}
             id={item.id}
             delivery={delivery}
             marks={split?.reviewing ? handed.marks : NO_MARKS}
