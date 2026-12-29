@@ -18,6 +18,8 @@ export const COMPARE = {
   between: 26,
   head: 22,
 } as const;
+// Words of 15 at 11px on the screen.
+const NARROW_LEAST = 0.73;
 
 type Row = { name?: string; cells: Map<string, DrawnNode[]> };
 
@@ -218,5 +220,6 @@ export function compareScene({ nodes, zones }: Ordered, narrow: boolean, tight =
     areas: [],
     heads: { boxes: new Set<string>(), texts: heads, top: headTop - 6, foot: 4 },
   };
-  return { ...scene, bounds: boundsOf(scene, nodes), least: LEAST };
+  // On a phone it may open a little further out, so that two columns stand whole on the smallest.
+  return { ...scene, bounds: boundsOf(scene, nodes), least: narrow ? NARROW_LEAST : LEAST };
 }
