@@ -87,8 +87,9 @@ export type GuideFacts = {
   desktopApp: boolean;
   // The lanes of the conversation stand together on a device that never pressed the button.
   lanesNews: boolean;
-  // The open item has more than one round, on a computer that knew rounds before they had tabs
-  // (in use when the guide first looked, its moment of the second round already behind).
+  // The open item has more than one round, for who knew rounds before they had their line: a
+  // computer in use when the guide first looked, its moment of the second round already behind, or
+  // one that was told that moment in an earlier version (this one records the line's news with it).
   roundsNews: boolean;
   // The assistant is connected by hand, the person never chose how, and this computer holds an
   // agent Otea could open for them (`directCandidate`, and the harnesses read).
@@ -464,7 +465,7 @@ export const MOMENTS: readonly Moment[] = [
     id: 'rounds',
     group: 'news',
     lights: { desk: ['round-bar'], phone: ['round-bar'] },
-    canBe: (p) => p.updated && withItem(p),
+    canBe: withItem,
     due: (f) => f.roundsNews,
     where: (f) =>
       f.firstReturned === undefined ? null : at(f.firstReturned.id, f.firstReturned.board),
@@ -623,8 +624,10 @@ export function factsOf(
     desktopApp: window.desktopApp,
     lanesNews: lanesNewsHere(app.guide?.updated === true),
     roundsNews:
-      app.guide?.updated === true &&
-      app.guide.seen.some(({ id }) => id === 'round2') &&
+      (app.guide?.seen.some(
+        ({ id, how }) => id === 'round2' && (how === 'told' || app.guide?.updated === true),
+      ) ??
+        false) &&
       open !== undefined &&
       roundOf(open, app.feed) > 1,
     directOffer: openable && directCandidate(app),

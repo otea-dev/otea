@@ -13,7 +13,7 @@ import { type GuideFacts, MOMENTS } from './moments.ts';
 //   off is still refused).
 // - A computer that had projects in use when the guide first looked (`updated`) shows the person
 //   what they lack one moment per visit, never a burst; a new person's moments come when their things
-//   do, a gap apart.
+//   do, a gap apart. The news of the line of the rounds is one a visit for them too.
 // - The first of the list whose thing is in play and on the screen: the list is in the order a person
 //   meets them.
 
@@ -41,7 +41,7 @@ export function choose({
   for (const m of MOMENTS) {
     if (seen.has(m.id) || heldByGap(last, m.id, now)) continue;
     if (facts.phone && m.desk) continue;
-    if (!m.due(facts)) continue;
+    if (!m.due(facts) || (toldThisVisit && m.id === 'rounds')) continue;
     if (!onScreen(m.id)) continue;
     return m.id;
   }
