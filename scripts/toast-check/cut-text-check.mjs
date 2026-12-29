@@ -803,6 +803,10 @@ function states(group, lang, ctx) {
     at('phone-preferences', '#/preferences'),
     at('phone-guide', '#/guide'),
     at('phone-empty', '#/', { project: n?.empty }),
+    at('phone-menu-project', '#/', {
+      fresh: true,
+      act: (page) => click(page, first(page, 'header.topbar button')),
+    }),
     at('phone-nav', '#/', {
       fresh: true,
       act: (page) => click(page, first(page, '.tabbar button >> nth=-1')),
