@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 // «Te toca» is one entry: its view switches between this project and all of them, and the project
 // selector is the other way in.
-import { createElement } from 'react';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppTestProvider } from '../../app/context.tsx';
 import { momentOf } from '../../guide/moments.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { navOn } from '../../phone/NavSheet.tsx';
@@ -100,6 +102,41 @@ describe('the switch at the top of Te toca', () => {
   it('is not there with one project', () => {
     const html = renderIn(testApp({ projects: [two[0] as ProjectOverview] }), <TocaView />);
     expect(switchOf(html)).toEqual([]);
+  });
+
+  // The other scope is another view: its switch is a new one, and focus must not fall to the body.
+  it('keeps the focus on the chosen scope, and takes none when the address changed alone', () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    const show = (view: 'toca' | 'projects') => {
+      const app = testApp({
+        projects: two,
+        route: { view },
+        go: (to) => show(to.view === 'projects' ? 'projects' : 'toca'),
+      });
+      act(() =>
+        root.render(
+          <AppTestProvider value={app}>
+            {view === 'toca' ? <TocaView /> : <AllTocaView />}
+          </AppTestProvider>,
+        ),
+      );
+    };
+    const radios = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-guide="everywhere"] [role="radio"]'),
+    ];
+
+    show('toca');
+    show('projects');
+    expect(document.activeElement).toBe(document.body);
+    show('toca');
+    act(() => radios()[1]?.click());
+    expect(document.activeElement).toBe(radios()[1]);
+    act(() => radios()[0]?.click());
+    expect(document.activeElement).toBe(radios()[0]);
+
+    act(() => root.unmount());
+    document.body.innerHTML = '';
   });
 });
 
