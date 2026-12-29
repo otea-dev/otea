@@ -239,7 +239,7 @@ describe('the assistant and the rules of the person', () => {
   });
 
   const addNew = (text: string, from: number) =>
-    call('rules_add', { text, from: [String(from)], new: true });
+    call('rules_add', { text, from: [String(from)], another: true });
   it('writes nothing when a new line is close to a rule, and gives the two commands', async () => {
     await add('Capturas en claro y oscuro', says('Capturas en claro y oscuro'));
     const message = says('Las capturas solo en claro');
@@ -251,7 +251,7 @@ describe('the assistant and the rules of the person', () => {
     expect(done.text).toMatch(/^Nothing is saved yet/);
     expect(done.text).toContain('p1 (this project, always): "Capturas en claro y oscuro"');
     expect(done.text).toContain('replaces');
-    expect(done.text).toMatch(/\bnew\b/);
+    expect(done.text).toMatch(/\banother\b/);
     expect(texts()).toEqual(['Capturas en claro y oscuro']);
     expect(said()).toHaveLength(before);
 
@@ -613,7 +613,7 @@ describe('the assistant and the rules of the person', () => {
       expect(added.error, added.text).toBe(false);
       const settled = await call('rules_settle', { task: [String(refs[1])] });
       expect(settled.error, settled.text).toBe(false);
-      const log = await otea('rules', '--log');
+      const log = await otea('rules', '--comments');
       expect(log.out).toContain('No comment of the person waits');
     });
   });

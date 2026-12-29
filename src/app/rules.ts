@@ -532,7 +532,7 @@ export function personSources(
   if (refs.length === 0)
     throw new OteaError(
       'invalid_fields',
-      "Say whose words it comes from: --from m<message id> (a message of the person's) or c<comment> (otea rules --log)",
+      "Say whose words it comes from: --from m<message id> (a message of the person's) or c<comment> (otea rules --comments)",
     );
   const out = { sources: [] as RuleSource[], comments: [] as number[] };
   const refused = barred(project, machine);

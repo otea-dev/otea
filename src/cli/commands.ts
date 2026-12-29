@@ -7995,15 +7995,15 @@ const logLine = (comment: Comment) =>
 
 const rulesCommand: Command = {
   name: 'rules',
-  summary: "The person's rules, both lists. --log: comments no rule came from",
+  summary: "The person's rules, both lists. --comments: those no rule came from",
   args: [],
   options: {
     all: { flag: true, about: 'every rule (the default)' },
-    log: { flag: true },
+    comments: { flag: true },
   },
   execute: (input) =>
     withReader(input, (project) => {
-      if (input.flag('log')) {
+      if (input.flag('comments')) {
         const comments = commentsOf(project).filter(({ outcome }) => outcome === undefined);
         return {
           data: comments,
@@ -8082,7 +8082,7 @@ const addLine = ({ text, from }: NewRule, option: string) =>
 function rulesClose(project: Project, input: NewRule, close: Rule[]) {
   const answer = nothingWritten(project, input, close, [
     `If their words change one: ${addLine(input, '--replaces <ref>')}`,
-    `If it is another rule: ${addLine(input, '--new')}`,
+    `If it is another rule: ${addLine(input, '--another')}`,
   ]);
   return {
     ...answer,
@@ -8095,7 +8095,7 @@ function rulesUnclear(project: Project, input: NewRule, rules: Rule[], what: 'sa
   const answer = nothingWritten(project, input, rules, [
     `Ask them which, unless their words name one: otea say "<question>" ${options} --recommend 1`,
     `Then: ${addLine(input, '--replaces <ref>')} (the one they pick; --from stays their correction, not the tap)`,
-    `If it is another rule: ${addLine(input, '--new')}`,
+    `If it is another rule: ${addLine(input, '--another')}`,
   ]);
   return { ...answer, text: `Nothing is ${what} yet: it fits more than one rule.\n${answer.text}` };
 }
@@ -8107,7 +8107,7 @@ const rulesAdd: Command = {
   options: {
     ...RULE_OPTIONS,
     replaces: { placeholder: 'ref', about: 'the rule it corrects (p3, g3)' },
-    new: { flag: true },
+    another: { flag: true },
     'reply-to': { placeholder: 'id', about: 'answers this message' },
   },
   execute: (input) =>
@@ -8129,7 +8129,8 @@ const rulesAdd: Command = {
           };
         }
         if (replaces !== undefined) {
-          if (input.flag('new')) throw new UsageError('rules add takes --replaces or --new');
+          if (input.flag('another'))
+            throw new UsageError('rules add takes --replaces or --another');
           const done = replaceAssistantRule(project, machine, { ...rules, ref: replaces });
           if (done.unclear) return rulesUnclear(project, rules, done.unclear, 'changed');
           const { rule, said } = done;
@@ -8138,7 +8139,7 @@ const rulesAdd: Command = {
             text: `Replaced ${rule.ref} and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
           };
         }
-        if (!input.flag('new')) {
+        if (!input.flag('another')) {
           const { close, unclear } = closeToAdd(project, machine, rules);
           if (close.length > 0)
             return unclear

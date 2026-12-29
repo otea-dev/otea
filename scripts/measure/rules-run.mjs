@@ -66,7 +66,7 @@ const otea = async (argv, as) => {
 };
 const json = async (argv, as) => JSON.parse(await otea([...argv, '--json'], as));
 const rules = () => json(['rules']);
-const comments = () => json(['rules', '--log'], ASSISTANT);
+const comments = () => json(['rules', '--comments'], ASSISTANT);
 
 // The assistant's wait until nothing more reaches it; what each returned.
 const drain = async () => {
