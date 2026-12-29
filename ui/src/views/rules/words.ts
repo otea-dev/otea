@@ -1,6 +1,18 @@
-import { Refused, type RulesView, type RuleView } from '../../api.ts';
+import type { ClashName } from '../../../../src/core/pending.ts';
+import { Refused, type ReviewView, type RulesView, type RuleView } from '../../api.ts';
 import { momentParts } from '../../format.ts';
 import { listOf, listOr, quoted, t } from '../../i18n/i18n.ts';
+
+type ReviewSide = ReviewView['open'][number]['sides'][number];
+
+// A clash's side by name, on the page of rules and on a row of what waits.
+export const sideName = (side: ClashName | ReviewSide): string =>
+  'path' in side
+    ? side.path
+    : t(side.list === 'general' ? 'rules.review.yourGeneral' : 'rules.review.yourProject');
+
+export const clashPair = (one: ClashName | ReviewSide, other: ClashName | ReviewSide): string =>
+  t('rules.review.pair', { one: sideName(one), other: sideName(other) });
 
 // A rule in the person's words: where it applies, who wrote it and when.
 

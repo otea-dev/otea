@@ -38,6 +38,10 @@ export type PendingKind = (typeof PENDING_KINDS)[number];
 // One of the boards of a `worker` entry: what waits on it, since when, and what `otea pending` says.
 export type WorkerBoard = { board: string; items: string[]; since: string; text: string };
 
+// A side of a clash by where it is from: a list of rules, or a file.
+export type ClashNames = [ClashName, ClashName];
+export type ClashName = { list: 'general' | 'project' } | { path: string };
+
 export type PendingEntry = {
   kind: PendingKind;
   // The item (CAM-4), the Bandeja note (B-2) or the assistant's message (its number).
@@ -59,6 +63,9 @@ export type PendingEntry = {
   // How `about` closed, when it has: a question stays open after its item closes, and each surface
   // says so (`unmerged`: approved, its branch not merged yet).
   aboutClosed?: 'done' | 'discarded' | 'unmerged';
+  // A clash of the person's rules: the two sources by name, which a row says in place of the
+  // question's words (`text` stays whole, for the card and for `otea pending`).
+  clash?: ClashNames;
   // An escalation: the number the person dismisses it by.
   signal?: number;
   // A board nobody works: the items that wait on it (all of theirs, with several boards).

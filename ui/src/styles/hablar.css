@@ -607,6 +607,18 @@
   color: var(--ink-3);
   font-weight: 400;
 }
+/* A clash names its two sources: a long file path wraps and the row takes the lines it needs */
+.ask-clash {
+  overflow-wrap: anywhere;
+}
+.lanes .row .t:has(> .tt > .ask-clash),
+.hb-te-row .hb-te-t:has(> .ask-clash) {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
 /* a board nobody works says what it needs in words: they wrap, the copy button keeps its place */
 .hb-te-row[data-kind="worker"] .hb-te-t {
   white-space: normal;

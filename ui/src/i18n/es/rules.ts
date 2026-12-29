@@ -117,6 +117,7 @@ export const rules = {
   'rules.said.generalOnComputer': 'Para guardarla en todos tus proyectos, responde en el equipo.',
   'rules.said.clashOnComputer':
     'Lo que cambia una regla de todos tus proyectos se responde en el equipo.',
+  'rules.clash.title': 'Dos textos se contradicen',
   'rules.review.button': 'Revisar mis reglas',
   'rules.review.never': 'Todavía no se revisaron.',
   'rules.review.last': 'Última revisión: {day}.',

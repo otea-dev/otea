@@ -189,7 +189,13 @@ function AwayEntry({
         {/* A board with no agent says a whole sentence, as its row in that project does. */}
         <div className={worker ? 't wk' : 't'} data-leaf="" data-title="">
           <span className="tt">
-            {assistant ? <AskedText text={title} /> : worker ? <Ticked text={title} /> : title}
+            {assistant ? (
+              <AskedText text={title} clash={entry.clash} />
+            ) : worker ? (
+              <Ticked text={title} />
+            ) : (
+              title
+            )}
           </span>
         </div>
         <div className="m" data-leaf="">

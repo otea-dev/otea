@@ -540,7 +540,7 @@ async function main() {
       // A project's Te toca says the question in a row that opens the conversation on its card.
       const asked = desk
         .locator('.lanes[data-list="toca"] .row')
-        .filter({ hasText: 'textos piden cosas opuestas' });
+        .filter({ hasText: 'Dos textos se contradicen' });
       await until('one row in Te toca', async () => (await asked.count()) === 1);
       await shot(desk, '6a-toca');
       await asked.locator('.tt').click();

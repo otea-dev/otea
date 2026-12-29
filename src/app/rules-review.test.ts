@@ -243,7 +243,13 @@ describe('the review of the person’s rules for clashes', () => {
         ],
       },
     ]);
-    expect(pendingOf(project).entries.filter(({ kind }) => kind === 'assistant')).toHaveLength(1);
+    const [waiting, ...rest] = pendingOf(project).entries.filter(
+      ({ kind }) => kind === 'assistant',
+    );
+    expect(rest).toEqual([]);
+    // A row names the two sources; what agents read stays whole.
+    expect(waiting?.clash).toEqual([{ list: 'project' }, { path: 'AGENTS.md' }]);
+    expect(waiting?.text).toContain('Never write tests for small changes.');
   });
 
   it('refuses a clash it cannot verify, more than three, and an agent that is not the assistant', async () => {

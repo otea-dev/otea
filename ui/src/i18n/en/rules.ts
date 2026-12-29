@@ -116,6 +116,7 @@ export const rules = {
   'rules.said.generalOnComputer': 'To save it in all your projects, answer on the computer.',
   'rules.said.clashOnComputer':
     'Whatever changes a rule for all your projects is answered on the computer.',
+  'rules.clash.title': 'Two texts contradict each other',
   'rules.review.button': 'Review my rules',
   'rules.review.never': 'Not reviewed yet.',
   'rules.review.last': 'Last review: {day}.',

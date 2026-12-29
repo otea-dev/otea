@@ -7,17 +7,10 @@ import { Button } from '../../kit/Button.tsx';
 import { toast } from '../../kit/index.ts';
 import { assistantHere } from '../../listening.ts';
 import { hablarHash, hashFor } from '../../selection.ts';
-import { dayWords, refusalWords } from './words.ts';
+import { clashPair, dayWords, refusalWords } from './words.ts';
 
 // «Revisar mis reglas»: the assistant looks for rules that ask for opposite things. One line says
 // when it last did, whether anything changed since, what it waits for and what is left to answer.
-
-type Side = ReviewView['open'][number]['sides'][number];
-
-export const sideName = (side: Side): string =>
-  side.kind === 'file'
-    ? side.path
-    : t(side.list === 'general' ? 'rules.review.yourGeneral' : 'rules.review.yourProject');
 
 export function ReviewLine({
   review,
@@ -92,9 +85,7 @@ export function ReviewLine({
           {t('rules.review.open', { count: review.open.length })}
           {review.open.map(({ message, sides: [one, other] }) => (
             <a key={message} href={hablarHash({ turn: message })}>
-              {one && other
-                ? t('rules.review.pair', { one: sideName(one), other: sideName(other) })
-                : null}
+              {one && other ? clashPair(one, other) : null}
             </a>
           ))}
         </p>
