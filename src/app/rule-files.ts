@@ -98,6 +98,8 @@ export function readRuleFiles(roots: readonly string[]): RuleFile[] {
     const problem = (path: string, why: NonNullable<RuleFile['problem']>, stamp = '') =>
       add(path, { text: '', stamp, problem: why });
     try {
+      // As it was given: on Linux `resolve` would read \\server\share as a name in this folder.
+      if (onNetwork(root)) throw new Network();
       refuseNetwork(resolve(root));
       real = realpathSync.native(root);
     } catch (error) {
