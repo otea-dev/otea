@@ -41,7 +41,7 @@
     ],
     "fixes": [
       "Cuando respondes una pregunta del asistente escribiendo en vez de tocar una opción, Otea ahora le recuerda que la retire.",
-      "Nombres, títulos y botones ahora usan el espacio que tienen antes de partirse o terminar en «…», en la computadora y el teléfono.",
+      "Nombres, títulos y botones ahora usan el espacio que tienen antes de partirse o terminar en «…», en el equipo y en el teléfono.",
       "La búsqueda de los agentes ahora encuentra el motivo que escribiste al devolver o descartar un ítem."
     ]
   }
