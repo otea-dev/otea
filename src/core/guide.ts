@@ -66,6 +66,8 @@ export const GUIDE_MOMENTS = [
   { id: 'progress', group: 'news', version: '0.38.0', rests: 'later' },
   // The rounds of an item in one line, on the computer and the phone: for who knew them before.
   { id: 'rounds', group: 'news', version: '0.39.0', rests: 'later' },
+  // The rules the person said once (app/rules.ts): told when the first one is saved or proposed.
+  { id: 'rules', group: 'news', version: '0.40.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.
@@ -181,6 +183,8 @@ export type GuideView = {
   now: string;
   // Otea's data is past NOTICE_BYTES (core/disk.ts): measured for the desk until it was told.
   big?: boolean;
+  // A rule was saved, or one proposed, in the project asked about: looked for until it was told.
+  ruled?: boolean;
   // The person used Otea before it had guides and has neither decided about them nor been shown one:
   // the desk asks, once, and no moment is told before the answer.
   ask?: boolean;

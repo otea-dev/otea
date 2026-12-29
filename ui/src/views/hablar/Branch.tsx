@@ -12,7 +12,13 @@ import {
 import { flushSync } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { withoutDrawings } from '../../../../src/core/said-diagrams.ts';
-import { type AnswerWords, type AssistantAnswer, postUnanswer, reopenDropped } from '../../api.ts';
+import {
+  type AnswerWords,
+  type AssistantAnswer,
+  postUnanswer,
+  Refused,
+  reopenDropped,
+} from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -266,6 +272,7 @@ export function AskBody({
   joined = false,
   pictured = false,
   personOnly = false,
+  guide,
   withheld = [],
   retract,
   dismiss,
@@ -304,6 +311,8 @@ export function AskBody({
   pictured?: boolean;
   // Only the person decides this one: it is never left to the assistant (a rule it proposes).
   personOnly?: boolean;
+  // The name the on-screen guide lights this card by.
+  guide?: string;
   // The numbers (from 1) of the options this browser cannot answer (the rules of all your projects,
   // from the phone): not offered, so none is a tap that is refused.
   withheld?: readonly number[];
@@ -324,9 +333,16 @@ export function AskBody({
   const askAt = askDraftKeyOf(project, about, text);
   const named = (words: string) => (elsewhere ? `${elsewhere.name} · ${words}` : words);
   const failKey = elsewhere ? `answer:${elsewhere.id}` : 'answer';
+  // A card of the person's rules refused elsewhere: said of the rules, not of the settings.
   const failed = (error: unknown) =>
     toast({
-      msg: named(error instanceof Error ? error.message : String(error)),
+      msg: named(
+        personOnly && error instanceof Refused && error.kind === 'desk_only'
+          ? t('rules.said.clashOnComputer')
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      ),
       fail: failKey,
     });
   const [kept] = useState(() => readAskDraft(draftStore(), askAt));
@@ -444,6 +460,7 @@ export function AskBody({
       aria-label={about ? `${askedName(text)} · ${about}` : askedName(text)}
       data-answered={said !== null ? '' : undefined}
       data-bare={bare ? '' : undefined}
+      data-guide={guide}
     >
       {bare ? null : (
         <>

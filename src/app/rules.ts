@@ -26,6 +26,7 @@ import {
   lastRuleAct,
   type RuleAct,
   type RuleCardRow,
+  selectClashes,
   selectRefusals,
   selectRemovedSources,
   selectRule,
@@ -751,6 +752,12 @@ export function setRuleBatch(project: Project, batchAt: unknown): number {
   return batchAt as number;
 }
 
+// Whether there is a rule here or one was ever proposed: when the guide tells of them.
+export function hasRuleOrProposal(project: Project, machine: DatabaseSync): boolean {
+  const { general, project: own } = listRules(project, machine);
+  return general.length + own.length > 0 || selectRuleCards(project.db).length > 0;
+}
+
 // What the page reads: both lists, the boards a rule may name, the review's number and what the
 // assistant said about a rule (by the message, so the thread can show its card or its Undo).
 export function rulesView(project: Project, machine: DatabaseSync) {
@@ -785,5 +792,9 @@ export function rulesView(project: Project, machine: DatabaseSync) {
         ? { undo: { list: 'project' as const, act: card.act_id } }
         : {}),
     })),
+    // The clashes whose answer made a task to change a rule file: the thread and the page link it.
+    made: selectClashes(project.db).flatMap(({ message_id, item }) =>
+      item === null ? [] : [{ message: message_id, item }],
+    ),
   };
 }

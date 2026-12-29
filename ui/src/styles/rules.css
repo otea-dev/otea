@@ -10,6 +10,41 @@
     margin-left: 0;
   }
 }
+/* «Revisar mis reglas», under the head: a quiet button, what it says, and what is left to see. */
+.rl-review {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 22px 72px;
+  font: 400 13.5px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+@container pj (max-width: 760px) {
+  .rl-review {
+    margin-left: 0;
+  }
+}
+.rl-review-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.rl-review-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.rl-review-line a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-review-line a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
 .rl-list {
   list-style: none;
   margin: 0;

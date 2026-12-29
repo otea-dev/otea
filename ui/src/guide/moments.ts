@@ -118,6 +118,8 @@ export type GuideFacts = {
   // The item open has a progress note an agent left; and the first one that has.
   noteHere: boolean;
   firstNoted: { id: string; board: string } | undefined;
+  // A rule was saved or proposed here (the server says it until it was told).
+  ruled: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -471,6 +473,16 @@ export const MOMENTS: readonly Moment[] = [
       f.firstReturned === undefined ? null : at(f.firstReturned.id, f.firstReturned.board),
     asks: true,
   },
+  {
+    id: 'rules',
+    group: 'news',
+    // Their first rule, or the card that proposes one: in the conversation or on the page.
+    lights: { desk: ['rules'], phone: ['rules'] },
+    canBe: onView('hablar', 'rules'),
+    due: (f) => f.ruled && view(f.route, 'hablar', 'rules'),
+    where: (f) => (f.ruled ? { route: { view: 'rules' } } : null),
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -643,6 +655,7 @@ export function factsOf(
     invited,
     severalProjects: (app.projects?.length ?? 0) > 1,
     twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
+    ruled: app.guide?.ruled === true,
     noteHere: open !== undefined && noted(open.id),
     firstNoted: at2(firstNote),
   };

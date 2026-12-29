@@ -135,7 +135,7 @@ import { reopenDropped } from '../app/reopen-dropped.ts';
 import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
 import { setReviewMark } from '../app/review-marks.ts';
-import { answerRuleTap, retractRuleTap } from '../app/rules.ts';
+import { answerRuleTap, hasRuleOrProposal, retractRuleTap } from '../app/rules.ts';
 import { answerClashTap, retractClashTap } from '../app/rules-review.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
 import { sortingOf } from '../app/sorting.ts';
@@ -745,7 +745,11 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         );
         const view = guideView(machine, new Date(), own);
         const big = auth.canConfigure(c) && isBig(view);
-        return c.json(big ? { ...view, big } : view);
+        const ruled =
+          project !== undefined &&
+          !view.seen.some(({ id }) => id === 'rules') &&
+          hasRuleOrProposal(project, machine);
+        return c.json({ ...view, ...(big ? { big } : {}), ...(ruled ? { ruled } : {}) });
       })
       .post('/guide/claim', async (c) => {
         assertWritable(c, auth);

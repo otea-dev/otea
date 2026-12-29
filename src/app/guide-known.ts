@@ -188,4 +188,6 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   everywhere: () => false,
   // Nothing records that they read one: the desk says it once, on the first item that has one.
   progress: () => false,
+  // Rules are new: nothing the person did before them is the thing itself.
+  rules: () => false,
 };

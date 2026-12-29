@@ -5,6 +5,7 @@ import type { MergeOnly } from '../../src/app/merge-only.ts';
 import type { Overlap } from '../../src/app/overlap.ts';
 import type { PhoneOffer } from '../../src/app/phone-offer.ts';
 import type { ReportData } from '../../src/app/report-data.ts';
+import type { ReviewView } from '../../src/app/review-due.ts';
 import type { RuleUndo, RuleWrite, rulesView } from '../../src/app/rules.ts';
 import type { Comment as LogComment } from '../../src/app/rules-log.ts';
 import type { ItemRules } from '../../src/app/task-rules.ts';
@@ -1655,4 +1656,14 @@ export function undoRule(undo: RuleUndo): Promise<unknown> {
 
 export function setRuleBatch(batchAt: number): Promise<unknown> {
   return post('/api/rules/settings', { batchAt });
+}
+
+export type { ReviewView };
+
+export function fetchRulesReview(signal: AbortSignal): Promise<ReviewView> {
+  return getRules('/api/rules/review', signal);
+}
+
+export function askRulesReview(): Promise<ReviewView> {
+  return post<ReviewView>('/api/rules/review', {});
 }

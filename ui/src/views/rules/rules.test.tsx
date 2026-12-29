@@ -40,6 +40,7 @@ const view: RulesView = {
   limit: 20,
   batchAt: 10,
   said: [],
+  made: [],
 };
 
 const comment: LogComment = {

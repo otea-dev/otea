@@ -4,6 +4,7 @@ import {
   editRule,
   fetchRuleLog,
   fetchRules,
+  fetchRulesReview,
   type LogComment,
   moveRule,
   Refused,
@@ -27,6 +28,7 @@ import { toast } from '../../kit/index.ts';
 import { MenuItem } from '../../kit/pop/Menu.tsx';
 import { Pop } from '../../kit/pop/Pop.tsx';
 import { hablarHash, hashFor } from '../../selection.ts';
+import { ReviewLine } from './ReviewLine.tsx';
 import { RuleEditor } from './RuleEditor.tsx';
 import { dayWords, onNoBoard, refusalWords, whereWords, writerWords } from './words.ts';
 
@@ -70,7 +72,14 @@ type ListProps = {
   changed: () => void;
 };
 
-function Row({ rule, view, log, canEdit, changed }: ListProps & { rule: RuleView }) {
+function Row({
+  rule,
+  view,
+  log,
+  canEdit,
+  changed,
+  first,
+}: ListProps & { rule: RuleView; first: boolean }) {
   const app = useApp();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -119,7 +128,8 @@ function Row({ rule, view, log, canEdit, changed }: ListProps & { rule: RuleView
       </li>
     );
   return (
-    <li className="rl-rule">
+    // The first rule of the page is what the guide lights.
+    <li className="rl-rule" {...(first ? { 'data-guide': 'rules' } : {})}>
       <p className="rl-text">{rule.text}</p>
       <p className="rl-meta">
         <span className={onNoBoard(rule.where) ? 'rl-where warn-t' : 'rl-where'}>
@@ -211,8 +221,13 @@ function RuleLines(props: ListProps) {
         )
       ) : (
         <ul className="rl-list">
-          {rules.map((rule) => (
-            <Row key={rule.ref} {...props} rule={rule} />
+          {rules.map((rule, at) => (
+            <Row
+              key={rule.ref}
+              {...props}
+              rule={rule}
+              first={at === 0 && (list === 'general' || view.general.length === 0)}
+            />
           ))}
         </ul>
       )}
@@ -332,6 +347,7 @@ export function RulesPage() {
   const version = app.version * 1000 + writes;
   const rules = useRemote(fetchRules, version, app.connection);
   const comments = useRemote(fetchRuleLog, version, app.connection);
+  const review = useRemote(fetchRulesReview, version, app.connection);
   const canEdit = app.session.canConfigure && !app.phone;
   const head = (
     <header className="head" data-enter="head">
@@ -375,6 +391,9 @@ export function RulesPage() {
       ) : (
         <SettingsSignIn canConfigure={app.session.canConfigure} canWrite={app.session.canWrite} />
       )}
+      {review.status === 'ready' ? (
+        <ReviewLine review={review.value} rules={view} changed={changed} />
+      ) : null}
       <div className="pj-body" data-enter="fade">
         {list('general')}
         {list('project')}

@@ -52,6 +52,7 @@ const quiet: GuideFacts = {
   twoWaiting: false,
   noteHere: false,
   firstNoted: undefined,
+  ruled: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({

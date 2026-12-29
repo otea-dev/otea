@@ -106,6 +106,30 @@ export const rules = {
   'rules.said.savedProject': 'Guardada en este proyecto.',
   'rules.said.savedGeneral': 'Guardada en todos tus proyectos.',
   'rules.said.generalOnComputer': 'Para guardarla en todos tus proyectos, responde en el equipo.',
+  'rules.said.clashOnComputer':
+    'Lo que cambia una regla de todos tus proyectos se responde en el equipo.',
+  'rules.review.button': 'Revisar mis reglas',
+  'rules.review.never': 'Todavía no se revisaron.',
+  'rules.review.last': 'Última revisión: {day}.',
+  'rules.review.same': 'Nada cambió desde entonces.',
+  'rules.review.changed': 'Cambiaron desde entonces.',
+  'rules.review.running': 'Tu asistente las está revisando.',
+  'rules.review.waiting': 'Esperan a que tu asistente las revise.',
+  'rules.review.noAssistant': 'Se revisarán cuando conectes un asistente.',
+  'rules.review.unanswered': 'Tu asistente no respondió: puedes pedirlo otra vez.',
+  'rules.review.open': {
+    one: 'Hay una contradicción esperando tu respuesta:',
+    other: 'Hay {count} contradicciones esperando tu respuesta:',
+  },
+  'rules.review.yourGeneral': 'tu regla general',
+  'rules.review.yourProject': 'tu regla de este proyecto',
+  'rules.review.pair': '{one} contra {other}',
+  'rules.review.made': 'Se creó una tarea para cambiar el archivo:',
+  'rules.review.file.unreadable': 'No se pudo leer {file}.',
+  'rules.review.file.outside': '{file} apunta fuera del proyecto y no se revisa.',
+  'rules.review.file.left_out':
+    '{file} no entra en la revisión: los archivos de reglas son demasiado largos.',
+  'rules.review.file.cut': '{file} es muy largo: solo se revisa su principio.',
   'rules.settings.hint':
     'Lo que dices una vez y vale para cada tarea que toca: en este proyecto y en todos.',
 };

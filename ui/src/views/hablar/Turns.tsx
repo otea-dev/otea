@@ -50,7 +50,7 @@ import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { closedOf } from '../../written.ts';
-import { aboutRule, RuleSaid, RulesRead } from '../rules/RuleSaid.tsx';
+import { aboutRule, RuleSaid, RulesRead, useGeneralChoices } from '../rules/RuleSaid.tsx';
 import { Answer, CutShort } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
@@ -723,10 +723,17 @@ function Entry({
   const { message, turn } = row;
   const when = useWhen();
   const tools = useTopicTools();
-  const generalElsewhere =
-    useAppPick((app) => !app.session.canConfigure) &&
-    message.asks === 'rule' &&
-    message.options.length === 3;
+  const elsewhere = useAppPick((app) => !app.session.canConfigure);
+  // The list of all projects is this computer's: a choice that would change it is not offered
+  // elsewhere. A proposal's second option adds to it; a clash's may take a rule out of it.
+  const clashChoices = useGeneralChoices(message);
+  const onGeneral =
+    message.asks === 'rule' && message.options.length === 3
+      ? [2]
+      : message.asks === 'rule_clash'
+        ? clashChoices
+        : [];
+  const withheld = elsewhere ? onGeneral : [];
   const label = (
     <>
       <KindLabel turn={turn} onKind={onKind} />
@@ -787,9 +794,9 @@ function Entry({
                 })}
             optionText={message.optionText}
             pictured={message.asks === 'diagram_style'}
-            personOnly={message.asks === 'rule'}
-            // The general list is this computer's: its option (the second of three) is not offered elsewhere.
-            {...(generalElsewhere ? { withheld: [2] } : {})}
+            personOnly={message.asks === 'rule' || message.asks === 'rule_clash'}
+            {...(withheld.length ? { withheld } : {})}
+            {...(aboutRule(message) ? { guide: 'rules' } : {})}
             retract={() => onRetract(message)}
             dismiss={
               canPutAway({ card: message.action, options: message.options })
@@ -804,8 +811,14 @@ function Entry({
             {t(message.closed?.why === 'withdrawn' ? 'hablar.ask.withdrawn' : 'hablar.ask.settled')}
           </p>
         ) : null}
-        {generalElsewhere && row.question === 'open' ? (
-          <p className="rl-note-line">{t('rules.said.generalOnComputer')}</p>
+        {withheld.length && row.question === 'open' ? (
+          <p className="rl-note-line">
+            {t(
+              message.asks === 'rule'
+                ? 'rules.said.generalOnComputer'
+                : 'rules.said.clashOnComputer',
+            )}
+          </p>
         ) : null}
         {aboutRule(message) ? <RuleSaid message={message} /> : null}
         {row.head ? (
@@ -1305,7 +1318,12 @@ export function Turns({
   return (
     <div className="lanes hb-lanes" data-sides={sides}>
       <LaneInk ready={turns.length > 0} onDrawn={draw} />
-      <RulesRead need={turns.some((turn) => turn.messages.some(aboutRule))}>{thread}</RulesRead>
+      <RulesRead
+        need={turns.some((turn) => turn.messages.some(aboutRule))}
+        clash={turns.some((turn) => turn.messages.some((m) => m.asks === 'rule_clash'))}
+      >
+        {thread}
+      </RulesRead>
     </div>
   );
 }
