@@ -19,7 +19,8 @@
     ],
     "fixes": [
       "When you answer the assistant's question by typing instead of tapping, Otea now reminds it to take the question back.",
-      "Beside an open item, the list no longer cuts words: titles take two lines, and boards and steps are read whole."
+      "Beside an open item, the list no longer cuts words: titles take two lines, and boards and steps are read whole.",
+      "An agent's search now finds the reason you gave when you sent an item back or dropped it."
     ]
   },
   "es": {
@@ -40,7 +41,8 @@
     ],
     "fixes": [
       "Cuando respondes una pregunta del asistente escribiendo en vez de tocar una opción, Otea ahora le recuerda que la retire.",
-      "Con un ítem abierto, la lista ya no corta palabras: los títulos usan dos líneas, y tableros y pasos se leen enteros."
+      "Con un ítem abierto, la lista ya no corta palabras: los títulos usan dos líneas, y tableros y pasos se leen enteros.",
+      "La búsqueda de los agentes ahora encuentra el motivo que escribiste al devolver o descartar un ítem."
     ]
   }
 }

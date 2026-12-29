@@ -70,6 +70,20 @@ describe('searching the items', () => {
     expect(hits('  ')).toEqual([]);
   });
 
+  it("finds why the person sent an item back, and never Otea's own word for a move", () => {
+    seedItem('CAM-1', 'Listado de pedidos');
+    said('CAM-1', 'transitioned', fede, { from: 'a', to: 'b', reason: 'Todavía sin paginación.' });
+    seedItem('CAM-2', 'Otra cosa');
+    const publish = { from: 'a', to: 'b', reason: 'publish', board_version: 2 };
+    said('CAM-2', 'transitioned', fede, publish);
+    said('CAM-2', 'transitioned', fede, { from: 'a', to: 'b', reason: 'migrate' });
+
+    expect(searchItems(ctx, 'paginación')).toMatchObject([
+      { id: 'CAM-1', said: 'Todavía sin paginación.', by: 'fede', kind: 'move', person: true },
+    ]);
+    expect(searchItems(ctx, 'publish migrate')).toEqual([]);
+  });
+
   it('finds an item by its title and fields too, and ranks the one with the most words first', () => {
     seedItem('CAM-1', 'Paginación del listado');
     seedItem('CAM-2', 'Exportar', { want: 'Paginación con cursor en el export' });

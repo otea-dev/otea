@@ -38,12 +38,17 @@ const short = (text: string) => {
   return line.length <= SAID_MAX ? line : `${line.slice(0, SAID_MAX - 1).trimEnd()}…`;
 };
 
-// What an event of the item's thread says: its text, or its note when that is words (a handoff's
-// or a send-back's), never a note's number.
-function textOf(data: Record<string, unknown>): string | undefined {
+// Otea's own words for a move it made (a board published, restored or migrated), said by nobody.
+const OWN_REASONS = new Set(['migrate', 'publish', 'restore']);
+
+// What an event of the item's thread says: its text, or its note when that is words (a handoff's),
+// never a note's number, or why it was moved (a send-back's, a drop's).
+function textOf(type: string, data: Record<string, unknown>): string | undefined {
   if (typeof data.text === 'string' && data.text.trim() !== '') return data.text;
   if (typeof data.note === 'string' && data.note.trim() !== '') return data.note;
-  return undefined;
+  const { reason } = data;
+  if (type !== 'transitioned' || typeof reason !== 'string' || reason.trim() === '') return;
+  return OWN_REASONS.has(reason) ? undefined : reason;
 }
 
 function kindOf(type: string, person: boolean): SaidKind {
@@ -97,7 +102,7 @@ export function searchItems(ctx: Pick<Context, 'db'>, search: string): ItemHit[]
   }[];
   for (const event of events) {
     const data = JSON.parse(event.data) as Record<string, unknown>;
-    const text = textOf(data);
+    const text = textOf(event.type, data);
     if (text === undefined) continue;
     const person = event.actor_kind === 'human';
     const via = typeof data.via === 'string' ? { via: data.via } : {};
