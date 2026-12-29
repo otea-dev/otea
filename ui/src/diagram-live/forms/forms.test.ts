@@ -217,6 +217,13 @@ describe('a comparison', () => {
       expect(collisions([...boxes, ...words])).toEqual([]);
     }
   });
+
+  it('stands two options whole on the smallest phone, at a size its words read', () => {
+    const { made } = scene(read(plans), true);
+    // 360 px less the margins the canvas keeps; words of 15 never under 10.9 px.
+    expect(made.bounds.w * made.least).toBeLessThanOrEqual(336);
+    expect(made.least * 15).toBeGreaterThan(10.9);
+  });
 });
 
 describe('three options in a narrow message', () => {
