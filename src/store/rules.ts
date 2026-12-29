@@ -363,3 +363,8 @@ export function forgetRuleBoard(db: DatabaseSync, collection: string): void {
     db.prepare('UPDATE rule_acts SET before = ? WHERE id = ?').run(next, id);
   }
 }
+
+// What a page of any project compares to hear of a change to the list of all projects.
+export function lastGeneralAct(machine: DatabaseSync): number {
+  return Number(machine.prepare('SELECT coalesce(max(id), 0) AS id FROM rule_acts').get()?.id ?? 0);
+}

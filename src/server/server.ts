@@ -202,6 +202,7 @@ import {
   selectEvents,
   selectStateEntries,
 } from '../store/queries.ts';
+import { lastGeneralAct } from '../store/rules.ts';
 import { AssistantHost, type HostDeps } from './assistant-host.ts';
 import { assistantRoutes } from './assistant-routes.ts';
 import { boardsApi } from './boards.ts';
@@ -1755,6 +1756,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           return replaying(c, project, given, 201, () => {
             const asked = messageIdOf(c.req.param('id'));
             // A tap on a rule the assistant proposed adds it, in the same act (app/rules.ts).
+            const general = lastGeneralAct(machine);
             const message = answerRuleTap(
               project,
               machine,
@@ -1771,6 +1773,8 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
                 ),
               auth.canConfigure(c),
             );
+            // The list of all projects is on every project's page.
+            if (lastGeneralAct(machine) !== general) doors.changed();
             // A tap on one of Otea's drawn answers is the person's style from now on.
             if (keepAnsweredStyle(project, machine, asked, message)) doors.changed();
             feed.notify();
@@ -1783,6 +1787,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
         assertWritable(c, auth);
         return replaying(c, project, null, 200, () => {
           const asked = messageIdOf(c.req.param('id'));
+          const before = lastGeneralAct(machine);
           const question = retractRuleTap(
             project,
             machine,
@@ -1790,7 +1795,7 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
             () => retractAnswer(project, asked),
             auth.canConfigure(c),
           );
-          if (question.asks === 'rule') doors.changed();
+          if (lastGeneralAct(machine) !== before) doors.changed();
           // The answer taken back takes the style it kept with it.
           if (question.asks === 'diagram_style') {
             setDiagramStyle(machine, undefined);
@@ -2395,7 +2400,8 @@ export function createServer(
         // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
         freeUnreadAnswers(project);
         // The computer's switch and mode too: another desk or server may have set them.
-        looked.value = `${clockSignature(project)}|${turnsStamp(doors.env)}`;
+        // And the list of all projects, which any desk server of this computer may write.
+        looked.value = `${clockSignature(project)}|${turnsStamp(doors.env)}|${lastGeneralAct(machine)}`;
         return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,
