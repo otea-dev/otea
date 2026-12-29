@@ -530,7 +530,7 @@
   padding-top: 3px;
   /* One width for every row of a list, from the list's own: who asks and what it acts with stand on
      one line as soon as the list has the room. */
-  width: clamp(184px, 30cqw, 340px);
+  width: clamp(184px, 28cqw, 340px);
 }
 .row .a small {
   display: block;
@@ -562,7 +562,7 @@
 /* In a list that is not wide, «2 min» needs no 108 px: the title takes them. */
 @container list (min-width: 600px) and (max-width: 999px) {
   .row:not(.trow) .age {
-    width: 72px;
+    width: 76px;
   }
 }
 /* Beside an item the age keeps its whole words ("quedan 1 h 42"); the title gives way instead. */
