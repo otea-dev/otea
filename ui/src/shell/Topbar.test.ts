@@ -310,7 +310,7 @@ describe('the project menu', () => {
     expect(html).toContain('<a class="prow" data-i="" href="/p/mirefall/#/">');
     expect(html).not.toContain('_blank');
     expect(html).toMatch(/class="prow inert" data-i="" aria-disabled="true"/);
-    expect(html).toContain('no se puede leer ahora');
+    expect(html).toContain('No se encontraron sus datos.');
   });
 
   it('ends with the project’s settings and how to start another', () => {
