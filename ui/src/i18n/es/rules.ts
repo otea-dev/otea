@@ -49,6 +49,7 @@ export const rules = {
   'rules.boards.label': 'Tableros',
   'rules.topics.label': 'Temas, separados por comas',
   'rules.topics.example': 'APIs, pagos',
+  'rules.topics.tooMuch': 'Como máximo {max} temas, de hasta {chars} caracteres cada uno.',
   'rules.topics.note': 'La recibe una tarea que nombre alguno de ellos.',
   'rules.save': 'Guardar',
   'rules.length': '{n} de {max}',

@@ -9,7 +9,7 @@ import { ago, NOW, officialType } from '../../derive/fixtures.ts';
 import { setLanguage } from '../../i18n/i18n.ts';
 import { ToastHost } from '../../kit/pop/toast.tsx';
 import { testApp } from '../../shell/test-app.ts';
-import { buttonNamed, type Mounted, mount, press, settle } from '../../test-dom.tsx';
+import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { CollectionView, ItemView } from '../../types.ts';
 import { ItemSheet } from '../detail/ItemSheet.tsx';
 import { RuleSaid, RulesRead } from './RuleSaid.tsx';
@@ -176,6 +176,23 @@ describe('the page of rules', () => {
         [...document.querySelectorAll('.rl-boards button')].map((chip) => chip.textContent),
       ).toContain('Viejo (archivado)'),
     );
+  });
+
+  it('says in the page’s words that there are too many topics, and sends nothing', async () => {
+    const { root, sent } = await open();
+    await press(buttonNamed(root, 'Agregar una regla') as HTMLElement);
+    await typeInto(root.querySelector('textarea.rl-input') as HTMLTextAreaElement, 'Una regla.');
+    await press(buttonNamed(root, 'Según el tema') as HTMLElement);
+    const topics = root.querySelector('.rl-topics input') as HTMLInputElement;
+    const save = () => root.querySelector('.rl-acts button[type="submit"]') as HTMLButtonElement;
+
+    await typeInto(topics, Array.from({ length: 11 }, (_, n) => `t${n}`).join(', '));
+    expect(root.textContent).toContain('Como máximo 10 temas');
+    expect(save().disabled).toBe(true);
+
+    await typeInto(topics, 'x'.repeat(41));
+    expect(root.textContent).toContain('40 caracteres');
+    expect(sent).toEqual([]);
   });
 
   it('only reads on a paired phone', async () => {

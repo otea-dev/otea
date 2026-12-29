@@ -210,6 +210,9 @@
   font: 400 italic 14.5px / 1.45 var(--serif);
   color: var(--ink-3);
 }
+.rl-hint.warn-t {
+  color: var(--warn);
+}
 .rl-acts {
   display: flex;
   flex-wrap: wrap;

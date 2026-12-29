@@ -49,6 +49,7 @@ export const rules = {
   'rules.boards.label': 'Boards',
   'rules.topics.label': 'Topics, separated by commas',
   'rules.topics.example': 'APIs, payments',
+  'rules.topics.tooMuch': 'At most {max} topics, of up to {chars} characters each.',
   'rules.topics.note': 'A task that names any of them gets it.',
   'rules.save': 'Save',
   'rules.length': '{n} of {max}',

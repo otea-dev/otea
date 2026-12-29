@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { MAX_RULE_CHARS } from '../../../../src/core/rules.ts';
+import { MAX_RULE_CHARS, MAX_TOPIC_CHARS, MAX_TOPICS } from '../../../../src/core/rules.ts';
 import type { RulesView, RuleView, RuleWhereInput } from '../../api.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, ChipButton } from '../../kit/Button.tsx';
@@ -47,9 +47,14 @@ export function RuleEditor({
     .split(',')
     .map((each) => each.trim())
     .filter(Boolean);
+  // Said here, in the page's words, before the server refuses it (core/rules.ts checkedWhere).
+  const tooMuch =
+    kind === 'topics' &&
+    (new Set(named).size > MAX_TOPICS || named.some((each) => each.length > MAX_TOPIC_CHARS));
   const ready =
     text.trim() !== '' &&
     !busy &&
+    !tooMuch &&
     (kind === 'always' || (kind === 'boards' ? chosen.length > 0 : named.length > 0));
   const save = () => {
     if (!ready) return;
@@ -132,7 +137,13 @@ export function RuleEditor({
             placeholder={t('rules.topics.example')}
             onChange={(event) => setTopics(event.target.value)}
           />
-          <span className="rl-hint">{t('rules.topics.note')}</span>
+          {tooMuch ? (
+            <span className="rl-hint warn-t" role="status">
+              {t('rules.topics.tooMuch', { max: MAX_TOPICS, chars: MAX_TOPIC_CHARS })}
+            </span>
+          ) : (
+            <span className="rl-hint">{t('rules.topics.note')}</span>
+          )}
         </label>
       ) : null}
       <div className="rl-acts">
