@@ -486,6 +486,32 @@ describe.each([
     m.unmount();
   });
 
+  it('stays the same line, with the focus where it was, through a comparison', async () => {
+    stubServer();
+    const m = mount(sheet(item(8)));
+    await settle();
+    const stood = line();
+    const said = line()?.querySelector('.rbar-now');
+    const press = async (name: string) => {
+      const button = lineButton(name);
+      button?.focus();
+      act(() => button?.click());
+      await settle();
+      expect(line()).toBe(stood);
+      expect(line()?.querySelector('.rbar-now')).toBe(said);
+      expect(document.activeElement).toBe(button);
+    };
+    await press('Compare with 2');
+    await press('Comparing 2 → 3');
+    await press('Compare with 2');
+    // An earlier round picked while comparing: the line that says it is still the one there.
+    await pickEarlier(2, phone);
+    expect(line()).toBe(stood);
+    expect(said?.textContent).toBe('Round 2 · sent back');
+    await press('Compare with 1');
+    m.unmount();
+  });
+
   it('is not there with one round', async () => {
     stubServer();
     const m = mount(sheet(item(4)));
