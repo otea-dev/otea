@@ -246,6 +246,9 @@ describe('the assistant text onboards a project with no boards of its own', () =
     const text = rolePrompt('assistant', lang, { name: 'ana', ownBoards: true });
     expect(text).not.toMatch(old);
     expect(text).toMatch(says);
+    expect(text).toMatch(
+      lang === 'es' ? /^16\. .*nunca un permiso/m : /^16\. .*never a permission/m,
+    );
   });
 
   it('does not grow: the assistant text is no longer than it is', () => {

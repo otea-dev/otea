@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setChecks } from '../app/checks.ts';
 import { getItem } from '../app/items.ts';
+import { openMachine } from '../app/machine.ts';
 import { sendBackItem } from '../app/next.ts';
 import { paperworkOf, setPaperwork } from '../app/paperwork.ts';
 import { openProject } from '../app/project.ts';
+import { addRule } from '../app/rules.ts';
 import { selectEvents } from '../store/queries.ts';
 import { type Cli, cliAt, declareProfiles, type TempRepo, tempGitRepo } from './testing.ts';
 
@@ -119,6 +121,26 @@ describe('otea next --claim --copy', () => {
     expect(claimed.out).not.toContain('push nothing until it is set');
     expect(claimed.out).toMatch(/✓ Rama/);
     expect(claimed.out).toMatch(/\S+make-it-faster: you may push while you do/);
+  }, 60_000);
+
+  it('says so too on a brief claim that also gives the rules of the person', async () => {
+    await ok(
+      ...['create', '--collection', 'Cambios', '--title', 'Make it faster'],
+      ...['--field', 'Qué quiero=otro puerto', '--field', 'Cómo lo valido=npm test'],
+      ...['--field', 'Clase de cambio=Otro'],
+    );
+    const project = openProject(repo.dir);
+    const machine = openMachine();
+    try {
+      addRule(project, machine, { list: 'project', text: 'Capturas en claro' });
+    } finally {
+      machine.close();
+      project.db.close();
+    }
+    const claimed = await ok('next', '--collection', 'Cambios', '--claim', '--copy', '--brief');
+    expect(claimed.out).toContain('Capturas en claro');
+    expect(claimed.out).toMatch(/✓ Rama/);
+    expect(claimed.out).not.toContain('push nothing until it is set');
   }, 60_000);
 
   it('tells the agent what Otea will run when it hands in, as the person accepted it, and nothing when nothing is', async () => {

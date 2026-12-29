@@ -200,7 +200,7 @@ describe('the assistant and the rules of the person', () => {
     await post('/rules/undo', card?.undo);
 
     expect(lists().project[0]).toEqual(before);
-    expect(said().at(-1)?.now).toEqual({ state: 'undone' });
+    expect(said().at(-1)).toMatchObject({ now: { state: 'undone' }, replaced: true });
   });
 
   it('never replaces what the person wrote after that message', async () => {
@@ -252,6 +252,103 @@ describe('the assistant and the rules of the person', () => {
 
     expect(replaced.error, replaced.text).toBe(false);
     expect(texts()).toEqual(['Capturas solo en claro']);
+  });
+
+  const general = (text: string) =>
+    withMachine((machine) => addRule(project, machine, { list: 'general', text })).rule.ref;
+  const asked = () =>
+    project.db.prepare('SELECT count(*) AS n FROM rule_clashes').get() as { n: number };
+
+  it.each([
+    ['the same line', 'Capturas solo en claro'],
+    ['other words', 'Las capturas solo en claro'],
+  ])(
+    'asks about a general rule after the plain add named it (%s), with one rule here',
+    async (_, again) => {
+      const ref = general('Capturas en claro y oscuro');
+      const message = says('Las capturas solo en claro');
+      expect((await add('Capturas solo en claro', message)).text).toContain(ref);
+
+      const done = await replace(again, ref, message);
+
+      expect(done.error, done.text).toBe(false);
+      expect(texts()).toEqual([again]);
+      expect(asked().n).toBe(1);
+    },
+  );
+
+  it('keeps whose words they are when only where it applies changes, and says that', async () => {
+    withMachine((machine) =>
+      addRule(project, machine, { list: 'project', text: 'Capturas siempre' }),
+    );
+
+    const done = await call('rules_add', {
+      text: 'Capturas siempre',
+      replaces: 'p1',
+      topic: ['logo'],
+      from: [String(says('Eso solo para el logo'))],
+    });
+
+    expect(done.error, done.text).toBe(false);
+    expect(lists().project[0]).toMatchObject({ where: { kind: 'topics', topics: ['logo'] } });
+    expect(lists().project[0]?.assistantWording).toBeFalsy();
+    const card = said().at(-1);
+    expect(card).toMatchObject({
+      replaced: true,
+      was: { text: 'Capturas siempre', where: { kind: 'always' } },
+    });
+    const line = project.db
+      .prepare('SELECT text FROM conversation_messages WHERE id = ?')
+      .get(card?.message ?? 0) as { text: string };
+    expect(line.text).toMatch(/antes siempre.*ahora.*logo/s);
+    expect(line.text.match(/Capturas siempre/g)).toHaveLength(1);
+  });
+
+  it('replaces only on words newer than the last write of the rule', async () => {
+    const old = says('Algo dicho antes');
+    await new Promise((done) => setTimeout(done, 5));
+    await add('Capturas siempre', says('Siempre capturas'));
+
+    const done = await replace('Sin capturas', 'p1', old);
+
+    expect(done.error).toBe(true);
+    expect(done.text).toContain('rules propose');
+    expect(texts()).toEqual(['Capturas siempre']);
+  });
+
+  it('takes at most 3 adds and replacements from one message', async () => {
+    await add('Uno en rojo', says('Uno'));
+    const message = says('Muchas cosas');
+    await add('Dos en verde', message);
+    await add('Tres en azul', message);
+    expect((await replace('Uno en negro', 'p1', message)).error).toBe(false);
+
+    const more = await add('Cuatro en gris', message);
+    const again = await replace('Uno en blanco', 'p1', message);
+
+    for (const done of [more, again]) {
+      expect(done.error).toBe(true);
+      expect(done.text).toContain('rules propose');
+    }
+    expect(texts()).toHaveLength(3);
+  });
+
+  it('merges only what this message added, and Undo brings back all it took', async () => {
+    await add('Capturas en claro y oscuro', says('Capturas en claro y oscuro'));
+    await add('Capturas claro', says('Capturas claro'));
+    const message = says('Las capturas solo en claro');
+    await add('Capturas solo en claro', message);
+    const before = lists().project;
+
+    await replace('Las capturas solo en claro', 'p1', message);
+
+    expect(texts()).toEqual(['Las capturas solo en claro', 'Capturas claro']);
+    expect(said().map(({ now }) => now?.state)).not.toContain('removed');
+
+    await post('/rules/undo', said().at(-1)?.undo);
+
+    expect(lists().project).toEqual(before);
+    expect(said()[2]?.now?.state).toBe('there');
   });
 
   it('takes a rule only from words of the person’s', async () => {
