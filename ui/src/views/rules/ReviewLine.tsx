@@ -51,6 +51,11 @@ export function ReviewLine({
   const last = review.reviewed
     ? t('rules.review.last', { day: dayWords(review.reviewed.at, app.now) })
     : t('rules.review.never');
+  // What changed since the last review is said too when the line says it waits.
+  const moved =
+    review.reviewed && review.changed && status !== t('rules.review.changed')
+      ? t('rules.review.changed')
+      : '';
   const made = rules.made.flatMap(({ item }) => {
     const found = app.all.find((each) => each.id === item);
     return found && !isClosed(positionOf(found.state)) ? [found] : [];
@@ -80,7 +85,7 @@ export function ReviewLine({
             {t('rules.review.button')}
           </Button>
         ) : null}
-        <p role="status">{status ? `${last} ${status}` : last}</p>
+        <p role="status">{[last, moved, status].filter(Boolean).join(' ')}</p>
       </div>
       {review.open.length ? (
         <p className="rl-review-line">

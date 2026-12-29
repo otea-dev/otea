@@ -176,8 +176,10 @@ describe('the review of the rules', () => {
     return page.root.querySelector('.rl-review')?.textContent ?? '';
   };
 
-  it('says it waits for an assistant when none is connected', async () => {
-    expect(await line({})).toContain('cuando conectes un asistente');
+  it('says it changed and waits for an assistant when none is connected', async () => {
+    const said = await line({});
+    expect(said).toContain('Cambiaron desde entonces.');
+    expect(said).toContain('cuando conectes un asistente');
   });
 
   it('says what it could not read and links what is left to answer', async () => {
