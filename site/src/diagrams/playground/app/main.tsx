@@ -808,7 +808,8 @@ function App() {
         />
       ) : null}
 
-      {phone && routing ? null : (
+      {/* On a phone the download sheet takes the foot of the window: nothing floats over it. */}
+      {phone && (routing || side === 'download') ? null : (
         <div className="dl-zoom dl-float">
           <button
             type="button"
