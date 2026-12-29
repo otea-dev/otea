@@ -17,6 +17,26 @@
 .sheet-bar:has(~ .d-grid.iv2) {
   max-width: calc(var(--col) + 80px);
 }
+/* From a 1300 px window the column is 1100 px, its text 740, and it stands in the middle of the
+   sheet, the bar and the decision bar (item-v2-bar.css) on its edges. --edge is its distance from the
+   sheet's sides: at least the page's 40 px and the assistant's 26. */
+@media (min-width: 1300px) {
+  .sheet-in:has(> .d-grid.iv2) {
+    --item-col: 1100px;
+    --edge: max(66px, (100cqw - var(--item-col)) / 2);
+  }
+  .sheet-in > .d-grid.iv2 {
+    --read: 740px;
+    width: 100%;
+    max-width: calc(var(--item-col) + 52px);
+    margin-inline: auto;
+    padding-inline: 26px;
+  }
+  .sheet-in > .sheet-bar:has(~ .d-grid.iv2) {
+    max-width: none;
+    padding-inline: var(--edge);
+  }
+}
 .iv2 > section,
 .iv2 > .iv2-blocked {
   margin-top: var(--iv2-gap);
@@ -24,9 +44,10 @@
 .iv2-head {
   min-width: 0;
 }
+/* A title takes the column: two balanced lines only when it does not fit in one. */
 .iv2 .headline {
   font-size: 34px;
-  max-width: 24em;
+  max-width: none;
 }
 .iv2 .route-wrap {
   margin-top: 14px;
@@ -856,7 +877,6 @@
 @container detail (min-width: 50rem) {
   .d-grid.iv2
     :is(
-      .headline,
       .standfirst,
       .movesays,
       .hb-from,

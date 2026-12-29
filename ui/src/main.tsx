@@ -86,7 +86,6 @@ import './styles/room.css';
 import './styles/guide.css';
 import './styles/item-v2.css';
 import './styles/item-v2-bar.css';
-import './styles/item-wide.css';
 import './styles/moments.css';
 import './styles/project-switch.css';
 import './styles/voice.css';
