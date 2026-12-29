@@ -329,7 +329,7 @@ export function countUnoffered(db: DatabaseSync, since: number): number {
   return Number(row?.n ?? 0);
 }
 
-export function countUnanswered(db: DatabaseSync): number {
-  const row = db.prepare('SELECT count(*) AS n FROM rule_log WHERE outcome IS NULL').get();
-  return Number(row?.n ?? 0);
+// Events are only added, so this says whether anything happened since.
+export function lastEvent(db: DatabaseSync): number {
+  return Number(db.prepare('SELECT coalesce(max(id), 0) AS id FROM events').get()?.id ?? 0);
 }

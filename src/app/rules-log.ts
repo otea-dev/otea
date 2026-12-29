@@ -8,9 +8,9 @@ import { OteaError } from '../core/errors.ts';
 import { cutText } from '../core/topics.ts';
 import { joinTransaction } from '../store/database.ts';
 import {
-  countUnanswered,
   countUnoffered,
   type LogRow,
+  lastEvent,
   markLogOffered,
   selectLogRows,
   selectRuleSettings,
@@ -238,6 +238,9 @@ const BATCH_CHARS = 12_000;
 
 export type RulesBatch = { events: number[]; text: string };
 
+// The state of a database at the last look that offered nothing.
+const looked = new WeakMap<DatabaseSync, string>();
+
 // The batch the assistant's wait returns, once: the new comments when there are as many as the
 // person's number, taken in one transaction so two waits never both get them. One whose session
 // ended without ending them is offered again (a kill loses nothing), a few times at most.
@@ -250,17 +253,24 @@ export function rulesBatch(
 ): RulesBatch | undefined {
   const { db } = ctx;
   const { batchAt, since } = selectRuleSettings(db);
-  // Cheap first: an idle wait looks often.
-  if (countUnoffered(db, since) < batchAt && countUnanswered(db) === 0) return undefined;
+  const nowMs = Date.parse(now());
+  const released = (row: LogRow) =>
+    row.outcome === null &&
+    row.offers < RULES_OFFERS &&
+    (row.taken_by !== null
+      ? !alive(row.taken_by)
+      : nowMs - Date.parse(row.offered_at ?? '') >= RULES_HELD_MS);
+  // Cheap first, as an idle wait looks often: nothing to offer again, and either too few events of
+  // the person's or none since a look that already found too few comments.
+  const known = selectLogRows(db);
+  const stamp = `${lastEvent(db)}:${batchAt}:${known.size}`;
+  if (
+    ![...known.values()].some(released) &&
+    (looked.get(db) === stamp || countUnoffered(db, since) < batchAt)
+  )
+    return undefined;
   return joinTransaction(db, () => {
     const rows = selectLogRows(db);
-    const nowMs = Date.parse(now());
-    const released = (row: LogRow) =>
-      row.outcome === null &&
-      row.offers < RULES_OFFERS &&
-      (row.taken_by !== null
-        ? !alive(row.taken_by)
-        : nowMs - Date.parse(row.offered_at ?? '') >= RULES_HELD_MS);
     const comments = commentsOf(ctx).filter(({ id }) => id > since);
     const fresh = comments.filter(({ id }) => !rows.has(id));
     const lost = comments.filter(({ id }) => {
@@ -278,7 +288,10 @@ export function rulesBatch(
       lines.push(line);
       size += line.length + 1;
     }
-    if (chosen.length === 0) return undefined;
+    if (chosen.length === 0) {
+      looked.set(db, stamp);
+      return undefined;
+    }
     for (const { id } of chosen) markLogOffered(db, id, now(), takenBy ?? null);
     return { events: chosen.map(({ id }) => id), text: batchText(lines, direct) };
   });
