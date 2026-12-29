@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COMMANDS } from '../cli/commands.ts';
 import {
   type Cli,
+  cliAt,
   declareProfiles,
   presetCollection,
   seedOnce,
@@ -338,6 +339,24 @@ describe('the review of the person’s rules for clashes', () => {
     const response = await tap(first, { option: 1 });
     expect(response.status, await response.clone().text()).toBeLessThan(300);
     expect(openCards()).toEqual([second]);
+  });
+
+  it('puts the change on a board of tasks in another language than English', async () => {
+    const person = cliAt(repo.dir);
+    const added = await person('board', 'add', 'Tareas', '--template', 'tasks', '--lang', 'es');
+    expect(added.code, added.err).toBe(0);
+    // It is the only board of theirs left to put the change on.
+    project.db.exec(
+      "UPDATE boards SET archived_at = '2026-01-01' WHERE builtin = 0 AND collection <> 'Tareas'",
+    );
+    rule('Always write tests');
+    const card = await ask(CLASH);
+
+    const response = await tap(card, { option: 1 });
+
+    expect(response.status, await response.clone().text()).toBeLessThan(300);
+    const item = project.db.prepare('SELECT item FROM rule_clashes').get() as { item: string };
+    expect((await otea('show', item.item)).out).toContain('Never write tests for small changes.');
   });
 
   it('says there is no board to put the change on, and changes nothing', async () => {

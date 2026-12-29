@@ -289,7 +289,7 @@ function fileItem(
       return createItem(project, {
         collection: board.collection,
         title,
-        fields: { [holds.key ?? holds.name]: body },
+        fields: { [holds.id]: body },
         actor: { kind: 'human', name: 'human' },
         channel: 'ui',
       }).id;
