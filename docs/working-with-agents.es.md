@@ -1,4 +1,4 @@
-<!-- otea-es source=50f26f36d93a sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,4adff2,f515fb,74fdd1,5309f2,2879f6,3c5679 -->
+<!-- otea-es source=f9978a0893a1 sections=7801ce,92c83a,775f1e,db4ede,c877fc,c511b5,802109,9b371a,4adff2,f515fb,74fdd1,14a74b,2879f6,3c5679 -->
 # Trabajar con agentes
 
 ## Cómo se usa
@@ -285,6 +285,7 @@ Hay dos maneras, que se eligen para cada proyecto en **Configuración › Asiste
 - *Lo que costó cada turno* queda registrado en este equipo, solo números y nunca una palabra de nadie: cuándo, los tokens en contexto en el último pedido al modelo del turno, los tokens escritos, los pedidos hechos y si resumió la conversación. `otea assistant turns` lo muestra (se guardan los últimos 500); lo que el agente no dijo aparece como `unknown`.
 - *Un mensaje nunca se pierde.* Se debe hasta que su respuesta queda registrada, sea cual sea la manera. Si el agente se cierra solo, se abre una vez más; si vuelve a pasar, si no tiene la sesión iniciada o si no se le puede hablar, la conversación dice cuál de las tres cosas es y ofrece **Reintentar** o **Conectar a mano**.
 - *Una sesión que tiene Otea no espera ni responde con comandos*: ahí se rechazan `otea wait --assistant` y `otea say --reply-to`, porque Otea ya le pasa tus mensajes y registra sus respuestas. Todo lo demás que hace con `otea` es igual.
+- *Una sesión nueva tras una hora sin uso.* Retomar una sesión larga después de una pausa larga gasta mucho más de tu plan que empezar una, así que cuando llega algo para el asistente y pasó una hora o más desde que terminó su último turno, Otea abre una sesión nueva, que empieza con tus reglas y los últimos mensajes. Lo anterior sigue en Otea y lo consulta cuando le hace falta. Otea no lo hace mientras algo se perdería con la anterior (un agente que lanzó tiene un ítem o una nota, o hay un ayudante trabajando), mientras un pedido te espera o mientras está ordenando o revisando algo; un agente que entregó su trabajo y solo espera tu revisión termina con la sesión anterior, y si devuelves el ítem se le pide al asistente que lance otro. Una sesión todavía chica se deja como está, y ocurre como mucho una vez por hora sin uso. Si la nueva no llega a abrirse, se usa la anterior. La conversación lo dice donde pasó, con **Volver a la sesión anterior** mientras todavía pueda funcionar. **Configuración › Asistente › Sesión nueva tras una hora sin uso** lo apaga. Una sesión conectada a mano nunca se toca.
 
 **A mano.** Copia el texto del asistente y pégalo en una sesión de tu agente en la carpeta del proyecto. Es la manera para un agente que no está en la lista, para cuando quieres ver su terminal y para cuando una actualización del agente rompió la directa.
 
