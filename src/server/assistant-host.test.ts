@@ -3148,8 +3148,48 @@ describe('the assistant Otea holds', () => {
 
       expect(agent().input.resume).toBe('session-1');
       expect(handed()).toContain('Do it');
+      expect(handed()).not.toContain('do nothing twice');
       await answer('Done.');
       expect(await renewals()).toHaveLength(0);
+    });
+
+    it.each(['a command', 'a request for permission'])(
+      'goes on with a new session that had begun %s when its turn failed, and warns it',
+      async (acted) => {
+        await greeted();
+        sleep(61);
+        await next('Do it');
+        agent().input.onEvent(
+          acted === 'a command'
+            ? { type: 'tool', id: 't1', what: 'otea add' }
+            : { type: 'ask', id: 'r1', what: 'npm test' },
+        );
+        await refused();
+        expect(await renewals()).toHaveLength(1);
+
+        await retry();
+
+        expect(agent().input.resume).toBe('session-2');
+        expect(handed()).toContain('Do it');
+        expect(handed()).toContain('do nothing twice');
+        await answer('Done.');
+        // Once: the next message is told nothing of it.
+        await post('Thanks');
+        expect(handed()).not.toContain('do nothing twice');
+      },
+    );
+
+    it('goes on with it too when its program dies after a command', async () => {
+      await greeted();
+      sleep(61);
+      await next('Do it');
+      agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea add' });
+      agent().die();
+      await settle();
+
+      expect(agent().input.resume).toBe('session-2');
+      expect(handed()).toContain('Do it');
+      expect(handed()).toContain('do nothing twice');
     });
 
     it('answers once a message sent while the new session starts', async () => {
