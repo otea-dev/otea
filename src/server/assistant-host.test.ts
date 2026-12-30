@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
+import { requestAgentDraft } from '../app/agent-draft.ts';
 import {
   ackAssistantReturns,
   assistantName,
@@ -2897,6 +2898,13 @@ describe('the assistant Otea holds', () => {
     });
   });
 
+  it('keeps the session in a project with no board of its own yet, however long it sat', async () => {
+    await greeted();
+    world.offset += 61 * 60_000;
+    await post('And now?');
+    expect(world.agents).toHaveLength(1);
+  });
+
   describe('a new session after an idle hour', () => {
     const MINUTES = 60_000;
     const sleep = (minutes: number) => {
@@ -2910,9 +2918,12 @@ describe('the assistant Otea holds', () => {
     const renewals = async () => (await json<{ renewals: string[] }>('/conversation')).renewals;
     const worker = () => listAgents(project.db, clock, (id) => world.alive.has(id));
 
+    // A project that is set up: it has a board of its own.
+    beforeEach(() => {
+      publishAs(project, creatures(), 'bcri', clock);
+    });
     // An item by the person, at the agent's step of a board with a review.
     const item = () => {
-      publishAs(project, creatures(), 'bcri', clock);
       return createItem(
         project,
         {
@@ -3142,6 +3153,28 @@ describe('the assistant Otea holds', () => {
       await settle();
       sleep(61);
       await post('And?');
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('keeps the session while a board the assistant drafted waits to be published', async () => {
+      await greeted();
+      const name = assistantName(project.db) as string;
+      requestAgentDraft(
+        project,
+        {
+          name: 'Errands',
+          need: 'Shopping and the like',
+          agent: name,
+          lang: 'en',
+          by: { actor: { kind: 'agent', name }, channel: 'cli' },
+        },
+        clock,
+      );
+      await settle();
+      sleep(61);
+
+      await next();
+
       expect(world.agents).toHaveLength(1);
     });
 
