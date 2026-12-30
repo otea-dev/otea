@@ -3154,7 +3154,7 @@ describe('the assistant Otea holds', () => {
       sleep(61);
       await post('And?');
       expect(world.agents).toHaveLength(1);
-      expect((await link()).asks).toHaveLength(1);
+      expect(agent().closed).toBe(false);
     });
 
     it('keeps the session while a board the assistant drafted waits to be published', async () => {
