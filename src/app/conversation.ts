@@ -41,7 +41,7 @@ import { plainLine, quoteAgent } from '../core/quote.ts';
 import { drawingWord } from '../core/said-diagrams.ts';
 import { clockText, timeText } from '../core/time.ts';
 import type { NoteCode } from '../core/topics.ts';
-import { selectTakeovers } from '../store/assistant.ts';
+import { selectRenewals, selectTakeovers } from '../store/assistant.ts';
 import { selectEntryOfItem, selectOrders } from '../store/bandeja.ts';
 import {
   clearKindNews,
@@ -1111,6 +1111,9 @@ export type Conversation = {
   // When the assistant role passed to a new session (oldest first; the project's first session is
   // none): Talk says each in one line. Otea cannot tell that from a restart, and so tells the person.
   takeovers: string[];
+  // Those of them that Otea began after an idle hour (one of `takeovers` each), which the line says
+  // so; `back`: the person left it for the session before.
+  renewals: { at: string; back?: true }[];
   // The notes that carried orders for the agents that only the person may give (approve, land,
   // dismiss...): the refiner did not follow them and said so when it filed or closed the note. Talk
   // says each in one line (D-b46846); oldest first.
@@ -1161,6 +1164,7 @@ export function listConversation(
     messages,
     more,
     takeovers: selectTakeovers(project.db),
+    renewals: selectRenewals(project.db),
     // Derived from the notes themselves, so every reader gets the same line.
     noteOrders: selectOrders(project.db).map(({ id, orders, at }) => ({
       ref: bandejaRef(id),

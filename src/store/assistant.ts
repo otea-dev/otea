@@ -420,11 +420,50 @@ export function selectLastAssistantSessionAt(db: DatabaseSync): string | undefin
   return (db.prepare(sql).get() as { at: string } | undefined)?.at;
 }
 
-export function insertAssistantSession(db: DatabaseSync, harness: number, at: string): void {
-  db.prepare('INSERT INTO assistant_sessions (harness, at) VALUES (:harness, :at)').run({
+// Why the role passed: `idle`, a new session Otea began after an idle hour; `idle-back`, one the
+// person then left for the session before it. NULL: any other.
+export type SessionWhy = 'idle' | 'idle-back';
+
+export function insertAssistantSession(
+  db: DatabaseSync,
+  harness: number,
+  at: string,
+  why: SessionWhy | null = null,
+): void {
+  db.prepare('INSERT INTO assistant_sessions (harness, at, why) VALUES (:harness, :at, :why)').run({
     harness,
     at,
+    why,
   });
+}
+
+// The sessions begun after an idle hour, oldest first, but the first of all (which says nothing).
+export function selectRenewals(db: DatabaseSync): { at: string; back?: true }[] {
+  const sql = `SELECT at, why FROM assistant_sessions
+    WHERE why IS NOT NULL AND id > (SELECT MIN(id) FROM assistant_sessions) ORDER BY id`;
+  return (db.prepare(sql).all() as { at: string; why: SessionWhy }[]).map(({ at, why }) => ({
+    at,
+    ...(why === 'idle-back' && { back: true as const }),
+  }));
+}
+
+// The last session of the role, when it began after an idle hour and was not left.
+export function selectLatestRenewal(db: DatabaseSync): string | undefined {
+  const sql = 'SELECT at, why FROM assistant_sessions ORDER BY id DESC LIMIT 1';
+  const row = db.prepare(sql).get() as { at: string; why: SessionWhy | null } | undefined;
+  return row?.why === 'idle' ? row.at : undefined;
+}
+
+export function markRenewalLeft(db: DatabaseSync, at: string): void {
+  db.prepare("UPDATE assistant_sessions SET why = 'idle-back' WHERE at = ? AND why = 'idle'").run(
+    at,
+  );
+}
+
+// A new session that never worked is no session of the thread.
+export function deleteUnusedRenewal(db: DatabaseSync): void {
+  db.exec(`DELETE FROM assistant_sessions
+    WHERE id = (SELECT MAX(id) FROM assistant_sessions) AND why = 'idle'`);
 }
 
 // When the role passed to a new session: every session but the first, oldest first.

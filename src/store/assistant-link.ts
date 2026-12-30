@@ -23,6 +23,11 @@ export type LinkRow = {
   active_at: string | null;
   asks: string | null;
   start: number | null;
+  renew: number | null;
+  renewed_at: string | null;
+  earlier: string | null;
+  earlier_rules: string | null;
+  earlier_pending: number | null;
 };
 
 export type LinkPatch = Partial<LinkRow>;
@@ -63,7 +68,7 @@ export function selectLink(db: DatabaseSync): LinkRow | undefined {
     return { ...row, permission: permissionOf(row, chosen) };
   if (row.mode === 'direct') return undefined;
   const none = { harness: null, command: null, model: null, effort: null, permission: null };
-  return { ...row, ...none, session: null, rules: null };
+  return { ...row, ...none, session: null, rules: null, earlier: null, earlier_rules: null };
 }
 
 // The held post: `agent` is the assistant of a project connected directly, so its name is bound to

@@ -1434,6 +1434,18 @@ export const MIGRATIONS = [
     item TEXT
   );
   `,
+  // A new session of the assistant Otea holds after an idle hour (app/assistant-renewal.ts): the
+  // person's switch (NULL: on), when the last one was tried, the session before it, kept to go back
+  // to and to take up again if the new one does not work (`earlier_pending`: it has not ended a turn
+  // yet), and which sessions of the thread began that way. Only adds.
+  `
+  ALTER TABLE assistant_link ADD COLUMN renew INTEGER;
+  ALTER TABLE assistant_link ADD COLUMN renewed_at TEXT;
+  ALTER TABLE assistant_link ADD COLUMN earlier TEXT;
+  ALTER TABLE assistant_link ADD COLUMN earlier_rules TEXT;
+  ALTER TABLE assistant_link ADD COLUMN earlier_pending INTEGER;
+  ALTER TABLE assistant_sessions ADD COLUMN why TEXT;
+  `,
 ];
 
 function userVersion(db: DatabaseSync): number {

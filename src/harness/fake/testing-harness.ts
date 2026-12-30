@@ -179,6 +179,17 @@ async function act(message: string, turn: Turn, pictures: number) {
       .map((task_type, at) => ({ task_id: `k${at}`, task_type }));
     out({ type: 'system', subtype: 'background_tasks_changed', tasks });
     await say(turn, Array(100).fill('light '), 10);
+  } else if (verb === 'helper') {
+    // An agent of its own at work in the background, running the command said.
+    out({
+      type: 'system',
+      subtype: 'background_tasks_changed',
+      tasks: [{ task_id: 'k0', task_type: 'local_agent' }],
+    });
+    out({ type: 'system', subtype: 'task_started', task_id: 'k0', tool_use_id: 'g1' });
+    const content = [{ type: 'tool_use', id: 'h1', name: 'Bash', input: { command: about } }];
+    out({ type: 'assistant', parent_tool_use_id: 'g1', message: { content } });
+    await say(turn, ['ok']);
   } else if (verb === 'launches') {
     // An agent of its own, `behind` it or inside the turn, with no list of what runs behind yet.
     const input = { description: 'a helper', run_in_background: about === 'behind' };

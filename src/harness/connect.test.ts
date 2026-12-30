@@ -862,6 +862,21 @@ describe("claude's work in the background", () => {
     }
   });
 
+  // What a new session of the assistant would lose: an agent that only waits is nothing.
+  it.each([
+    ['otea wait CHA-1 --as quill', false],
+    ['cd web && otea handoff CHA-1 --wait 2>&1', false],
+    ['otea notes take --next --wait --as refiner', false],
+    ['npm test', true],
+    ['otea wait CHA-1 && npm test', true],
+  ])('says whether an agent running `%s` is at work: %s', async (command, atWork) => {
+    const it = harness('claude');
+    await it.connection.start();
+    expect(it.connection.helperAtWork?.()).toBe(false);
+    await it.say(`helper ${command}`);
+    expect(it.connection.helperAtWork?.()).toBe(atWork);
+  });
+
   // A command of its own in the background goes on whatever becomes of the turn.
   it('lets a turn go when no agent of its own is at work', async () => {
     const it = harness('claude');

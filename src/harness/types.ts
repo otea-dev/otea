@@ -76,6 +76,9 @@ export type HarnessConnection = {
   setPermission(permission: Permission): Promise<'now' | 'next'>;
   // The plan's windows now; none when the harness does not say.
   usage(): Promise<{ plan?: string; windows: PlanWindow[] }>;
+  // Whether an agent of its own is at work in the background, one that only waits in Otea's wait
+  // apart. Absent from a program that cannot say (only Claude Code does).
+  helperAtWork?(): boolean;
   // Ends the program and everything below it.
   close(): Promise<void>;
 };
