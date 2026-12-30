@@ -591,7 +591,7 @@ async function history(story, lang, seeded, page) {
   );
   await story.otea(['say', s.ask, ...s.askOptions.flatMap((o) => ['--option', o])], s.boss);
   // A rule the assistant took from the message, and one it asks about, from a comment.
-  const comment = /\bc\d+\b/.exec(await story.otea(['rules', '--log'], s.boss))?.[0];
+  const comment = /\bc\d+\b/.exec(await story.otea(['rules', '--comments'], s.boss))?.[0];
   if (!comment) throw new Error('no comment in the log of rules');
   await seedRules(story, {
     agent: s.boss,
