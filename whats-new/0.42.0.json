@@ -6,7 +6,7 @@
     "news": [
       {
         "title": "A new session after a while away",
-        "text": "After an hour without use, your assistant starts afresh with your rules and latest messages. In our tests it answered as well, and returning cost less than half. You can go back, or switch it off in Settings."
+        "text": "After an hour without use, your assistant starts afresh with your rules and latest messages. In our tests it answered as well, and returning cost less than half. You can switch it off in Settings."
       }
     ],
     "fixes": [
@@ -18,7 +18,7 @@
     "news": [
       {
         "title": "Una sesión nueva tras un rato sin uso",
-        "text": "Tras una hora sin uso, tu asistente empieza de cero con tus reglas y últimos mensajes. En nuestras pruebas respondió igual y volver costó menos de la mitad. Puedes volver atrás o apagarlo en Configuración."
+        "text": "Tras una hora sin uso, tu asistente empieza de cero con tus reglas y últimos mensajes. En nuestras pruebas respondió igual y volver costó menos de la mitad. Puedes apagarlo en Configuración."
       }
     ],
     "fixes": [
