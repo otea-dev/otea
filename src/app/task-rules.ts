@@ -16,16 +16,21 @@ import type { Env } from './project.ts';
 // Which rules go with a task (the one reading, `rulesFor`) and the record of what each agent was
 // given. Apart from app/rules.ts, which writes and speaks: next's text reads this one.
 
-// The general list, read without ever making machine.db: a computer with none has no general rule,
-// and a file that cannot be read says nothing (as the style of diagrams).
-export function generalRules(env: Env): Rule[] {
+// The general list, read without ever making machine.db: a computer with none has no general rule.
+// Undefined when the file is there and cannot be read (locked, made by a newer Otea), which is not
+// the same as none.
+export function readGeneralRules(env: Env): Rule[] | undefined {
   try {
     if (!existsSync(join(machineDir(env), 'machine.db'))) return [];
     return withMachine(env, (machine) => selectRules(machine, 'general'));
   } catch {
-    return [];
+    return undefined;
   }
 }
+
+// For a reader that only shows them: a file that cannot be read says nothing (as the style of
+// diagrams).
+export const generalRules = (env: Env): Rule[] => readGeneralRules(env) ?? [];
 
 // Every rule's words, which the MCP tools leave as typed wherever a command prints them.
 export function ruleWords(ctx: Pick<Context, 'db'>, env: Env = process.env): string[] {

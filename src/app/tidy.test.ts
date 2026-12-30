@@ -331,6 +331,61 @@ describe('what a closed item leaves under .otea/', () => {
     },
   );
 
+  // B63: a branch of the person's that Otea would not give out, which an agent then put in a
+  // worktree made by hand at the item's path: no mark says anything of it, and it is not the item's.
+  it('keeps a branch of the person’s that was there before the hand-made worktree', async () => {
+    execFileSync('git', ['branch', 'spike'], {
+      cwd: root,
+      env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+    });
+    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), 'spike');
+
+    expect(await tidyClosedItem(root, 'MIO-1')).toMatchObject({
+      worktree: true,
+      branch: undefined,
+    });
+    expect(branches()).toContain('spike');
+  });
+
+  // What the worker's text says: `git worktree add .otea/worktrees/<id> -b <branch>`, any name.
+  it.each(['fix-login', 'change/MIO-1-the-login', 'MIO-1'])(
+    'takes %s, a branch made for the item’s own worktree',
+    async (branch) => {
+      git(root, 'worktree', 'add', '-q', '-b', branch, under('worktrees', 'MIO-1'), 'main');
+
+      expect((await tidyClosedItem(root, 'MIO-1')).branch).toBe(branch);
+    },
+  );
+
+  // A branch that was there before the worktree goes only by its name, as Otea writes it.
+  const olderTaken = async (branch: string) => {
+    execFileSync('git', ['branch', branch], {
+      cwd: root,
+      env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+    });
+    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), branch);
+    return (await tidyClosedItem(root, 'MIO-1')).branch;
+  };
+
+  it.each(['change/MIO-1-the-login', 'change/MIO-1-2fa-login-2', 'MIO-1'])(
+    'takes %s, an older branch named for the item',
+    async (branch) => {
+      expect(await olderTaken(branch)).toBe(branch);
+    },
+  );
+
+  // With no mark and a name Otea would not write for the item, it is in doubt: it stays.
+  it.each([
+    'change/MIO-12-other',
+    'release/mio-1',
+    'release/MIO-1.0',
+    'release/MIO-1-2.0',
+    'MIO-1-2',
+    'spike-MIO-1',
+  ])('keeps %s, an older branch', async (branch) => {
+    expect(await olderTaken(branch)).toBeUndefined();
+  });
+
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {
     const id = made('Errores');
     leftBy(id, { merged: false });

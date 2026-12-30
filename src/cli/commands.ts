@@ -320,11 +320,15 @@ import {
 import { takeReview } from '../app/review-due.ts';
 import {
   addAssistantRule,
+  assistantRules,
   closeToAdd,
   listRules,
+  noteRulesTold,
   proposeRule,
   replaceAssistantRule,
   ruleSaidTo,
+  rulesTold,
+  rulesToTell,
 } from '../app/rules.ts';
 import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
 import { answerReview, askGeneralChange } from '../app/rules-review.ts';
@@ -346,6 +350,7 @@ import {
   greetingLine,
   isPromptKind,
   isRole,
+  LOOK_IN_RECORDS,
   PROMPT_KINDS,
   type PromptKind,
   ROLES,
@@ -4541,6 +4546,10 @@ async function waitForAssistant(input: Input): Promise<Output> {
     );
     // The wake that listed what waits (all of it) does not count it again.
     const waits = carried.listed ? '' : pendingLine(waiting);
+    // The person's rules again, when they changed since this session by hand was told them.
+    const told = rulesTold(project, 'hand');
+    const rules = told === undefined ? undefined : rulesToTell(project, told);
+    const changed = rules?.lines ?? [];
     // Work the person made themselves may hand in a diagram: the question is still asked once.
     const styles =
       wake.kind === 'unheard' ? styleHint(project, process.env, wake.items ?? []) : undefined;
@@ -4554,22 +4563,30 @@ async function waitForAssistant(input: Input): Promise<Output> {
           if (carried.commit) commitRead(later, carried.commit);
           if (wake.kind === 'person_message') heardAfter(later);
           noteItemsRead(later, input, carried.items);
+          if (rules?.stamp !== undefined && changed.length > 0)
+            noteRulesTold(later, 'hand', rules.stamp);
         });
       },
       data: {
         assistant: me,
         ...wake,
+        ...(changed.length === 0 ? {} : { rules: changed.join('\n') }),
         text: carried.text,
         ...(carried.read === undefined ? {} : { read: carried.read }),
         ...(carried.items.length === 0 ? {} : { stated: carried.items }),
       },
       text: [
         carried.text,
+        ...changed,
         ...(waits ? [waits] : []),
         ...(styles ? [styles] : []),
         assistantWaitAgainLine(me, input.channel),
       ].join('\n'),
-      ...(carried.theirs === undefined ? {} : { theirs: carried.theirs }),
+      ...(carried.theirs === undefined && changed.length === 0
+        ? {}
+        : {
+            theirs: [...(carried.theirs ?? []), ...(changed.length > 0 ? ruleWords(project) : [])],
+          }),
     };
     // Released however it ends: a refusal (not the assistant) must not wait out the early listing.
   }).finally(() => owner.release());
@@ -7672,6 +7689,21 @@ const conversation: Command = {
           };
         }),
       }));
+      // A session by hand begins with this read, which goes on from nowhere: it is given the person's
+      // rules (the program Otea holds has them with its first turn, server/direct-words.ts). Also
+      // when it has spoken: after a clear or a compaction in the same process nothing else tells,
+      // and saying them again is better than never.
+      const begins =
+        !isDirect(project.db) &&
+        since === undefined &&
+        topic === undefined &&
+        assistantName(project.db) === actor.name;
+      const rules = begins ? assistantRules(project) : undefined;
+      // With none left it is told so once, here, since what is told here its next wait does not repeat.
+      const gone =
+        rules?.stamp === '' ? rulesToTell(project, rulesTold(project, 'hand')).lines : [];
+      // With the earlier conversation in hand it is told where the rest of the past is.
+      const earlier = begins && read.messages.some(({ id }) => !read.fresh.includes(id));
       // The first session greets before anything is said (on a project with boards: without, its
       // onboarding does). Said here, so the assistant's text does not carry it at every turn.
       const greet =
@@ -7689,13 +7721,20 @@ const conversation: Command = {
             howTo: !spoke,
             direct: isDirect(project.db),
           }),
+          ...(earlier ? [LOOK_IN_RECORDS] : []),
+          ...(rules?.text ? ['', rules.text] : gone),
           ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
-        // The messages are read for the person once their words are out, not before.
-        ...(commit === undefined
-          ? {}
-          : { after: () => withProject(input.cwd, (later) => commitRead(later, commit)) }),
+        // The person's words stay as typed in the MCP tool's text.
+        ...(rules?.text ? { theirs: ruleWords(project) } : {}),
+        // The messages are read for the person, and the rules noted as told, once their words are
+        // out, not before.
+        after: () =>
+          withProject(input.cwd, (later) => {
+            if (commit !== undefined) commitRead(later, commit);
+            if (rules) noteRulesTold(later, 'hand', rules.stamp);
+          }),
       };
     });
   },

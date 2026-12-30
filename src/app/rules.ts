@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import {
+  assistantRulesSection,
   assistantWording,
   checkedRuleText,
   checkedWhere,
@@ -19,6 +21,7 @@ import {
 } from '../core/rules.ts';
 import { selectChoiceAnsweredAfter, selectMessage } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { selectPreference, upsertPreference } from '../store/machine.ts';
 import {
   deleteRefusal,
   insertRefusal,
@@ -48,11 +51,13 @@ import {
 import { assistantName, requireAssistant } from './assistant.ts';
 import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
 import { type Clock, systemClock } from './items.ts';
+import { withMachine } from './machine.ts';
 import { liveBoardOf, liveBoards } from './next.ts';
-import type { Project } from './project.ts';
+import type { Env, Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
 import { closeMootClashes } from './review-due.ts';
 import { commentsOf, settleComments } from './rules-log.ts';
+import { readGeneralRules } from './task-rules.ts';
 
 // The person's rules: the general list (machine.db, every project of this computer) and the
 // project's. The person adds, edits, removes and moves them on the signed-in desk; the project's
@@ -78,6 +83,73 @@ export function listRules(project: Project, machine: DatabaseSync) {
   return {
     general: selectRules(machine, 'general'),
     project: selectRules(project.db, 'project'),
+  };
+}
+
+// Both lists as a session of the assistant is given them (`text`, '' when there is no rule) and
+// what says whether they changed since it was told (`stamp`: of every rule, shown or not).
+// Undefined when the general list cannot be read: nothing is said of them then.
+export function assistantRules(
+  project: Project,
+  env: Env = process.env,
+): { text: string; stamp: string } | undefined {
+  const general = readGeneralRules(env);
+  if (general === undefined) return undefined;
+  const own = selectRules(project.db, 'project');
+  const all = [...general, ...own];
+  const said = all.map((rule) => [rule.ref, rule.text, rule.where, assistantWording(rule)]);
+  return {
+    text: assistantRulesSection(
+      general,
+      own,
+      (collection) => liveBoardOf(project, collection)?.def.name ?? collection,
+    ).join('\n'),
+    stamp:
+      all.length === 0
+        ? ''
+        : createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 16),
+  };
+}
+
+// The stamp of what the assistant's session was last told, kept on this computer so that neither a
+// restart of Otea nor the next command of a session by hand loses it. `held`: the program Otea
+// holds; `hand`: the session the person connected.
+export type RulesWay = 'held' | 'hand';
+const toldKey = (project: Project, way: RulesWay) => `rules.told.${way}.${project.identity.id}`;
+
+export function rulesTold(project: Project, way: RulesWay): string | undefined {
+  try {
+    return withMachine(process.env, (machine) => selectPreference(machine, toldKey(project, way)));
+  } catch {
+    // Not read: at worst they are said once more, or not until the next session.
+    return undefined;
+  }
+}
+
+export function noteRulesTold(project: Project, way: RulesWay, stamp: string): void {
+  try {
+    withMachine(process.env, (machine) => upsertPreference(machine, toldKey(project, way), stamp));
+  } catch {
+    // As above.
+  }
+}
+
+// The person's rules, for a session that was told them as `had` stamps them (undefined: never): all
+// of them as they stand now, that there is none left, or nothing. With no rule, nothing is said, and
+// with rules that cannot be read neither, with no stamp to note.
+export function rulesToTell(
+  project: Project,
+  had: string | undefined,
+): { lines: string[]; stamp?: string | undefined } {
+  const rules = assistantRules(project);
+  if (rules === undefined) return { lines: [] };
+  const { text, stamp } = rules;
+  if (stamp === (had ?? '')) return { lines: [], stamp };
+  if (stamp === '')
+    return { lines: ['I have no saved rules now: the ones you had no longer apply.'], stamp };
+  return {
+    lines: [...(had ? ['My rules changed; these replace what you had.'] : []), text],
+    stamp,
   };
 }
 

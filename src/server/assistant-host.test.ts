@@ -17,6 +17,7 @@ import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { memoryMachine } from '../app/machine.ts';
 import { approveItem, handoffItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
@@ -30,6 +31,7 @@ import {
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
+import { addRule, noteRulesTold } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
 import type {
@@ -210,6 +212,8 @@ describe('the assistant Otea holds', () => {
   let server: OteaServer;
   let world: World;
   let phoneCookie: string;
+  // Otea started again, on the same project and computer.
+  let boot: () => OteaServer;
 
   const clock = () => new Date(Date.now() + world.offset).toISOString();
   const host = () => {
@@ -343,19 +347,23 @@ describe('the assistant Otea holds', () => {
         };
       },
     };
-    server = createServer(project, {
-      token: TOKEN,
-      lan: { addresses: [DESK] },
-      assistant: {
-        harnesses,
-        clock,
-        tickMs: NEVER,
-        alive: (id) => id === process.pid || world.alive.has(id),
-        startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
-        end: (id) => world.alive.delete(id),
-        listing: async () => world.table && { rows: world.table, complete: true },
-      },
-    });
+    const computer = memoryMachine();
+    boot = () =>
+      createServer(project, {
+        token: TOKEN,
+        machine: computer,
+        lan: { addresses: [DESK] },
+        assistant: {
+          harnesses,
+          clock,
+          tickMs: NEVER,
+          alive: (id) => id === process.pid || world.alive.has(id),
+          startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
+          end: (id) => world.alive.delete(id),
+          listing: async () => world.table && { rows: world.table, complete: true },
+        },
+      });
+    server = boot();
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
   });
   afterEach(() => {
@@ -752,6 +760,62 @@ describe('the assistant Otea holds', () => {
     await answer('Hi, I read the project.');
     expect((await messages()).map((message) => message.text)).toEqual(['Hi, I read the project.']);
     await page.leave();
+  });
+
+  it('greets a session that begins with the rules of the person in hand', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Pelican' });
+    await connect();
+    const page = await follow();
+    await settle();
+
+    expect(agent().sent[0]?.text).toContain('- p1 Call it a Pelican');
+    await answer('Hi.');
+    await post('Hello');
+    expect(agent().sent.at(-1)?.text).not.toContain('Call it a Pelican');
+    await page.leave();
+  });
+
+  it('says the rules again to a resumed session only when they changed while Otea was off', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Heron' });
+    await greeted();
+    const restart = async (words: string) => {
+      server.close();
+      server = boot();
+      await post(words);
+      const handed = agent().sent.at(-1)?.text ?? '';
+      expect(agent().input.resume).toBeDefined();
+      await answer('Ok.');
+      return handed;
+    };
+
+    expect(await restart('Still you?')).not.toContain('Call it a Heron');
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Stork' });
+    expect(await restart('And now?')).toContain('Call it a Stork');
+  });
+
+  it('says the rules again when the program died before a turn of its went through', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it an Egret' });
+    await connect();
+    await post('Hello');
+    expect(agent().sent.at(-1)?.text).toContain('Call it an Egret');
+    agent().die();
+    await settle();
+    world.offset += 60 * 60_000;
+    await host().tick();
+    await post('Are you there?');
+
+    expect(agent().sent.at(-1)?.text).toContain('Call it an Egret');
+  });
+
+  it('reads what was told from the computer when it takes the assistant back', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Crane' });
+    await greeted();
+    // Another server took it, began a session the rules never reached, and ended.
+    changeLink(project.db, { server: madeUpPid(1) });
+    noteRulesTold(project, 'held', '');
+    await post('Back?');
+
+    expect(agent().sent.at(-1)?.text).toContain('Call it a Crane');
   });
 
   it('begins a new session when its rules change, never for the first board alone', async () => {

@@ -14,6 +14,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { lineOf, pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
+import { rulesToTell } from '../app/rules.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
 import { readable } from '../cli/item-readable.ts';
 import {
@@ -23,7 +24,7 @@ import {
   stateLines,
   WAKE_MESSAGE_CHARS,
 } from '../cli/wake-carry.ts';
-import { noBoardFitsLine } from '../core/agent-prompts.ts';
+import { LOOK_IN_RECORDS, noBoardFitsLine } from '../core/agent-prompts.ts';
 import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import { asksForDiagram } from '../core/diagram-asked.ts';
@@ -47,12 +48,14 @@ export type SessionMemory = {
   topics?: string | undefined;
   // It has had the whole list of what waits, the first thing a new session is handed with its turn.
   listed: boolean;
+  // The stamp of the person's rules as last told ('' for none).
+  rules?: string | undefined;
 };
 
 export const newSession = (): SessionMemory => ({ past: false, seen: new Set(), listed: false });
 
 // What a turn adds to that memory once it is handed.
-export type Told = { seen: number[]; topics?: string | undefined };
+export type Told = { seen: number[]; topics?: string | undefined; rules?: string | undefined };
 
 const PAST_MESSAGES = 20;
 const PAST_CHARS = 3000;
@@ -130,7 +133,10 @@ export function pastText(
     lines.unshift(line);
     seen.push(message.id);
   }
-  return { text: lines.length === 0 ? [] : ['Earlier, before this session:', ...lines], seen };
+  return {
+    text: lines.length === 0 ? [] : ['Earlier, before this session:', ...lines, LOOK_IN_RECORDS],
+    seen,
+  };
 }
 
 // The topics by number and name: what says whether the list changed.
@@ -286,6 +292,8 @@ export function directMessage(
       `Your question in message ${id} still waits for me: if what I wrote answers it, take it back: otea say --withdraw ${id} --as ${name}`,
   );
 
+  const rules = rulesToTell(project, session.rules);
+
   return {
     text: [
       words,
@@ -301,6 +309,7 @@ export function directMessage(
       ...list,
       ...stands,
       ...waits,
+      ...rules.lines,
       ...(got.waiting > 0
         ? [`${got.waiting} more from me did not fit here: they come in your next turn.`]
         : []),
@@ -311,6 +320,6 @@ export function directMessage(
     paths: got.paths,
     commit: got.commit,
     items: states.shown,
-    told: { seen: [...seen], topics },
+    told: { seen: [...seen], topics, rules: rules.stamp },
   };
 }
