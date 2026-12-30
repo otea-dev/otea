@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { MAX_RULE_CHARS, MAX_TOPIC_CHARS, MAX_TOPICS } from '../../../../src/core/rules.ts';
 import type { RulesView, RuleView, RuleWhereInput } from '../../api.ts';
 import { t } from '../../i18n/i18n.ts';
@@ -25,6 +25,7 @@ export function RuleEditor({
   onDraft,
   focus,
   saveWords,
+  confirm,
   notice,
   withBoards,
   boards,
@@ -38,6 +39,9 @@ export function RuleEditor({
   // Whether it was opened by a press just now: one brought back takes no focus.
   focus: boolean;
   saveWords?: string | undefined;
+  // Set when saving now writes over something that happened meanwhile, and names it: only a press
+  // of the button saves, never Enter, and a press on its way to an earlier button is lost.
+  confirm?: string | undefined;
   // What happened to the rule meanwhile.
   notice?: ReactNode;
   withBoards: boolean;
@@ -81,6 +85,9 @@ export function RuleEditor({
       kind === 'boards' ? { boards: chosen } : kind === 'topics' ? { topics: named } : {},
     );
   };
+  const enter = () => {
+    if (confirm === undefined) save();
+  };
   const options: { value: Kind; label: string }[] = [
     { value: 'always', label: t('rules.applies.always') },
     ...(withBoards && offered.length > 0
@@ -115,7 +122,7 @@ export function RuleEditor({
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          save();
+          enter();
         }}
       />
       <div className="rl-applies">
@@ -159,7 +166,7 @@ export function RuleEditor({
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
               event.preventDefault();
-              save();
+              enter();
             }}
           />
           {tooMuch ? (
@@ -172,7 +179,7 @@ export function RuleEditor({
         </label>
       ) : null}
       <div className="rl-acts">
-        <Button variant="primary" size="sm" type="submit" disabled={!ready}>
+        <Button key={confirm} variant="primary" size="sm" type="submit" disabled={!ready}>
           {saveWords ?? t('rules.save')}
         </Button>
         <Button variant="quiet" size="sm" onClick={onCancel}>

@@ -220,6 +220,27 @@ describe('desk-only routes, with LAN access on', () => {
       expect((await post('/api/project/paths/forget', { path: moved }, 'desk')).status).toBe(200);
     });
 
+    it('refuses a change of a rule made over words that are no longer there', async () => {
+      await post('/api/rules', { list: 'project', text: 'Capturas' }, 'desk');
+      const change = (text: string, was: string) =>
+        post(
+          '/api/rules/p1',
+          { text, was: { text: was, where: { kind: 'always' } } },
+          'desk',
+          'PUT',
+        );
+      expect((await change('Capturas en oscuro', 'Capturas')).status).toBe(200);
+
+      const refused = await change('Capturas en claro', 'Capturas');
+
+      expect(((await refused.json()) as { error: unknown }).error).toMatchObject({
+        details: { kind: 'rule', why: 'changed' },
+      });
+      expect(project.db.prepare('SELECT text FROM rules').all()).toEqual([
+        { text: 'Capturas en oscuro' },
+      ]);
+    });
+
     it('does not let a paired device undo what would change the list of all projects', async () => {
       await post('/api/rules', { list: 'project', text: 'Sin guiones largos' }, 'desk');
       const moved = await post('/api/rules/p1/move', {}, 'desk');

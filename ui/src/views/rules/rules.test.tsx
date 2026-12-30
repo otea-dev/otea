@@ -12,6 +12,7 @@ import { testApp } from '../../shell/test-app.ts';
 import { buttonNamed, type Mounted, mount, press, settle, typeInto } from '../../test-dom.tsx';
 import type { CollectionView, ItemView } from '../../types.ts';
 import { ItemSheet } from '../detail/ItemSheet.tsx';
+import { forgetRuleDrafts } from './drafts.ts';
 import { RulesReceived, receivedSummary } from './ItemRules.tsx';
 import { RuleSaid, RulesRead } from './RuleSaid.tsx';
 import { RulesPage } from './RulesPage.tsx';
@@ -92,6 +93,7 @@ let page: Mounted | undefined;
 beforeEach(() => {
   setLanguage('es');
   window.localStorage.clear();
+  forgetRuleDrafts();
 });
 afterEach(() => {
   page?.unmount();
@@ -333,6 +335,23 @@ describe('a rule that changed while it was being edited', () => {
         was: { text: 'Capturas en oscuro.', where: { kind: 'always' } },
       },
     ]);
+  });
+
+  it('reads the rules again when the server refuses, and keeps what was typed', async () => {
+    const { root, sent, state } = await edit([old], {
+      status: 400,
+      body: { error: { code: 'invalid_fields', details: { kind: 'rule' }, message: 'changed' } },
+    });
+    await start(root);
+    // Another writer was first: the page has not been told yet.
+    state.project = [{ ...old, text: 'Capturas en oscuro.' }];
+    await press(buttonNamed(root, 'Guardar'));
+    expect(sent).toHaveLength(1);
+    expect(root.querySelector('.rl-edit')?.textContent).toContain('«Capturas en oscuro.»');
+    expect(root.querySelector<HTMLTextAreaElement>('.rl-edit textarea')?.value).toBe(
+      'Capturas en claro.',
+    );
+    expect(buttonNamed(root, 'Guardar igual')).toBeDefined();
   });
 
   it('keeps the words of a rule removed meanwhile, to save as a new one', async () => {

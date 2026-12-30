@@ -65,6 +65,8 @@ function Source({ rule, log }: { rule: RuleView; log: readonly LogComment[] }) {
   ) : null;
 }
 
+type RuleDrafts = ReturnType<typeof useRuleDrafts>;
+
 type ListProps = {
   list: RuleList;
   view: RulesView;
@@ -85,14 +87,12 @@ function Row({
   changed,
   first,
   lit,
-  editing,
-  setEditing,
+  drafts,
   opened,
 }: ListProps & {
   rule: RuleView;
   first: boolean;
-  editing: Editing | undefined;
-  setEditing: (editing: Editing | undefined) => void;
+  drafts: RuleDrafts;
   // Whether its editor was opened by a press on this page.
   opened: { current: Set<string> };
 }) {
@@ -108,6 +108,8 @@ function Row({
     const timer = setTimeout(() => setGlow(false), 2400);
     return () => clearTimeout(timer);
   }, [isLit]);
+  const editing = drafts.drafts.edit[rule.ref];
+  const setEditing = (next: Editing | undefined) => drafts.setEdit(rule.ref, next);
   const edit = () => {
     opened.current.add(rule.ref);
     setEditing({ opened: { text: rule.text, where: rule.where }, draft: draftOf(rule) });
@@ -119,14 +121,12 @@ function Row({
   const write = (
     run: () => Promise<RuleWrite>,
     told: string,
-    done?: () => void,
     refused: (error: unknown) => void = failed,
   ) => {
     setBusy(true);
     run().then(
       ({ undo }) => {
         setBusy(false);
-        done?.();
         changed();
         toast({ msg: told, undo: () => back(undo) });
       },
@@ -139,7 +139,9 @@ function Row({
   const back = (undo: RuleUndo) => void undoRule(undo).then(changed, failed);
 
   if (editing && canEdit) {
-    const moved = changedSince(editing.opened, rule);
+    const unread = drafts.unread(rule.ref, rule);
+    const moved = !unread && changedSince(editing.opened, rule);
+    const shown = { text: rule.text, where: rule.where };
     return (
       <li className="rl-rule">
         <RuleEditor
@@ -147,6 +149,7 @@ function Row({
           onDraft={(draft) => setEditing({ ...editing, draft })}
           focus={opened.current.has(rule.ref)}
           saveWords={moved ? t('rules.saveAnyway') : undefined}
+          confirm={moved ? JSON.stringify(shown) : undefined}
           notice={
             moved ? (
               <p className="rl-notice warn-t" role="status">
@@ -159,19 +162,14 @@ function Row({
           }
           withBoards={rule.list === 'project'}
           boards={view.boards}
-          busy={busy}
+          busy={busy || unread || drafts.sending(rule.ref)}
           onCancel={() => setEditing(undefined)}
           onSave={(text, where) =>
             // `was` is what the person is looking at: a newer one refuses the save.
             write(
               () =>
-                editRule(rule.ref, {
-                  text,
-                  where,
-                  was: { text: rule.text, where: rule.where },
-                }),
+                drafts.send(rule.ref, shown, () => editRule(rule.ref, { text, where, was: shown })),
               t('rules.done.edited'),
-              () => setEditing(undefined),
               // Read again, and the editor says what there is now.
               (error) => {
                 if (error instanceof Refused && error.kind === 'rule') changed();
@@ -237,7 +235,6 @@ function Row({
                 write(
                   () => moveRule(rule.ref),
                   t(rule.list === 'project' ? 'rules.done.toGeneral' : 'rules.done.toProject'),
-                  undefined,
                   moveFailed,
                 )
               }
@@ -258,25 +255,23 @@ export function RuleLines(props: ListProps) {
   const app = useApp();
   const { list, view, canEdit, changed, guided = false } = props;
   const rules = view[list];
-  const { drafts, setAdd, setEdit } = useRuleDrafts(app.project?.id ?? '', list);
+  const ruleDrafts = useRuleDrafts(app.project?.id ?? '', list);
+  const { drafts, setAdd, setEdit } = ruleDrafts;
   // The editors a press opened here: only those take the focus.
   const opened = useRef(new Set<string>());
-  const [busy, setBusy] = useState(false);
   const full = rules.length >= view.limit;
-  const add = (text: string, where: RuleWhereInput, done: () => void) => {
-    setBusy(true);
-    addRule({ list, text, where }).then(
-      () => {
-        setBusy(false);
-        done();
-        changed();
-      },
-      (error: unknown) => {
-        setBusy(false);
-        failed(error);
-      },
-    );
-  };
+  const add = (ref: string, text: string, where: RuleWhereInput) =>
+    void ruleDrafts
+      .send(
+        ref,
+        null,
+        () => addRule({ list, text, where }),
+        // Words typed after the press move to the new rule's editor, and the box keeps the focus.
+        (to) => {
+          if (document.activeElement?.classList.contains('rl-input')) opened.current.add(to);
+        },
+      )
+      .then(changed, failed);
   // Changes to rules that left this list while they were being written.
   const gone = Object.entries(drafts.edit).filter(
     ([ref]) => !rules.some((rule) => rule.ref === ref),
@@ -295,33 +290,39 @@ export function RuleLines(props: ListProps) {
               {...props}
               rule={rule}
               first={guided && at === 0 && (list === 'general' || view.general.length === 0)}
-              editing={drafts.edit[rule.ref]}
-              setEditing={(editing) => setEdit(rule.ref, editing)}
+              drafts={ruleDrafts}
               opened={opened}
             />
           ))}
         </ul>
       )}
       {canEdit
-        ? gone.map(([ref, editing]) => (
-            <RuleEditor
-              key={ref}
-              draft={editing.draft}
-              onDraft={(draft) => setEdit(ref, { ...editing, draft })}
-              focus={false}
-              saveWords={t('rules.saveNew')}
-              notice={
-                <p className="rl-notice warn-t" role="status">
-                  {t('rules.goneMeanwhile')}
-                </p>
-              }
-              withBoards={list === 'project'}
-              boards={view.boards}
-              busy={busy}
-              onCancel={() => setEdit(ref, undefined)}
-              onSave={(text, where) => add(text, where, () => setEdit(ref, undefined))}
-            />
-          ))
+        ? gone.map(([ref, editing]) => {
+            // One just saved and not read yet has left nothing: it only waits.
+            const unread = ruleDrafts.unread(ref, undefined);
+            return (
+              <RuleEditor
+                key={ref}
+                draft={editing.draft}
+                onDraft={(draft) => setEdit(ref, { ...editing, draft })}
+                focus={opened.current.has(ref)}
+                saveWords={unread ? undefined : t('rules.saveNew')}
+                confirm={unread ? undefined : 'gone'}
+                notice={
+                  unread ? null : (
+                    <p className="rl-notice warn-t" role="status">
+                      {t('rules.goneMeanwhile')}
+                    </p>
+                  )
+                }
+                withBoards={list === 'project'}
+                boards={view.boards}
+                busy={unread || ruleDrafts.sending(ref)}
+                onCancel={() => setEdit(ref, undefined)}
+                onSave={(text, where) => add(ref, text, where)}
+              />
+            );
+          })
         : null}
       {!canEdit ? null : drafts.add ? (
         <RuleEditor
@@ -330,8 +331,8 @@ export function RuleLines(props: ListProps) {
           focus={opened.current.has('')}
           withBoards={list === 'project'}
           boards={view.boards}
-          busy={busy}
-          onSave={(text, where) => add(text, where, () => setAdd(undefined))}
+          busy={ruleDrafts.sending('')}
+          onSave={(text, where) => add('', text, where)}
           onCancel={() => setAdd(undefined)}
         />
       ) : full ? (
