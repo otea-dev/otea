@@ -56,6 +56,14 @@ describe('the processes that own a command', () => {
     expect(harnessOf(windows, 700)).toBe(700);
   });
 
+  // A harness's command line carries the person's prompt, which may hold the separators pasted text
+  // has and a JavaScript `.` does not match: the process runs and must stay listed.
+  it('keeps a process whose command line holds a line or paragraph separator', () => {
+    const rows = readProcessTable('700 1 claude.exe\t\tclaude "a\u2028b\u2029c"\t@5000\r\n');
+
+    expect(rows.map((row) => row.pid)).toEqual([700]);
+  });
+
   // On Windows npx and npm are node programs: told from the harness by their command line only.
   it('walks up past node running npx or npm, which end with the command', () => {
     const rows = readProcessTable(

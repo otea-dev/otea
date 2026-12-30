@@ -436,6 +436,66 @@ describe('a process listing that did not answer is never read as «this is the s
     expect(read.err).not.toContain('slow');
   }, 120_000);
 
+  // The listing is taken as the command starts and judged later: a session noted since, or an id
+  // Windows handed out again after it, is a process that answers and that the table does not show
+  // (CI: the first wait of a new session refused). One newer listing settles it, by the same rules.
+  const without = (started: number): ProcessTable => ({
+    rows: [
+      { pid: ABOVE, parent: 1, name: 'claude' },
+      { pid: started, parent: ABOVE, name: 'bash' },
+      { pid: process.pid, parent: started, name: 'node' },
+    ],
+    complete: true,
+  });
+  const converse = async () => (await cli())('conversation', '--as', 'sol');
+
+  it('lets a new session in once a newer listing shows the noted id as another process', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [
+      without,
+      (started) => ({
+        rows: [...without(started).rows, { pid, parent: 1, name: 'svchost', started: 9_000_000 }],
+        complete: true,
+      }),
+    ];
+    listing.asked = 0;
+
+    const read = await converse();
+
+    expect(read.code, read.err).toBe(0);
+    expect(listing.asked).toBe(2);
+  }, 120_000);
+
+  it('lets the bound session act once a newer listing shows its harness', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [without, underHarness(pid, { started: 1_000_000 })];
+    listing.asked = 0;
+
+    const read = await converse();
+
+    expect(read.code, read.err).toBe(0);
+  }, 120_000);
+
+  it('still refuses another session when the newer listing shows the noted one running', async () => {
+    const pid = liveProcess();
+    noteStarted('sol', pid, 1_000_000);
+    listing.answers = [
+      without,
+      (started) => ({
+        rows: [...without(started).rows, { pid, parent: 1, name: 'codex', started: 1_000_000 }],
+        complete: true,
+      }),
+    ];
+    listing.asked = 0;
+
+    const read = await converse();
+
+    expect(read.code, read.out).toBe(7);
+    expect(read.err).toContain('is not from it');
+  }, 120_000);
+
   it('reads the table again when only a start time is missing from it', async () => {
     const pid = liveProcess();
     noteStarted('sol', pid, 1_000_000);
