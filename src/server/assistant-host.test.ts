@@ -3109,12 +3109,17 @@ describe('the assistant Otea holds', () => {
       const id = item();
       launched('quill');
       claimItem(project, { id, actor: quill }, clock);
-      // A long quiet step: nothing of the agent for the whole hour.
+      // With a page open its program is not rested, and the agent inside goes on: a long quiet
+      // step, nothing of it for the whole hour.
+      const page = await follow();
+      await page.until('now');
       sleep(61);
+      await host().tick();
 
       await next();
 
       expect(world.agents).toHaveLength(1);
+      await page.leave();
     });
 
     it('keeps the session of a program that cannot tell its helpers while an agent waits inside', async () => {

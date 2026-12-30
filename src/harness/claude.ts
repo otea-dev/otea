@@ -244,7 +244,7 @@ export const claude: Connect = (input) => {
   // An agent of its own is at work in the background: an interrupt ends it, a command there goes on.
   let helpers = false;
   // Which of them only wait: the list of what runs behind, the launch each task came from, and the
-  // launches whose agent's last command was a wait.
+  // launches whose agent's last command was a wait, or that are a wait left running themselves.
   let behind: { id: string; bash: boolean }[] | undefined;
   const launchedBy = new Map<string, string>();
   const waiting = new Set<string>();
@@ -326,7 +326,8 @@ export const claude: Connect = (input) => {
       const own: Line[] = Array.isArray(line.message?.content) ? line.message.content : [];
       for (const block of line.type === 'assistant' ? own : [])
         if (block.type === 'tool_use') {
-          if (onlyWaits(block.name, block.input)) waiting.add(line.parent_tool_use_id);
+          if (onlyWaits(block.name, block.input))
+            waiting.add(line.parent_tool_use_id).add(String(block.id));
           else waiting.delete(line.parent_tool_use_id);
         }
       return;
@@ -354,6 +355,7 @@ export const claude: Connect = (input) => {
           // From its launch: the list of what runs behind may come after the launch's result.
           if (AGENT_TOOLS.has(block.name) && block.input?.run_in_background !== false)
             helpers = true;
+          if (onlyWaits(block.name, block.input)) waiting.add(String(block.id));
           s.ownTurn();
           s.tool(block.id, what(block.name, block.input));
         }
@@ -564,7 +566,7 @@ export const claude: Connect = (input) => {
     },
     helperAtWork() {
       if (behind === undefined) return helpers;
-      return behind.some(({ id, bash }) => !bash && !waiting.has(launchedBy.get(id) ?? ''));
+      return behind.some(({ id }) => !waiting.has(launchedBy.get(id) ?? ''));
     },
     async stop({ gentle } = {}) {
       if (gentle && helpers) return;

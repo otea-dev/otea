@@ -341,11 +341,16 @@ export class AssistantHost {
     return agents.filter(({ harness }) => harness === program || this.below.get(harness) !== false);
   }
 
+  private holding(): { name: string; harness: number }[] {
+    return agentsHolding(this.db, assistantName(this.db));
+  }
+
   // What ending the program for a new session would lose: an item or a note an agent inside holds,
-  // or a helper of its own at work. One that only waits loses nothing.
+  // or work of its own in the background. One that only waits loses nothing, where the program can
+  // tell that it only waits; where it cannot, any agent that is or may be inside counts.
   private loses(): boolean {
-    const holding = agentsHolding(this.db, assistantName(this.db), this.clock, this.alive);
-    return this.inside(holding).length > 0 || this.connection?.helperAtWork?.() === true;
+    if (this.inside(this.holding()).length > 0) return true;
+    return this.connection?.helperAtWork?.() ?? this.workers() > 0;
   }
 
   // Whether what arrived goes to a new session, and if so the old one's program is let go. Asked only
@@ -370,7 +375,7 @@ export class AssistantHost {
   private async lookBelow(): Promise<void> {
     const program = this.program;
     if (program === undefined) return;
-    const unknown = this.busy().filter(
+    const unknown = [...this.busy(), ...this.holding()].filter(
       ({ harness }) => harness !== program && !this.below.has(harness),
     );
     if (unknown.length === 0) return;
