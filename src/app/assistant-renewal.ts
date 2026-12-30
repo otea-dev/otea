@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isClosed, positionOf } from '../core/board/engine.ts';
 import { deleteUnusedRenewal } from '../store/assistant.ts';
 import { selectTurns } from '../store/assistant-turns.ts';
+import { findDraft, listBoards } from '../store/boards.ts';
 import { joinTransaction } from '../store/database.ts';
 import { selectOlderTaken, selectTidy } from '../store/older.ts';
+import { findItem } from '../store/queries.ts';
 import { selectLogRows, selectReview } from '../store/rules.ts';
 import { changeLink, type LinkRecord, linkRecord } from './assistant-link.ts';
+import { hasOwnBoards } from './boards.ts';
+import type { Context } from './context.ts';
 import { held } from './older.ts';
 import { REVIEW_HELD_MS } from './review-due.ts';
 import { RULES_HELD_MS } from './rules-log.ts';
@@ -18,6 +23,17 @@ import { RULES_HELD_MS } from './rules-log.ts';
 export const RENEW_AFTER_MS = 60 * 60_000;
 // Below this much more than a new session begins with, there is nothing to save.
 const WORTH_TOKENS = 20_000;
+
+// Whether the person and the assistant are still setting the project up, in a talk a new session
+// would not have had: no board of their own yet, or a board it drafted that waits to be published.
+export function settingUp(ctx: Context, name: string): boolean {
+  if (!hasOwnBoards(ctx)) return true;
+  return listBoards(ctx.db).some(({ id }) => {
+    const pedido = findDraft(ctx.db, id)?.requestItem;
+    const item = pedido ? findItem(ctx.db, pedido) : undefined;
+    return item !== undefined && item.createdBy.name === name && !isClosed(positionOf(item.state));
+  });
+}
 
 // Whether the session kept is old and large enough to be left, by the clock and what was recorded.
 // A clock that went back gives a negative time, which is never long enough.

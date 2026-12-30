@@ -36,6 +36,7 @@ import {
   commitRenewal,
   idleLongEnough,
   revertRenewal,
+  settingUp,
 } from '../app/assistant-renewal.ts';
 import { agentsHolding, busyAgents } from '../app/board-workers.ts';
 import { syncBoardPresets } from '../app/boards.ts';
@@ -359,7 +360,8 @@ export class AssistantHost {
     const record = linkRecord(this.db);
     if (!record.renew || record.session === undefined || record.rules !== this.rulesOf(name))
       return false;
-    if (!idleLongEnough(this.db, record, this.now())) return false;
+    if (!idleLongEnough(this.db, record, this.now()) || settingUp(this.deps.project, name))
+      return false;
     if (this.connection) {
       await this.lookBelow();
       // What happened while the processes were looked at.
