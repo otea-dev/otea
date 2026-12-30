@@ -74,6 +74,7 @@ import {
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
 import {
+  differentProcess,
   identityOf,
   processStart,
   processStartKnown,
@@ -1181,6 +1182,19 @@ export function listAgents(
       !listenerRuns(listeners.get(name), alive)
     );
   };
+  // Only its wait is gone: no MCP server of it was noted, and the harness session it ran under is
+  // the very process noted (its id and its start time) and still runs. A wait its environment cut at
+  // a time limit is no sign the agent left.
+  const onlyItsWaitGone = (name: string) => {
+    const { session = null, harness = null, harnessStarted = null } = listeners.get(name) ?? {};
+    return (
+      session === null &&
+      harness !== null &&
+      !!harnessStarted &&
+      harnessExists(harness, harnessStarted) &&
+      !differentProcess(harness, harnessStarted)
+    );
+  };
   // The harness session it was heard through runs now and was noted lately.
   const harnessThere = (name: string) => {
     const harness = listeners.get(name)?.harness ?? null;
@@ -1248,13 +1262,20 @@ export function listAgents(
     const orphan = harnessGone(name);
     const gone = done || orphan || (heardAt !== undefined && silenced(name));
     const listening = within(heardAt) && !gone;
-    // Its session ended: it was last heard through a listener now gone, and did nothing since; or
-    // it is a subagent that finished; or the harness session it ran under is gone, which no later
-    // command of its own undoes (a new session notes its own, forgetHarness).
+    const quietMs =
+      Date.parse(at) - Math.max(Date.parse(lastSeen), Date.parse(record.actedAt ?? lastSeen));
+    // Its session ended: it is a subagent that finished; or the harness session it ran under is
+    // gone, which no later command of its own undoes (a new session notes its own, forgetHarness);
+    // or it was last heard through a listener now gone and did nothing since. That last one is not
+    // said of a wait alone that was cut while its session runs, until it gave no sign for
+    // THERE_FOR_MS: a long step makes no otea call.
     const ended =
       done ||
       orphan ||
-      (gone && heardAt !== undefined && Date.parse(lastSeen) <= Date.parse(heardAt));
+      (gone &&
+        heardAt !== undefined &&
+        Date.parse(lastSeen) <= Date.parse(heardAt) &&
+        !(quietMs < THERE_FOR_MS && onlyItsWaitGone(name)));
     // It was seen lately (a command-line agent between its commands); a profile given for it by
     // the person, with no sighting of its own, is no act.
     const active = connectedAt !== null && since(lastSeen, ACTIVE_WINDOW_MS);
@@ -1269,8 +1290,6 @@ export function listAgents(
     // The assistant's wait hears the person, not the boards' desk: it is never a board listener.
     const waiting = attending && role !== 'assistant';
     const sessionEnded = silenced(name);
-    const quietMs =
-      Date.parse(at) - Math.max(Date.parse(lastSeen), Date.parse(record.actedAt ?? lastSeen));
     // The session it runs under runs now (its harness noted by the commands it ran, or a listener
     // of it) and it gave a sign lately: a long step with no otea call is no silence.
     // `ended`, never `sessionEnded`, is what says it is over here and in its status: the judgement
