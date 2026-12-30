@@ -2739,7 +2739,9 @@ describe('the assistant began a new session by itself', () => {
       conversation({ messages: said, takeovers: [at], renewals: [{ at, back: true }] }),
       held(),
     );
-    expect(text(q(root, '.hb-system'))).toBe('You went back to the earlier session.');
+    expect(text(q(root, '.hb-system'))).toBe(
+      'The assistant began a new session here after a while without use; you went back to the earlier one.',
+    );
   });
 });
 

@@ -106,7 +106,7 @@ export const guide = {
   'guide.renewed.title': 'Una sesión nueva',
   'guide.renewed.body':
     'Tras una hora sin uso, tu asistente empieza de cero con tus reglas y los últimos mensajes. Lo anterior sigue en Otea y lo consulta cuando le hace falta. Para deshacerlo, pulsa «Volver a la sesión anterior» en esta línea mientras aparezca.',
-  'guide.renewed.tip': 'Se apaga en Configuración, en Asistente.',
+  'guide.renewed.tip': 'Se apaga en el equipo, en Configuración, en Asistente.',
   'guide.renewed.points': 'la línea y cómo volver',
   'guide.renewed.ask': '¿Qué conservas cuando empiezas una sesión nueva?',
   'guide.renewed.when':

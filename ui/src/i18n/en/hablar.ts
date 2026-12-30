@@ -37,7 +37,9 @@ export const hablar = {
   // Otea began a new session by itself, after a while without use: one line where it happened.
   'hablar.session.renewed':
     'The assistant began a new session after a while without use. It keeps your rules and the latest messages.',
-  'hablar.session.renewedBack': 'You went back to the earlier session.',
+  // It stands where the new session began, whenever the person went back.
+  'hablar.session.renewedBack':
+    'The assistant began a new session here after a while without use; you went back to the earlier one.',
   'hablar.session.back': 'Go back to the earlier session',
   // One quiet line when a note's text ordered the agents to do what only you may (approve, land,
   // dismiss...): a refiner did not follow it and filed the rest of the note as usual.
