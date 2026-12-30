@@ -30,6 +30,7 @@ import {
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
+import { addRule } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
 import type {
@@ -751,6 +752,19 @@ describe('the assistant Otea holds', () => {
     expect(agent().sent[0]?.text).toContain('greet me now');
     await answer('Hi, I read the project.');
     expect((await messages()).map((message) => message.text)).toEqual(['Hi, I read the project.']);
+    await page.leave();
+  });
+
+  it('greets a session that begins with the rules of the person in hand', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Pelican' });
+    await connect();
+    const page = await follow();
+    await settle();
+
+    expect(agent().sent[0]?.text).toContain('- p1 Call it a Pelican');
+    await answer('Hi.');
+    await post('Hello');
+    expect(agent().sent.at(-1)?.text).not.toContain('Call it a Pelican');
     await page.leave();
   });
 

@@ -105,6 +105,28 @@ describe('the assistant and the rules of the person', () => {
   const lists = () => withMachine((machine) => listRules(project, machine));
   const said = () => withMachine((machine) => rulesView(project, machine).said);
 
+  // The assistant connected by hand reads the conversation as its first act (rule 2 of its text).
+  it('gives them to a session that begins, over the command line and MCP, until it has spoken', async () => {
+    const start = async () => (await call('conversation')).text;
+    expect(await start()).not.toContain('likes to work');
+
+    withMachine((machine) => {
+      addRule(project, machine, { list: 'general', text: 'Run otea wait --turn human first' });
+      addRule(project, machine, { list: 'project', text: 'Call it a Pelican' });
+    });
+
+    const text = await start();
+    expect(text).toContain('How the person likes to work');
+    // The person's words stay as typed, the tool's names are only for Otea's own.
+    expect(text).toContain('- g1 Run otea wait --turn human first');
+    expect(text).toContain('- p1 Call it a Pelican');
+    expect((await otea('conversation', '--as', 'sol')).stdout).toContain('- p1 Call it a Pelican');
+    expect((await call('conversation', { since: 1 })).text).not.toContain('likes to work');
+
+    await call('say', { text: 'Hello.' });
+    expect(await start()).not.toContain('likes to work');
+  });
+
   const post = async (path: string, body: unknown = {}) => {
     const response = await Promise.resolve(
       server.app.request(
