@@ -3,6 +3,7 @@ import { chooserLine } from '../diagram-guide.ts';
 import { CHANGE_HUES, HUES, ICONS, LINES, type Liking, SHAPES } from '../diagram-look.ts';
 import { type Actor, PERSON_READER } from '../item.ts';
 import { plainLine } from '../quote.ts';
+import { rulesSection, type TaskRules } from '../rules.ts';
 import { timeText } from '../time.ts';
 import { SHOTS_FOLDER } from '../width-lens.ts';
 import { mappedScales, rolePart, viewsOf } from './analysis.ts';
@@ -127,6 +128,8 @@ export type NextInput = {
   blockersAside?: readonly string[];
   // The board its parts are on, when the board divides (itself, for parts of the same kind).
   child?: BoardDefinition;
+  // The person's rules that go with this item (app/rules.ts rulesFor); none when there is no rule.
+  rules?: TaskRules;
   // The send-back that started this round, while the step is being done.
   sentBack?: SentBack;
   // The approval that started this round, when the reviewer said something with it (P6-11).
@@ -1266,6 +1269,7 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
   if (handIn) {
     lines.push(...section('Next', [`  ${handIn.after}`]));
     lines.push(...section('When you finish', [`  ${handIn.command}`]));
+    lines.push(...rulesSection(input.rules));
     if (input.brief) lines.push('', briefPointer(def));
     return lines.join('\n');
   }
@@ -1284,6 +1288,8 @@ export function nextText(def: BoardDefinition, input: NextInput): string {
         `${several && step.reviewer === 'none' ? ` --way ${choice} --reason "why"` : ''}${noteFlag(def, step, input)}`,
       );
   lines.push(...section('When you finish', finish));
+  // After Otea's own lines, which stand whatever the person's rules say and however many they are.
+  lines.push(...rulesSection(input.rules));
   if (input.brief) lines.push('', briefPointer(def));
   return lines.join('\n');
 }

@@ -1,6 +1,5 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { sendsBack } from '../core/board/history.ts';
-import { stepIndex } from '../core/board/model.ts';
+import { rankOf, sendsBack } from '../core/board/history.ts';
 import { GUIDE_SINCE, type GuideId } from '../core/guide.ts';
 import { listBoards } from '../store/boards.ts';
 import { assistantView } from './assistant-waiting.ts';
@@ -76,7 +75,7 @@ function cameBack(project: Project): boolean {
     }
     let rank = boards.get(row.collection);
     if (rank === undefined) {
-      rank = rankOn(project, row.collection);
+      rank = rankOf(liveBoardOf(project, row.collection)?.def);
       boards.set(row.collection, rank);
     }
     try {
@@ -86,18 +85,6 @@ function cameBack(project: Project): boolean {
     }
   }
   return false;
-}
-
-// Where a state stands on the collection's board, its steps in order and each one's work before its
-// review; -1 with no board or no such step.
-function rankOn(project: Project, collection: string): (state: string) => number {
-  const def = liveBoardOf(project, collection)?.def;
-  return (state) => {
-    const position = positionOf(state);
-    if (!def || isClosed(position)) return -1;
-    const step = stepIndex(def, position.step);
-    return step < 0 ? -1 : step * 2 + (position.phase === 'doing' ? 0 : 1);
-  };
 }
 
 // More than one board of their own, an archived one included: they have made another for other work.
@@ -201,4 +188,6 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   everywhere: () => false,
   // Nothing records that they read one: the desk says it once, on the first item that has one.
   progress: () => false,
+  // Rules are new: nothing the person did before them is the thing itself.
+  rules: () => false,
 };

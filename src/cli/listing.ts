@@ -250,6 +250,8 @@ export async function startsOf(
 // The commands that act as the assistant and so are judged from the process table before they do
 // anything (session-guard.ts): their listing starts with the process, not when the guard asks.
 const ASSISTANT_ONLY = new Set(['say', 'conversation', 'advise', 'relay', 'sort-older']);
+// The rules it writes; reading them (`otea rules`) lists no process.
+const RULE_WRITES = new Set(['add', 'propose', 'settle', 'review']);
 
 // What a listing started early could not say, kept to be said only if a command takes the listing: one
 // that never needed it has nothing to warn of.
@@ -271,7 +273,8 @@ export function startEarly(
   const words = argv.filter((word) => !word.startsWith('-'));
   const first = words[0] ?? '';
   const waits = first === 'wait' && argv.includes('--assistant');
-  if (!ASSISTANT_ONLY.has(first) && !waits) return;
+  const writes = first === 'rules' && RULE_WRITES.has(words[1] ?? '');
+  if (!ASSISTANT_ONLY.has(first) && !waits && !writes) return;
   // No time limit of its own: the guard's wait is the limit, from when it takes the reading. One
   // counted from here ran out while the commands loaded and blocked the event loop, and then won over
   // an answer already given: a table that came in time was thrown away and asked for again.

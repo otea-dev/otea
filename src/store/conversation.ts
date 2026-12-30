@@ -72,6 +72,17 @@ export function selectCardAfter(db: DatabaseSync, id: number): number | undefine
   return row === undefined ? undefined : Number(row.id);
 }
 
+// Whether, after that message, the person answered a question of the assistant's with options.
+export function selectChoiceAnsweredAfter(db: DatabaseSync, id: number): boolean {
+  const row = db
+    .prepare(
+      `SELECT 1 FROM conversation_messages a JOIN conversation_messages q ON q.id = a.reply_to
+        WHERE a.id > ? AND a.author = 'person' AND q.author = 'assistant' AND q.options IS NOT NULL LIMIT 1`,
+    )
+    .get(id);
+  return row !== undefined;
+}
+
 export function setAnsweredWith(db: DatabaseSync, ids: readonly number[], reply: number): void {
   const update = db.prepare(
     "UPDATE conversation_messages SET answered_with = ? WHERE id = ? AND author = 'person'",

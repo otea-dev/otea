@@ -29,6 +29,12 @@ export const AGENT_COMMANDS = [
   'say',
   // Answers the batch of older conversation (before topics) the assistant's wait returns.
   'sort-older',
+  // The person's rules: every agent reads them; the assistant adds, proposes and ends comments.
+  'rules',
+  'rules add',
+  'rules propose',
+  'rules settle',
+  'rules review',
   // What waits for the person, counted by Otea (the assistant reads it), and what an agent tells
   // the assistant to relay (a worker or a refiner).
   'pending',
@@ -135,6 +141,7 @@ export const READ_ONLY = new Set([
   'events',
   'wait',
   'pending',
+  'rules',
   'whoami',
 ]);
 
@@ -147,6 +154,8 @@ export const OMITTED_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   next: ['harness'],
   create: ['field-file'],
   update: ['field-file'],
+  // The default, which every agent would pay to read.
+  rules: ['all'],
 };
 
 // Options whose mention in a text is not turned into a parameter: the tool has none to name

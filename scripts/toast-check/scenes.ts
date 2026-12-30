@@ -866,6 +866,7 @@ const GUIDE_BASE: Record<string, string> = {
   'guide-agents': 'toca',
   'guide-paperwork': 'toca',
   'guide-lanes': 'hablar',
+  'guide-rules': 'hablar',
   'guide-direct': 'toca',
   'guide-page': 'toca',
   'guide-prefs': 'prefs',
@@ -1824,6 +1825,42 @@ function guideScene(name: string, phone: boolean) {
   const over: Partial<Db> = {};
   if (name === 'guide-start') Object.assign(over, { ownBoards: false, items: [] });
   if (name === 'guide-talk') Object.assign(over, { messages: [] });
+  // The card that tells the person of their rules (guide-rules): a clash, the longest of them, whose
+  // question the box must leave in sight with its options.
+  if (name === 'guide-rules')
+    Object.assign(over, {
+      messages: [
+        // Some talk above it, so the thread has somewhere to scroll, as a real one does.
+        ...[1, 3].flatMap((id) => [
+          message({
+            id,
+            author: 'person',
+            text: 'Revisa la página de envíos y dime qué le falta antes de publicarla.',
+            at: ago(10 - id),
+          }),
+          message({
+            id: id + 1,
+            author: 'assistant',
+            replyTo: id,
+            root: id,
+            text: 'Le falta el plazo de entrega y el aviso de los días hábiles. Ya hice las tareas.',
+            at: ago(10 - id),
+          }),
+        ]),
+        message({ id: 5, author: 'person', text: 'Usa siempre pnpm, no npm.', at: ago(3) }),
+        message({
+          id: 6,
+          author: 'assistant',
+          replyTo: 5,
+          root: 5,
+          text: 'Estos dos textos piden cosas opuestas.\nTu regla de este proyecto: «Usa pnpm, no npm.»\nAGENTS.md: «Instala las dependencias con npm.»\n¿Cuál vale?',
+          options: ['Quedarme con mi regla', 'Quedarme con lo del archivo', 'Las dos: lo explico'],
+          optionText: [3],
+          asks: 'rule_clash',
+          at: ago(2),
+        }),
+      ],
+    });
   if (name === 'guide-direct') Object.assign(over, { handLink: true });
   if (
     [
@@ -1881,6 +1918,8 @@ export function guideState(
   big = false,
   // The person is still to be asked whether to keep the guides.
   ask = false,
+  // The person has a rule, or one proposed to them (the `rules` moment).
+  ruled = false,
 ): void {
   set({
     guide: {
@@ -1891,6 +1930,8 @@ export function guideState(
       updated,
       now: new Date(NOW).toISOString(),
       big,
+      ruled,
+      ruleListed: ruled,
     },
     phonePaired: paired,
   });
@@ -2570,6 +2611,10 @@ export function installFetch(): void {
       });
     }
     if (path.endsWith('/api/guide')) return json(state.guide);
+    if (/\/api\/items\/[^/]+\/rules$/.test(path)) return json({ received: [] });
+    if (path.endsWith('/api/rules')) return json({ general: [], project: [], said: [], made: [] });
+    // What a clash card reads of the review (guide-rules): nothing that changes its choices.
+    if (path.endsWith('/api/rules/review')) return json({ open: [] });
     if (path.endsWith('/api/agents/kitop-cambios'))
       return json({
         profiles: [

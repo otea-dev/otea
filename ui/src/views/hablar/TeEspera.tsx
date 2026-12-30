@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { postEscalationDismiss } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { calledBy } from '../../assistant/called.ts';
-import { closedNote } from '../../components/Asked.tsx';
+import { askedParts, closedNote } from '../../components/Asked.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
 import { WorkerBoards } from '../../components/WorkerBoards.tsx';
 import { WorkerCopy } from '../../components/WorkerCopy.tsx';
@@ -171,6 +171,8 @@ export function rowText(
     return entry.ref.startsWith('checks:')
       ? t('checks.proposal.text', { who: entry.by ?? 'Otea', commands: entry.text ?? '' })
       : t('paperwork.proposal.title');
+  // Its two sources, the quiet part, tell one clash from another.
+  if (entry.clash) return askedParts(entry, entry.title).lead;
   if (entry.text !== undefined && ANSWERED_BELOW.includes(entry.kind)) {
     const { lead } = splitQuestion(entry.text);
     const alike = among.some(
@@ -253,10 +255,10 @@ function TeRows({
               <span className="hb-te-ref">{refOf(entry)}</span>
               <span className="hb-te-t">
                 <Ticked text={rowText(entry, entries, starter)} />
-                {entry.kind === 'assistant' && splitQuestion(entry.text ?? '').rest !== '' ? (
-                  <span className="ask-ctx">
+                {entry.kind === 'assistant' && askedParts(entry, '').rest !== '' ? (
+                  <span className={entry.clash ? 'ask-ctx ask-clash' : 'ask-ctx'}>
                     {' '}
-                    <Ticked text={splitQuestion(entry.text ?? '').rest} />
+                    <Ticked text={askedParts(entry, '').rest} />
                   </span>
                 ) : null}
               </span>

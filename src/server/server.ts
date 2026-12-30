@@ -135,6 +135,8 @@ import { reopenDropped } from '../app/reopen-dropped.ts';
 import { confirmRemoteAdded, remotesAddedLater } from '../app/repos.ts';
 import { reassignItem, restartItem, resumeItem, undoRelease } from '../app/restart.ts';
 import { setReviewMark } from '../app/review-marks.ts';
+import { answerRuleTap, retractRuleTap, ruleFacts } from '../app/rules.ts';
+import { answerClashTap, retractClashTap } from '../app/rules-review.ts';
 import { sendBackWithNotes } from '../app/send-back.ts';
 import { sortingOf } from '../app/sorting.ts';
 import { stepFactsOf } from '../app/step-facts.ts';
@@ -201,6 +203,7 @@ import {
   selectEvents,
   selectStateEntries,
 } from '../store/queries.ts';
+import { lastGeneralAct } from '../store/rules.ts';
 import { AssistantHost, type HostDeps } from './assistant-host.ts';
 import { assistantRoutes } from './assistant-routes.ts';
 import { boardsApi } from './boards.ts';
@@ -260,6 +263,7 @@ import { generateVapidKeys, type PushSender, type VapidKeys, webPushSender } fro
 import { digestOf, keepReplay, replaying, replayingTogether, replayOf } from './replays.ts';
 import { reportsApi } from './reports-api.ts';
 import { roundSame } from './round-same.ts';
+import { rulesApi } from './rules-api.ts';
 import {
   type Client,
   deviceCookie,
@@ -741,7 +745,13 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         );
         const view = guideView(machine, new Date(), own);
         const big = auth.canConfigure(c) && isBig(view);
-        return c.json(big ? { ...view, big } : view);
+        const rules = project === undefined ? undefined : ruleFacts(project, machine);
+        return c.json({
+          ...view,
+          ...(big ? { big } : {}),
+          ...(rules?.ruled ? { ruled: true } : {}),
+          ...(rules?.listed ? { ruleListed: true } : {}),
+        });
       })
       .post('/guide/claim', async (c) => {
         assertWritable(c, auth);
@@ -1006,6 +1016,18 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       )
       .route('/', removalApi(project, doors))
       .route('/', diskApi(project, { auth, env: doors.env, changed: () => live.feed.notify() }))
+      // The person's rules: the desk writes them, the phone reads and undoes (app/rules.ts).
+      .route(
+        '/',
+        rulesApi(project, {
+          auth,
+          machine,
+          changed: (general) => {
+            if (general) doors.changed();
+            live.feed.notify();
+          },
+        }),
+      )
       .route(
         '/',
         assistantRoutes(project, {
@@ -1740,14 +1762,35 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
           // Sent again under the same key (a phone that never heard back): the first result.
           return replaying(c, project, given, 201, () => {
             const asked = messageIdOf(c.req.param('id'));
-            const message = answerAssistantTap(
+            // A tap on a rule the assistant proposed adds it, in the same act (app/rules.ts).
+            const general = lastGeneralAct(machine);
+            const message = answerRuleTap(
               project,
+              machine,
               asked,
               given,
-              undefined,
-              HUMAN_IN_UI.actor.name,
-              surfaceOf(c),
+              // A tap on a clash of the review removes or rewords what lost (app/rules-review.ts).
+              () =>
+                answerClashTap(
+                  project,
+                  machine,
+                  asked,
+                  given,
+                  (left) =>
+                    answerAssistantTap(
+                      project,
+                      asked,
+                      left,
+                      undefined,
+                      HUMAN_IN_UI.actor.name,
+                      surfaceOf(c),
+                    ),
+                  auth.canConfigure(c),
+                ),
+              auth.canConfigure(c),
             );
+            // The list of all projects is on every project's page.
+            if (lastGeneralAct(machine) !== general) doors.changed();
             // A tap on one of Otea's drawn answers is the person's style from now on.
             if (keepAnsweredStyle(project, machine, asked, message)) doors.changed();
             feed.notify();
@@ -1759,7 +1802,23 @@ function api(project: Project, live: Live, doors: Doors): Hono<OteaEnv> {
       .post('/conversation/messages/:id/unanswer', (c) => {
         assertWritable(c, auth);
         return replaying(c, project, null, 200, () => {
-          const question = retractAnswer(project, messageIdOf(c.req.param('id')));
+          const asked = messageIdOf(c.req.param('id'));
+          const before = lastGeneralAct(machine);
+          const question = retractRuleTap(
+            project,
+            machine,
+            asked,
+            () =>
+              retractClashTap(
+                project,
+                machine,
+                asked,
+                () => retractAnswer(project, asked),
+                auth.canConfigure(c),
+              ),
+            auth.canConfigure(c),
+          );
+          if (lastGeneralAct(machine) !== before) doors.changed();
           // The answer taken back takes the style it kept with it.
           if (question.asks === 'diagram_style') {
             setDiagramStyle(machine, undefined);
@@ -2364,7 +2423,8 @@ export function createServer(
         // An answer nobody read in a minute frees its item, so the desk says it waits for an agent.
         freeUnreadAnswers(project);
         // The computer's switch and mode too: another desk or server may have set them.
-        looked.value = `${clockSignature(project)}|${turnsStamp(doors.env)}`;
+        // And the list of all projects, which any desk server of this computer may write.
+        looked.value = `${clockSignature(project)}|${turnsStamp(doors.env)}|${lastGeneralAct(machine)}`;
         return looked.value;
       },
       everyMs: options.livenessEveryMs ?? LIVENESS_EVERY_MS,

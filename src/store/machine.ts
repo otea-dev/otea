@@ -109,7 +109,39 @@ export const MACHINE_MIGRATIONS = [
 export function migrateMachine(db: DatabaseSync): void {
   applyMigrations(db, MACHINE_MIGRATIONS);
   db.exec(BROWSER_SESSIONS);
+  db.exec(GENERAL_RULES);
 }
+
+// The person's general rules (app/rules.ts), for every project of this computer: outside the
+// numbered migrations for the same reason as the browsers below. The same two tables as a project's.
+const GENERAL_RULES = `
+  CREATE TABLE IF NOT EXISTS rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL,
+    where_kind TEXT NOT NULL CHECK (where_kind IN ('always', 'boards', 'topics')),
+    where_values TEXT NOT NULL,
+    added_at TEXT NOT NULL,
+    added_kind TEXT NOT NULL,
+    added_name TEXT NOT NULL,
+    changed_at TEXT,
+    changed_kind TEXT,
+    changed_name TEXT,
+    reworded INTEGER NOT NULL DEFAULT 0,
+    sources TEXT NOT NULL DEFAULT '[]',
+    removed_at TEXT,
+    removed_why TEXT
+  );
+  CREATE TABLE IF NOT EXISTS rule_acts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rule_id INTEGER NOT NULL,
+    act TEXT NOT NULL,
+    at TEXT NOT NULL,
+    by_kind TEXT NOT NULL,
+    by_name TEXT NOT NULL,
+    before TEXT,
+    other TEXT
+  );
+`;
 
 // The browsers signed in on this computer (app/browser-sessions.ts), outside the numbered
 // migrations: a higher version would make an older `otea` still on the PATH refuse the whole file,

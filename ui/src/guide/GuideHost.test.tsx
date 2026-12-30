@@ -12,9 +12,9 @@ import { buttonNamed, type Mounted, mount } from '../test-dom.tsx';
 import { draftStore, readDraft, talkDraftKeyOf } from '../views/detail/note-draft.ts';
 import { guideBus, guideReturn } from './bus.ts';
 import { hands } from './calm.ts';
-import { GuideHost } from './GuideHost.tsx';
+import { GuideHost, litOf } from './GuideHost.tsx';
 import { GuidePage } from './GuidePage.tsx';
-import { factsOf } from './moments.ts';
+import { factsOf, momentOf } from './moments.ts';
 
 // What the page works out of the moments is counted (it calls through): a page where nothing can be
 // due works nothing out.
@@ -162,6 +162,38 @@ const tap = async (el: Element | null | undefined) => {
     await vi.advanceTimersByTimeAsync(1300);
   });
 };
+
+describe('what the news of the rules lights in a long thread', () => {
+  afterEach(() => {
+    for (const el of document.querySelectorAll('.hb-row')) el.remove();
+    vi.restoreAllMocks();
+  });
+  const row = (id: string, ...marks: string[]) => {
+    const el = document.createElement('div');
+    el.className = 'hb-row';
+    el.innerHTML = marks.map((mark) => `<p data-guide="rules" ${mark}>${id}</p>`).join('');
+    document.body.append(el);
+  };
+  const lit = () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 200,
+      height: 40,
+    } as DOMRect);
+    return litOf(momentOf('rules'), false)?.map((el) => el.textContent);
+  };
+
+  it('lights the latest saved line alone', () => {
+    row('old', '');
+    row('new', '');
+    expect(lit()).toEqual(['new']);
+  });
+
+  it('lights the open card, with all of it, over a later saved line', () => {
+    row('open', 'data-guide-open=""', 'data-guide-open=""');
+    row('saved', '');
+    expect(lit()).toEqual(['open', 'open']);
+  });
+});
 
 describe('the on-screen guide', () => {
   const mounted: Mounted[] = [];

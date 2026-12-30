@@ -175,8 +175,10 @@ describe('the sorting line over the list of topics', () => {
   it('counts for nothing: the tab says the topics, no mark of it anywhere, and a search is not interrupted by it', async () => {
     server.sorting = 'working';
     const root = await open();
-    const tabs = [...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent?.trim());
-    expect(tabs).toEqual(['Conversación', 'Temas · 1']);
+    const tabs = [...root.querySelectorAll('.hb-tabs [role=tab]')].map((tab) =>
+      tab.textContent?.trim(),
+    );
+    expect(tabs).toEqual(['Conversación', 'Temas · 1', 'Reglas']);
     // Not a badge, a count or an unread mark: the line is the only thing that says it.
     expect(root.querySelectorAll('.tm-sort').length).toBe(1);
     expect(root.querySelector('.tm-sort [class*=badge], .tm-sort [class*=unread]')).toBeNull();

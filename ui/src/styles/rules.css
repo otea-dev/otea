@@ -1,0 +1,536 @@
+/* ───────── Reglas (#/rules) ───────── */
+/* Configuración's page (projects.css): a section's name in the margin, its lines beside it. */
+.rl-note {
+  margin: 0 0 22px 72px;
+  font: 400 italic var(--note) / 1.55 var(--serif);
+  color: var(--ink-2);
+}
+@container pj (max-width: 760px) {
+  .rl-note {
+    margin-left: 0;
+  }
+}
+/* «Revisar mis reglas», under the head: a quiet button, what it says, and what is left to see. */
+.rl-review {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 22px 72px;
+  font: 400 13.5px / 1.5 var(--sans);
+  color: var(--ink-3);
+}
+@container pj (max-width: 760px) {
+  .rl-review {
+    margin-left: 0;
+  }
+}
+.rl-review-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.rl-review-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.rl-review-line a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-review-line a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.rl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rl-rule,
+.rl-said {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 0 0 14px;
+}
+.rl-rule + .rl-rule,
+.rl-said + .rl-said {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.rl-text {
+  grid-column: 1;
+  font: 450 19px / 1.4 var(--serif);
+  font-variation-settings: "opsz" 20;
+  color: var(--ink);
+  /* A rule breaks only where the line ends: no balancing, no shorter last lines. */
+  text-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+/* The facts of a line, parted by a dot that goes with what follows it. */
+.rl-meta {
+  /* Under the line and its mark both, so it wraps only when the whole width is used. */
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  row-gap: 2px;
+  margin-top: 5px;
+  font: 400 12.5px / 1.45 var(--sans);
+  color: var(--ink-3);
+}
+.rl-meta > * {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rl-meta > * + *::before {
+  content: "·";
+  position: absolute;
+  left: -10px;
+}
+.rl-meta a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-meta a:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+/* A wrapped line never starts on a dot: what stands left of the column is cut away. */
+.rl-meta {
+  clip-path: inset(-4px -4px -4px 0);
+}
+.rl-where {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.rl-more {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  margin-left: 16px;
+  width: 32px;
+  height: 27px;
+  border-radius: 8px;
+  color: var(--ink-3);
+}
+.rl-more path {
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  fill: none;
+}
+.rl-more:hover,
+.rl-more[aria-expanded="true"] {
+  background: var(--hov);
+  color: var(--ink);
+}
+.rl-empty {
+  font: 400 italic var(--note) / 1.55 var(--serif);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.rl-add {
+  margin-top: 6px;
+}
+.rl-empty + .rl-add {
+  margin-top: 14px;
+}
+
+/* The line being written. */
+.rl-edit {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.rl-rule > .rl-edit {
+  grid-column: 1 / -1;
+}
+.rl-list + .rl-edit {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.rl-input,
+.rl-topics textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--sheet);
+  color: var(--ink);
+}
+.rl-input {
+  padding: 10px 14px;
+  font: 450 19px / 1.4 var(--serif);
+  font-variation-settings: "opsz" 20;
+  resize: none;
+  field-sizing: content;
+}
+.rl-topics textarea {
+  max-width: 420px;
+  padding: 8px 12px;
+  font: 450 15px / 1.4 var(--sans);
+  resize: none;
+  field-sizing: content;
+}
+.rl-input:focus-visible,
+.rl-topics textarea:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+}
+.rl-applies {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.rl-label {
+  font: 400 11.5px / 1.45 var(--mono);
+  color: var(--ink-3);
+}
+.rl-boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rl-topics {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.rl-hint {
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.rl-hint.warn-t {
+  color: var(--warn);
+}
+.rl-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rl-count {
+  font: 400 11.5px / 1 var(--mono);
+  color: var(--ink-3);
+}
+
+/* The log: what you said, in your voice (italic), where and what became of it. */
+.rl-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding-bottom: 16px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.rl-batch p {
+  flex: 1 1 320px;
+  font: 400 italic var(--note) / 1.55 var(--serif);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.rl-stepper {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--well);
+}
+.rl-stepper button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  font: 500 17px / 1 var(--sans);
+  color: var(--ink-2);
+}
+.rl-stepper button:disabled {
+  opacity: 0.35;
+}
+.rl-stepper button:hover:not(:disabled) {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.rl-stepper output {
+  min-width: 36px;
+  padding: 0 4px;
+  text-align: center;
+  font: 500 14px / 32px var(--mono);
+  color: var(--ink);
+}
+.rl-said blockquote {
+  grid-column: 1;
+  margin: 0;
+  font: 400 italic 18px / 1.45 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rl-out {
+  grid-column: 2;
+  grid-row: 1;
+  margin-left: 16px;
+  padding: 3px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  font: 500 11.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.rl-out[data-outcome="none"] {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+@container pjsec (max-width: 560px) {
+  .rl-said {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rl-out {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin: 8px 0 0;
+  }
+}
+@media (pointer: coarse) {
+  .rl-more,
+  .rl-stepper button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* What an agent was given, on the item's page. */
+.rl-received {
+  display: grid;
+  gap: 16px;
+}
+.rl-received section + section {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.rl-received .rl-meta {
+  margin: 0 0 6px;
+}
+.rl-received ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.rl-received li {
+  font: 400 16px / 1.45 var(--serif);
+  font-variation-settings: "opsz" 18;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rl-received li a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+.rl-received li a:hover,
+.rl-received li a:focus-visible {
+  text-decoration-color: var(--rule-2);
+}
+.rl-received li small {
+  font: 400 italic 13.5px / 1 var(--serif);
+  color: var(--ink-3);
+}
+/* Shown to the agent in case the task touched them: quieter than what was given for sure. */
+.rl-maybe {
+  margin-top: 12px;
+}
+.rl-maybe p {
+  margin: 0 0 6px;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.rl-received .rl-maybe li {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.rl-received .rl-left {
+  margin-top: 8px;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.rl-notice {
+  margin: 0 0 8px;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  overflow-wrap: anywhere;
+}
+.rl-see {
+  justify-self: start;
+  font: 500 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-underline-offset: 3px;
+}
+.rl-see:hover {
+  color: var(--ink);
+}
+
+/* Under a message of the assistant's about a rule. */
+.rl-note-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  color: var(--ink-3);
+}
+.rl-note-line :is(button, a) {
+  padding: 4px 0;
+  font: 500 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-note-line :is(button, a):hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  .rl-note-line :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* A rule whose board was deleted: the way to say where it applies again. */
+.rl-fix {
+  grid-column: 1;
+  justify-self: start;
+  margin-top: 6px;
+  padding: 4px 0;
+  font: 500 13.5px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-fix:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+/* The «Reglas» tab of the assistant's view: the page's lines in the side column's width. */
+.rl-panel {
+  container: rlpanel / inline-size;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.rl-panel .rl-scope {
+  justify-self: start;
+  max-width: 100%;
+}
+.rl-sub {
+  font: 400 11.5px / 1.45 var(--mono);
+  color: var(--ink-3);
+  text-wrap: pretty;
+}
+.rl-panel .rl-sub + .rl-sub {
+  margin-top: -8px;
+}
+.rl-panel .pj-signin {
+  margin: 0;
+}
+.rl-panel .rl-text,
+.rl-panel .rl-input {
+  font-size: 16.5px;
+}
+.rl-panel .rl-more {
+  margin-left: 8px;
+}
+.rl-panel .rl-add {
+  justify-self: start;
+}
+.rl-panel .rl-topics textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+.rl-panel .rl-review {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+/* Three choices do not stand side by side in the column: one under the other, the chosen one
+   marked in place. */
+@container rlpanel (max-width: 420px) {
+  .rl-panel .rl-applies {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+  .rl-panel .rl-applies .seg2 {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 12px;
+  }
+  .rl-panel .rl-applies .seg2 .knob {
+    display: none;
+  }
+  .rl-panel .rl-applies .seg2 button {
+    justify-content: flex-start;
+    border-radius: 9px;
+  }
+  .rl-panel .rl-applies .seg2 button.on {
+    background: var(--sheet);
+  }
+}
+.rl-rule[data-lit] {
+  border-radius: 8px;
+  background: var(--well);
+  box-shadow: 0 0 0 8px var(--well);
+}
+.rl-rule {
+  transition:
+    background-color 600ms var(--o-drift),
+    box-shadow 600ms var(--o-drift);
+}
+.rl-tolog {
+  justify-self: start;
+  padding: 4px 0;
+  font: 500 13px / 1.45 var(--sans);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rl-tolog:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+@media (pointer: coarse) {
+  .rl-tolog {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

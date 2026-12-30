@@ -53,16 +53,18 @@ const ALL = [
   'editor-reads',
   'editor',
   'lanes',
+  'rules',
   'direct',
   'turns',
   'meter',
   'report',
+  'everywhere',
   'progress',
 ];
 // Listed on the guide's page, with no scene of their own here: the fixture has no view of the
 // computer's turns, an invitation nor an item with a progress note, so they are looked at on a real
 // desk.
-const NO_SCENE = ['turns', 'meter', 'report', 'progress'];
+const NO_SCENE = ['turns', 'meter', 'report', 'everywhere', 'progress'];
 const ONLY = new Set(arg('only', `${ALL.join(',')},ask,follow,page,never,tour`).split(','));
 
 // Each moment: the scene where its thing is in play, and every other moment already seen so that only
@@ -122,7 +124,11 @@ const LIGHTS = {
   editor: { desk: ['try', 'publish'], phone: [] },
   lanes: { desk: ['lanes-switch'], phone: ['lanes-switch'] },
   direct: { desk: ['assistant-row'], phone: [] },
+  rules: { desk: ['rules', 'rules-options'], phone: ['rules', 'rules-options'] },
 };
+// Where the card is too tall for the box to stand clear of it, only its question is lit and the box
+// stands below it, over the options.
+const NARROW = { rules: { sizes: ['412x690'], names: ['rules'] } };
 
 const fails = [];
 const told = [];
@@ -265,7 +271,8 @@ async function momentCase(browser, url, id, size, theme) {
   });
   const off = await page.evaluate(markOff);
   if (off > 1) fails.push(`${tag}: the mark is drawn ${off.toFixed(0)} px off its place`);
-  const names = LIGHTS[id][size.phone ? 'phone' : 'desk'];
+  const narrow = NARROW[id]?.sizes.includes(size.name) ? NARROW[id] : undefined;
+  const names = narrow?.names ?? LIGHTS[id][size.phone ? 'phone' : 'desk'];
   const m = await page.evaluate(measure, { names });
   check(m !== null, `${tag}: no box`);
   if (!m) {
@@ -277,6 +284,15 @@ async function momentCase(browser, url, id, size, theme) {
   check(m.named, `${tag}: the box has no name`);
   check(m.focusIn, `${tag}: the focus is not in the box`);
   check(!m.covers, `${tag}: the box covers what it lights`);
+  if (narrow) {
+    const under = await page.evaluate(
+      (name) =>
+        document.querySelector('.gd-box').getBoundingClientRect().top >=
+        document.querySelector(`[data-guide="${name}"]`).getBoundingClientRect().bottom,
+      names[0],
+    );
+    check(under, `${tag}: the box does not stand below the question`);
+  }
   check(!m.coversAsk, `${tag}: the box covers the assistant's button`);
   check(m.inView, `${tag}: the box leaves the window (${JSON.stringify(m.box)})`);
   check(m.clipped.length === 0, `${tag}: clipped: ${m.clipped.join(', ')}`);
@@ -623,6 +639,46 @@ async function pageChecks(browser, url) {
     await page.waitForSelector('.gs-lane', { timeout: 8000 }).catch(() => {
       fails.push('Mostrarme dónde: «Volver a la guía» did not come back to the page');
     });
+  }
+  await context.close();
+  if (ONLY.has('rules')) for (const each of SIZES) await rulesShown(browser, url, each);
+}
+
+// «Mostrarme dónde» on the rules: the assistant's view, with the box beside the «Reglas» tab.
+async function rulesShown(browser, url, size) {
+  const tag = `Mostrarme dónde, rules ${size.name}`;
+  const { context, page } = await open(browser, url, size, 'light', 'guide-page', ['rules']);
+  await page.waitForSelector('.gs-lane');
+  await page.waitForTimeout(1600);
+  await page.click('[data-m="rules"] button.gs-show');
+  const came = await page
+    .waitForSelector('.gd-box[data-on]', { timeout: 12000 })
+    .then(() => true)
+    .catch(() => false);
+  check(came, `${tag}: the box never came`);
+  if (came) {
+    await page.waitForTimeout(900);
+    const at = await page.evaluate(() => {
+      const box = document.querySelector('.gd-box').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('[data-guide="rules-tab"]')]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+      return tabs.map((t) => ({
+        covered:
+          box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top,
+        away: Math.hypot(
+          Math.max(box.left - t.right, t.left - box.right, 0),
+          Math.max(box.top - t.bottom, t.top - box.bottom, 0),
+        ),
+      }));
+    });
+    check(at.length === 1, `${tag}: ${at.length} «Reglas» tabs in sight`);
+    check(at.length === 1 && !at[0].covered, `${tag}: the box covers the tab`);
+    check(
+      at.length === 1 && at[0].away < 90,
+      `${tag}: the box is away from the tab ${at[0]?.away}`,
+    );
+    await page.screenshot({ path: join(SHOTS, `show-rules-${size.name}.png`) });
   }
   await context.close();
 }

@@ -72,6 +72,13 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/boards/b1/archive', body: () => ({}) },
   { path: '/api/boards/b1/unarchive', body: () => ({}) },
   { method: 'DELETE', path: '/api/boards/b1', body: () => ({ confirm: 'Criaturas' }) },
+  // The person's rules: what every agent is told of how they work (app/rules.ts).
+  { path: '/api/rules', body: () => ({ list: 'project', text: 'x' }) },
+  { path: '/api/rules/undo', body: () => ({ list: 'general', act: 1 }) },
+  { path: '/api/rules/settings', body: () => ({ batchAt: 3 }) },
+  { path: '/api/rules/p1/move', body: () => ({}) },
+  { method: 'PUT', path: '/api/rules/p1', body: () => ({ text: 'y' }) },
+  { method: 'DELETE', path: '/api/rules/p1', body: () => ({}) },
 ];
 
 describe('desk-only routes, with LAN access on', () => {
@@ -211,6 +218,41 @@ describe('desk-only routes, with LAN access on', () => {
       const relinked = await post('/api/project/paths/relink', { from: added, to: moved }, 'desk');
       expect(relinked.status).toBe(200);
       expect((await post('/api/project/paths/forget', { path: moved }, 'desk')).status).toBe(200);
+    });
+
+    it('refuses a change of a rule made over words that are no longer there', async () => {
+      await post('/api/rules', { list: 'project', text: 'Capturas' }, 'desk');
+      const change = (text: string, was: string) =>
+        post(
+          '/api/rules/p1',
+          { text, was: { text: was, where: { kind: 'always' } } },
+          'desk',
+          'PUT',
+        );
+      expect((await change('Capturas en oscuro', 'Capturas')).status).toBe(200);
+
+      const refused = await change('Capturas en claro', 'Capturas');
+
+      expect(((await refused.json()) as { error: unknown }).error).toMatchObject({
+        details: { kind: 'rule', why: 'changed' },
+      });
+      expect(project.db.prepare('SELECT text FROM rules').all()).toEqual([
+        { text: 'Capturas en oscuro' },
+      ]);
+    });
+
+    it('does not let a paired device undo what would change the list of all projects', async () => {
+      await post('/api/rules', { list: 'project', text: 'Sin guiones largos' }, 'desk');
+      const moved = await post('/api/rules/p1/move', {}, 'desk');
+      const { undo } = (await moved.json()) as { undo: unknown };
+
+      const refused = await post('/api/rules/undo', undo, 'phone');
+
+      expect(refused.status).toBe(403);
+      expect(server.machine.prepare('SELECT removed_at FROM rules').all()).toEqual([
+        { removed_at: null },
+      ]);
+      expect((await post('/api/rules/undo', undo, 'desk')).status).toBe(200);
     });
 
     it("lets the desk say who does the paperwork, and answer Otea's offer", async () => {

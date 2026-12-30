@@ -92,7 +92,8 @@
   gap: 8px;
   padding: 2px 0 10px;
 }
-.hb-tabs button {
+.hb-tabs button,
+.hb-sidetabs button {
   position: relative;
   min-height: 34px;
   padding: 0 13px;
@@ -103,14 +104,28 @@
     background-color 240ms var(--o-drift),
     color 240ms var(--o-drift);
 }
-.hb-tabs button::after {
+.hb-tabs button::after,
+.hb-sidetabs button::after {
   content: "";
   position: absolute;
   inset: -5px -2px;
 }
-.hb-tabs button[aria-selected="true"] {
+.hb-tabs button[aria-selected="true"],
+.hb-sidetabs button[aria-selected="true"] {
   background: var(--well);
   color: var(--ink);
+}
+/* the side column's head from 1240 px, where it stands beside the conversation: the two tabs stay
+   in sight while the list under them scrolls */
+.hb-sidetabs {
+  display: none;
+  position: sticky;
+  top: -32px;
+  z-index: 2;
+  gap: 8px;
+  margin: -32px -20px 14px;
+  padding: 24px 20px 10px;
+  background: var(--sheet);
 }
 
 /* the assistant is away: one quiet line over the lanes (a dot, one sentence, «Copiar», what waits
@@ -606,6 +621,18 @@
 .ask-ctx {
   color: var(--ink-3);
   font-weight: 400;
+}
+/* A clash names its two sources: a long file path wraps and the row takes the lines it needs */
+.ask-clash {
+  overflow-wrap: anywhere;
+}
+.lanes .row .t:has(> .tt > .ask-clash),
+.hb-te-row .hb-te-t:has(> .ask-clash) {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  -webkit-line-clamp: none;
+  line-clamp: none;
 }
 /* a board nobody works says what it needs in words: they wrap, the copy button keeps its place */
 .hb-te-row[data-kind="worker"] .hb-te-t {
@@ -2095,6 +2122,9 @@ button.hb-kid:hover {
   .hb-side {
     display: block;
   }
+  .hb-sidetabs {
+    display: flex;
+  }
 }
 @media (max-width: 1239px) {
   .hb {
@@ -2134,6 +2164,9 @@ button.hb-kid:hover {
   }
   .hb[data-tab="out"] .hb-h {
     display: none;
+  }
+  .hb[data-tab="out"] .rl-panel {
+    max-width: 560px;
   }
 }
 

@@ -342,6 +342,8 @@ async function runCase(browser, base, c, size) {
   const ctx = await browser.newContext({
     viewport: { width: size.w, height: size.h },
     deviceScaleFactor: size.dpr,
+    // The cases name the page's buttons in Spanish.
+    locale: 'es-ES',
     hasTouch: !!size.phone,
     isMobile: !!size.phone,
   });
@@ -567,7 +569,7 @@ async function capsuleCase(browser, base, size = { w: 1366, h: 768 }) {
 }
 
 const { child, url } = await startVite();
-const browser = await chromium.launch({ channel: 'chromium' }).catch((e) => {
+const browser = await chromium.launch({ headless: true }).catch((e) => {
   child.kill();
   throw new Error(
     `no Chromium (npx playwright-core install chromium): ${e.message.split('\n')[0]}`,

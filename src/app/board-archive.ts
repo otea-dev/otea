@@ -21,6 +21,7 @@ import {
 import { transaction } from '../store/database.ts';
 import { forgetFreed } from '../store/disk.ts';
 import { appendEvent, clearLease, deleteCollection, selectItems } from '../store/queries.ts';
+import { forgetRuleBoard } from '../store/rules.ts';
 import { syncBoardPresets } from './boards.ts';
 import type { Context } from './context.ts';
 import { trashFile } from './disk.ts';
@@ -331,7 +332,10 @@ export function deleteBoardForever(
       deleteDraft(db, board.id);
       db.prepare('DELETE FROM board_versions WHERE board_id = ?').run(board.id);
       deleteBoard(db, board.id);
-      if (board.collection !== null) deleteCollection(db, board.collection);
+      if (board.collection !== null) {
+        forgetRuleBoard(db, board.collection);
+        deleteCollection(db, board.collection);
+      }
     }
     return { deleted: boards.map((board) => board.id) };
   });

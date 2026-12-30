@@ -317,11 +317,23 @@ import {
   repoNameAt,
   UnknownRepo,
 } from '../app/repos.ts';
+import { takeReview } from '../app/review-due.ts';
+import {
+  addAssistantRule,
+  closeToAdd,
+  listRules,
+  proposeRule,
+  replaceAssistantRule,
+  ruleSaidTo,
+} from '../app/rules.ts';
+import { type Comment, commentsOf, settleRefs } from '../app/rules-log.ts';
+import { answerReview, askGeneralChange } from '../app/rules-review.ts';
 import { candidatesOf, searchElsewhere, searchProject, searchText } from '../app/search.ts';
 import { bindsToAnother } from '../app/session-bound.ts';
 import { shotAdvice } from '../app/shots.ts';
 import { startProject } from '../app/start.ts';
 import type { TailscaleCli } from '../app/tailscale.ts';
+import { ruleWords } from '../app/task-rules.ts';
 import { approvedTipOf, movedTipOf, noChangeOf, repeatsLastRound } from '../app/tips.ts';
 import { deletedAt, deletedMessage, keptProjects, tidyTrash } from '../app/trash.ts';
 import { turnsAreOn } from '../app/turns.ts';
@@ -375,6 +387,7 @@ import { markLines } from '../core/marks.ts';
 import { profileLine, UNKNOWN } from '../core/profile.ts';
 import { quoteAgent } from '../core/quote.ts';
 import { describeRelation, RELATION_KINDS } from '../core/relations.ts';
+import { RULES_HEADING, type Rule } from '../core/rules.ts';
 import { timeText } from '../core/time.ts';
 import { nextTurnsLines } from '../core/turns-words.ts';
 import { isResponsiveCheck, RESPONSIVE_CHECK_NAME, responsiveCheck } from '../core/width-lens.ts';
@@ -392,7 +405,7 @@ import {
   takeSignInLink,
 } from '../server/signin-links.ts';
 import { ensureUiToken, readUiToken } from '../server/token.ts';
-import { notePickup, selectRoles } from '../store/assistant.ts';
+import { notePickup } from '../store/assistant.ts';
 import { selectTurns, type TurnRecord } from '../store/assistant-turns.ts';
 import { itemsMadeFrom } from '../store/conversation.ts';
 import { transaction } from '../store/database.ts';
@@ -413,6 +426,7 @@ import {
   selectEvidence,
   selectHarnessRows,
   selectLeases,
+  selectListener,
   selectListenerProcesses,
   selectMcpLoads,
   selectScope,
@@ -2042,6 +2056,7 @@ ${text}`;
           ...found.printed,
           ...(held?.printed ?? []),
           ...(shown.progress ? [progressPrinted(shown.progress)] : []),
+          ...ruleWords(project),
         ],
       };
     });
@@ -2569,6 +2584,7 @@ const next: Command = {
     // With the setting on, the claim of an agent that started the new way gives it Otea's copy by itself,
     // with no option (an agent of the old text is untouched: it makes its own, as it always did).
     let gives = false;
+    let stepText = '';
     const { actor, channel } = input;
     const brief = input.flag('brief');
     const model = input.option('model');
@@ -2592,6 +2608,9 @@ const next: Command = {
       // What the claim writes comes after it: the handover is told by the call that takes an item.
       const since = newestEventId(project.db);
       const answer = nextFor(project, actor.name, {
+        onStep: (text) => {
+          stepText = text;
+        },
         ...(collection === undefined ? {} : { collection }),
         ...(claim ? { claim, baseTipsOf: claimedBaseTips(project, input.cwd) } : {}),
         ...(brief ? { brief: true } : {}),
@@ -2677,6 +2696,7 @@ const next: Command = {
           ...(asked?.printed ?? []),
           ...(held?.printed ?? []),
           ...(progress ? [progressPrinted(progress)] : []),
+          ...(answer.item === null ? [] : ruleWords(project)),
         ],
       };
     });
@@ -2703,21 +2723,17 @@ const next: Command = {
     }
     if (!copying || typeof taken !== 'string') return answered;
     const { copy, said } = await withProjectWhile(input.cwd, async (project) => {
-      const step = () =>
-        itemNextText(project, getItem(project, taken), actor.name, undefined, {
-          ...(brief ? { brief: true as const } : {}),
-          ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
-        });
-      const before = step();
       const copy = await copyForItem(project, taken);
       // Where the copy was made, the step is written again: its Branch is Otea's now, and «make
-      // the branch and work only there» is already so.
+      // the branch and work only there» is already so. The rules it showed stay.
       if (!copy.made) return { copy, said: answered.text };
-      const after = step();
+      const after = itemNextText(project, getItem(project, taken), actor.name, undefined, {
+        ...(brief ? { brief: true as const } : {}),
+        ...(stepText.includes(`\n${RULES_HEADING}\n`) ? { keepRules: true as const } : {}),
+        ...(input.fieldsAsJson ? { startsAs: 'json' as const } : {}),
+      });
       const now =
-        before === undefined || after === undefined
-          ? answered.text
-          : answered.text.replace(before, () => after);
+        after === undefined ? answered.text : answered.text.replace(stepText, () => after);
       return { copy, said: copyMadeWords(now) };
     });
     const text = [said, copy.lines.join('\n')].filter((part) => part !== '').join('\n\n');
@@ -7960,6 +7976,269 @@ const sortOlderCommand: Command = {
   },
 };
 
+// The person's rules (app/rules.ts). Anyone reads them; only the project's assistant, from its own
+// session, writes one, from words that are the person's. The person's side is the desk's alone.
+const ruleLine = (rule: Rule) => {
+  const where =
+    rule.where.kind === 'always'
+      ? ''
+      : rule.where.kind === 'boards'
+        ? ` [boards: ${rule.where.boards.join(', ') || 'none left'}]`
+        : ` [topics: ${rule.where.topics.join(', ')}]`;
+  const by = rule.added.by.kind === 'person' ? 'the person' : 'the assistant';
+  const changed = rule.changed ? `, changed ${rule.changed.at.slice(0, 10)}` : '';
+  return `${rule.ref}  ${rule.text}${where}  (added by ${by} ${rule.added.at.slice(0, 10)}${changed})`;
+};
+
+const logLine = (comment: Comment) =>
+  `${comment.ref}  ${comment.item} · ${comment.step}, round ${comment.round} · ${comment.kind.replace('_', ' ')}${comment.outcome ? ` · ${comment.outcome}` : ''}: "${comment.text}"`;
+
+const rulesCommand: Command = {
+  name: 'rules',
+  summary: "The person's rules, both lists. --comments: those no rule came from",
+  args: [],
+  options: {
+    all: { flag: true, about: 'every rule (the default)' },
+    comments: { flag: true },
+  },
+  execute: (input) =>
+    withReader(input, (project) => {
+      if (input.flag('comments')) {
+        const comments = commentsOf(project).filter(({ outcome }) => outcome === undefined);
+        return {
+          data: comments,
+          text:
+            comments.length === 0
+              ? 'No comment of the person waits to be looked at.'
+              : comments.map(logLine).join('\n'),
+          theirs: comments.map(({ text }) => text),
+        };
+      }
+      const machine = openMachine();
+      try {
+        const lists = listRules(project, machine);
+        const block = (title: string, rules: Rule[]) =>
+          rules.length === 0 ? [] : [title, ...rules.map(ruleLine)];
+        const lines = [
+          ...block('All their projects:', lists.general),
+          ...block('This project:', lists.project),
+        ];
+        return {
+          data: lists,
+          text: lines.length === 0 ? 'There are no rules yet.' : lines.join('\n'),
+          theirs: [...lists.general, ...lists.project].map(({ text }) => text),
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const RULE_OPTIONS = {
+  from: {
+    multiple: true,
+    placeholder: 'ref',
+    about: 'their words: m<id> or c<comment>',
+  },
+  board: { multiple: true, placeholder: 'name', about: 'only this board' },
+  topic: { multiple: true, placeholder: 'word', about: 'only tasks saying it' },
+} as const;
+
+// Only the assistant's own proven session writes a rule.
+function asBoundAssistant<T>(input: Input, does: string, use: (project: Project) => T): T {
+  const bound = sessionVerdictOf(input) === 'bound';
+  return withAgent(input, (project) => {
+    requireAssistant(project.db, input.actor.name, does);
+    if (!bound)
+      throw new OteaError(
+        'forbidden',
+        `Otea could not tie this command to ${input.actor.name}'s own session, and only that session writes the person's rules. Run it from the session that waits for the person`,
+      );
+    return use(project);
+  });
+}
+
+const ruleInput = (input: Input) => ({
+  agent: input.actor.name,
+  text: input.args[0] ?? '',
+  from: input.options('from'),
+  where: { boards: input.options('board'), topics: input.options('topic') },
+});
+
+type NewRule = { text: string; from: readonly string[] };
+
+// An answer that wrote nothing: the rules it is close to, and what to run next.
+function nothingWritten(project: Project, input: NewRule, rules: Rule[], lines: string[]) {
+  return {
+    data: { saved: false, close: rules.map(({ ref, list, where }) => ({ ref, list, where })) },
+    text: [...rules.map((rule) => `  ${ruleSaidTo(project, rule)}`), ...lines].join('\n'),
+    theirs: [input.text, ...rules.map((rule) => rule.text)],
+  };
+}
+
+const addLine = ({ text, from }: NewRule, option: string) =>
+  `otea rules add ${JSON.stringify(text)} ${option} --from ${from.join(',')}`;
+
+function rulesClose(project: Project, input: NewRule, close: Rule[]) {
+  const answer = nothingWritten(project, input, close, [
+    `If their words change one: ${addLine(input, '--replaces <ref>')}`,
+    `If it is another rule: ${addLine(input, '--another')}`,
+  ]);
+  return {
+    ...answer,
+    text: `Nothing is saved yet: this line is close to rules in force.\n${answer.text}`,
+  };
+}
+
+function rulesUnclear(project: Project, input: NewRule, rules: Rule[], what: 'saved' | 'changed') {
+  const options = rules.map((rule) => `--option ${JSON.stringify(rule.text)}`).join(' ');
+  const answer = nothingWritten(project, input, rules, [
+    `Ask them which, unless their words name one: otea say "<question>" ${options} --recommend 1`,
+    `Then: ${addLine(input, '--replaces <ref>')} (the one they pick; --from stays their correction, not the tap)`,
+    `If it is another rule: ${addLine(input, '--another')}`,
+  ]);
+  return { ...answer, text: `Nothing is ${what} yet: it fits more than one rule.\n${answer.text}` };
+}
+
+const rulesAdd: Command = {
+  name: 'rules add',
+  summary: 'Assistant: save as a rule of this project what the person said',
+  args: ['text'],
+  options: {
+    ...RULE_OPTIONS,
+    replaces: { placeholder: 'ref', about: 'the rule it corrects (p3, g3)' },
+    another: { flag: true },
+    'reply-to': { placeholder: 'id', about: 'answers this message' },
+  },
+  execute: (input) =>
+    asBoundAssistant(input, 'adds a rule (rules add)', (project) => {
+      const machine = openMachine();
+      try {
+        const replyTo = input.option('reply-to');
+        const replaces = input.option('replaces');
+        const rules = {
+          ...ruleInput(input),
+          ...(replyTo === undefined ? {} : { replyTo: messageIdOf(replyTo) }),
+        };
+        if (replaces?.startsWith('g')) {
+          const asked = askGeneralChange(project, machine, { ...rules, ref: replaces });
+          const data = { rule: asked.rule, message: asked.said?.message.id, card: asked.card };
+          return {
+            data,
+            text: `${asked.said ? `Added ${asked.rule.ref} to` : `${asked.rule.ref} is already in`} this project's rules. ${replaces} is the person's list for all projects and stays: ${asked.card === undefined ? 'they already settled those two' : `asked which holds in message ${asked.card}`}.`,
+          };
+        }
+        if (replaces !== undefined) {
+          if (input.flag('another'))
+            throw new UsageError('rules add takes --replaces or --another');
+          const done = replaceAssistantRule(project, machine, { ...rules, ref: replaces });
+          if (done.unclear) return rulesUnclear(project, rules, done.unclear, 'changed');
+          const { rule, said } = done;
+          return {
+            data: { rule, message: said.message.id },
+            text: `Replaced ${rule.ref} and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
+          };
+        }
+        if (!input.flag('another')) {
+          const { close, unclear } = closeToAdd(project, machine, rules);
+          if (close.length > 0)
+            return unclear
+              ? rulesUnclear(project, rules, close, 'saved')
+              : rulesClose(project, rules, close);
+        }
+        const { rule, said } = addAssistantRule(project, machine, rules);
+        return {
+          data: { rule, message: said.message.id },
+          text: `Added ${rule.ref} to this project's rules and told the person in message ${said.message.id}, with Undo: do not repeat it.`,
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const rulesPropose: Command = {
+  name: 'rules propose',
+  summary: 'Assistant: ask before saving a rule you only infer',
+  args: ['text'],
+  options: RULE_OPTIONS,
+  execute: (input) =>
+    asBoundAssistant(input, 'proposes a rule (rules propose)', (project) => {
+      const machine = openMachine();
+      try {
+        const said = proposeRule(project, machine, ruleInput(input));
+        return {
+          data: { message: said.message.id },
+          text: `Asked in message ${said.message.id}: nothing is added unless they tap it.`,
+        };
+      } finally {
+        machine.close();
+      }
+    }),
+};
+
+const rulesSettle: Command = {
+  name: 'rules settle',
+  summary:
+    'Assistant: end comments that became no rule: --task (only that task), --asked (you asked)',
+  args: [],
+  options: {
+    task: { multiple: true, placeholder: 'refs' },
+    asked: { multiple: true, placeholder: 'refs' },
+  },
+  execute: (input) => {
+    const given = { task: input.options('task'), asked: input.options('asked') };
+    if (given.task.length + given.asked.length === 0)
+      throw new UsageError('rules settle needs --task c<n>,c<n> or --asked c<n>');
+    return asBoundAssistant(input, 'ends the comments (rules settle)', (project) => {
+      const settled = settleRefs(project, given);
+      return {
+        data: settled,
+        text: `Settled ${settled.task.length + settled.asked.length} comments.`,
+      };
+    });
+  },
+};
+
+const rulesReview: Command = {
+  name: 'rules review',
+  summary:
+    'Assistant: find clashes of rules and rule files. No option shows the texts; then --none or --clash (at most 3)',
+  args: [],
+  options: {
+    none: { flag: true },
+    clash: {
+      multiple: true,
+      placeholder: 'sides',
+      about: 'p1 || AGENTS.md: <words of a line>',
+    },
+  },
+  execute: (input) => {
+    const clashes = input.options('clash');
+    const answers = input.flag('none') || clashes.length > 0;
+    if (input.flag('none') && clashes.length > 0)
+      throw new UsageError('rules review takes --none or --clash, not both');
+    return asBoundAssistant(input, 'reviews the rules (rules review)', (project) => {
+      if (!answers) {
+        const session = selectListener(project.db, input.actor.name)?.session;
+        const taken = takeReview(project, systemClock, session ?? undefined);
+        return { data: { text: taken.text, words: taken.words }, text: taken.text };
+      }
+      const done = answerReview(project, { agent: input.actor.name, clashes });
+      const said = [
+        ...done.cards.map((id) => `Asked in message ${id}.`),
+        ...(done.settled > 0
+          ? [`${done.settled} already settled by the person: not asked again.`]
+          : []),
+      ];
+      return {
+        data: done,
+        text: said.length === 0 ? 'Review done: nothing to ask.' : `Review done. ${said.join(' ')}`,
+      };
+    });
+  },
+};
+
 // What waits for the person, as Otea counts it from the records: for the assistant to say «what
 // waits for you today» and to notice what became theirs, instead of remembering.
 const pending: Command = {
@@ -8271,6 +8550,12 @@ const OWN_COMMANDS: readonly Command[] = [
   conversation,
   say,
   sortOlderCommand,
+  // The longer names first: a command is the first whose words all match.
+  rulesAdd,
+  rulesPropose,
+  rulesSettle,
+  rulesReview,
+  rulesCommand,
   pending,
   escalate,
   advise,

@@ -54,6 +54,7 @@ import type { Evidence, ItemView, RelatedItem } from '../../types.ts';
 import { useStudioBoard } from '../board/studio-board.tsx';
 import { FromBandeja } from '../hablar/FromBandeja.tsx';
 import { FromTurns } from '../hablar/FromTurns.tsx';
+import { RulesReceived, receivedSummary, useItemRules } from '../rules/ItemRules.tsx';
 import { Acts, actsModeOf } from './Acts.tsx';
 import {
   BranchLine,
@@ -216,6 +217,20 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
   const now = app.now;
   // On a published board the step engine says whose turn it is, the step's round and the route.
   const live = useStudioBoard(item.collection, item.archived?.id)?.live;
+  const received = useItemRules(item.id);
+  const rulesSection = received.length
+    ? {
+        key: 'given-rules',
+        title: t('rules.received'),
+        summary: receivedSummary(received),
+        node: (
+          <RulesReceived
+            received={received}
+            stepName={(step) => (live ? stepById(live, step)?.name : undefined) ?? step}
+          />
+        ),
+      }
+    : null;
   const look = sheetLook(lookOf(item, now), live !== undefined);
   const onBoard = useMemo(
     () =>
@@ -1291,6 +1306,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
                       },
                     ]
                   : []),
+                ...(rulesSection ? [rulesSection] : []),
                 {
                   key: 'history',
                   title: t('iv2.f.history'),
@@ -2083,6 +2099,7 @@ export function ItemSheet({ item, full, nav, onNav, onFull, onClose }: ItemSheet
               </>
             ),
           });
+        if (rulesSection) out.push(rulesSection);
         out.push({
           key: 'history',
           title: t('iv2.f.history'),

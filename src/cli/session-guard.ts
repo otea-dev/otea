@@ -61,6 +61,11 @@ const ASSISTANT_ACTS = new Set([
   'conversation',
   // The older conversation it sorts (src/app/older.ts): only its own session fills the topics.
   'sort-older',
+  // The person's rules it writes (src/app/rules.ts): only its own session.
+  'rules add',
+  'rules propose',
+  'rules settle',
+  'rules review',
   // The conversation is what only the assistant searches: from another session it is refused too.
   'search',
   'create',
@@ -380,6 +385,7 @@ export const READS: ReadonlySet<string> = new Set([
   'checks list',
   'projects list',
   'projects current',
+  'rules',
   'repos list',
   'devices list',
   'serve status',
