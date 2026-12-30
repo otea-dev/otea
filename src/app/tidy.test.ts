@@ -331,6 +331,43 @@ describe('what a closed item leaves under .otea/', () => {
     },
   );
 
+  // B63: a branch of the person's that Otea would not give out, which an agent then put in a
+  // worktree made by hand at the item's path: no mark says anything of it, and it is not the item's.
+  it('keeps a branch of the person’s that was there before the hand-made worktree', async () => {
+    execFileSync('git', ['branch', 'spike'], {
+      cwd: root,
+      env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+    });
+    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), 'spike');
+
+    expect(await tidyClosedItem(root, 'MIO-1')).toMatchObject({
+      worktree: true,
+      branch: undefined,
+    });
+    expect(branches()).toContain('spike');
+  });
+
+  // What the worker's text says: `git worktree add .otea/worktrees/<id> -b <branch>`, any name.
+  it.each(['fix-login', 'change/MIO-1-the-login', 'MIO-1'])(
+    'takes %s, a branch made for the item’s own worktree',
+    async (branch) => {
+      git(root, 'worktree', 'add', '-q', '-b', branch, under('worktrees', 'MIO-1'), 'main');
+
+      expect((await tidyClosedItem(root, 'MIO-1')).branch).toBe(branch);
+    },
+  );
+
+  // With no mark and no word of the item in its name, an older branch is in doubt: it stays.
+  it('keeps an older branch that only names another item', async () => {
+    execFileSync('git', ['branch', 'change/MIO-12-other'], {
+      cwd: root,
+      env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+    });
+    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), 'change/MIO-12-other');
+
+    expect((await tidyClosedItem(root, 'MIO-1')).branch).toBeUndefined();
+  });
+
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {
     const id = made('Errores');
     leftBy(id, { merged: false });
