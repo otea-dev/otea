@@ -3,7 +3,7 @@ import { answerBandeja, captureToBandeja } from '../app/bandeja.ts';
 import { postPersonMessage } from '../app/conversation.ts';
 import { openMachine } from '../app/machine.ts';
 import { openProject, type Project } from '../app/project.ts';
-import { addRule } from '../app/rules.ts';
+import { addRule, listRules, removeRule } from '../app/rules.ts';
 import { type Cli, declareProfiles, presetCollection, seedOnce, type TempRepo } from './testing.ts';
 
 // G1 (cold review): what the assistant was told is not lost until it acted, and what agents write
@@ -137,6 +137,24 @@ describe('what the assistant is told and what it reads', () => {
       expect(changed).toContain('My rules changed');
       expect(changed).toContain('Call it a Stork');
       expect(await wait('three')).not.toContain('likes to work');
+    });
+
+    it('hears with the conversation it reads again that its last rule is gone', async () => {
+      rule('Call it a Heron');
+      await otea('conversation', '--as', 'sol');
+      inProject((project) => {
+        const machine = openMachine();
+        try {
+          for (const { ref } of listRules(project, machine).project)
+            removeRule(project, machine, ref);
+        } finally {
+          machine.close();
+        }
+      });
+      const none = 'I have no saved rules now';
+      expect((await otea('conversation', '--as', 'sol')).out).toContain(none);
+      expect((await otea('conversation', '--as', 'sol')).out).not.toContain(none);
+      expect(await wait('one')).not.toContain(none);
     });
 
     it('is told to look in the records when it is handed an earlier conversation', async () => {

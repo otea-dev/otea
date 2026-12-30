@@ -1,0 +1,38 @@
+{
+  "version": "0.41.0",
+  "date": "2026-12-30",
+  "en": {
+    "title": "An assistant that starts informed",
+    "news": [
+      {
+        "title": "It knows your rules from the start",
+        "text": "Each new session of the assistant gets your rules, general and of the project, and hears when you change them. Before, it had to go and look."
+      },
+      {
+        "title": "It looks before it says it does not know",
+        "text": "When it takes up an earlier conversation, it is told to search Otea's records first. And your answer to a question reaches it with the question."
+      }
+    ],
+    "fixes": [
+      "An agent in a long step no longer reads as gone, with its item free for another, just because its wait was cut.",
+      "Closing an item no longer deletes a branch of yours that was open in its folder."
+    ]
+  },
+  "es": {
+    "title": "Un asistente que empieza informado",
+    "news": [
+      {
+        "title": "Conoce tus reglas desde el principio",
+        "text": "Cada sesión nueva del asistente recibe tus reglas, las generales y las del proyecto, y se entera si las cambias. Antes tenía que ir a buscarlas."
+      },
+      {
+        "title": "Busca antes de decir que no sabe",
+        "text": "Cuando retoma una conversación anterior, Otea le indica que mire primero en los registros. Y tu respuesta a una pregunta le llega con la pregunta."
+      }
+    ],
+    "fixes": [
+      "Un agente en un paso largo ya no figura como ido, con su ítem libre para otro, solo porque se le cortó la espera.",
+      "Cerrar un ítem ya no borra una rama tuya que estaba abierta en su carpeta."
+    ]
+  }
+}

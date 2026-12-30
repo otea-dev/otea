@@ -7699,6 +7699,9 @@ const conversation: Command = {
         topic === undefined &&
         assistantName(project.db) === actor.name;
       const rules = begins ? assistantRules(project) : undefined;
+      // With none left it is told so once, here, since what is told here its next wait does not repeat.
+      const gone =
+        rules?.stamp === '' ? rulesToTell(project, rulesTold(project, 'hand')).lines : [];
       // With the earlier conversation in hand it is told where the rest of the past is.
       const earlier = begins && read.messages.some(({ id }) => !read.fresh.includes(id));
       // The first session greets before anything is said (on a project with boards: without, its
@@ -7719,7 +7722,7 @@ const conversation: Command = {
             direct: isDirect(project.db),
           }),
           ...(earlier ? [LOOK_IN_RECORDS] : []),
-          ...(rules?.text ? ['', rules.text] : []),
+          ...(rules?.text ? ['', rules.text] : gone),
           ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
