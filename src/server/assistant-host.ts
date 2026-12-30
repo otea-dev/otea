@@ -512,7 +512,8 @@ export class AssistantHost {
       this.resume === undefined &&
       this.toStart.size === 0 &&
       this.dropped.length === 0 &&
-      this.cutNews.size === 0 &&
+      // What is out of a batch of housekeeping is `batchOut`'s to say.
+      ![...this.cutNews].some(judged) &&
       this.asks.size === 0 &&
       !batchOut(this.db, this.now(), this.alive);
     if (theirs && this.held !== undefined && this.held.kind !== 'person_message')
