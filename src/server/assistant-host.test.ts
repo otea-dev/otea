@@ -17,6 +17,7 @@ import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
+import { memoryMachine } from '../app/machine.ts';
 import { approveItem, handoffItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
@@ -346,9 +347,11 @@ describe('the assistant Otea holds', () => {
         };
       },
     };
+    const computer = memoryMachine();
     boot = () =>
       createServer(project, {
         token: TOKEN,
+        machine: computer,
         lan: { addresses: [DESK] },
         assistant: {
           harnesses,

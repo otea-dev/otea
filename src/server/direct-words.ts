@@ -14,7 +14,7 @@ import { liveBoardOf } from '../app/next.ts';
 import { lineOf, pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
-import { assistantRules } from '../app/rules.ts';
+import { rulesToTell } from '../app/rules.ts';
 import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
 import { readable } from '../cli/item-readable.ts';
 import {
@@ -24,7 +24,7 @@ import {
   stateLines,
   WAKE_MESSAGE_CHARS,
 } from '../cli/wake-carry.ts';
-import { noBoardFitsLine } from '../core/agent-prompts.ts';
+import { LOOK_IN_RECORDS, noBoardFitsLine } from '../core/agent-prompts.ts';
 import { boardBrief } from '../core/board/next.ts';
 import { type Message, STOPPED_MARK } from '../core/conversation.ts';
 import { asksForDiagram } from '../core/diagram-asked.ts';
@@ -48,7 +48,7 @@ export type SessionMemory = {
   topics?: string | undefined;
   // It has had the whole list of what waits, the first thing a new session is handed with its turn.
   listed: boolean;
-  // The person's rules as last told ('' for none).
+  // The stamp of the person's rules as last told ('' for none).
   rules?: string | undefined;
 };
 
@@ -56,22 +56,6 @@ export const newSession = (): SessionMemory => ({ past: false, seen: new Set(), 
 
 // What a turn adds to that memory once it is handed.
 export type Told = { seen: number[]; topics?: string | undefined; rules: string };
-
-// The person's rules, for a session that has not had them as they stand now: all of them, or none
-// left. With no rule, nothing is said.
-export function rulesToTell(
-  project: Project,
-  had: string | undefined,
-): { lines: string[]; rules: string } {
-  const rules = assistantRules(project);
-  if (rules === (had ?? '')) return { lines: [], rules };
-  if (rules === '')
-    return { lines: ['I have no saved rules now: the ones you had no longer apply.'], rules };
-  return {
-    lines: [...(had ? ['My rules changed; these replace what you had.'] : []), rules],
-    rules,
-  };
-}
 
 const PAST_MESSAGES = 20;
 const PAST_CHARS = 3000;
@@ -149,7 +133,10 @@ export function pastText(
     lines.unshift(line);
     seen.push(message.id);
   }
-  return { text: lines.length === 0 ? [] : ['Earlier, before this session:', ...lines], seen };
+  return {
+    text: lines.length === 0 ? [] : ['Earlier, before this session:', ...lines, LOOK_IN_RECORDS],
+    seen,
+  };
 }
 
 // The topics by number and name: what says whether the list changed.
@@ -333,6 +320,6 @@ export function directMessage(
     paths: got.paths,
     commit: got.commit,
     items: states.shown,
-    told: { seen: [...seen], topics, rules: rules.rules },
+    told: { seen: [...seen], topics, rules: rules.stamp },
   };
 }

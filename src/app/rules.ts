@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
@@ -20,6 +21,7 @@ import {
 } from '../core/rules.ts';
 import { selectChoiceAnsweredAfter, selectMessage } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { selectPreference, upsertPreference } from '../store/machine.ts';
 import {
   deleteRefusal,
   insertRefusal,
@@ -49,6 +51,7 @@ import {
 import { assistantName, requireAssistant } from './assistant.ts';
 import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
 import { type Clock, systemClock } from './items.ts';
+import { withMachine } from './machine.ts';
 import { liveBoardOf, liveBoards } from './next.ts';
 import type { Env, Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
@@ -90,6 +93,50 @@ export function assistantRules(project: Project, env: Env = process.env): string
     selectRules(project.db, 'project'),
     (collection) => liveBoardOf(project, collection)?.def.name ?? collection,
   ).join('\n');
+}
+
+// What says whether they changed since a session was told them; '' for none.
+export const rulesStamp = (rules: string) =>
+  rules === '' ? '' : createHash('sha256').update(rules).digest('hex').slice(0, 16);
+
+// The stamp of what the assistant's session was last told, kept on this computer so that neither a
+// restart of Otea nor the next command of a session by hand loses it. `held`: the program Otea
+// holds; `hand`: the session the person connected.
+export type RulesWay = 'held' | 'hand';
+const toldKey = (project: Project, way: RulesWay) => `rules.told.${way}.${project.identity.id}`;
+
+export function rulesTold(project: Project, way: RulesWay): string | undefined {
+  try {
+    return withMachine(process.env, (machine) => selectPreference(machine, toldKey(project, way)));
+  } catch {
+    // Not read: at worst they are said once more, or not until the next session.
+    return undefined;
+  }
+}
+
+export function noteRulesTold(project: Project, way: RulesWay, stamp: string): void {
+  try {
+    withMachine(process.env, (machine) => upsertPreference(machine, toldKey(project, way), stamp));
+  } catch {
+    // As above.
+  }
+}
+
+// The person's rules, for a session that was told them as `had` stamps them (undefined: never): all
+// of them as they stand now, that there is none left, or nothing. With no rule, nothing is said.
+export function rulesToTell(
+  project: Project,
+  had: string | undefined,
+): { lines: string[]; stamp: string } {
+  const rules = assistantRules(project);
+  const stamp = rulesStamp(rules);
+  if (stamp === (had ?? '')) return { lines: [], stamp };
+  if (rules === '')
+    return { lines: ['I have no saved rules now: the ones you had no longer apply.'], stamp };
+  return {
+    lines: [...(had ? ['My rules changed; these replace what you had.'] : []), rules],
+    stamp,
+  };
 }
 
 // The boards of this project a rule names, by their collection; a name no board has is refused.

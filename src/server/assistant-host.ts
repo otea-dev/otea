@@ -47,7 +47,7 @@ import { identityOf, processStartNow, processStartSurely } from '../app/process-
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
-import { assistantRules } from '../app/rules.ts';
+import { assistantRules, noteRulesTold, rulesStamp, rulesTold } from '../app/rules.ts';
 import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
 import {
@@ -480,7 +480,7 @@ export class AssistantHost {
       // A greeting is a session's first turn too: it has the person's rules from the start.
       const rules = assistantRules(this.deps.project);
       const words = [opening(projectLanguage(this.deps.project)), ...(rules ? ['', rules] : [])];
-      if (this.hand(undefined, words.join('\n'), true)) this.session.rules = rules;
+      if (this.hand(undefined, words.join('\n'), true)) this.toldRules(rulesStamp(rules));
       return;
     }
     if (wake === undefined) return;
@@ -689,10 +689,15 @@ export class AssistantHost {
       // A resumed session has had the talk; a new one has had nothing.
       if (!began.resumed) {
         this.session = newSession();
+        noteRulesTold(this.deps.project, 'held', '');
         // A new session has no turn of its own to go on with, nor was cut.
         if (this.resume === 'own') this.resume = undefined;
         this.wentFirst = false;
-      } else Object.assign(this.session, { past: true, listed: true });
+      } else {
+        // Resumed after Otea started again, it remembers what it was told: only the stamp is kept.
+        const rules = this.session.rules ?? rulesTold(this.deps.project, 'held');
+        Object.assign(this.session, { past: true, listed: true, rules });
+      }
       const started = this.startOf(began.pid);
       noteHeldProgram(
         this.db,
@@ -847,8 +852,13 @@ export class AssistantHost {
     if (turn) this.session.listed = true;
     for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
     this.session.topics = turn?.told.topics ?? this.session.topics;
-    this.session.rules = turn?.told.rules ?? this.session.rules;
+    if (turn) this.toldRules(turn.told.rules);
     return true;
+  }
+
+  private toldRules(stamp: string): void {
+    if (stamp !== this.session.rules) noteRulesTold(this.deps.project, 'held', stamp);
+    this.session.rules = stamp;
   }
 
   private begin(turn: Turn | undefined, greeting = false): void {
