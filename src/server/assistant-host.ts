@@ -81,7 +81,7 @@ import {
   HarnessError,
   type HarnessEvent,
 } from '../harness/types.ts';
-import { selectRenewals } from '../store/assistant.ts';
+import { selectOpenSignals, selectRenewals, selectStretches } from '../store/assistant.ts';
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
@@ -503,6 +503,7 @@ export class AssistantHost {
     const theirs = selectPending(this.db).length > 0;
     // Calm, read before anything is taken: nothing held, cut or to go on with, no start asked, no
     // request and no batch out.
+    this.forgetSettled();
     const calm =
       this.held === undefined &&
       this.resume === undefined &&
@@ -568,6 +569,25 @@ export class AssistantHost {
     if (wake.start) this.startAgain(wake.start);
     else if (!['older', 'rules', 'review'].includes(wake.kind) && this.wasCut(wake))
       this.resume = wake;
+  }
+
+  // News let go and settled elsewhere since (the person was told of the item, or acted on it) is
+  // owed to nobody. While something here still holds it, it is left as it is.
+  private forgetSettled(): void {
+    if (this.cutNews.size === 0 || this.held || this.resume !== undefined || this.toStart.size > 0)
+      return;
+    const open = new Set([
+      ...selectOpenSignals(this.db).map(({ id }) => `signal ${id}`),
+      ...[...selectStretches(this.db)]
+        .filter(([, stretch]) => !stretch.acked)
+        .map(([key]) => `stretch ${key}`),
+    ]);
+    for (const news of this.cutNews) {
+      // A batch of housekeeping has no signal: what is out of it is judged by `batchOut`.
+      if (open.has(news)) continue;
+      this.cutNews.delete(news);
+      this.ranNews.delete(news);
+    }
   }
 
   private wantStart(ids: readonly string[] = []): void {
