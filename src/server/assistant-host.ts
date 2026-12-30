@@ -158,6 +158,8 @@ type Running = {
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
+  // The first turn of a session begun after an idle hour, while the old one can still be taken up.
+  renewal: boolean;
   // The stamp of the rules it was handed with, noted as told once the program answers it.
   rules?: string | undefined;
   // Whether it was handed to the program, and what the program says it cost.
@@ -207,6 +209,8 @@ export class AssistantHost {
   // Of the news let go, what a command ran about.
   private readonly ranNews = new Set<string>();
   private wentFirst = false;
+  // A new session did something and its turn failed: the next one handed says so.
+  private unfinished = false;
   // How many times each wake was handed, and when the last turn that had it ended.
   private readonly again = new Map<string, { times: number; at: number }>();
   private wait: AssistantWait;
@@ -891,6 +895,7 @@ export class AssistantHost {
       session: this.session,
       again: this.wasCut(wake),
       wentFirst: person && this.wentFirst,
+      unfinished: this.unfinished,
     });
     // Its message was taken back, or could not be read: not held, so it holds up nothing after it.
     // What is still unread comes again with a later look.
@@ -903,6 +908,7 @@ export class AssistantHost {
     const before = this.again.get(key);
     this.again.set(key, { times: (before?.times ?? 0) + 1, at: this.now() });
     if (this.running) Object.assign(this.running, { before, listed });
+    this.unfinished = false;
     if (person) {
       this.wentFirst = false;
       heardAfter(this.deps.project, this.clock);
@@ -964,6 +970,7 @@ export class AssistantHost {
       failed: false,
       cut: false,
       greeting,
+      renewal: linkRecord(this.db).earlier !== undefined,
       sent: false,
       listed: this.session.listed,
     };
@@ -1085,6 +1092,8 @@ export class AssistantHost {
         if (running) this.write(running.words.push(event.text));
         return;
       case 'tool':
+        // It acts: a new session is the assistant's from here, whatever becomes of the turn.
+        commitRenewal(this.db);
         if (running) {
           running.tools.add(event.id);
           running.ran = true;
@@ -1099,6 +1108,7 @@ export class AssistantHost {
         this.letGo();
         return;
       case 'ask':
+        commitRenewal(this.db);
         this.asks.set(event.id, {
           id: randomUUID(),
           what: event.what,
@@ -1209,7 +1219,14 @@ export class AssistantHost {
   }
 
   // Nothing more is tried until the person says: what waits is kept.
+  // A turn that did not finish, in a new session that had done something: it is not given up for
+  // the old one, and what is handed again says it may be done in part.
+  private noteUnfinished(): void {
+    if (this.running?.renewal && linkRecord(this.db).earlier === undefined) this.unfinished = true;
+  }
+
   private async fail(kind: LinkFailureKind, said?: string): Promise<void> {
+    this.noteUnfinished();
     this.finish(null, false);
     changeLink(this.db, {
       state: 'failed',
@@ -1263,6 +1280,7 @@ export class AssistantHost {
     }
     this.restartedAt = this.now();
     // What the turn in hand was for is still owed, and the next look brings it again.
+    this.noteUnfinished();
     this.finish(null, false);
     await this.release();
     this.setState('resting');
@@ -1314,6 +1332,7 @@ export class AssistantHost {
     this.cutNews.clear();
     this.ranNews.clear();
     this.wentFirst = false;
+    this.unfinished = false;
     this.toStart.clear();
   }
 

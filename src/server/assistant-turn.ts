@@ -76,6 +76,8 @@ const DONE_TWICE =
 // Said of what woke a turn that was let go for the person's message, as it is handed again.
 const CUT_AGAIN = `Otea cut your turn on this so that the person’s message went first. ${DONE_TWICE}`;
 
+const UNFINISHED = `Your last turn on this failed before it ended. ${DONE_TWICE}`;
+
 // A turn the program began by itself has no wake of Otea's to hand again.
 export const OWN_AGAIN = `Otea cut a turn you began on your own so that the person’s message went first. Go on with what it was about, if anything is left to say or do. ${DONE_TWICE}`;
 
@@ -89,6 +91,7 @@ export function composeTurn(
     session,
     again = false,
     wentFirst = false,
+    unfinished = false,
   }: {
     name: string;
     wake: AssistantWake;
@@ -98,6 +101,8 @@ export function composeTurn(
     again?: boolean;
     // A turn was let go so that this message went first.
     wentFirst?: boolean;
+    // The turn before failed after it had done something (a session begun after an idle hour).
+    unfinished?: boolean;
   },
 ): Turn | undefined {
   const pending = pendingOf(project, undefined, { blocks: false });
@@ -121,7 +126,7 @@ export function composeTurn(
       : [];
     return {
       wake,
-      text: [text, ...paused, ...unkept].join('\n'),
+      text: [text, ...paused, ...(unfinished ? [UNFINISHED] : []), ...unkept].join('\n'),
       pictures: picturesOf(messages, paths),
       answers,
       commit,
@@ -151,6 +156,7 @@ export function composeTurn(
     wake,
     text: [
       ...(again ? [CUT_AGAIN] : []),
+      ...(unfinished ? [UNFINISHED] : []),
       carried.text,
       ...(first !== undefined
         ? [first.text]

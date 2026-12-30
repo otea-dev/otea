@@ -3186,6 +3186,7 @@ describe('the assistant Otea holds', () => {
       agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea add' });
       agent().die();
       await settle();
+      await settle();
 
       expect(agent().input.resume).toBe('session-2');
       expect(handed()).toContain('Do it');
