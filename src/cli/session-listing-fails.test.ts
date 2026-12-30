@@ -1235,7 +1235,7 @@ describe('a process listing that did not answer is never read as «this is the s
   });
 
   // An advice under the assistant's name that Otea could not check is accepted, marked, and never
-  // takes the place of a verified one (AGENTS.md).
+  // takes the place of a verified one (docs/internal/invariants/review-decision.md).
   it('lets an advice through marked as unverified when the listing did not answer', async () => {
     const worker = await cli({ OTEA_AGENT: 'quill' });
     expect((await worker('claim', 'TASKS-1')).code).toBe(0);

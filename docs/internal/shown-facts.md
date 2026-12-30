@@ -3,7 +3,7 @@
 The owner's rule: what Otea shows must be true. A fact that is derived from state is computed once,
 and every surface reads that one answer. This is the inventory (taken at 0.8, branch
 `feat/0.8-secretary`), what each fact had before, and what it is now. Invariant tests are in the
-last column; `AGENTS.md` lists them as invariants.
+last column; the invariants are in `docs/internal/invariants/`, indexed in `AGENTS.md`.
 
 «Before» counts the independent computations of the fact (a second place that re-derives it, not a
 second place that reads it). 34 facts are listed: 13 had more than one source before this change, and

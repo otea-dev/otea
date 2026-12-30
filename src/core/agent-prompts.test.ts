@@ -534,7 +534,7 @@ describe('the assistant text onboards a project with no boards of its own', () =
     },
   );
 
-  // The wait runs where the environment says so, as the worker's text says it (AGENTS.md, the worker row):
+  // The wait runs where the environment says so, as the worker's text says it (docs/internal/invariants/agent-text.md, the worker row):
   // in the background where it tells the agent a command ended, in the foreground with its own --timeout
   // where it does not. A wait that holds the chat in the foreground is a harness blocked on it.
   it.each(['en', 'es'] as const)(

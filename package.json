@@ -24,6 +24,7 @@
     "presets",
     "schemas",
     "docs",
+    "!docs/internal/invariants",
     "SECURITY.md",
     "THIRD_PARTY_NOTICES.md"
   ],
