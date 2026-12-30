@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cambios, tareasDeRepo } from '../core/board/testing.ts';
 import { clearLease, markHarnessGone } from '../store/queries.ts';
 import type { Context } from './context.ts';
@@ -16,7 +16,10 @@ import {
   noteHarness,
   seeAgent,
   sessionRuns,
+  waitBeat,
 } from './presence.ts';
+import { useStartProbe } from './process-start.ts';
+import { restartItem } from './restart.ts';
 import { memoryContext, publishAs } from './testing.ts';
 
 const T0 = Date.parse('2026-11-26T10:00:00.000Z');
@@ -166,5 +169,78 @@ describe('a worker whose harness runs is not stuck', () => {
 
     // 40 minutes with no sign of it: the id may be another process's now.
     expect(stuck(40 * MIN)).toEqual([expect.objectContaining({ ref: id, by: ana.name })]);
+  });
+});
+
+// An agent's wait is cut by its environment's limit and it goes on with a long step with no otea
+// call. Its wait is dead, so nothing of it listens, but the session it ran under is the very process
+// noted: that alone never makes it gone, for THERE_FOR_MS after its last sign.
+describe('a holder whose wait was cut while its session runs', () => {
+  const bea = { kind: 'agent' as const, name: 'bea-cambios' };
+  const STARTED = 1_700_000_000_000;
+  let ctx: Context;
+  let id: string;
+
+  beforeEach(() => {
+    useStartProbe((pid) => (pid === process.pid ? STARTED : undefined));
+    ctx = memoryContext();
+    publishAs(ctx, tareasDeRepo(), 'brt', at(0));
+    publishAs(ctx, cambios(), 'bcam', at(0));
+    id = createItem(
+      ctx,
+      { collection: 'Cambios', title: 'A', fields: { fwhat: 'A' }, actor: you, channel: 'ui' },
+      at(0),
+    ).id;
+    seeAgent(ctx.db, { agent: ana.name, channel: 'cli', call: true }, at(0));
+    claimItem(ctx, { id, actor: ana }, at(0));
+  });
+
+  afterEach(() => useStartProbe());
+
+  // The wait that beat last at T0 and whose process is gone, run under the harness `pid`.
+  const cutWait = (pid: number) => {
+    waitBeat(ctx.db, { agent: ana.name, channel: 'cli', waiter: deadPid() }, at(0)).run();
+    noteHarness(ctx.db, ana.name, pid, at(0), true, STARTED);
+  };
+  const agent = (ms: number) => listAgents(ctx.db, at(ms)).find(({ name }) => name === ana.name);
+  const stuck = (ms: number) =>
+    pendingOf(ctx, at(ms), { blocks: false }).entries.filter(({ kind }) => kind === 'stuck');
+
+  it('keeps its item, and every look says it works, then how long with no sign', () => {
+    cutWait(process.pid);
+
+    expect(agent(3 * MIN)).toMatchObject({ ended: false, listening: false, status: 'working' });
+    expect(agent(10 * MIN)).toMatchObject({ status: 'working', quietSince: at(0)() });
+    expect(stuck(10 * MIN)).toEqual([]);
+    const [item] = listItems(ctx, {}, at(10 * MIN));
+    expect(item?.lease?.holder).toBe(ana.name);
+    expect(item?.expiredLease).toBeUndefined();
+    expect(() => claimItem(ctx, { id, actor: bea }, at(10 * MIN))).toThrow(/ana-cambios/);
+    // Past its lease too.
+    expect(listItems(ctx, {}, at(20 * MIN))[0]?.lease?.holder).toBe(ana.name);
+  });
+
+  it('is gone after 35 minutes with no sign at all', () => {
+    cutWait(process.pid);
+
+    expect(agent(36 * MIN)).toMatchObject({ ended: true, status: 'away' });
+    expect(claimItem(ctx, { id, actor: bea }, at(36 * MIN)).lease?.holder).toBe(bea.name);
+  });
+
+  it('is gone at once when its process ended, or its id is another process’s', () => {
+    cutWait(deadPid());
+    expect(agent(3 * MIN)).toMatchObject({ ended: true, status: 'away' });
+
+    useStartProbe(() => STARTED + 3_600_000);
+    noteHarness(ctx.db, ana.name, process.pid, at(0), true, STARTED);
+    expect(agent(3 * MIN)).toMatchObject({ ended: true, status: 'away' });
+  });
+
+  it('is still freed by the person whenever they want', () => {
+    cutWait(process.pid);
+
+    restartItem(ctx, { id, actor: you, channel: 'ui' }, at(3 * MIN));
+
+    expect(claimItem(ctx, { id, actor: bea }, at(3 * MIN)).lease?.holder).toBe(bea.name);
   });
 });
