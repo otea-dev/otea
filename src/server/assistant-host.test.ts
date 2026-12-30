@@ -19,7 +19,7 @@ import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { approveItem, handoffItem, sendBackItem } from '../app/next.ts';
+import { approveItem, dropItem, handoffItem, sendBackItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -3176,6 +3176,29 @@ describe('the assistant Otea holds', () => {
       await next();
 
       expect(world.agents).toHaveLength(1);
+    });
+
+    it('is not held back for ever by news let go and then settled elsewhere', async () => {
+      await greeted();
+      const id = item();
+      handIn(id);
+      await host().tick();
+      await settle();
+      expect(handed()).toContain(id);
+      // Their message goes first; they settle the item themselves meanwhile.
+      await post('One moment');
+      expect(handed()).toContain('One moment');
+      dropItem(
+        project,
+        { id, actor: { kind: 'human', name: 'fede' }, channel: 'ui', reason: 'Not needed' },
+        clock,
+      );
+      await answer('Yes.');
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(2);
     });
 
     it('keeps the session while a batch is out', async () => {
