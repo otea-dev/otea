@@ -434,6 +434,17 @@ describe('the assistant seen offline once its process is gone', () => {
       await until(() => pids.length >= 1, 30_000);
       try {
         await until(() => stateNow() === 'listening', 30_000);
+        // The message goes only once the assistant's wait noted its harness. A wait that returns
+        // waits only a few seconds for the process table: on a slow machine nothing is noted then,
+        // and Otea cannot tell that session's end (its post is held until the held time runs out).
+        // A harness not known by name is noted as a candidate (negative).
+        const assistantHarness = () =>
+          lookAt(
+            (project) =>
+              selectHarnessRows(project.db).find(({ agent }) => agent === 'sol')?.harness,
+          );
+        const pid = harness.pid as number;
+        await until(() => assistantHarness() === (named ? pid : -pid), 60_000);
         const project = openProject(repo.dir);
         try {
           postPersonMessage(project, { text: 'is the PC on?' });
@@ -441,10 +452,8 @@ describe('the assistant seen offline once its process is gone', () => {
           project.db.close();
         }
         // The assistant's wait returns; the worker's starts and listens under the same harness.
+        // For a candidate, nothing but the worker's wait watches it from here on.
         await until(() => pids.length >= 2, 30_000);
-        // A harness Otea does not know by name is only a candidate for the assistant, whose wait
-        // returned after one find: nothing but the worker's wait watches it from here on.
-        if (named) await until(() => harnessNoted() === harness.pid, 30_000);
         const workerBeats = () =>
           lookAt((project) => selectListenerProcesses(project.db).get('sol-worker')?.waiter);
         await until(() => workerBeats() === pids[1], 30_000);
