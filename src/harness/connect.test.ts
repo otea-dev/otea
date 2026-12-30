@@ -877,6 +877,16 @@ describe("claude's work in the background", () => {
     expect(it.connection.helperAtWork?.()).toBe(atWork);
   });
 
+  it.each([
+    ['npm run build', true],
+    ['otea wait CHA-1 --as quill', false],
+  ])('says whether a command left running, `%s`, is work: %s', async (command, atWork) => {
+    const it = harness('claude');
+    await it.connection.start();
+    await it.say(`job ${command}`);
+    expect(it.connection.helperAtWork?.()).toBe(atWork);
+  });
+
   // A command of its own in the background goes on whatever becomes of the turn.
   it('lets a turn go when no agent of its own is at work', async () => {
     const it = harness('claude');

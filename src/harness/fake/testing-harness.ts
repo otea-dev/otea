@@ -190,6 +190,18 @@ async function act(message: string, turn: Turn, pictures: number) {
     const content = [{ type: 'tool_use', id: 'h1', name: 'Bash', input: { command: about } }];
     out({ type: 'assistant', parent_tool_use_id: 'g1', message: { content } });
     await say(turn, ['ok']);
+  } else if (verb === 'job') {
+    // A command of its own left running in the background.
+    const content = [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: about } }];
+    out({ type: 'assistant', message: { content } });
+    out({
+      type: 'system',
+      subtype: 'background_tasks_changed',
+      tasks: [{ task_id: 'k0', task_type: 'local_bash' }],
+    });
+    out({ type: 'system', subtype: 'task_started', task_id: 'k0', tool_use_id: 'b1' });
+    turn.toolDone('b1', false);
+    await say(turn, ['ok']);
   } else if (verb === 'launches') {
     // An agent of its own, `behind` it or inside the turn, with no list of what runs behind yet.
     const input = { description: 'a helper', run_in_background: about === 'behind' };

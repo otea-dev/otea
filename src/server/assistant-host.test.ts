@@ -94,6 +94,7 @@ class FakeAgent implements HarnessConnection {
     this.input = input;
     this.pid = pid;
     this.world = world;
+    if (world.blind) delete this.helperAtWork;
   }
 
   async start() {
@@ -183,9 +184,8 @@ class FakeAgent implements HarnessConnection {
   async usage() {
     return { windows: [{ minutes: 300, percent: 12, resetsAt: null }] };
   }
-  helperAtWork() {
-    return this.world.helper === true;
-  }
+  // Absent where the program cannot say (`world.blind`).
+  helperAtWork? = () => this.world.helper === true;
   async close() {
     this.closed = true;
     this.finished();
@@ -213,6 +213,8 @@ type World = {
   failsFresh?: boolean;
   // A helper of its own is at work.
   helper?: boolean;
+  // Its program cannot say whether one is (Codex, ACP).
+  blind?: boolean;
   // The program is no longer on this computer.
   gone?: boolean;
   // The processes of the computer as the server reads them; none: it cannot.
@@ -3100,6 +3102,32 @@ describe('the assistant Otea holds', () => {
 
       expect(world.agents).toHaveLength(1);
       expect(agent().sent.at(-1)?.text).toContain('And now?');
+    });
+
+    it('keeps the session while an agent holds an item whose lease ran out', async () => {
+      await greeted();
+      const id = item();
+      launched('quill');
+      claimItem(project, { id, actor: quill }, clock);
+      // A long quiet step: nothing of the agent for the whole hour.
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('keeps the session of a program that cannot tell its helpers while an agent waits inside', async () => {
+      world.blind = true;
+      await greeted();
+      const waits = launched('quill');
+      waits();
+      sleep(61);
+      waits();
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
     });
 
     it('keeps the session while a request waits for them', async () => {
