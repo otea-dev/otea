@@ -175,6 +175,9 @@ type Running = {
 // finish, so no news waits for ever.
 const MAX_CUTS = 2;
 
+// News let go that was a signal or a stretch: the database says whether it still waits.
+const judged = (news: string): boolean => /^(signal|stretch) /.test(news);
+
 const opening = (lang: string): string =>
   lang === 'es'
     ? 'Es la primera sesión de este proyecto y todavía no se dijo nada: salúdame ahora, sin ejecutar ningún comando. Una línea: que eres el asistente y que escuchas aquí; luego dos frases: Otea sirve también para planificar, porque los agentes investigan, preguntan, proponen y dibujan mientras yo apruebo o devuelvo con comentarios (lo que abre otra ronda); los tableros se pueden cambiar, puede haber varios, y cuando un pedido no encaja en los que hay, ofreces uno que sí. Nunca des la razón a que Otea solo sirva para tareas que ya se tienen.'
@@ -583,8 +586,9 @@ export class AssistantHost {
         .map(([key]) => `stretch ${key}`),
     ]);
     for (const news of this.cutNews) {
-      // A batch of housekeeping has no signal: what is out of it is judged by `batchOut`.
-      if (open.has(news)) continue;
+      // A batch of housekeeping has no signal or stretch to judge it by: it keeps its mark, so that
+      // one offered again says its turn was cut.
+      if (!judged(news) || open.has(news)) continue;
       this.cutNews.delete(news);
       this.ranNews.delete(news);
     }
