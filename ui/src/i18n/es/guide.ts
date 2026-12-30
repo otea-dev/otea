@@ -103,6 +103,15 @@ export const guide = {
   'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
 
+  'guide.renewed.title': 'Una sesión nueva',
+  'guide.renewed.body':
+    'Tras una hora sin uso, tu asistente empieza de cero con tus reglas y los últimos mensajes. Lo anterior sigue en Otea y lo consulta cuando le hace falta. Para deshacerlo, pulsa «Volver a la sesión anterior» en esta línea mientras aparezca.',
+  'guide.renewed.tip': 'Se apaga en Configuración, en Asistente.',
+  'guide.renewed.points': 'la línea y cómo volver',
+  'guide.renewed.ask': '¿Qué conservas cuando empiezas una sesión nueva?',
+  'guide.renewed.when':
+    'Aparece la primera vez que tu asistente empieza una sesión nueva tras un rato sin uso.',
+
   'guide.rules.title': 'Dilo una sola vez',
   'guide.rules.body':
     'Una regla sobre cómo te gusta trabajar queda guardada, y Otea se la da a cada agente cuando toca su tarea.',
