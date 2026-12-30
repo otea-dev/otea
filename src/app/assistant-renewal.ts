@@ -80,12 +80,14 @@ export function batchOut(
 
 // A new session that has done nothing is not yet the assistant's: the one before it is kept as the
 // session to take up, and the line that said a new one began is taken out.
-export function revertRenewal(db: DatabaseSync): void {
-  joinTransaction(db, () => {
+// Whether one was left so.
+export function revertRenewal(db: DatabaseSync): boolean {
+  return joinTransaction(db, () => {
     const { earlier } = linkRecord(db);
-    if (earlier === undefined) return;
+    if (earlier === undefined) return false;
     changeLink(db, { session: earlier.session, rules: earlier.rules ?? null, earlier: null });
     deleteUnusedRenewal(db);
+    return true;
   });
 }
 

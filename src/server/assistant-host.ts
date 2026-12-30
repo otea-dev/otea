@@ -1281,8 +1281,12 @@ export class AssistantHost {
     // What the program asked goes with it.
     this.asks.clear();
     changeLink(this.db, { asks: [] });
-    // A new session that never ended a turn is left for the one before it.
-    revertRenewal(this.db);
+    // A new session that did nothing is left for the one before it, which was told none of what
+    // the new one was.
+    if (revertRenewal(this.db)) {
+      this.session = newSession();
+      noteRulesTold(this.deps.project, 'held', '');
+    }
     if (program !== undefined) {
       endProcess(this.db, program);
       changeLink(this.db, { program: null });
