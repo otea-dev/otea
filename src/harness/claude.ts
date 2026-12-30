@@ -33,13 +33,17 @@ function what(name: string, input: Line): string {
 // The tools that launch an agent of its own.
 const AGENT_TOOLS = new Set(['Agent', 'Task']);
 
-// Whether what an agent of its own runs is a wait of Otea's and nothing after it: it does no work,
-// and ending it loses none.
+// Whether what an agent of its own runs is a wait of Otea's and nothing else: it does no work, and
+// ending it loses none. A command is one only whole (at most after a `cd` to its folder): anything
+// joined to it may be work, and in doubt it is.
 const WAITS =
-  /(?:^|[\s;&|(])otea(?:\.cmd)?\s+(?:wait\b|(?:notes\s+take|handoff|ask)\b[^;&|]*--wait\b)[^;&|]*$/;
-const onlyWaits = (name: string, input: Line): boolean =>
-  name === 'mcp__otea__wait' ||
-  (typeof input?.command === 'string' && WAITS.test(input.command.replace(/2>&1/g, '').trim()));
+  /^(?:cd[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`"']+)[ \t]*&&[ \t]*)?otea(?:\.cmd)?[ \t]+(?:wait\b|(?:notes[ \t]+take|handoff|ask)\b[^;&|<>`\r\n]*--wait\b)[^;&|<>`\r\n]*$/;
+const onlyWaits = (name: string, input: Line): boolean => {
+  if (name === 'mcp__otea__wait') return true;
+  if (name === 'mcp__otea__handoff' || name === 'mcp__otea__ask') return input?.wait === true;
+  if (typeof input?.command !== 'string' || input.command.includes('$(')) return false;
+  return WAITS.test(input.command.replace(/2>&1/g, '').trim());
+};
 
 // What it is started without: what neither the assistant nor an agent it launches needs, which
 // inherits the cut. They would add their descriptions to every request. Its questions come in words
