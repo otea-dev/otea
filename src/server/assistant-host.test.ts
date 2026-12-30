@@ -31,7 +31,7 @@ import {
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
-import { addRule } from '../app/rules.ts';
+import { addRule, noteRulesTold } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
 import type {
@@ -791,6 +791,31 @@ describe('the assistant Otea holds', () => {
     expect(await restart('Still you?')).not.toContain('Call it a Heron');
     addRule(project, server.machine, { list: 'project', text: 'Call it a Stork' });
     expect(await restart('And now?')).toContain('Call it a Stork');
+  });
+
+  it('says the rules again when the program died before a turn of its went through', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it an Egret' });
+    await connect();
+    await post('Hello');
+    expect(agent().sent.at(-1)?.text).toContain('Call it an Egret');
+    agent().die();
+    await settle();
+    world.offset += 60 * 60_000;
+    await host().tick();
+    await post('Are you there?');
+
+    expect(agent().sent.at(-1)?.text).toContain('Call it an Egret');
+  });
+
+  it('reads what was told from the computer when it takes the assistant back', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Crane' });
+    await greeted();
+    // Another server took it, began a session the rules never reached, and ended.
+    changeLink(project.db, { server: madeUpPid(1) });
+    noteRulesTold(project, 'held', '');
+    await post('Back?');
+
+    expect(agent().sent.at(-1)?.text).toContain('Call it a Crane');
   });
 
   it('begins a new session when its rules change, never for the first board alone', async () => {

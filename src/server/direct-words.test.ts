@@ -1,13 +1,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
 import { answerAssistantQuestion, postPersonMessage, sayAsAssistant } from '../app/conversation.ts';
-import { openMachine } from '../app/machine.ts';
+import { machineDir, openMachine } from '../app/machine.ts';
 import { pendingOf } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
-import { addRule, listRules, removeRule } from '../app/rules.ts';
+import { addRule, editRule, listRules, removeRule } from '../app/rules.ts';
 import { pngBytes } from '../core/facts-testing.ts';
 import { composeTurn } from './assistant-turn.ts';
 import { directMessage, newSession, type SessionMemory } from './direct-words.ts';
@@ -129,9 +130,54 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
       });
       if (made === undefined) throw new Error('no turn');
       // As the host keeps it once handed (server/assistant-host.ts).
-      Object.assign(session, { past: true, listed: true, rules: made.told.rules });
+      Object.assign(session, {
+        past: true,
+        listed: true,
+        rules: made.told.rules ?? session.rules,
+      });
       return made.text;
     };
+    // The computer's memory as a newer Otea would leave it: this one cannot read it.
+    const newer = (version: number) => {
+      const raw = new DatabaseSync(join(machineDir(), 'machine.db'));
+      raw.exec(`PRAGMA user_version = ${version}`);
+      raw.close();
+    };
+
+    it('say nothing when they cannot be read, and that none is left only when that is so', () => {
+      rule('general', 'Screenshots in light mode');
+      const session = newSession();
+      turn(session);
+      const told = session.rules;
+      const version = (machine.prepare('PRAGMA user_version').get() as { user_version: number })
+        .user_version;
+
+      newer(999);
+      try {
+        expect(turn(session, 'two')).not.toContain('rules');
+        expect(session.rules).toBe(told);
+      } finally {
+        newer(version);
+      }
+      expect(turn(session, 'three')).not.toContain('likes to work');
+
+      for (const each of listRules(project, machine).general)
+        removeRule(project, machine, each.ref);
+      expect(turn(session, 'four')).toContain('no saved rules now');
+    });
+
+    it('are said again when one that did not fit is edited', () => {
+      const added = Array.from({ length: 30 }, (_, n) =>
+        rule('project', `Project rule ${n} ${'x'.repeat(170)}`),
+      );
+      const session = newSession();
+      const first = turn(session);
+      const beyond = added.at(-1)?.rule.ref as string;
+      expect(first).not.toContain('Project rule 29 ');
+
+      editRule(project, machine, beyond, { text: `Now other ${'z'.repeat(175)}` });
+      expect(turn(session, 'two')).toContain('rules changed');
+    });
 
     it('are in the first turn of a session, both lists, with refs and where each applies', () => {
       rule('general', 'Screenshots in light mode');

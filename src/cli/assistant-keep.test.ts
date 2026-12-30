@@ -97,8 +97,16 @@ describe('what the assistant is told and what it reads', () => {
       });
 
       expect((await otea('conversation', '--as', 'sol')).out).toContain('- p1 Call it a Pelican');
+      // After a clear or a compaction in the same process it starts over with the same command,
+      // however much it said before.
       await otea('say', 'Good morning.', '--as', 'sol');
-      expect((await otea('conversation', '--as', 'sol')).out).not.toContain('likes to work');
+      const again = (await otea('conversation', '--as', 'sol')).out;
+      expect(again).toContain('- p1 Call it a Pelican');
+      expect(again).toContain('look in Otea’s records');
+      // A read that goes on from somewhere is no start.
+      const since = (await otea('conversation', '--since', '1', '--as', 'sol')).out;
+      expect(since).not.toContain('likes to work');
+      expect(since).not.toContain('look in Otea’s records');
     });
   });
 

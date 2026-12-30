@@ -622,7 +622,7 @@ describe('the assistant and the rules of the person', () => {
 
   // The assistant connected by hand reads the conversation as its first act (rule 2 of its text).
   // Last: the general rule added here moves the refs of the computer's list.
-  it('gives them to a session that begins, over MCP, until it has spoken', async () => {
+  it('gives them over MCP with every conversation read that starts over', async () => {
     const start = async () => (await call('conversation')).text;
     expect(await start()).not.toContain('likes to work');
 
@@ -639,6 +639,6 @@ describe('the assistant and the rules of the person', () => {
     expect((await call('conversation', { since: 1 })).text).not.toContain('likes to work');
 
     await call('say', { text: 'Hello.' });
-    expect(await start()).not.toContain('likes to work');
+    expect(await start()).toContain('- p1 Call it a Pelican');
   });
 });
