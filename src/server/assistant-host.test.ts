@@ -19,7 +19,7 @@ import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { approveItem, dropItem, handoffItem, sendBackItem } from '../app/next.ts';
+import { approveItem, handoffItem, sendBackItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -56,7 +56,7 @@ import {
   HarnessError,
   type Picture,
 } from '../harness/types.ts';
-import { saveRole } from '../store/assistant.ts';
+import { noteRead, saveRole, settleTold } from '../store/assistant.ts';
 import { selectTurns } from '../store/assistant-turns.ts';
 import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
 import { findProfile, insertEvidence, insertProjectIdentity } from '../store/queries.ts';
@@ -3185,14 +3185,11 @@ describe('the assistant Otea holds', () => {
       await host().tick();
       await settle();
       expect(handed()).toContain(id);
-      // Their message goes first; they settle the item themselves meanwhile.
+      // Their message goes first; its answer tells them of the item, which settles the news.
       await post('One moment');
       expect(handed()).toContain('One moment');
-      dropItem(
-        project,
-        { id, actor: { kind: 'human', name: 'fede' }, channel: 'ui', reason: 'Not needed' },
-        clock,
-      );
+      noteRead(project.db, '*', clock());
+      settleTold(project.db, clock(), [id]);
       await answer('Yes.');
       sleep(61);
 
