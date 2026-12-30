@@ -161,9 +161,10 @@ function keptByGit(tree: string): boolean {
   return ['locked', 'modules'].some((name) => isThere(join(dir, name)));
 }
 
-// The branch carries the item's id as a whole word, as the names Otea gives do (copy.ts).
+// The branch is named for the item as Otea names them (copy.ts): `<prefix>/<id>-<slug>`, or the id
+// alone, in the id's own case, and never followed by what reads as a version (`V-2-1.3`, `V-2.0`).
 const namesItem = (branch: string, id: string): boolean =>
-  new RegExp(`(^|[/_.-])${id.replaceAll('.', '\\.')}($|[/_.-])`, 'i').test(branch);
+  new RegExp(`(^|/)${id.replaceAll('.', '\\.')}($|-(?!\\d+($|\\.)))`).test(branch);
 
 // How long git may take between making a new branch and the worktree it makes it for.
 const MADE_TOGETHER_MS = 10_000;

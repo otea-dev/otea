@@ -74,7 +74,6 @@ import {
 import { askingItems } from './asking.ts';
 import { type Clock, systemClock } from './items.ts';
 import {
-  differentProcess,
   identityOf,
   processStart,
   processStartKnown,
@@ -693,7 +692,12 @@ export function harnessLives(
   // `noted`: the asking agent's own, since an id may be noted for several at different times.
   return (pid, noted) => {
     if (noted === GONE_START) return false;
-    if (beating(pid)) return heard(pid, noted);
+    if (beating(pid)) {
+      // The beat is the id's: a path that acts asks whose the process is, and the looks that follow
+      // know it (processStartKnown).
+      if (sure && noted !== null) processStartSurely(pid);
+      return heard(pid, noted);
+    }
     // With no start noted nothing says the process under the id is the session but its beat.
     if (noted === null || !alive(pid)) return false;
     const at = sure ? processStartSurely(pid) : processStart(pid);
@@ -1194,8 +1198,8 @@ export function listAgents(
       session === null &&
       harness !== null &&
       !!harnessStarted &&
-      harnessExists(harness, harnessStarted) &&
-      !differentProcess(harness, harnessStarted)
+      // Asks the system nothing new for a harness that beats: what is known of its start.
+      harnessExists(harness, harnessStarted)
     );
   };
   // The harness session it was heard through runs now and was noted lately.

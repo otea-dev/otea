@@ -242,7 +242,7 @@ export function processStartSurely(pid: number): number | undefined {
   for (let attempt = 0; attempt < 2; attempt++) {
     const started = probe ? probe(pid) : readStart(pid, SURE_READ_MS);
     if (started === undefined) continue;
-    if (!probe) kept.set(pid, { at: now, started });
+    kept.set(pid, { at: now, started });
     return started;
   }
   if (!probe) kept.set(pid, { at: now, started: undefined, sure: true });
