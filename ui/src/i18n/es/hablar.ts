@@ -36,6 +36,11 @@ export const hablar = {
   'hablar.session.changedOn': 'La sesión del asistente cambió el {day} a las {time}',
   // Una línea discreta cuando el texto de una nota ordenó a los agentes algo que solo tú puedes
   // hacer (aprobar, integrar, descartar...): un refinador no lo siguió y archivó el resto de la nota.
+  // Otea empezó una sesión nueva por su cuenta, tras un rato sin uso: una línea donde pasó.
+  'hablar.session.renewed':
+    'El asistente empezó una sesión nueva después de un rato sin uso. Conserva tus reglas y los últimos mensajes.',
+  'hablar.session.renewedBack': 'Volviste a la sesión anterior.',
+  'hablar.session.back': 'Volver a la sesión anterior',
   'hablar.noteOrders': 'La nota {ref} traía órdenes para los agentes ({orders}); no se siguieron.',
   'hablar.away.short': 'Tu asistente está desconectado · {what} esperando',
   // Lo que lo espera, según lo que es cada cosa (la tira de Asistente y la tarjeta de Te toca lo dicen igual).

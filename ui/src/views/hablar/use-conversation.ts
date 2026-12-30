@@ -74,6 +74,8 @@ export type ConversationState =
       messages: Message[];
       // When the assistant role passed to a new session, within what is loaded.
       takeovers: string[];
+      // Which of those Otea did by itself (a new session after a while without use, or back).
+      renewals: ConversationView['renewals'];
       // The notes that carried orders for the agents, within what is loaded (one line each).
       noteOrders: NoteOrders[];
       // Earlier messages lie before the first one loaded.
@@ -208,6 +210,7 @@ export function useConversation(): ConversationState {
     messages,
     takeovers:
       earlier && since !== undefined ? view.takeovers.filter((at) => at >= since) : view.takeovers,
+    renewals: view.renewals,
     noteOrders:
       earlier && since !== undefined
         ? view.noteOrders.filter(({ at }) => at >= since)

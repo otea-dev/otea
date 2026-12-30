@@ -35,6 +35,7 @@ export function useOrbState(): OrbState {
             messages: [],
             more: false,
             takeovers: [],
+            renewals: [],
             noteOrders: [],
             assistant: null,
             waiting: { count: 0, since: null },

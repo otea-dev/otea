@@ -1174,8 +1174,12 @@ export async function fetchHarnesses(signal: AbortSignal): Promise<HarnessFound[
 export const postLink = (link: { mode: LinkMode; harness?: HarnessId; command?: string }) =>
   post<{ link: AssistantLink }>('/api/assistant/link', link);
 
-export const postLinkSet = (set: { model?: string; effort?: string; permission?: Permission }) =>
-  post<{ link: AssistantLink }>('/api/assistant/link/set', set);
+export const postLinkSet = (set: {
+  model?: string;
+  effort?: string;
+  permission?: Permission;
+  renew?: boolean;
+}) => post<{ link: AssistantLink }>('/api/assistant/link/set', set);
 
 // `command` is another agent's, to be tried before it is chosen.
 export const postLinkCheck = (
@@ -1190,6 +1194,9 @@ export const postLinkCheck = (
   });
 
 export const postLinkRetry = () => post<{ link: AssistantLink }>('/api/assistant/link/retry', {});
+
+// Back to the session Otea left when it began a new one by itself.
+export const postLinkBack = () => post<{ link: AssistantLink }>('/api/assistant/link/back', {});
 
 export const postAssistantStop = (turn?: string) =>
   post<{ stopped: boolean }>('/api/assistant/stop', turn === undefined ? {} : { turn });

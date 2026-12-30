@@ -57,6 +57,7 @@ function stub() {
         messages: [],
         more: false,
         takeovers: [],
+        renewals: [],
         noteOrders: [],
         assistant: LISTENING,
         waiting: { count: 0, since: null },
