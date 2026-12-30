@@ -55,7 +55,7 @@ export type SessionMemory = {
 export const newSession = (): SessionMemory => ({ past: false, seen: new Set(), listed: false });
 
 // What a turn adds to that memory once it is handed.
-export type Told = { seen: number[]; topics?: string | undefined; rules: string };
+export type Told = { seen: number[]; topics?: string | undefined; rules?: string | undefined };
 
 const PAST_MESSAGES = 20;
 const PAST_CHARS = 3000;

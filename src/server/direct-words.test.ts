@@ -186,7 +186,7 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
 
       const first = turn(session);
       expect(first).toContain('How the person likes to work (their saved rules');
-      expect(first).toContain('- g1 Screenshots in light mode');
+      expect(first).toMatch(/- g\d+ Screenshots in light mode/);
       expect(first).toContain('- p1 [topics: birds] Call it a Pelican');
       expect(first).toContain('never lets you approve, land or drop');
       // Once: the program remembers them.

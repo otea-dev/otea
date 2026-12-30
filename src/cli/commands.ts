@@ -327,7 +327,6 @@ import {
   proposeRule,
   replaceAssistantRule,
   ruleSaidTo,
-  rulesStamp,
   rulesTold,
   rulesToTell,
 } from '../app/rules.ts';
@@ -4564,7 +4563,8 @@ async function waitForAssistant(input: Input): Promise<Output> {
           if (carried.commit) commitRead(later, carried.commit);
           if (wake.kind === 'person_message') heardAfter(later);
           noteItemsRead(later, input, carried.items);
-          if (rules && changed.length > 0) noteRulesTold(later, 'hand', rules.stamp);
+          if (rules?.stamp !== undefined && changed.length > 0)
+            noteRulesTold(later, 'hand', rules.stamp);
         });
       },
       data: {
@@ -7689,15 +7689,16 @@ const conversation: Command = {
           };
         }),
       }));
-      // A session by hand begins here: until it has spoken it is given the person's rules (the
-      // program Otea holds has them with its first turn, server/direct-words.ts).
+      // A session by hand begins with this read, which goes on from nowhere: it is given the person's
+      // rules (the program Otea holds has them with its first turn, server/direct-words.ts). Also
+      // when it has spoken: after a clear or a compaction in the same process nothing else tells,
+      // and saying them again is better than never.
       const begins =
-        !spoke &&
         !isDirect(project.db) &&
         since === undefined &&
         topic === undefined &&
         assistantName(project.db) === actor.name;
-      const rules = begins ? assistantRules(project) : '';
+      const rules = begins ? assistantRules(project) : undefined;
       // With the earlier conversation in hand it is told where the rest of the past is.
       const earlier = begins && read.messages.some(({ id }) => !read.fresh.includes(id));
       // The first session greets before anything is said (on a project with boards: without, its
@@ -7718,18 +7719,18 @@ const conversation: Command = {
             direct: isDirect(project.db),
           }),
           ...(earlier ? [LOOK_IN_RECORDS] : []),
-          ...(rules ? ['', rules] : []),
+          ...(rules?.text ? ['', rules.text] : []),
           ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
         // The person's words stay as typed in the MCP tool's text.
-        ...(rules ? { theirs: ruleWords(project) } : {}),
+        ...(rules?.text ? { theirs: ruleWords(project) } : {}),
         // The messages are read for the person, and the rules noted as told, once their words are
         // out, not before.
         after: () =>
           withProject(input.cwd, (later) => {
             if (commit !== undefined) commitRead(later, commit);
-            if (begins) noteRulesTold(later, 'hand', rulesStamp(rules));
+            if (rules) noteRulesTold(later, 'hand', rules.stamp);
           }),
       };
     });

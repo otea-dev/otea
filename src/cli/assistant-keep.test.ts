@@ -99,7 +99,9 @@ describe('what the assistant is told and what it reads', () => {
       expect((await otea('conversation', '--as', 'sol')).out).toContain('- p1 Call it a Pelican');
       // After a clear or a compaction in the same process it starts over with the same command,
       // however much it said before.
-      await otea('say', 'Good morning.', '--as', 'sol');
+      inProject((project) => postPersonMessage(project, { text: 'hello' }));
+      await otea('conversation', '--as', 'sol');
+      await otea('say', 'Good morning.', '--reply-to', '1', '--as', 'sol');
       const again = (await otea('conversation', '--as', 'sol')).out;
       expect(again).toContain('- p1 Call it a Pelican');
       expect(again).toContain('look in Otea’s records');

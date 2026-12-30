@@ -57,7 +57,7 @@ import type { Env, Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
 import { closeMootClashes } from './review-due.ts';
 import { commentsOf, settleComments } from './rules-log.ts';
-import { generalRules } from './task-rules.ts';
+import { readGeneralRules } from './task-rules.ts';
 
 // The person's rules: the general list (machine.db, every project of this computer) and the
 // project's. The person adds, edits, removes and moves them on the signed-in desk; the project's
@@ -86,18 +86,30 @@ export function listRules(project: Project, machine: DatabaseSync) {
   };
 }
 
-// Both lists as a session of the assistant is given them; '' when there is no rule.
-export function assistantRules(project: Project, env: Env = process.env): string {
-  return assistantRulesSection(
-    generalRules(env),
-    selectRules(project.db, 'project'),
-    (collection) => liveBoardOf(project, collection)?.def.name ?? collection,
-  ).join('\n');
+// Both lists as a session of the assistant is given them (`text`, '' when there is no rule) and
+// what says whether they changed since it was told (`stamp`: of every rule, shown or not).
+// Undefined when the general list cannot be read: nothing is said of them then.
+export function assistantRules(
+  project: Project,
+  env: Env = process.env,
+): { text: string; stamp: string } | undefined {
+  const general = readGeneralRules(env);
+  if (general === undefined) return undefined;
+  const own = selectRules(project.db, 'project');
+  const all = [...general, ...own];
+  const said = all.map((rule) => [rule.ref, rule.text, rule.where, assistantWording(rule)]);
+  return {
+    text: assistantRulesSection(
+      general,
+      own,
+      (collection) => liveBoardOf(project, collection)?.def.name ?? collection,
+    ).join('\n'),
+    stamp:
+      all.length === 0
+        ? ''
+        : createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 16),
+  };
 }
-
-// What says whether they changed since a session was told them; '' for none.
-export const rulesStamp = (rules: string) =>
-  rules === '' ? '' : createHash('sha256').update(rules).digest('hex').slice(0, 16);
 
 // The stamp of what the assistant's session was last told, kept on this computer so that neither a
 // restart of Otea nor the next command of a session by hand loses it. `held`: the program Otea
@@ -123,18 +135,20 @@ export function noteRulesTold(project: Project, way: RulesWay, stamp: string): v
 }
 
 // The person's rules, for a session that was told them as `had` stamps them (undefined: never): all
-// of them as they stand now, that there is none left, or nothing. With no rule, nothing is said.
+// of them as they stand now, that there is none left, or nothing. With no rule, nothing is said, and
+// with rules that cannot be read neither, with no stamp to note.
 export function rulesToTell(
   project: Project,
   had: string | undefined,
-): { lines: string[]; stamp: string } {
+): { lines: string[]; stamp?: string | undefined } {
   const rules = assistantRules(project);
-  const stamp = rulesStamp(rules);
+  if (rules === undefined) return { lines: [] };
+  const { text, stamp } = rules;
   if (stamp === (had ?? '')) return { lines: [], stamp };
-  if (rules === '')
+  if (stamp === '')
     return { lines: ['I have no saved rules now: the ones you had no longer apply.'], stamp };
   return {
-    lines: [...(had ? ['My rules changed; these replace what you had.'] : []), rules],
+    lines: [...(had ? ['My rules changed; these replace what you had.'] : []), text],
     stamp,
   };
 }

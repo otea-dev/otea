@@ -47,7 +47,7 @@ import { identityOf, processStartNow, processStartSurely } from '../app/process-
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
-import { assistantRules, noteRulesTold, rulesStamp, rulesTold } from '../app/rules.ts';
+import { assistantRules, noteRulesTold, rulesTold } from '../app/rules.ts';
 import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
 import {
@@ -150,6 +150,8 @@ type Running = {
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
+  // The stamp of the rules it was handed with, noted as told once the program answers it.
+  rules?: string | undefined;
   // Whether it was handed to the program, and what the program says it cost.
   sent: boolean;
   usage?: TurnUsage | undefined;
@@ -378,6 +380,8 @@ export class AssistantHost {
       return true;
     });
     if (!mine) return false;
+    // Another server may have held a session since: what it was told is read from the computer.
+    this.session.rules = undefined;
     this.beat(true);
     const started = left?.started == null ? undefined : Number(left.started);
     if (
@@ -479,8 +483,11 @@ export class AssistantHost {
     if (greet) {
       // A greeting is a session's first turn too: it has the person's rules from the start.
       const rules = assistantRules(this.deps.project);
-      const words = [opening(projectLanguage(this.deps.project)), ...(rules ? ['', rules] : [])];
-      if (this.hand(undefined, words.join('\n'), true)) this.toldRules(rulesStamp(rules));
+      const lines = [
+        opening(projectLanguage(this.deps.project)),
+        ...(rules?.text ? ['', rules.text] : []),
+      ];
+      this.hand(undefined, lines.join('\n'), true, rules?.stamp);
       return;
     }
     if (wake === undefined) return;
@@ -832,13 +839,18 @@ export class AssistantHost {
     return true;
   }
 
-  private hand(turn: Turn | undefined, text: string, greeting = false): boolean {
+  private hand(
+    turn: Turn | undefined,
+    text: string,
+    greeting = false,
+    rules = turn?.told.rules,
+  ): boolean {
     const connection = this.connection;
     if (!connection) return false;
     this.begin(turn, greeting);
     try {
       connection.send(text, turn?.pictures ?? []);
-      if (this.running) this.running.sent = true;
+      if (this.running) Object.assign(this.running, { sent: true, rules });
     } catch (error) {
       this.finish(null, false);
       // A program that had just gone says so itself, and is started again.
@@ -852,7 +864,6 @@ export class AssistantHost {
     if (turn) this.session.listed = true;
     for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
     this.session.topics = turn?.told.topics ?? this.session.topics;
-    if (turn) this.toldRules(turn.told.rules);
     return true;
   }
 
@@ -1044,6 +1055,9 @@ export class AssistantHost {
       void this.fail(event.failed.kind, event.failed.said);
       return;
     }
+    // The program has had what it was handed: only now is it told. A turn that failed, or a program
+    // that died first, is handed the rules again.
+    if (running.rules !== undefined) this.toldRules(running.rules);
     // It finished before it could be let go: its answer is whole and is kept.
     if (!event.stopped || running.stopped) running.cut = false;
     if (running.cut) {
