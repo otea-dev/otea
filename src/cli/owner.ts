@@ -484,7 +484,7 @@ export function readProcessTable(text: string): ProcessRow[] {
 export function withCommands(rows: readonly ProcessRow[], text: string): ProcessRow[] {
   const commands = new Map<number, string>();
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+    const match = /^\s*(\d+)\s+(.+?)\s*$/s.exec(line);
     if (match) commands.set(Number(match[1]), match[2] as string);
   }
   return rows.map((row) => {

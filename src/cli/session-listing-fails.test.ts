@@ -455,7 +455,7 @@ describe('a process listing that did not answer is never read as «this is the s
     listing.answers = [
       without,
       (started) => ({
-        rows: [...without(started).rows, { pid, parent: 1, name: 'svchost', started: 9_000_000 }],
+        rows: [...without(started).rows, { pid, parent: 1, name: 'notepad', started: 9_000_000 }],
         complete: true,
       }),
     ];

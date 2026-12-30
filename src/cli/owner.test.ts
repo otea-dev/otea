@@ -64,6 +64,14 @@ describe('the processes that own a command', () => {
     expect(rows.map((row) => row.pid)).toEqual([700]);
   });
 
+  it('keeps the command line of ps that holds a line separator of Unicode', () => {
+    const [row] = withCommands(
+      [{ pid: 700, parent: 1, name: 'node' }],
+      '  700 node claude.js "a\u2028b\u2029c"\n',
+    );
+    expect(row?.command).toBe('node claude.js "a\u2028b\u2029c"');
+  });
+
   // On Windows npx and npm are node programs: told from the harness by their command line only.
   it('walks up past node running npx or npm, which end with the command', () => {
     const rows = readProcessTable(
