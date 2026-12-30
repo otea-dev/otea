@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answerBandeja, captureToBandeja } from '../app/bandeja.ts';
+import { openMachine } from '../app/machine.ts';
 import { openProject, type Project } from '../app/project.ts';
+import { addRule } from '../app/rules.ts';
 import { type Cli, declareProfiles, presetCollection, seedOnce, type TempRepo } from './testing.ts';
 
 // G1 (cold review): what the assistant was told is not lost until it acted, and what agents write
@@ -78,6 +80,24 @@ describe('what the assistant is told and what it reads', () => {
 
       await otea('say', 'The push failed twice on the retry item.', '--links', id, '--as', 'sol');
       expect(openSignals()).toBe(0);
+    });
+  });
+
+  describe('a session that begins', () => {
+    it('reads the rules of the person with its first conversation, on the command line', async () => {
+      expect((await otea('conversation', '--as', 'sol')).out).not.toContain('likes to work');
+      inProject((project) => {
+        const machine = openMachine();
+        try {
+          addRule(project, machine, { list: 'project', text: 'Call it a Pelican' });
+        } finally {
+          machine.close();
+        }
+      });
+
+      expect((await otea('conversation', '--as', 'sol')).out).toContain('- p1 Call it a Pelican');
+      await otea('say', 'Good morning.', '--as', 'sol');
+      expect((await otea('conversation', '--as', 'sol')).out).not.toContain('likes to work');
     });
   });
 

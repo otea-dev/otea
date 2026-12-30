@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '../core/conversation.ts';
 import { OteaError } from '../core/errors.ts';
 import {
+  assistantRulesSection,
   assistantWording,
   checkedRuleText,
   checkedWhere,
@@ -49,10 +50,11 @@ import { assistantName, requireAssistant } from './assistant.ts';
 import { type GivenAnswer, type Said, sayAsAssistant } from './conversation.ts';
 import { type Clock, systemClock } from './items.ts';
 import { liveBoardOf, liveBoards } from './next.ts';
-import type { Project } from './project.ts';
+import type { Env, Project } from './project.ts';
 import { projectLanguage } from './project-language.ts';
 import { closeMootClashes } from './review-due.ts';
 import { commentsOf, settleComments } from './rules-log.ts';
+import { generalRules } from './task-rules.ts';
 
 // The person's rules: the general list (machine.db, every project of this computer) and the
 // project's. The person adds, edits, removes and moves them on the signed-in desk; the project's
@@ -79,6 +81,15 @@ export function listRules(project: Project, machine: DatabaseSync) {
     general: selectRules(machine, 'general'),
     project: selectRules(project.db, 'project'),
   };
+}
+
+// Both lists as a session of the assistant is given them; '' when there is no rule.
+export function assistantRules(project: Project, env: Env = process.env): string {
+  return assistantRulesSection(
+    generalRules(env),
+    selectRules(project.db, 'project'),
+    (collection) => liveBoardOf(project, collection)?.def.name ?? collection,
+  ).join('\n');
 }
 
 // The boards of this project a rule names, by their collection; a name no board has is refused.

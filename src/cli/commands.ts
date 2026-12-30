@@ -320,6 +320,7 @@ import {
 import { takeReview } from '../app/review-due.ts';
 import {
   addAssistantRule,
+  assistantRules,
   closeToAdd,
   listRules,
   proposeRule,
@@ -7672,6 +7673,16 @@ const conversation: Command = {
           };
         }),
       }));
+      // A session by hand begins here: until it has spoken it is given the person's rules (the
+      // program Otea holds has them with its first turn, server/direct-words.ts).
+      const rules =
+        !spoke &&
+        !isDirect(project.db) &&
+        since === undefined &&
+        topic === undefined &&
+        assistantName(project.db) === actor.name
+          ? assistantRules(project)
+          : '';
       // The first session greets before anything is said (on a project with boards: without, its
       // onboarding does). Said here, so the assistant's text does not carry it at every turn.
       const greet =
@@ -7689,9 +7700,12 @@ const conversation: Command = {
             howTo: !spoke,
             direct: isDirect(project.db),
           }),
+          ...(rules ? ['', rules] : []),
           ...(greet ? [greetingLine(projectLanguage(project), actor.name)] : []),
           ...(waits ? [waits] : []),
         ].join('\n'),
+        // The person's words stay as typed in the MCP tool's text.
+        ...(rules ? { theirs: ruleWords(project) } : {}),
         // The messages are read for the person once their words are out, not before.
         ...(commit === undefined
           ? {}

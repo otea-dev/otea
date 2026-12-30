@@ -47,6 +47,7 @@ import { identityOf, processStartNow, processStartSurely } from '../app/process-
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
+import { assistantRules } from '../app/rules.ts';
 import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
 import {
@@ -476,7 +477,10 @@ export class AssistantHost {
     }
     this.restarting = false;
     if (greet) {
-      this.hand(undefined, opening(projectLanguage(this.deps.project)), true);
+      // A greeting is a session's first turn too: it has the person's rules from the start.
+      const rules = assistantRules(this.deps.project);
+      const words = [opening(projectLanguage(this.deps.project)), ...(rules ? ['', rules] : [])];
+      if (this.hand(undefined, words.join('\n'), true)) this.session.rules = rules;
       return;
     }
     if (wake === undefined) return;
@@ -843,6 +847,7 @@ export class AssistantHost {
     if (turn) this.session.listed = true;
     for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
     this.session.topics = turn?.told.topics ?? this.session.topics;
+    this.session.rules = turn?.told.rules ?? this.session.rules;
     return true;
   }
 

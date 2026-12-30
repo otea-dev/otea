@@ -19,6 +19,7 @@ import {
   directMessage,
   firstPending,
   pastText,
+  rulesToTell,
   type SessionMemory,
   type Told,
 } from './direct-words.ts';
@@ -145,6 +146,7 @@ export function composeTurn(
   const past = session.past
     ? { text: [], seen: [] }
     : pastText(project, ({ delivery }) => delivery !== 'pending');
+  const rules = rulesToTell(project, session.rules);
   return {
     wake,
     text: [
@@ -157,6 +159,7 @@ export function composeTurn(
               `${pending.count} ${pending.count === 1 ? 'thing waits' : 'things wait'} for me (otea pending lists them).`,
             ]
           : []),
+      ...rules.lines,
       ...unkept,
       ...past.text,
     ].join('\n'),
@@ -165,7 +168,7 @@ export function composeTurn(
     commit: carried.commit,
     items: carried.items,
     read,
-    told: { seen: past.seen, topics: session.topics },
+    told: { seen: past.seen, topics: session.topics, rules: rules.rules },
   };
 }
 

@@ -146,7 +146,7 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
       expect(changed).toContain('Call it a Pelican');
 
       for (const each of listRules(project, machine).project)
-        removeRule(project, machine, { ref: each.ref });
+        removeRule(project, machine, each.ref);
       expect(added.rule.ref).toBe('p2');
       expect(turn(session, 'three')).toContain('no saved rules now');
       expect(turn(session, 'four')).not.toContain('saved rules');
