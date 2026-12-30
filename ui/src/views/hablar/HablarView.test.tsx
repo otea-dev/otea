@@ -75,6 +75,7 @@ const conversation = (o: Partial<ConversationView> = {}): ConversationView => ({
   messages: [],
   more: false,
   takeovers: [],
+  renewals: [],
   noteOrders: [],
   assistant: LISTENING,
   waiting: { count: 0, since: null },
@@ -2687,6 +2688,29 @@ describe('the assistant’s session changed', () => {
 
     const quiet = await open(conversation({ messages: said }));
     expect(q(quiet.root, '.hb-system')).toBeNull();
+  });
+});
+
+// Otea began a new session after a while without use: the line where it happened says so, in place
+// of the plain «session changed».
+describe('the assistant began a new session by itself', () => {
+  const said = [
+    say({ id: 1, author: 'person', text: 'Hola', at: ago(60) }),
+    say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dime', at: ago(59) }),
+  ];
+  const at = ago(30);
+
+  it('says what it keeps once, on the desk and the phone', async () => {
+    for (const phone of [false, true]) {
+      const { root } = await open(
+        conversation({ messages: said, takeovers: [at], renewals: [at] }),
+        { phone },
+      );
+      expect(all(root, '.hb-system').map((line) => text(line))).toEqual([
+        'El asistente empezó una sesión nueva después de un rato sin uso. Conserva tus reglas y los últimos mensajes.',
+      ]);
+      page?.unmount();
+    }
   });
 });
 

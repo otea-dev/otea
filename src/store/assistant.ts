@@ -420,11 +420,33 @@ export function selectLastAssistantSessionAt(db: DatabaseSync): string | undefin
   return (db.prepare(sql).get() as { at: string } | undefined)?.at;
 }
 
-export function insertAssistantSession(db: DatabaseSync, harness: number, at: string): void {
-  db.prepare('INSERT INTO assistant_sessions (harness, at) VALUES (:harness, :at)').run({
+// Why the role passed: `idle`, a new session Otea began after an idle hour. NULL: any other.
+export type SessionWhy = 'idle';
+
+export function insertAssistantSession(
+  db: DatabaseSync,
+  harness: number,
+  at: string,
+  why: SessionWhy | null = null,
+): void {
+  db.prepare('INSERT INTO assistant_sessions (harness, at, why) VALUES (:harness, :at, :why)').run({
     harness,
     at,
+    why,
   });
+}
+
+// The sessions begun after an idle hour, oldest first, but the first of all (which says nothing).
+export function selectRenewals(db: DatabaseSync): string[] {
+  const sql = `SELECT at FROM assistant_sessions
+    WHERE why = 'idle' AND id > (SELECT MIN(id) FROM assistant_sessions) ORDER BY id`;
+  return (db.prepare(sql).all() as { at: string }[]).map(({ at }) => at);
+}
+
+// A new session that never worked is no session of the thread.
+export function deleteUnusedRenewal(db: DatabaseSync): void {
+  db.exec(`DELETE FROM assistant_sessions
+    WHERE id = (SELECT MAX(id) FROM assistant_sessions) AND why = 'idle'`);
 }
 
 // When the role passed to a new session: every session but the first, oldest first.

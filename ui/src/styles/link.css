@@ -549,6 +549,10 @@ button.link-row:hover b {
     justify-content: flex-start;
   }
 }
+/* the new session after an idle hour: a switch under the connection, as far as a new matter */
+.link-section > .link-renew {
+  margin-top: 16px;
+}
 .link-more {
   min-height: 32px;
   padding: 0 4px;

@@ -383,7 +383,44 @@ function gapsOf(db: DatabaseSync, roots: readonly number[]): Gap[] {
   return gaps;
 }
 
-export type TopicRead = { topic: TopicView; messages: Message[]; more: boolean; gaps: Gap[] };
+export type TopicRead = {
+  topic: TopicView;
+  messages: Message[];
+  more: boolean;
+  // How many of the topic's earlier messages the limit left out.
+  earlier: number;
+  gaps: Gap[];
+};
+
+// One topic's messages as an agent reads them, saying where turns of the conversation that are not
+// in the topic were left out, and how many: without it, what the assistant suggested and the person
+// never took up reads as agreed.
+export function withGaps(
+  messages: readonly Message[],
+  gaps: readonly Gap[],
+  line: (message: Message) => string,
+): string[] {
+  const lines: string[] = [];
+  // The latest turn shown so far: a late reply of an earlier one crosses nothing.
+  let reached: number | undefined;
+  for (const message of messages) {
+    const from = reached;
+    if (from !== undefined) {
+      const skipped = gaps
+        .filter(({ after, before }) => after >= from && before <= message.root)
+        .reduce((sum, { turns }) => sum + turns, 0);
+      if (skipped > 0)
+        lines.push(
+          skipped === 1
+            ? '(1 turn of the conversation that is not in this topic is left out here)'
+            : `(${skipped} turns of the conversation that are not in this topic are left out here)`,
+        );
+    }
+    lines.push(line(message));
+    reached = Math.max(from ?? message.root, message.root);
+  }
+  return lines;
+}
 
 // One topic with its messages (the latest `limit`, oldest first) and what lies between its turns.
 export function readTopic(
@@ -405,7 +442,13 @@ export function readTopic(
   const kept = ids.slice(-Math.min(ids.length, Math.max(limit, reaching + 1)));
   const messages = selectMessagesByIds(project.db, kept);
   const roots = selectTopicRows(project.db, row.id).map(({ root }) => root);
-  return { topic, messages, more: ids.length > kept.length, gaps: gapsOf(project.db, roots) };
+  return {
+    topic,
+    messages,
+    more: ids.length > kept.length,
+    earlier: ids.length - kept.length,
+    gaps: gapsOf(project.db, roots),
+  };
 }
 
 // A topic as someone wrote it. One that joined another says where its turns are now.

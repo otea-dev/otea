@@ -115,6 +115,7 @@ function server(o: {
         messages: o.messages ?? [],
         more: false,
         takeovers: [],
+        renewals: [],
         noteOrders: [],
         assistant: LISTENING,
         waiting: { count: 0, since: null },

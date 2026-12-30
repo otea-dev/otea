@@ -68,6 +68,9 @@ export const GUIDE_MOMENTS = [
   { id: 'rounds', group: 'news', version: '0.39.0', rests: 'later' },
   // The rules the person said once (app/rules.ts): told when the first one is saved or proposed.
   { id: 'rules', group: 'news', version: '0.40.0', rests: 'later' },
+  // A new session after an hour without use (app/assistant-renewal.ts): told the first time it
+  // happens, on the line that says it.
+  { id: 'renewed', group: 'news', version: '0.42.0', rests: 'later' },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.

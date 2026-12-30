@@ -5,9 +5,11 @@ import { OteaError } from '../core/errors.ts';
 import { activeLease } from '../core/lease.ts';
 import { timeText } from '../core/time.ts';
 import { selectRoles } from '../store/assistant.ts';
+import { selectHolders } from '../store/bandeja.ts';
 import {
   selectAgentHarnesses,
   selectItems,
+  selectLeases,
   selectRecentAgentWork,
   selectUnreadReleases,
 } from '../store/queries.ts';
@@ -181,6 +183,24 @@ export function busyAgents(
       .map(({ name }) => name),
   );
   return noted.filter(({ name }) => busy.has(name));
+}
+
+// Of the agents, those a new session of the assistant would lose something of, when they run inside
+// its program: whoever holds an item or a note of the Bandeja, also on a hold that ran out (a long
+// step says nothing). One that only waits (for the person's review, for a note) holds nothing: it
+// ends with the old session, and its item goes the usual way.
+export function agentsHolding(
+  db: DatabaseSync,
+  except: string | undefined,
+): { name: string; harness: number }[] {
+  const noted = selectAgentHarnesses(db).filter(({ name }) => name !== except);
+  if (noted.length === 0) return [];
+  const holding = new Set([
+    ...selectLeases(db).map(({ lease }) => lease.holder),
+    // Every hold not ended: all of them run out after the empty time.
+    ...selectHolders(db, ''),
+  ]);
+  return noted.filter(({ name }) => holding.has(name));
 }
 
 // The agents at work in the whole project, but for `except`: what the person's maximum counts

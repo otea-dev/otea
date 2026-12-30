@@ -31,7 +31,14 @@ import {
   storedCheck,
   waitingAsks,
 } from '../app/assistant-link.ts';
-import { busyAgents } from '../app/board-workers.ts';
+import {
+  batchOut,
+  commitRenewal,
+  idleLongEnough,
+  revertRenewal,
+  settingUp,
+} from '../app/assistant-renewal.ts';
+import { agentsHolding, busyAgents } from '../app/board-workers.ts';
 import { syncBoardPresets } from '../app/boards.ts';
 import { commitRead } from '../app/conversation.ts';
 import { oteaHome } from '../app/home.ts';
@@ -39,6 +46,7 @@ import type { Clock } from '../app/items.ts';
 import {
   beatProcess,
   endProcess,
+  endWaiting,
   noteHeldProgram,
   processAlive,
   runningProcesses,
@@ -73,6 +81,7 @@ import {
   HarnessError,
   type HarnessEvent,
 } from '../harness/types.ts';
+import { selectOpenSignals, selectRenewals, selectStretches } from '../store/assistant.ts';
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
@@ -150,6 +159,8 @@ type Running = {
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
+  // The first turn of a session begun after an idle hour, while the old one can still be taken up.
+  renewal: boolean;
   // The stamp of the rules it was handed with, noted as told once the program answers it.
   rules?: string | undefined;
   // Whether it was handed to the program, and what the program says it cost.
@@ -163,6 +174,9 @@ type Running = {
 // How many of its own turns in a row are let go for the person's messages: past it, one is left to
 // finish, so no news waits for ever.
 const MAX_CUTS = 2;
+
+// News let go that was a signal or a stretch: the database says whether it still waits.
+const judged = (news: string): boolean => /^(signal|stretch) /.test(news);
 
 const opening = (lang: string): string =>
   lang === 'es'
@@ -199,6 +213,8 @@ export class AssistantHost {
   // Of the news let go, what a command ran about.
   private readonly ranNews = new Set<string>();
   private wentFirst = false;
+  // A new session did something and its turn failed: the next one handed says so.
+  private unfinished = false;
   // How many times each wake was handed, and when the last turn that had it ended.
   private readonly again = new Map<string, { times: number; at: number }>();
   private wait: AssistantWait;
@@ -216,6 +232,8 @@ export class AssistantHost {
   private lastUse: number;
   private restartedAt: number | undefined;
   private restarting = false;
+  // The next start begins a session anew after an idle hour.
+  private renewing = false;
   private greeted = false;
   // The person just connected it: the check that costs nothing is run again.
   private recheck = false;
@@ -318,17 +336,51 @@ export class AssistantHost {
   // them, so it is neither rested nor begun anew while there is one. One started through another
   // program (`npx`, a .cmd) has them further down. One whose place is not known counts.
   private workers(): number {
+    return this.inside(this.busy()).length;
+  }
+
+  private inside<T extends { harness: number }>(agents: T[]): T[] {
     const program = this.program;
-    if (program === undefined) return 0;
-    return this.busy().filter(
-      ({ harness }) => harness === program || this.below.get(harness) !== false,
-    ).length;
+    if (program === undefined) return [];
+    return agents.filter(({ harness }) => harness === program || this.below.get(harness) !== false);
+  }
+
+  private holding(): { name: string; harness: number }[] {
+    return agentsHolding(this.db, assistantName(this.db));
+  }
+
+  // What ending the program for a new session would lose: an item or a note an agent inside holds,
+  // or work of its own in the background. One that only waits loses nothing, where the program can
+  // tell that it only waits; where it cannot, any agent that is or may be inside counts.
+  private loses(): boolean {
+    if (this.inside(this.holding()).length > 0) return true;
+    return this.connection?.helperAtWork?.() ?? this.workers() > 0;
+  }
+
+  // Whether what arrived goes to a new session, and if so the old one's program is let go. Asked only
+  // at a calm moment; the agents inside that only wait end with it, and are no longer waiting.
+  private async renews(name: string): Promise<boolean> {
+    const record = linkRecord(this.db);
+    if (!record.renew || record.session === undefined || record.rules !== this.rulesOf(name))
+      return false;
+    if (!idleLongEnough(this.db, record, this.now()) || settingUp(this.deps.project, name))
+      return false;
+    if (this.connection) {
+      await this.lookBelow();
+      // What happened while the processes were looked at.
+      if (this.running || this.asks.size > 0 || this.loses()) return false;
+      const ended = this.inside(this.busy());
+      await this.release();
+      for (const agent of ended) endWaiting(this.db, agent.name, this.clock());
+    }
+    this.renewing = true;
+    return true;
   }
 
   private async lookBelow(): Promise<void> {
     const program = this.program;
     if (program === undefined) return;
-    const unknown = this.busy().filter(
+    const unknown = [...this.busy(), ...this.holding()].filter(
       ({ harness }) => harness !== program && !this.below.has(harness),
     );
     if (unknown.length === 0) return;
@@ -383,6 +435,8 @@ export class AssistantHost {
     // Another server may have held a session since: what it was told is read from the computer.
     this.session.rules = undefined;
     this.beat(true);
+    // It may have been ended with a new session that had not worked yet.
+    revertRenewal(this.db);
     const started = left?.started == null ? undefined : Number(left.started);
     if (
       left !== undefined &&
@@ -450,6 +504,18 @@ export class AssistantHost {
     const name = assistantName(this.db) ?? holdPost(this.db, this.clock);
     this.wait.older = this.connection !== undefined;
     const theirs = selectPending(this.db).length > 0;
+    // Calm, read before anything is taken: nothing held, cut or to go on with, no start asked, no
+    // request and no batch out.
+    this.forgetSettled();
+    const calm =
+      this.held === undefined &&
+      this.resume === undefined &&
+      this.toStart.size === 0 &&
+      this.dropped.length === 0 &&
+      // What is out of a batch of housekeeping is `batchOut`'s to say.
+      ![...this.cutNews].some(judged) &&
+      this.asks.size === 0 &&
+      !batchOut(this.db, this.now(), this.alive);
     if (theirs && this.held !== undefined && this.held.kind !== 'person_message')
       this.putOff(this.held);
     if (this.resume === 'own' && !theirs && this.held === undefined && this.connection) {
@@ -473,7 +539,7 @@ export class AssistantHost {
     if (stale && wake !== undefined && this.asks.size === 0) {
       await this.lookBelow();
       if (this.workers() === 0) await this.release();
-    }
+    } else if (wake !== undefined && calm) await this.renews(name);
     // Started at need: something waits, a page looks, or it died in use.
     if (!this.connection) {
       if (wake === undefined && !this.restarting && this.listeners.size === 0) return;
@@ -507,6 +573,26 @@ export class AssistantHost {
     if (wake.start) this.startAgain(wake.start);
     else if (!['older', 'rules', 'review'].includes(wake.kind) && this.wasCut(wake))
       this.resume = wake;
+  }
+
+  // News let go and settled elsewhere since (the person was told of the item, or acted on it) is
+  // owed to nobody. While something here still holds it, it is left as it is.
+  private forgetSettled(): void {
+    if (this.cutNews.size === 0 || this.held || this.resume !== undefined || this.toStart.size > 0)
+      return;
+    const open = new Set([
+      ...selectOpenSignals(this.db).map(({ id }) => `signal ${id}`),
+      ...[...selectStretches(this.db)]
+        .filter(([, stretch]) => !stretch.acked)
+        .map(([key]) => `stretch ${key}`),
+    ]);
+    for (const news of this.cutNews) {
+      // A batch of housekeeping has no signal or stretch to judge it by: it keeps its mark, so that
+      // one offered again says its turn was cut.
+      if (!judged(news) || open.has(news)) continue;
+      this.cutNews.delete(news);
+      this.ranNews.delete(news);
+    }
   }
 
   private wantStart(ids: readonly string[] = []): void {
@@ -643,6 +729,8 @@ export class AssistantHost {
     // The person may choose something else while it starts: then it is not started, nor said to fail.
     const choice = this.choice;
     const left = () => this.closed || choice !== this.choice;
+    const { renewing } = this;
+    this.renewing = false;
     try {
       const { harness } = record;
       const program =
@@ -653,7 +741,7 @@ export class AssistantHost {
       if (harness === undefined || program === undefined) throw new HarnessError('not-found');
       const rules = this.rulesOf(name);
       // A resumed session may keep the rules it began with (Claude Code does).
-      const resume = record.rules === rules ? record.session : undefined;
+      const resume = !renewing && record.rules === rules ? record.session : undefined;
       const connection: HarnessConnection = program.connect({
         command: program.command,
         prefix: program.prefix,
@@ -709,10 +797,25 @@ export class AssistantHost {
       noteHeldProgram(
         this.db,
         name,
-        { pid: began.pid, started, resumed: began.resumed },
+        {
+          pid: began.pid,
+          started,
+          resumed: began.resumed,
+          why: renewing ? 'idle' : undefined,
+        },
         this.clock,
       );
+      // The session before a new one begun for idleness is kept until this one does something.
+      const kept = renewing && record.session !== undefined;
       changeLink(this.db, {
+        ...(kept
+          ? {
+              renewedAt: this.clock(),
+              earlier: { session: record.session as string, rules: record.rules },
+            }
+          : began.resumed
+            ? {}
+            : { earlier: null }),
         session: began.session ?? null,
         rules,
         version: began.version ?? program.version ?? null,
@@ -739,6 +842,11 @@ export class AssistantHost {
       this.starting = undefined;
       await half?.close().catch(() => {});
       if (left()) return false;
+      // The new one could not begin: the session kept is taken up, and no other is tried for an hour.
+      if (renewing) {
+        changeLink(this.db, { renewedAt: this.clock() });
+        return this.start(name);
+      }
       await this.fail(
         error instanceof HarnessError ? error.kind : 'protocol',
         error instanceof HarnessError ? error.said : String(error),
@@ -819,6 +927,7 @@ export class AssistantHost {
       session: this.session,
       again: this.wasCut(wake),
       wentFirst: person && this.wentFirst,
+      unfinished: this.unfinished,
     });
     // Its message was taken back, or could not be read: not held, so it holds up nothing after it.
     // What is still unread comes again with a later look.
@@ -831,6 +940,7 @@ export class AssistantHost {
     const before = this.again.get(key);
     this.again.set(key, { times: (before?.times ?? 0) + 1, at: this.now() });
     if (this.running) Object.assign(this.running, { before, listed });
+    this.unfinished = false;
     if (person) {
       this.wentFirst = false;
       heardAfter(this.deps.project, this.clock);
@@ -892,6 +1002,7 @@ export class AssistantHost {
       failed: false,
       cut: false,
       greeting,
+      renewal: linkRecord(this.db).earlier !== undefined,
       sent: false,
       listed: this.session.listed,
     };
@@ -1013,6 +1124,8 @@ export class AssistantHost {
         if (running) this.write(running.words.push(event.text));
         return;
       case 'tool':
+        // It acts: a new session is the assistant's from here, whatever becomes of the turn.
+        commitRenewal(this.db);
         if (running) {
           running.tools.add(event.id);
           running.ran = true;
@@ -1027,6 +1140,7 @@ export class AssistantHost {
         this.letGo();
         return;
       case 'ask':
+        commitRenewal(this.db);
         this.asks.set(event.id, {
           id: randomUUID(),
           what: event.what,
@@ -1055,6 +1169,8 @@ export class AssistantHost {
       void this.fail(event.failed.kind, event.failed.said);
       return;
     }
+    // A new session that ended a turn is the assistant's now.
+    commitRenewal(this.db);
     // The program has had what it was handed: only now is it told. A turn that failed, or a program
     // that died first, is handed the rules again.
     if (running.rules !== undefined) this.toldRules(running.rules);
@@ -1135,7 +1251,14 @@ export class AssistantHost {
   }
 
   // Nothing more is tried until the person says: what waits is kept.
+  // A turn that did not finish, in a new session that had done something: it is not given up for
+  // the old one, and what is handed again says it may be done in part.
+  private noteUnfinished(): void {
+    if (this.running?.renewal && linkRecord(this.db).earlier === undefined) this.unfinished = true;
+  }
+
   private async fail(kind: LinkFailureKind, said?: string): Promise<void> {
+    this.noteUnfinished();
     this.finish(null, false);
     changeLink(this.db, {
       state: 'failed',
@@ -1158,6 +1281,12 @@ export class AssistantHost {
     // What the program asked goes with it.
     this.asks.clear();
     changeLink(this.db, { asks: [] });
+    // A new session that did nothing is left for the one before it, which was told none of what
+    // the new one was.
+    if (revertRenewal(this.db)) {
+      this.session = newSession();
+      noteRulesTold(this.deps.project, 'held', '');
+    }
     if (program !== undefined) {
       endProcess(this.db, program);
       changeLink(this.db, { program: null });
@@ -1187,6 +1316,7 @@ export class AssistantHost {
     }
     this.restartedAt = this.now();
     // What the turn in hand was for is still owed, and the next look brings it again.
+    this.noteUnfinished();
     this.finish(null, false);
     await this.release();
     this.setState('resting');
@@ -1238,6 +1368,7 @@ export class AssistantHost {
     this.cutNews.clear();
     this.ranNews.clear();
     this.wentFirst = false;
+    this.unfinished = false;
     this.toStart.clear();
   }
 
@@ -1251,6 +1382,7 @@ export class AssistantHost {
       later: this.later,
       workers: this.workers(),
       elsewhere: this.elsewhere(),
+      renewed: selectRenewals(this.db).length > 0,
     });
   }
 
@@ -1324,6 +1456,8 @@ export class AssistantHost {
               effort: null,
               permission: null,
               start: null,
+              earlier: null,
+              renewedAt: null,
             }
           : {}),
         state: 'resting',
@@ -1352,6 +1486,7 @@ export class AssistantHost {
     model?: string;
     effort?: string;
     permission?: Permission;
+    renew?: boolean;
   }): Promise<AssistantLink> {
     this.direct();
     this.mustHold();

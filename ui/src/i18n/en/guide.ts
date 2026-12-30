@@ -104,6 +104,15 @@ export const guide = {
   'guide.round2.ask': 'How do I compare this round with the previous one?',
   'guide.round2.when': 'Appears when what you sent back returns.',
 
+  'guide.renewed.title': 'A new session',
+  'guide.renewed.body':
+    'After an hour without use, your assistant starts afresh with your rules and the latest messages. The older talk stays in Otea, and it looks it up when it needs to.',
+  'guide.renewed.tip': 'You can switch this off on your computer, in Settings under Assistant.',
+  'guide.renewed.points': 'the line and what it keeps',
+  'guide.renewed.ask': 'What do you keep when you start a new session?',
+  'guide.renewed.when':
+    'Appears the first time your assistant starts a new session after a while without use.',
+
   'guide.rules.title': 'Say it once',
   'guide.rules.body':
     'A rule about how you like to work is kept, and Otea gives it to each agent when its task calls for it.',

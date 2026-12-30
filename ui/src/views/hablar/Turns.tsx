@@ -1042,6 +1042,8 @@ export type TurnsProps = {
   rows: readonly RowOf[];
   // When the assistant role passed to a new session: one quiet line each, where it happened.
   takeovers?: readonly string[];
+  // Which of those Otea did by itself: a new session after a while without use.
+  renewals?: readonly string[];
   // The notes that carried orders for the agents, which a refiner did not follow: one quiet line
   // each, where it happened.
   noteOrders?: readonly NoteOrders[];
@@ -1082,6 +1084,7 @@ export function Turns({
   turns,
   rows,
   takeovers = [],
+  renewals = [],
   noteOrders = [],
   progress,
   items,
@@ -1240,9 +1243,14 @@ export function Turns({
       node: <Fragment key={key}>{node}</Fragment>,
     })),
     // The assistant's session changed: one quiet line where it happened, asking and blocking nothing.
+    // One Otea began by itself after a while without use says so, and what the new one keeps.
     ...takeovers.map((iso) => ({
       at: Date.parse(iso),
-      node: (
+      node: renewals.includes(iso) ? (
+        <p className="hb-system" key={`s${iso}`} data-guide="renewed">
+          {t('hablar.session.renewed')}
+        </p>
+      ) : (
         <p className="hb-system" key={`s${iso}`}>
           {sessionChanged(iso, app.now)}
         </p>

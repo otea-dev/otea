@@ -36,6 +36,7 @@ const Settings = z.object({
   model: z.string().min(1).max(200).optional(),
   effort: z.string().min(1).max(50).optional(),
   permission: z.enum(PERMISSIONS).optional(),
+  renew: z.boolean().optional(),
 });
 const Check = z.object({
   harness: z.enum(HARNESSES),
@@ -128,10 +129,10 @@ export function assistantRoutes(
     })
     .post('/assistant/link/set', async (c) => {
       assertWritable(c, auth);
-      const { model, effort, permission } = await read(
+      const { model, effort, permission, renew } = await read(
         c,
         Settings,
-        '{"model"?, "effort"?, "permission"?}',
+        '{"model"?, "effort"?, "permission"?, "renew"?}',
       );
       // Asking nothing at all is allowed from this computer only.
       if (permission === 'full') assertConfigurable(c, auth);
@@ -139,6 +140,7 @@ export function assistantRoutes(
         ...(model === undefined ? {} : { model }),
         ...(effort === undefined ? {} : { effort }),
         ...(permission === undefined ? {} : { permission }),
+        ...(renew === undefined ? {} : { renew }),
       });
       return c.json({ link });
     })

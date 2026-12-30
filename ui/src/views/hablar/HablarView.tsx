@@ -1332,6 +1332,7 @@ export function HablarView({
                       turns={turns}
                       rows={rows}
                       takeovers={inTopic ? [] : (takeovers ?? [])}
+                      renewals={convo.status === 'ready' ? convo.renewals : []}
                       noteOrders={convo.status === 'ready' && !inTopic ? convo.noteOrders : []}
                       progress={progress}
                       items={items}

@@ -190,4 +190,6 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   progress: () => false,
   // Rules are new: nothing the person did before them is the thing itself.
   rules: () => false,
+  // Nothing the person did before is this: it is told the first time it happens.
+  renewed: () => false,
 };

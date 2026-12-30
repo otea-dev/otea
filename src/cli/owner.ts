@@ -460,8 +460,9 @@ export function readProcessTable(text: string): ProcessRow[] {
     // A start time may close the line: a tab, @ and epoch milliseconds.
     // The blanks after the name are never tabs: a tab there opens a column, an empty program file
     // included, and the command line after it must not be read as that file.
+    // `s`: a command line holds U+2028 or U+2029 as pasted, and the process still runs.
     const match =
-      /^\s*(\d+)\s+(\d+)\s+([^\t]+?)[^\S\t]*(?:\t([^\t]*)(?:\t(.*?))?)?(?:\t@(\d+))?\s*$/.exec(
+      /^\s*(\d+)\s+(\d+)\s+([^\t]+?)[^\S\t]*(?:\t([^\t]*)(?:\t(.*?))?)?(?:\t@(\d+))?\s*$/s.exec(
         line,
       );
     if (!match) return [];
@@ -483,7 +484,7 @@ export function readProcessTable(text: string): ProcessRow[] {
 export function withCommands(rows: readonly ProcessRow[], text: string): ProcessRow[] {
   const commands = new Map<number, string>();
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+    const match = /^\s*(\d+)\s+(.+?)\s*$/s.exec(line);
     if (match) commands.set(Number(match[1]), match[2] as string);
   }
   return rows.map((row) => {

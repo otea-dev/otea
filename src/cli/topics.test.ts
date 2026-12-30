@@ -129,6 +129,42 @@ describe('the conversation by topic', () => {
     expect(act.status).toBe(401);
   });
 
+  // A suggestion the person never took up must not look agreed because what came between is unseen.
+  it('says where turns are left out of a topic’s reading, and how many', async () => {
+    const said = async (text: string, reply: string, ...topic: string[]) => {
+      const turn = await person(text);
+      await say(reply, '--reply-to', String(turn.id), ...topic);
+      return turn.id;
+    };
+    await said('Which engine?', 'I suggest Godot.', '--new-topic', 'Engine');
+    await said('Lunch?', 'Sure.');
+    await said('And the weather?', 'Rain.');
+    const last = await said('Back to the engine.', 'Fine.', '--topic', 't1');
+
+    const read = (await otea('conversation', '--topic', 't1', '--as', 'sol')).out;
+    const lines = read.split('\n');
+    const gap = lines.findIndex((line) => line.includes('left out'));
+    expect(lines[gap]).toContain('2 turns');
+    // Exactly once, between the two turns it lies between.
+    expect(lines.filter((line) => line.includes('left out'))).toHaveLength(1);
+    expect(gap).toBeGreaterThan(lines.findIndex((line) => line.includes('I suggest Godot.')));
+    expect(gap).toBeLessThan(lines.findIndex((line) => line.startsWith(`[${last}]`)));
+
+    // A look that does not reach the topic's start says so too.
+    const short = (await otea('conversation', '--topic', 't1', '--limit', '2', '--as', 'sol')).out;
+    expect(short).toContain('2 earlier messages of this topic are left out');
+
+    // The few turns of the topic a wake carries say it too.
+    for (let at = 0; at < 8; at++) await said(`Filler ${at}`, 'Ok.');
+    await person('Is the engine matter closed?');
+    const woken = (await otea('wait', '--assistant', '--timeout', '1s', '--as', 'sol')).out;
+    const around = woken.slice(woken.indexOf('its last turns before this'));
+    expect(around).toContain('I suggest Godot.');
+    expect(around.indexOf('2 turns of the conversation')).toBeGreaterThan(
+      around.indexOf('I suggest Godot.'),
+    );
+  });
+
   // A phone that sends an act again (its queue) gets the first result and nothing is done twice.
   it('does an act of the person once when it is sent twice under one key', async () => {
     const a = await person('Alpha matter');

@@ -41,7 +41,7 @@ import { plainLine, quoteAgent } from '../core/quote.ts';
 import { drawingWord } from '../core/said-diagrams.ts';
 import { clockText, timeText } from '../core/time.ts';
 import type { NoteCode } from '../core/topics.ts';
-import { selectTakeovers } from '../store/assistant.ts';
+import { selectRenewals, selectTakeovers } from '../store/assistant.ts';
 import { selectEntryOfItem, selectOrders } from '../store/bandeja.ts';
 import {
   clearKindNews,
@@ -95,6 +95,7 @@ import { viewingText } from './message-context.ts';
 import type { Project } from './project.ts';
 import { projectLanguage, storedProjectLang } from './project-language.ts';
 import {
+  type Gap,
   placeAssistantTopics,
   placeByItem,
   placePersonTurn,
@@ -103,6 +104,7 @@ import {
   type TopicSaid,
   topicNotes,
   topicsOfTurn,
+  withGaps,
 } from './topics.ts';
 
 // The conversation between the person and the project's assistant (core/conversation.ts).
@@ -1111,6 +1113,9 @@ export type Conversation = {
   // When the assistant role passed to a new session (oldest first; the project's first session is
   // none): Talk says each in one line. Otea cannot tell that from a restart, and so tells the person.
   takeovers: string[];
+  // Those of them that Otea began after an idle hour (one of `takeovers` each), which the line says
+  // so; `back`: the person left it for the session before.
+  renewals: string[];
   // The notes that carried orders for the agents that only the person may give (approve, land,
   // dismiss...): the refiner did not follow them and said so when it filed or closed the note. Talk
   // says each in one line (D-b46846); oldest first.
@@ -1161,6 +1166,7 @@ export function listConversation(
     messages,
     more,
     takeovers: selectTakeovers(project.db),
+    renewals: selectRenewals(project.db),
     // Derived from the notes themselves, so every reader gets the same line.
     noteOrders: selectOrders(project.db).map(({ id, orders, at }) => ({
       ref: bandejaRef(id),
@@ -1189,6 +1195,9 @@ export type Read = {
   waiting: number;
   // The latest message of the person's that was read before this look and has no answer yet.
   unanswered?: number | undefined;
+  // One topic's read: what lies between its turns, and how many of its earlier messages were left out.
+  gaps?: Gap[];
+  earlier?: number;
   // With `defer`: what commitRead marks (the messages read, the news of a kind the person changed).
   commit?: ReadCommit;
 };
@@ -1261,10 +1270,12 @@ export function readAsAssistant(
   return transaction(project.db, () => {
     let messages: Message[];
     let more = false;
+    let topic: { gaps: Gap[]; earlier: number } | undefined;
     if (input.topic !== undefined) {
       // One topic's talk, whenever it was said: its latest messages, oldest first.
       const read = readTopic(project, input.topic, { limit }, now);
       ({ messages, more } = read);
+      topic = { gaps: read.gaps, earlier: read.earlier };
     } else if (input.since !== undefined) {
       ({ messages, more } = selectMessages(project.db, { since: input.since, limit }));
       // A message of the person's still unread behind `since` comes with this read: a look that
@@ -1381,6 +1392,7 @@ export function readAsAssistant(
         countPending(project.db).count - (input.defer === true ? toRead.length : 0),
       ),
       unanswered: fresh.length === 0 ? selectLatestUnanswered(project.db, now())?.id : undefined,
+      ...topic,
       ...(input.defer === true ? { commit } : {}),
     };
   });
@@ -1466,37 +1478,36 @@ export function messagesText(
   paths: ReadonlyMap<number, string>,
   problems: ReadonlyMap<number, string>,
   contexts: ReadonlyMap<number, string> = new Map(),
+  gaps: readonly Gap[] = [],
 ): string {
-  return messages
-    .map((message) => {
-      const who =
-        message.author === 'person' ? 'person' : `${message.author} ${plainLine(message.by, 60)}`;
-      const heads = [
-        `${who}, ${timeText(message.at)}`,
-        ...(message.replyTo === null ? [] : [`reply to ${message.replyTo}`]),
-        ...(fresh.has(message.id) ? ['new'] : []),
-        ...(message.kind === null
-          ? []
-          : [
-              `${message.kind}${message.kindNews && message.id === message.root ? ' (changed by the person)' : ''}${message.links.length === 0 ? '' : ` -> ${message.links.join(', ')}`}`,
-            ]),
-        ...choiceHeads(message),
-        ...(message.options.length === 0
-          ? []
-          : [
-              `question with options to tap: ${message.options.map((each, at) => `${at + 1}) ${each}`).join(' · ')}`,
-            ]),
-      ];
-      const files = message.attachments.map((file) => fileLine(file, paths, problems));
-      return [
-        `[${message.id}] ${heads.join(', ')}`,
-        ...message.text.split('\n').map((line) => `  ${line}`),
-        ...(message.stopped ? [`  ${STOPPED_MARK}`] : []),
-        ...(contexts.has(message.id) ? [`  ${contexts.get(message.id)}`] : []),
-        ...files,
-      ].join('\n');
-    })
-    .join('\n');
+  return withGaps(messages, gaps, (message) => {
+    const who =
+      message.author === 'person' ? 'person' : `${message.author} ${plainLine(message.by, 60)}`;
+    const heads = [
+      `${who}, ${timeText(message.at)}`,
+      ...(message.replyTo === null ? [] : [`reply to ${message.replyTo}`]),
+      ...(fresh.has(message.id) ? ['new'] : []),
+      ...(message.kind === null
+        ? []
+        : [
+            `${message.kind}${message.kindNews && message.id === message.root ? ' (changed by the person)' : ''}${message.links.length === 0 ? '' : ` -> ${message.links.join(', ')}`}`,
+          ]),
+      ...choiceHeads(message),
+      ...(message.options.length === 0
+        ? []
+        : [
+            `question with options to tap: ${message.options.map((each, at) => `${at + 1}) ${each}`).join(' · ')}`,
+          ]),
+    ];
+    const files = message.attachments.map((file) => fileLine(file, paths, problems));
+    return [
+      `[${message.id}] ${heads.join(', ')}`,
+      ...message.text.split('\n').map((line) => `  ${line}`),
+      ...(message.stopped ? [`  ${STOPPED_MARK}`] : []),
+      ...(contexts.has(message.id) ? [`  ${contexts.get(message.id)}`] : []),
+      ...files,
+    ].join('\n');
+  }).join('\n');
 }
 
 // What `otea conversation` prints: what is new, the talk before it, and how to answer.
@@ -1527,7 +1538,7 @@ export function conversationText(
             ? `${read.waiting} more from the person did not fit here: they come in your next turn.`
             : `${read.waiting} more from the person did not fit here and stay waiting: otea conversation --as ${agent} gives them, and so does the next wait.`,
         ]
-      : !look.direct && read.more && last !== undefined
+      : !look.direct && read.more && !read.earlier && last !== undefined
         ? [`More after message ${last.id}: otea conversation --since ${last.id} --as ${agent}`]
         : [];
   const replyTo = look.howTo === false ? (read.fresh.at(-1) ?? last?.id) : last?.id;
@@ -1550,9 +1561,14 @@ export function conversationText(
     heading,
     ...owedNow,
     ...changes,
+    ...(read.earlier
+      ? [
+          `(${read.earlier} earlier message${read.earlier === 1 ? ' of this topic is' : 's of this topic are'} left out; --limit <n> reads more)`,
+        ]
+      : []),
     ...(read.messages.length === 0
       ? []
-      : [messagesText(read.messages, fresh, read.paths, read.problems, read.contexts)]),
+      : [messagesText(read.messages, fresh, read.paths, read.problems, read.contexts, read.gaps)]),
     ...(read.topicList === '' ? [] : [read.topicList]),
     ...(read.problems.size === 0
       ? []
