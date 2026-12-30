@@ -180,14 +180,19 @@ async function act(message: string, turn: Turn, pictures: number) {
     out({ type: 'system', subtype: 'background_tasks_changed', tasks });
     await say(turn, Array(100).fill('light '), 10);
   } else if (verb === 'helper') {
-    // An agent of its own at work in the background, running the command said.
+    // An agent of its own at work in the background, running the command said, or calling the MCP
+    // tool named (`mcp__… <its input as JSON>`).
+    const [tool = '', ...input] = about.split(' ');
+    const call = tool.startsWith('mcp__')
+      ? { name: tool, input: JSON.parse(input.join(' ')) }
+      : { name: 'Bash', input: { command: about } };
     out({
       type: 'system',
       subtype: 'background_tasks_changed',
       tasks: [{ task_id: 'k0', task_type: 'local_agent' }],
     });
     out({ type: 'system', subtype: 'task_started', task_id: 'k0', tool_use_id: 'g1' });
-    const content = [{ type: 'tool_use', id: 'h1', name: 'Bash', input: { command: about } }];
+    const content = [{ type: 'tool_use', id: 'h1', ...call }];
     out({ type: 'assistant', parent_tool_use_id: 'g1', message: { content } });
     await say(turn, ['ok']);
   } else if (verb === 'job') {

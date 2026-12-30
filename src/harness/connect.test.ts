@@ -869,6 +869,14 @@ describe("claude's work in the background", () => {
     ['otea notes take --next --wait --as refiner', false],
     ['npm test', true],
     ['otea wait CHA-1 && npm test', true],
+    // A real job before the wait, in any way of joining them, is work.
+    ['npm run build && otea wait CHA-1', true],
+    ['npm test; otea handoff CHA-1 --wait', true],
+    ['otea wait CHA-1\nnpm test', true],
+    ['otea wait CHA-1 --as "$(npm test)"', true],
+    ['mcp__otea__handoff {"id":"CHA-1","wait":true}', false],
+    ['mcp__otea__ask {"id":"CHA-1","wait":true}', false],
+    ['mcp__otea__handoff {"id":"CHA-1"}', true],
   ])('says whether an agent running `%s` is at work: %s', async (command, atWork) => {
     const it = harness('claude');
     await it.connection.start();

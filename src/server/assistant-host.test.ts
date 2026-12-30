@@ -35,6 +35,7 @@ import { setProjectLanguage } from '../app/project-language.ts';
 import { addRule, noteRulesTold } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
+import { placeAssistantTopics } from '../app/topics.ts';
 import type {
   AssistantLink,
   HarnessCheck,
@@ -2310,6 +2311,7 @@ describe('the assistant Otea holds', () => {
       await answer('Here.');
       await settle();
       expect(handed()).toContain('sort the older conversation');
+      expect(handed()).toContain('Otea cut your turn');
       expect(offers()).toBe(1);
     });
 
@@ -3192,6 +3194,38 @@ describe('the assistant Otea holds', () => {
       noteRead(project.db, '*', clock());
       settleTold(project.db, clock(), [id]);
       await answer('Yes.');
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(2);
+    });
+
+    it('tells the old session again what only the discarded new one was told', async () => {
+      const first = await (async () => {
+        await greeted();
+        return (await messages())[0]?.id as number;
+      })();
+      placeAssistantTopics(project, first, { newTopics: ['Kitchen leak'] }, clock());
+      sleep(61);
+      await next('Do it');
+      expect(handed()).toContain('Kitchen leak');
+      await refused();
+
+      await retry();
+
+      expect(agent().input.resume).toBe('session-1');
+      expect(handed()).toContain('Kitchen leak');
+    });
+
+    it('is not held back by a batch let go that is no longer there to offer', async () => {
+      await greeted();
+      project.db.exec('INSERT INTO talk_older (root) SELECT MIN(id) FROM conversation_messages');
+      await host().look();
+      expect(handed()).toContain('sort the older conversation');
+      await post('Hi?');
+      project.db.exec('DELETE FROM talk_older');
+      await answer('Here.');
       sleep(61);
 
       await next();
