@@ -3148,12 +3148,13 @@ describe('the assistant Otea holds', () => {
 
     it('keeps the session while a request waits for them', async () => {
       await greeted();
-      await post('Run it');
+      // A helper it left behind asks, with no turn under way.
       agent().ask('r', 'npm test');
       await settle();
       sleep(61);
       await post('And?');
       expect(world.agents).toHaveLength(1);
+      expect((await link()).asks).toHaveLength(1);
     });
 
     it('keeps the session while a board the assistant drafted waits to be published', async () => {
