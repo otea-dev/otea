@@ -403,6 +403,37 @@ describe('how the assistant connects, in Configuración', () => {
   });
 });
 
+// Otea begins a new session after an hour without use; the person may have it resume instead.
+describe('the new session after an hour without use', () => {
+  const toggle = (root: HTMLElement) =>
+    root.querySelector<HTMLButtonElement>('[role=switch][data-renew]');
+
+  it('is on until the person switches it off, and back', async () => {
+    const sent = server();
+    const { root } = await draw();
+    expect(toggle(root)?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle(root)?.textContent).toContain('Sesión nueva tras una hora sin uso');
+    await press(toggle(root));
+    expect(posts(sent).map((s) => s.body)).toEqual([{ renew: false }]);
+    page?.unmount();
+
+    const off = await draw({ link: { ...direct, renew: false } });
+    expect(toggle(off.root)?.getAttribute('aria-checked')).toBe('false');
+    await press(toggle(off.root));
+    expect(posts(sent).at(-1)?.body).toEqual({ renew: true });
+  });
+
+  it('is not offered by hand, and is not pressed without the signed-in desk', async () => {
+    server();
+    const hand = await draw({ link: { mode: 'manual', chosen: true } });
+    expect(toggle(hand.root)).toBeNull();
+    page?.unmount();
+
+    const { root } = await draw({ canWrite: false });
+    expect(toggle(root)?.disabled).toBe(true);
+  });
+});
+
 describe('the agents the assistant starts', () => {
   it('saves a tap on yes, ask me or no, and has the page read the settings again', async () => {
     const sent = server();
