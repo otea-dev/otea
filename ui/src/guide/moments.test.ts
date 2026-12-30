@@ -805,6 +805,25 @@ describe('the news of the line of the rounds', () => {
   });
 });
 
+describe('the news of a new session after an idle hour', () => {
+  const link = (earlier?: string) => ({
+    mode: 'direct' as const,
+    chosen: true,
+    state: 'ready' as const,
+    ...(earlier === undefined ? {} : { earlier }),
+  });
+
+  // What it says is how to go back, so it is told only while the line offers that.
+  it('is due only in the conversation, while the way back is offered', () => {
+    const on = (earlier: string | undefined, route: Route) =>
+      due('renewed', facts({ assistantLink: link(earlier), route }));
+    expect(on(ago(1), { view: 'hablar' })).toBe(true);
+    expect(on(ago(1), { view: 'toca' })).toBe(false);
+    expect(on(undefined, { view: 'hablar' })).toBe(false);
+    expect(momentOf('renewed').where(facts({ assistantLink: link() }))).toBeNull();
+  });
+});
+
 describe('the news of the rules', () => {
   // A rule saved or proposed is where the guide can light it: the conversation or the page.
   it('is due only once a rule is there, in the conversation or on the page of rules', () => {
