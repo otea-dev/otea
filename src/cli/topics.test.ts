@@ -153,6 +153,16 @@ describe('the conversation by topic', () => {
     // A look that does not reach the topic's start says so too.
     const short = (await otea('conversation', '--topic', 't1', '--limit', '2', '--as', 'sol')).out;
     expect(short).toContain('2 earlier messages of this topic are left out');
+
+    // The few turns of the topic a wake carries say it too.
+    for (let at = 0; at < 8; at++) await said(`Filler ${at}`, 'Ok.');
+    await person('Is the engine matter closed?');
+    const woken = (await otea('wait', '--assistant', '--timeout', '1s', '--as', 'sol')).out;
+    const around = woken.slice(woken.indexOf('its last turns before this'));
+    expect(around).toContain('I suggest Godot.');
+    expect(around.indexOf('2 turns of the conversation')).toBeGreaterThan(
+      around.indexOf('I suggest Godot.'),
+    );
   });
 
   // A phone that sends an act again (its queue) gets the first result and nothing is done twice.
