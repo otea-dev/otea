@@ -1149,7 +1149,10 @@ export function listAgents(
   const holding = new Map<string, string[]>();
   // Whoever holds an item on which it said a long step goes on, and the time it gave has not run out.
   const noticed = new Set<string>();
+  // Whoever has an item's lease, run out or not: what a cut wait must not take from it at once.
+  const leased = new Set<string>();
   for (const { id, lease, noticeUntil } of selectLeases(db)) {
+    leased.add(lease.holder);
     const live = activeLease(lease, at);
     if (!live) continue;
     holding.set(live.holder, [...(holding.get(live.holder) ?? []), id]);
@@ -1275,7 +1278,14 @@ export function listAgents(
       (gone &&
         heardAt !== undefined &&
         Date.parse(lastSeen) <= Date.parse(heardAt) &&
-        !(quietMs < THERE_FOR_MS && onlyItsWaitGone(name)));
+        !(
+          quietMs < THERE_FOR_MS &&
+          // The time is for whoever has an item. The assistant's seat and the refiner's notes are
+          // freed as soon as their wait is gone, so someone else hears the person.
+          leased.has(name) &&
+          roles.get(name) !== 'assistant' &&
+          onlyItsWaitGone(name)
+        ));
     // It was seen lately (a command-line agent between its commands); a profile given for it by
     // the person, with no sighting of its own, is no act.
     const active = connectedAt !== null && since(lastSeen, ACTIVE_WINDOW_MS);
