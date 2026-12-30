@@ -62,20 +62,18 @@ export function batchOut(
   );
 }
 
-// A new session that has ended no turn is not yet the assistant's: the one before it is kept as the
+// A new session that has done nothing is not yet the assistant's: the one before it is kept as the
 // session to take up, and the line that said a new one began is taken out.
 export function revertRenewal(db: DatabaseSync): void {
   joinTransaction(db, () => {
-    const { pending, earlier } = linkRecord(db);
-    if (!pending) return;
-    if (earlier !== undefined)
-      changeLink(db, { session: earlier.session, rules: earlier.rules ?? null });
-    changeLink(db, { earlier: null, pending: false });
+    const { earlier } = linkRecord(db);
+    if (earlier === undefined) return;
+    changeLink(db, { session: earlier.session, rules: earlier.rules ?? null, earlier: null });
     deleteUnusedRenewal(db);
   });
 }
 
-// It ended a turn: it is the assistant's session now.
+// It did something, or ended a turn: it is the assistant's session now, and there is no going back.
 export function commitRenewal(db: DatabaseSync): void {
-  if (linkRecord(db).pending) changeLink(db, { pending: false });
+  if (linkRecord(db).earlier !== undefined) changeLink(db, { earlier: null });
 }

@@ -1115,7 +1115,7 @@ export type Conversation = {
   takeovers: string[];
   // Those of them that Otea began after an idle hour (one of `takeovers` each), which the line says
   // so; `back`: the person left it for the session before.
-  renewals: { at: string; back?: true }[];
+  renewals: string[];
   // The notes that carried orders for the agents that only the person may give (approve, land,
   // dismiss...): the refiner did not follow them and said so when it filed or closed the note. Talk
   // says each in one line (D-b46846); oldest first.

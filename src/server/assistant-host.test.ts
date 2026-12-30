@@ -2905,8 +2905,7 @@ describe('the assistant Otea holds', () => {
       await post(text);
       return { resume: agent().input.resume, programs: world.agents.length };
     };
-    const renewals = async () =>
-      (await json<{ renewals: { at: string; back?: true }[] }>('/conversation')).renewals;
+    const renewals = async () => (await json<{ renewals: string[] }>('/conversation')).renewals;
     const worker = () => listAgents(project.db, clock, (id) => world.alive.has(id));
 
     // An item by the person, at the agent's step of a board with a review.
@@ -3224,37 +3223,6 @@ describe('the assistant Otea holds', () => {
       sleep(61);
       await next();
       expect(world.agents).toHaveLength(1);
-    });
-
-    it('goes back to the earlier session once, while that can work', async () => {
-      await greeted();
-      sleep(61);
-      await next('New day');
-      await answer('Morning.');
-      const [line] = await renewals();
-      expect((await link()).earlier).toBe(line?.at);
-
-      const response = await call('/assistant/link/back', { body: {} });
-      expect(response.status).toBe(200);
-      await settle();
-
-      expect(agent().input.resume).toBe('session-1');
-      expect((await link()).earlier).toBeUndefined();
-      expect(await renewals()).toEqual([{ at: line?.at, back: true }]);
-      // It hears what was said in the session it did not have.
-      await post('Where were we?');
-      expect(handed()).toContain('Morning.');
-      expect((await call('/assistant/link/back', { body: {} })).status).toBe(404);
-    });
-
-    it('offers no way back once the rules it began with are not those', async () => {
-      await greeted();
-      sleep(61);
-      await next('New day');
-      await answer('Morning.');
-      expect((await link()).earlier).toBeDefined();
-      setProjectLanguage(project, 'es');
-      expect((await link()).earlier).toBeUndefined();
     });
   });
 });

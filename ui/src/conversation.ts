@@ -60,8 +60,8 @@ export type ConversationView = {
   more: boolean;
   // When the assistant role passed to a new session, oldest first.
   takeovers: string[];
-  // Which of those Otea did by itself: a new session after a while without use, or the way back.
-  renewals: { at: string; back?: true }[];
+  // Which of those Otea did by itself: a new session after a while without use.
+  renewals: string[];
   // The notes that carried orders for the agents which only the person may give, not followed: one
   // line each in the thread (a refiner said it when it filed or closed the note).
   noteOrders: NoteOrders[];

@@ -14,7 +14,7 @@ import {
 import type { LinkAsk } from '../../../../src/core/assistant-link.ts';
 import { canPutAway } from '../../../../src/core/conversation.ts';
 import { drawingsOf } from '../../../../src/core/said-diagrams.ts';
-import { type AssistantAnswer, postLinkBack, reopenDropped, undoMove } from '../../api.ts';
+import { type AssistantAnswer, reopenDropped, undoMove } from '../../api.ts';
 import { useApp, useAppPick } from '../../app/context.tsx';
 import { SentContext } from '../../assistant/ContextChip.tsx';
 import type { BandejaEntry } from '../../bandeja.ts';
@@ -38,7 +38,6 @@ import {
   type Turn,
 } from '../../conversation.ts';
 import { ageLabel, agoLabel, formatTime, momentParts } from '../../format.ts';
-import { useWrite } from '../../hooks.ts';
 import { language, t } from '../../i18n/i18n.ts';
 import { MenuItem, MenuLabel, Pop } from '../../kit/index.ts';
 import { drawIn } from '../../lanes/draw-in.ts';
@@ -1035,38 +1034,6 @@ function sessionChanged(iso: string, now: number): string {
   return day ? t('hablar.session.changedOn', { day, time }) : t('hablar.session.changed', { time });
 }
 
-// Otea began a new session by itself after a while without use: what it keeps, and the way back
-// while the server says it can still be taken. No count, mark or notice goes with it.
-function Renewed({ at }: { at: string }) {
-  const app = useApp();
-  const write = useWrite();
-  const back = app.assistantLink?.earlier === at && app.session.canWrite;
-  return (
-    <p className="hb-system" data-guide="renewed">
-      {t('hablar.session.renewed')}
-      {back ? (
-        <>
-          {' '}
-          <button
-            type="button"
-            className="hb-back"
-            disabled={write.busy}
-            onClick={() => write.run(postLinkBack)}
-          >
-            {t('hablar.session.back')}
-          </button>
-        </>
-      ) : null}
-      {write.error ? (
-        <span className="action-error" role="alert">
-          {' '}
-          {write.error}
-        </span>
-      ) : null}
-    </p>
-  );
-}
-
 export type TurnsProps = {
   // The lanes together (both on the left) or apart (yours on the right edge): the thread's look.
   sides?: 'together' | 'apart';
@@ -1075,8 +1042,8 @@ export type TurnsProps = {
   rows: readonly RowOf[];
   // When the assistant role passed to a new session: one quiet line each, where it happened.
   takeovers?: readonly string[];
-  // Which of those Otea did by itself (a new session after a while without use, or the way back).
-  renewals?: readonly { at: string; back?: true }[];
+  // Which of those Otea did by itself: a new session after a while without use.
+  renewals?: readonly string[];
   // The notes that carried orders for the agents, which a refiner did not follow: one quiet line
   // each, where it happened.
   noteOrders?: readonly NoteOrders[];
@@ -1276,20 +1243,19 @@ export function Turns({
       node: <Fragment key={key}>{node}</Fragment>,
     })),
     // The assistant's session changed: one quiet line where it happened, asking and blocking nothing.
-    ...takeovers.map((iso) => {
-      const renewal = renewals.find(({ at }) => at === iso);
-      return {
-        at: Date.parse(iso),
-        node:
-          renewal && !renewal.back ? (
-            <Renewed at={iso} key={`s${iso}`} />
-          ) : (
-            <p className="hb-system" key={`s${iso}`}>
-              {renewal ? t('hablar.session.renewedBack') : sessionChanged(iso, app.now)}
-            </p>
-          ),
-      };
-    }),
+    // One Otea began by itself after a while without use says so, and what the new one keeps.
+    ...takeovers.map((iso) => ({
+      at: Date.parse(iso),
+      node: renewals.includes(iso) ? (
+        <p className="hb-system" key={`s${iso}`} data-guide="renewed">
+          {t('hablar.session.renewed')}
+        </p>
+      ) : (
+        <p className="hb-system" key={`s${iso}`}>
+          {sessionChanged(iso, app.now)}
+        </p>
+      ),
+    })),
     // A note carried orders for the agents: not followed, said once, with what it ordered. Its
     // words are the refiner's, data, on one line.
     ...noteOrders.map(({ ref, orders, at }) => ({

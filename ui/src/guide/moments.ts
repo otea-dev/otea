@@ -681,7 +681,7 @@ export function factsOf(
     twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
     ruled: app.guide?.ruled === true,
     ruleListed: app.guide?.ruleListed === true,
-    renewed: app.assistantLink?.mode === 'direct' && app.assistantLink.earlier !== undefined,
+    renewed: app.assistantLink?.mode === 'direct' && app.assistantLink.renewed === true,
     noteHere: open !== undefined && noted(open.id),
     firstNoted: at2(firstNote),
   };

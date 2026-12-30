@@ -144,10 +144,6 @@ export function assistantRoutes(
       });
       return c.json({ link });
     })
-    .post('/assistant/link/back', async (c) => {
-      assertWritable(c, auth);
-      return c.json({ link: await host.back() });
-    })
     .post('/assistant/link/check', async (c) => {
       assertConfigurable(c, auth);
       const asked = await read(c, Check, '{"harness", "kind": "quick" | "full", "command"?}');

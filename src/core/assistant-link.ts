@@ -121,9 +121,8 @@ export type AssistantLink = {
   elsewhere?: true;
   // Whether Otea begins a new session after an idle hour (`direct` only; the person's switch).
   renew?: boolean;
-  // When the new session that can still be left for the one before it began: the thread's line of
-  // that moment offers it.
-  earlier?: string;
+  // Otea has begun a new session by itself in this project at least once.
+  renewed?: true;
 };
 
 // GET /api/assistant carries it as `agents`: whether the assistant may start agents (`ask`: it asks the
@@ -212,7 +211,6 @@ export type LiveEvent =
 //   GET  /assistant/harnesses    -> { harnesses: HarnessFound[] }        the signed-in desk
 //   POST /assistant/link         { mode, harness?, command? } -> { link }  the signed-in desk
 //   POST /assistant/link/set     { model?, effort?, permission?, renew? } -> { link }  `full`: the signed-in desk
-//   POST /assistant/link/back    {} -> { link }                          whoever may write
 //   POST /assistant/link/check   { harness, kind, command? } -> { check }  the signed-in desk. It starts
 //                                the agent apart and changes nothing of the one connected
 //   POST /assistant/link/retry   {} -> { link }                          whoever may write

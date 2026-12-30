@@ -27,7 +27,6 @@ export type LinkRow = {
   renewed_at: string | null;
   earlier: string | null;
   earlier_rules: string | null;
-  earlier_pending: number | null;
 };
 
 export type LinkPatch = Partial<LinkRow>;

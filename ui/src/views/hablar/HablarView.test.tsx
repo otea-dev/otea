@@ -2692,56 +2692,25 @@ describe('the assistant’s session changed', () => {
 });
 
 // Otea began a new session after a while without use: the line where it happened says so, in place
-// of the plain «session changed», with the way back only while it can still be taken.
+// of the plain «session changed».
 describe('the assistant began a new session by itself', () => {
   const said = [
     say({ id: 1, author: 'person', text: 'Hola', at: ago(60) }),
     say({ id: 2, author: 'assistant', replyTo: 1, root: 1, text: 'Dime', at: ago(59) }),
   ];
   const at = ago(30);
-  const held = (earlier?: string) => ({
-    assistantLink: {
-      mode: 'direct' as const,
-      chosen: true,
-      harness: 'claude' as const,
-      harnessName: 'Claude Code',
-      state: 'ready' as const,
-      ...(earlier === undefined ? {} : { earlier }),
-    },
-  });
-  const renewed = () => conversation({ messages: said, takeovers: [at], renewals: [{ at }] });
-  const WORDS =
-    'El asistente empezó una sesión nueva después de un rato sin uso. Conserva tus reglas y los últimos mensajes.';
 
-  it('says what it keeps once, and takes the person back with one press', async () => {
+  it('says what it keeps once, on the desk and the phone', async () => {
     for (const phone of [false, true]) {
-      const { root, calls } = await open(renewed(), { phone, ...held(at) });
-
-      const lines = all(root, '.hb-system');
-      expect(lines.map((line) => text(line))).toEqual([`${WORDS} Volver a la sesión anterior`]);
-      await press(buttonNamed(root, 'Volver a la sesión anterior'));
-      expect(calls.map(({ method, url }) => `${method} ${url}`)).toContain(
-        'POST /api/assistant/link/back',
+      const { root } = await open(
+        conversation({ messages: said, takeovers: [at], renewals: [at] }),
+        { phone },
       );
+      expect(all(root, '.hb-system').map((line) => text(line))).toEqual([
+        'El asistente empezó una sesión nueva después de un rato sin uso. Conserva tus reglas y los últimos mensajes.',
+      ]);
       page?.unmount();
     }
-  });
-
-  it('offers no way back once it cannot be taken', async () => {
-    const { root } = await open(renewed(), held());
-    expect(all(root, '.hb-system').map((line) => text(line))).toEqual([WORDS]);
-    expect(buttonNamed(root, 'Volver a la sesión anterior')).toBeUndefined();
-  });
-
-  it('says in English that the person went back', async () => {
-    setLanguage('en');
-    const { root } = await open(
-      conversation({ messages: said, takeovers: [at], renewals: [{ at, back: true }] }),
-      held(),
-    );
-    expect(text(q(root, '.hb-system'))).toBe(
-      'The assistant began a new session here after a while without use; you went back to the earlier one.',
-    );
   });
 });
 

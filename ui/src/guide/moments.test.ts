@@ -806,19 +806,18 @@ describe('the news of the line of the rounds', () => {
 });
 
 describe('the news of a new session after an idle hour', () => {
-  const link = (earlier?: string) => ({
+  const link = (renewed?: true) => ({
     mode: 'direct' as const,
     chosen: true,
     state: 'ready' as const,
-    ...(earlier === undefined ? {} : { earlier }),
+    ...(renewed && { renewed }),
   });
 
-  // What it says is how to go back, so it is told only while the line offers that.
-  it('is due only in the conversation, while the way back is offered', () => {
-    const on = (earlier: string | undefined, route: Route) =>
-      due('renewed', facts({ assistantLink: link(earlier), route }));
-    expect(on(ago(1), { view: 'hablar' })).toBe(true);
-    expect(on(ago(1), { view: 'toca' })).toBe(false);
+  it('is due only in the conversation, once Otea has begun a session by itself', () => {
+    const on = (renewed: true | undefined, route: Route) =>
+      due('renewed', facts({ assistantLink: link(renewed), route }));
+    expect(on(true, { view: 'hablar' })).toBe(true);
+    expect(on(true, { view: 'toca' })).toBe(false);
     expect(on(undefined, { view: 'hablar' })).toBe(false);
     expect(momentOf('renewed').where(facts({ assistantLink: link() }))).toBeNull();
   });

@@ -80,7 +80,7 @@ import {
   HarnessError,
   type HarnessEvent,
 } from '../harness/types.ts';
-import { markRenewalLeft, selectLatestRenewal } from '../store/assistant.ts';
+import { selectRenewals } from '../store/assistant.ts';
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
@@ -224,10 +224,8 @@ export class AssistantHost {
   private lastUse: number;
   private restartedAt: number | undefined;
   private restarting = false;
-  // The next start begins a session anew after an idle hour, or takes up the one the person went
-  // back to (when the line of the thread it was said on was written).
+  // The next start begins a session anew after an idle hour.
   private renewing = false;
-  private goingBack: string | undefined;
   private greeted = false;
   // The person just connected it: the check that costs nothing is run again.
   private recheck = false;
@@ -695,9 +693,8 @@ export class AssistantHost {
     // The person may choose something else while it starts: then it is not started, nor said to fail.
     const choice = this.choice;
     const left = () => this.closed || choice !== this.choice;
-    const { renewing, goingBack } = this;
+    const { renewing } = this;
     this.renewing = false;
-    this.goingBack = undefined;
     try {
       const { harness } = record;
       const program =
@@ -748,9 +745,8 @@ export class AssistantHost {
       this.program = began.pid;
       this.fresh = !began.resumed;
       this.below.clear();
-      // A resumed session has had the talk; a new one has had nothing. One gone back to has not had
-      // what was said since.
-      if (!began.resumed || goingBack !== undefined) {
+      // A resumed session has had the talk; a new one has had nothing.
+      if (!began.resumed) {
         this.session = newSession();
         noteRulesTold(this.deps.project, 'held', '');
         // A new session has no turn of its own to go on with, nor was cut.
@@ -773,20 +769,17 @@ export class AssistantHost {
         },
         this.clock,
       );
-      // The session before a new one begun for idleness is kept; any other new one leaves nothing to
-      // go back to.
+      // The session before a new one begun for idleness is kept until this one does something.
       const kept = renewing && record.session !== undefined;
-      if (goingBack !== undefined && began.resumed) markRenewalLeft(this.db, goingBack);
       changeLink(this.db, {
         ...(kept
           ? {
               renewedAt: this.clock(),
               earlier: { session: record.session as string, rules: record.rules },
-              pending: true,
             }
           : began.resumed
             ? {}
-            : { earlier: null, pending: false }),
+            : { earlier: null }),
         session: began.session ?? null,
         rules,
         version: began.version ?? program.version ?? null,
@@ -1334,48 +1327,8 @@ export class AssistantHost {
       later: this.later,
       workers: this.workers(),
       elsewhere: this.elsewhere(),
-      earlier: this.wayBack(),
+      renewed: selectRenewals(this.db).length > 0,
     });
-  }
-
-  // The line of the thread that offers to go back to the earlier session, while that can work: the
-  // last session began for idleness and has worked, the rules are those the earlier one began with,
-  // and ending this program would lose nothing.
-  private wayBack(): string | undefined {
-    const record = linkRecord(this.db);
-    const name = assistantName(this.db);
-    if (record.mode !== 'direct' || !record.earlier || record.pending || name === undefined) return;
-    if (record.earlier.rules !== this.rulesOf(name) || this.elsewhere()) return;
-    if (this.connection && this.loses()) return;
-    return selectLatestRenewal(this.db);
-  }
-
-  // The person leaves the new session for the one before it, which is started again at once.
-  async back(): Promise<AssistantLink> {
-    this.direct();
-    this.mustHold();
-    const line = this.wayBack();
-    if (line === undefined)
-      throw new OteaError('not_found', 'There is no earlier session to go back to any more');
-    await this.queue(async () => {
-      const { earlier } = linkRecord(this.db);
-      if (!earlier || !this.claim()) return;
-      const half = this.keepHalf();
-      this.finish(half, half !== null);
-      await this.release();
-      changeLink(this.db, {
-        session: earlier.session,
-        rules: earlier.rules ?? null,
-        earlier: null,
-        renewedAt: this.clock(),
-        state: 'starting',
-      });
-      this.goingBack = line;
-      this.restarting = true;
-    });
-    this.deps.changed();
-    void this.look();
-    return this.view();
   }
 
   // The person chooses how it is connected. Directly: the post goes to Otea. By hand: the program is
@@ -1449,7 +1402,6 @@ export class AssistantHost {
               permission: null,
               start: null,
               earlier: null,
-              pending: false,
               renewedAt: null,
             }
           : {}),

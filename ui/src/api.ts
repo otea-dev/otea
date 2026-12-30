@@ -1195,9 +1195,6 @@ export const postLinkCheck = (
 
 export const postLinkRetry = () => post<{ link: AssistantLink }>('/api/assistant/link/retry', {});
 
-// Back to the session Otea left when it began a new one by itself.
-export const postLinkBack = () => post<{ link: AssistantLink }>('/api/assistant/link/back', {});
-
 export const postAssistantStop = (turn?: string) =>
   post<{ stopped: boolean }>('/api/assistant/stop', turn === undefined ? {} : { turn });
 

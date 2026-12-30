@@ -56,16 +56,14 @@ export type LinkRecord = {
   // The person's switch: a new session after an idle hour (app/assistant-renewal.ts). On unless off.
   renew: boolean;
   renewedAt?: string | undefined;
-  // The session before the one begun so, and whether that one has not ended a turn yet.
+  // The session before one begun so, kept only while the new one has not done anything yet.
   earlier?: { session: string; rules?: string | undefined } | undefined;
-  pending?: boolean | undefined;
 };
 
 export type LinkChange = {
   renew?: boolean;
   renewedAt?: string | null;
   earlier?: { session: string; rules?: string | undefined } | null;
-  pending?: boolean;
   mode?: LinkMode;
   harness?: HarnessId | null;
   command?: string | null;
@@ -122,7 +120,6 @@ export function linkRecord(db: DatabaseSync): LinkRecord {
       row.earlier === null || row.earlier === undefined
         ? undefined
         : { session: row.earlier, rules: row.earlier_rules ?? undefined },
-    pending: row.earlier_pending === 1,
   };
   return record;
 }
@@ -143,8 +140,7 @@ export function waitingAsks(
 }
 
 export function changeLink(db: DatabaseSync, change: LinkChange): void {
-  const { offers, failure, program, activeAt, asks, renew, renewedAt, earlier, pending, ...plain } =
-    change;
+  const { offers, failure, program, activeAt, asks, renew, renewedAt, earlier, ...plain } = change;
   const patch: LinkPatch = { ...plain };
   if (renew !== undefined) patch.renew = Number(renew);
   if (renewedAt !== undefined) patch.renewed_at = renewedAt;
@@ -152,7 +148,6 @@ export function changeLink(db: DatabaseSync, change: LinkChange): void {
     patch.earlier = earlier?.session ?? null;
     patch.earlier_rules = earlier?.rules ?? null;
   }
-  if (pending !== undefined) patch.earlier_pending = Number(pending);
   if (asks !== undefined) patch.asks = asks.length === 0 ? null : JSON.stringify(asks);
   if (offers !== undefined) patch.offers = offers === null ? null : JSON.stringify(offers);
   if (failure !== undefined) patch.failure = failure === null ? null : JSON.stringify(failure);
@@ -176,7 +171,7 @@ export function linkView(
     later?: boolean;
     workers?: number;
     elsewhere?: boolean;
-    earlier?: string | undefined;
+    renewed?: boolean;
   } = {},
 ): AssistantLink {
   const harness = record.harness ?? remembered;
@@ -205,7 +200,7 @@ export function linkView(
     ...(live.workers && { workers: live.workers }),
     ...(live.elsewhere && { elsewhere: true as const }),
     renew: record.renew,
-    ...(live.earlier !== undefined && { earlier: live.earlier }),
+    ...(live.renewed && { renewed: true as const }),
   };
 }
 
