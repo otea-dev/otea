@@ -12,7 +12,7 @@ import { pendingText } from '../app/pending.ts';
 import { progressPrinted } from '../app/progress.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
-import { readTopic, topicsAbout } from '../app/topics.ts';
+import { readTopic, topicsAbout, withGaps } from '../app/topics.ts';
 import type { Performer } from '../core/authority.ts';
 import type { Message } from '../core/conversation.ts';
 import { asksForDiagram } from '../core/diagram-asked.ts';
@@ -259,12 +259,13 @@ export function carryWake(
       const about = topicsAbout(project, { text: said.join('\n') }, WAKE_TOPICS);
       for (const topic of about.topics.slice(0, 1)) {
         try {
-          const turns = readTopic(project, topic.id, { limit: WAKE_TOPIC_TURNS + have.size })
-            .messages.filter(({ id }) => !have.has(id))
-            .slice(-WAKE_TOPIC_TURNS);
+          const said = readTopic(project, topic.id, { limit: WAKE_TOPIC_TURNS + have.size });
+          const turns = said.messages.filter(({ id }) => !have.has(id)).slice(-WAKE_TOPIC_TURNS);
           around.push(
             `Topic ${topic.id} «${topic.name}» (${about.latest ? 'the latest, in case it is what they mean' : 'their words are about it'}), its last turns before this:`,
-            ...turns.map(
+            ...withGaps(
+              turns,
+              said.gaps,
               ({ id, author, text }) =>
                 `  [${id}] ${author}: ${text.replace(/\s+/g, ' ').trim().slice(0, WAKE_TURN_CHARS)}`,
             ),

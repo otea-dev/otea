@@ -1,0 +1,30 @@
+{
+  "version": "0.42.0",
+  "date": "2026-12-30",
+  "en": {
+    "title": "A lighter return",
+    "news": [
+      {
+        "title": "A new session after a while away",
+        "text": "After an hour without use, your assistant starts afresh with your rules and latest messages. In our tests it answered as well, and returning cost less than half. You can switch it off in Settings."
+      }
+    ],
+    "fixes": [
+      "When your assistant reads a topic, it is now told where turns are left out, so an idea you never took up no longer looks agreed.",
+      "On a slow computer, your assistant is no longer refused because the list of open programs came incomplete."
+    ]
+  },
+  "es": {
+    "title": "Volver gasta menos",
+    "news": [
+      {
+        "title": "Una sesión nueva tras un rato sin uso",
+        "text": "Tras una hora sin uso, tu asistente empieza de cero con tus reglas y últimos mensajes. En nuestras pruebas respondió igual y volver costó menos de la mitad. Puedes apagarlo en Configuración."
+      }
+    ],
+    "fixes": [
+      "Cuando tu asistente lee un tema, ahora se le dice dónde faltan turnos, así una idea que no aceptaste ya no parece acordada.",
+      "En un equipo lento, ya no se rechaza a tu asistente porque la lista de programas abiertos llegó incompleta."
+    ]
+  }
+}

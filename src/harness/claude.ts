@@ -33,6 +33,18 @@ function what(name: string, input: Line): string {
 // The tools that launch an agent of its own.
 const AGENT_TOOLS = new Set(['Agent', 'Task']);
 
+// Whether what an agent of its own runs is a wait of Otea's and nothing else: it does no work, and
+// ending it loses none. A command is one only whole (at most after a `cd` to its folder): anything
+// joined to it may be work, and in doubt it is.
+const WAITS =
+  /^(?:cd[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>`"']+)[ \t]*&&[ \t]*)?otea(?:\.cmd)?[ \t]+(?:wait\b|(?:notes[ \t]+take|handoff|ask)\b[^;&|<>`\r\n]*--wait\b)[^;&|<>`\r\n]*$/;
+const onlyWaits = (name: string, input: Line): boolean => {
+  if (name === 'mcp__otea__wait') return true;
+  if (name === 'mcp__otea__handoff' || name === 'mcp__otea__ask') return input?.wait === true;
+  if (typeof input?.command !== 'string' || input.command.includes('$(')) return false;
+  return WAITS.test(input.command.replace(/2>&1/g, '').trim());
+};
+
 // What it is started without: what neither the assistant nor an agent it launches needs, which
 // inherits the cut. They would add their descriptions to every request. Its questions come in words
 // (a yes or no is all the page can answer), Otea schedules and notifies, it offers no plan mode, and
@@ -235,6 +247,11 @@ export const claude: Connect = (input) => {
   let failedSay: string | undefined;
   // An agent of its own is at work in the background: an interrupt ends it, a command there goes on.
   let helpers = false;
+  // Which of them only wait: the list of what runs behind, the launch each task came from, and the
+  // launches whose agent's last command was a wait, or that are a wait left running themselves.
+  let behind: { id: string; bash: boolean }[] | undefined;
+  const launchedBy = new Map<string, string>();
+  const waiting = new Set<string>();
   let closed = false;
   let models: LinkModel[] = [];
   let permissions: Permission[] = [];
@@ -297,12 +314,28 @@ export const claude: Connect = (input) => {
       else if (line.subtype === 'status' || line.subtype === 'compact_boundary')
         s.free('compacting');
       // The whole list of what runs in the background, each time it changes.
-      if (line.subtype === 'background_tasks_changed')
-        helpers = (line.tasks ?? []).some((task: Line) => task?.task_type !== 'local_bash');
+      if (line.subtype === 'background_tasks_changed') {
+        behind = (line.tasks ?? []).map((task: Line) => ({
+          id: String(task?.task_id),
+          bash: task?.task_type === 'local_bash',
+        }));
+        helpers = behind?.some(({ bash }) => !bash) === true;
+      }
+      if (line.subtype === 'task_started' && line.tool_use_id)
+        launchedBy.set(String(line.task_id), String(line.tool_use_id));
       return;
     }
     // A helper agent's own lines are its own: the person reads the assistant's.
-    if (line.parent_tool_use_id) return;
+    if (line.parent_tool_use_id) {
+      const own: Line[] = Array.isArray(line.message?.content) ? line.message.content : [];
+      for (const block of line.type === 'assistant' ? own : [])
+        if (block.type === 'tool_use') {
+          if (onlyWaits(block.name, block.input))
+            waiting.add(line.parent_tool_use_id).add(String(block.id));
+          else waiting.delete(line.parent_tool_use_id);
+        }
+      return;
+    }
     if (line.type === 'stream_event') {
       const { event } = line;
       if (event?.type === 'message_start') {
@@ -326,6 +359,7 @@ export const claude: Connect = (input) => {
           // From its launch: the list of what runs behind may come after the launch's result.
           if (AGENT_TOOLS.has(block.name) && block.input?.run_in_background !== false)
             helpers = true;
+          if (onlyWaits(block.name, block.input)) waiting.add(String(block.id));
           s.ownTurn();
           s.tool(block.id, what(block.name, block.input));
         }
@@ -491,8 +525,16 @@ export const claude: Connect = (input) => {
       remembered = undefined;
       if (closed) throw new HarnessError('ended', 'closed');
       live = begun();
-      helpers = false;
+      forgetBehind();
     }
+  };
+
+  // Another program knows nothing of the one before's.
+  const forgetBehind = () => {
+    helpers = false;
+    behind = undefined;
+    launchedBy.clear();
+    waiting.clear();
   };
 
   return {
@@ -504,7 +546,7 @@ export const claude: Connect = (input) => {
         const kind = error instanceof HarnessError ? error.kind : undefined;
         if (kind === 'not-found' || kind === 'signed-out' || closed) throw error;
         live = begun();
-        helpers = false;
+        forgetBehind();
         return await open(undefined);
       }
     },
@@ -525,6 +567,10 @@ export const claude: Connect = (input) => {
         message: { role: 'user', content },
         parent_tool_use_id: null,
       });
+    },
+    helperAtWork() {
+      if (behind === undefined) return helpers;
+      return behind.some(({ id }) => !waiting.has(launchedBy.get(id) ?? ''));
     },
     async stop({ gentle } = {}) {
       if (gentle && helpers) return;

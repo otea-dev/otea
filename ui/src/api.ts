@@ -1174,8 +1174,12 @@ export async function fetchHarnesses(signal: AbortSignal): Promise<HarnessFound[
 export const postLink = (link: { mode: LinkMode; harness?: HarnessId; command?: string }) =>
   post<{ link: AssistantLink }>('/api/assistant/link', link);
 
-export const postLinkSet = (set: { model?: string; effort?: string; permission?: Permission }) =>
-  post<{ link: AssistantLink }>('/api/assistant/link/set', set);
+export const postLinkSet = (set: {
+  model?: string;
+  effort?: string;
+  permission?: Permission;
+  renew?: boolean;
+}) => post<{ link: AssistantLink }>('/api/assistant/link/set', set);
 
 // `command` is another agent's, to be tried before it is chosen.
 export const postLinkCheck = (

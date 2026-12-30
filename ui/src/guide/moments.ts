@@ -121,6 +121,8 @@ export type GuideFacts = {
   // A rule was saved or proposed here; and one is listed, which the page of rules shows.
   ruled: boolean;
   ruleListed: boolean;
+  // Otea began a new session by itself and the way back is still offered, on the line that says so.
+  renewed: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -494,6 +496,17 @@ export const MOMENTS: readonly Moment[] = [
     one: true,
     asks: true,
   },
+  {
+    id: 'renewed',
+    group: 'news',
+    // The line in the conversation, with its way back.
+    lights: { desk: ['renewed'], phone: ['renewed'] },
+    canBe: onView('hablar'),
+    due: (f) => f.renewed && view(f.route, 'hablar'),
+    where: (f) => (f.renewed ? { route: { view: 'hablar' } } : null),
+    one: true,
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -668,6 +681,7 @@ export function factsOf(
     twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
     ruled: app.guide?.ruled === true,
     ruleListed: app.guide?.ruleListed === true,
+    renewed: app.assistantLink?.mode === 'direct' && app.assistantLink.renewed === true,
     noteHere: open !== undefined && noted(open.id),
     firstNoted: at2(firstNote),
   };

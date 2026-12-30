@@ -420,9 +420,15 @@ async function judge(
     return { verdict: noted.session === process.pid ? 'bound' : 'other' };
   }
   let { caller, why } = await read();
-  // A start time one reading did not give (where it is asked for apart) is asked for once more.
-  if (startUnsaid(noted, caller)) caller = (await readAgain()).caller ?? caller;
-  const judged = judgeCaller(noted, caller, processAlive);
+  let judged = judgeCaller(noted, caller, processAlive);
+  // A table that was read and settles nothing is read once more before the command is refused: it
+  // was taken as the command started, so a session noted since, or a process id handed out again
+  // after it, answers and is not in it. So is a start time one reading did not give (where it is
+  // asked for apart). The newer table is judged by the same rules.
+  if (caller !== undefined && (judged.verdict === 'unchecked' || startUnsaid(noted, caller))) {
+    caller = (await readAgain()).caller ?? caller;
+    judged = judgeCaller(noted, caller, processAlive);
+  }
   if (judged.verdict !== 'unchecked') return judged;
   return { ...judged, why: why ?? (startUnsaid(noted, caller) ? 'untimed' : 'unseen') };
 }

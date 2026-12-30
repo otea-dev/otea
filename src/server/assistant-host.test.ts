@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
+import { requestAgentDraft } from '../app/agent-draft.ts';
 import {
   ackAssistantReturns,
   assistantName,
@@ -11,14 +12,14 @@ import {
 import { setAssistantAgents } from '../app/assistant-agents.ts';
 import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.ts';
 import { assistantFacts } from '../app/assistant-waiting.ts';
-import { captureToBandeja } from '../app/bandeja.ts';
+import { captureToBandeja, keepHeldEntries, takeBandeja } from '../app/bandeja.ts';
 import { messagesText, sayAsAssistant } from '../app/conversation.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem } from '../app/leases.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { approveItem, handoffItem } from '../app/next.ts';
+import { approveItem, handoffItem, sendBackItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -34,6 +35,7 @@ import { setProjectLanguage } from '../app/project-language.ts';
 import { addRule, noteRulesTold } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
+import { placeAssistantTopics } from '../app/topics.ts';
 import type {
   AssistantLink,
   HarnessCheck,
@@ -55,9 +57,11 @@ import {
   HarnessError,
   type Picture,
 } from '../harness/types.ts';
+import { noteRead, saveRole, settleTold } from '../store/assistant.ts';
 import { selectTurns } from '../store/assistant-turns.ts';
 import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
 import { findProfile, insertEvidence, insertProjectIdentity } from '../store/queries.ts';
+import { updateReview } from '../store/rules.ts';
 import { REST_AFTER_MS } from './assistant-host.ts';
 import type { Harnesses } from './harnesses.ts';
 import { createServer, type OteaServer } from './server.ts';
@@ -92,6 +96,7 @@ class FakeAgent implements HarnessConnection {
     this.input = input;
     this.pid = pid;
     this.world = world;
+    if (world.blind) delete this.helperAtWork;
   }
 
   async start() {
@@ -99,8 +104,11 @@ class FakeAgent implements HarnessConnection {
     this.world.alive.add(this.pid);
     await Promise.race([this.world.gate, this.over]);
     if (this.closed) throw new HarnessError('ended', 'closed while it started');
+    if (this.world.failsFresh && this.input.resume === undefined)
+      throw new HarnessError('protocol', 'it could not begin a session');
     return {
-      session: 'session-1',
+      // A session resumed is the one asked for; a new one is its own.
+      session: this.input.resume ?? `session-${this.world.agents.length}`,
       resumed: this.input.resume !== undefined,
       pid: this.pid,
       version: '1.0.0',
@@ -178,6 +186,8 @@ class FakeAgent implements HarnessConnection {
   async usage() {
     return { windows: [{ minutes: 300, percent: 12, resetsAt: null }] };
   }
+  // Absent where the program cannot say (`world.blind`).
+  helperAtWork? = () => this.world.helper === true;
   async close() {
     this.closed = true;
     this.finished();
@@ -201,6 +211,12 @@ type World = {
   gate?: Promise<void> | undefined;
   // It has no permission modes.
   modeless?: boolean;
+  // A new session cannot be started.
+  failsFresh?: boolean;
+  // A helper of its own is at work.
+  helper?: boolean;
+  // Its program cannot say whether one is (Codex, ACP).
+  blind?: boolean;
   // The program is no longer on this computer.
   gone?: boolean;
   // The processes of the computer as the server reads them; none: it cannot.
@@ -213,7 +229,7 @@ describe('the assistant Otea holds', () => {
   let world: World;
   let phoneCookie: string;
   // Otea started again, on the same project and computer.
-  let boot: () => OteaServer;
+  let boot: (pid?: number) => OteaServer;
 
   const clock = () => new Date(Date.now() + world.offset).toISOString();
   const host = () => {
@@ -348,12 +364,13 @@ describe('the assistant Otea holds', () => {
       },
     };
     const computer = memoryMachine();
-    boot = () =>
+    boot = (serverPid) =>
       createServer(project, {
         token: TOKEN,
         machine: computer,
         lan: { addresses: [DESK] },
         assistant: {
+          ...(serverPid === undefined ? {} : { pid: serverPid }),
           harnesses,
           clock,
           tickMs: NEVER,
@@ -721,6 +738,8 @@ describe('the assistant Otea holds', () => {
 
   it('rests when idle with no page open, and resumes its session for the next message', async () => {
     await greeted();
+    // Past an hour it would begin anew; what is tried here is the rest.
+    await call('/assistant/link/set', { body: { renew: false } });
     const page = await follow();
     await page.until('now');
     world.offset = 31 * 60_000;
@@ -2292,6 +2311,7 @@ describe('the assistant Otea holds', () => {
       await answer('Here.');
       await settle();
       expect(handed()).toContain('sort the older conversation');
+      expect(handed()).toContain('Otea cut your turn');
       expect(offers()).toBe(1);
     });
 
@@ -2877,6 +2897,494 @@ describe('the assistant Otea holds', () => {
           expect(starts(from, id)).toHaveLength(1);
         },
       );
+    });
+  });
+
+  it('keeps the session in a project with no board of its own yet, however long it sat', async () => {
+    await greeted();
+    world.offset += 61 * 60_000;
+    await post('And now?');
+    expect(world.agents).toHaveLength(1);
+  });
+
+  describe('a new session after an idle hour', () => {
+    const MINUTES = 60_000;
+    const sleep = (minutes: number) => {
+      world.offset += minutes * MINUTES;
+    };
+    // The session that answers the next message: whether it was resumed, and what it was handed.
+    const next = async (text = 'And now?') => {
+      await post(text);
+      return { resume: agent().input.resume, programs: world.agents.length };
+    };
+    const renewals = async () => (await json<{ renewals: string[] }>('/conversation')).renewals;
+    const worker = () => listAgents(project.db, clock, (id) => world.alive.has(id));
+
+    // A project that is set up: it has a board of its own.
+    beforeEach(() => {
+      publishAs(project, creatures(), 'bcri', clock);
+    });
+    // An item by the person, at the agent's step of a board with a review.
+    const item = () => {
+      return createItem(
+        project,
+        {
+          collection: 'Criaturas',
+          title: 'The frog',
+          fields: { fdesc: 'Lenta' },
+          actor: { kind: 'human', name: 'fede' },
+        },
+        clock,
+      ).id;
+    };
+    const quill = { kind: 'agent' as const, name: 'quill' };
+    const handIn = (id: string) => {
+      claimItem(project, { id, actor: quill }, clock);
+      insertEvidence(project.db, {
+        itemId: id,
+        role: 'after',
+        module: 'eart',
+        kind: 'image',
+        sha256: 'a'.repeat(64),
+        filename: 'ranapop.png',
+        size: 3,
+        contentType: 'image/png',
+        caption: null,
+        actor: quill,
+        createdAt: clock(),
+        channel: 'cli',
+      });
+      handoffItem(project, { id, actor: quill, channel: 'cli' }, clock);
+    };
+
+    it.each([
+      [59, false],
+      [61, true],
+    ])('after %i minutes it begins anew: %s, also with a page open', async (idle, anew) => {
+      await greeted();
+      const page = await follow();
+      await page.until('now');
+      sleep(idle);
+      // The server's timer, which keeps its program known to run.
+      await host().tick();
+
+      const second = await next('What is left?');
+
+      // Not begun anew, it is the same program; a new one resumes nothing.
+      expect(second.resume).toBeUndefined();
+      expect(second.programs).toBe(anew ? 2 : 1);
+      expect(await renewals()).toHaveLength(anew ? 1 : 0);
+      if (anew) {
+        // The new one is handed the talk before and where to look up the rest.
+        expect(handed()).toContain('Earlier, before this session:');
+        expect(handed()).toContain('Hi.');
+        expect(handed()).toContain('otea search');
+      }
+      await answer('Nothing.');
+      expect((await messages()).at(-1)?.text).toBe('Nothing.');
+      await page.leave();
+    });
+
+    it('keeps the time of its last turn over a restart of Otea', async () => {
+      await greeted();
+      await server.close();
+      sleep(59);
+      server = boot();
+      expect((await next()).resume).toBe('session-1');
+      await answer('Yes.');
+
+      await server.close();
+      sleep(61);
+      server = boot();
+      expect((await next()).resume).toBeUndefined();
+    });
+
+    it('does not begin anew for a clock that went back', async () => {
+      await greeted();
+      sleep(-120);
+      await server.close();
+      server = boot();
+      expect((await next()).resume).toBe('session-1');
+    });
+
+    it('begins anew at most once an idle hour, also when no turn ended since', async () => {
+      await greeted();
+      sleep(61);
+      await next();
+      expect(world.agents).toHaveLength(2);
+      // It dies before it answers anything, and is started again.
+      agent().die();
+      await settle();
+      await host().tick();
+      expect(world.agents).toHaveLength(3);
+      // The one that had answered is taken up again: it is not begun anew a second time.
+      expect(agent().input.resume).toBe('session-1');
+    });
+
+    it('lets a waiting worker and an idle refiner go, and asks for a worker after a send-back', async () => {
+      await greeted();
+      const id = item();
+      launched('quill');
+      handIn(id);
+      waitBeat(
+        project.db,
+        { agent: 'quill', channel: 'cli' },
+        clock,
+        true,
+        undefined,
+        'agent',
+        id,
+      ).run();
+      const refiner = launched('refiner-1');
+      saveRole(project.db, 'refiner-1', 'refiner', clock());
+      refiner();
+      sleep(61);
+      waitBeat(
+        project.db,
+        { agent: 'quill', channel: 'cli' },
+        clock,
+        true,
+        undefined,
+        'agent',
+        id,
+      ).run();
+      refiner();
+
+      await next();
+
+      expect(world.agents).toHaveLength(2);
+      expect(agent().input.resume).toBeUndefined();
+      for (const each of worker().filter(({ name }) => ['quill', 'refiner-1'].includes(name)))
+        expect(each).toMatchObject({ waiting: false, ended: true });
+      await answer('Nothing yet.');
+      // The news of the review, handed after their message.
+      await answer('@otea nothing');
+      sleep(1);
+      sendBackItem(
+        project,
+        { id, actor: { kind: 'human', name: 'fede' }, reason: 'Slower', channel: 'ui' },
+        clock,
+      );
+      // One look finds it unheard, a later one tells it.
+      sleep(1);
+      await host().tick();
+      sleep(1);
+      await host().tick();
+      expect(handed()).toContain(`${id} (board Criaturas) waits for an agent`);
+    });
+
+    it.each([
+      [
+        'holds an item',
+        () => {
+          const id = item();
+          launched('quill');
+          claimItem(project, { id, actor: quill }, clock);
+          return () => waitBeat(project.db, { agent: 'quill', channel: 'cli' }, clock).run();
+        },
+      ],
+      [
+        'holds a note',
+        () => {
+          const beat = launched('quill');
+          const { id } = captureToBandeja(project, { text: 'An idea' }, clock).entry;
+          takeBandeja(project, { id, agent: 'quill' }, clock);
+          return () => {
+            beat();
+            keepHeldEntries(project, 'quill', clock);
+          };
+        },
+      ],
+      [
+        'has a helper at work',
+        () => {
+          world.helper = true;
+          return () => {};
+        },
+      ],
+    ])('keeps the session while something inside %s', async (_what, busy) => {
+      await greeted();
+      const still = busy();
+      // Long, in steps a lease and a note's hold live through.
+      for (let at = 0; at < 7; at++) {
+        sleep(10);
+        still();
+      }
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
+      expect(agent().sent.at(-1)?.text).toContain('And now?');
+    });
+
+    it('keeps the session while an agent holds an item whose lease ran out', async () => {
+      await greeted();
+      const id = item();
+      launched('quill');
+      claimItem(project, { id, actor: quill }, clock);
+      // With a page open its program is not rested, and the agent inside goes on: a long quiet
+      // step, nothing of it for the whole hour.
+      const page = await follow();
+      await page.until('now');
+      sleep(61);
+      await host().tick();
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
+      await page.leave();
+    });
+
+    it('keeps the session of a program that cannot tell its helpers while an agent waits inside', async () => {
+      world.blind = true;
+      await greeted();
+      const waits = launched('quill');
+      waits();
+      sleep(61);
+      waits();
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('keeps the session while a request waits for them', async () => {
+      await greeted();
+      // A helper it left behind asks, with no turn under way.
+      agent().ask('r', 'npm test');
+      await settle();
+      sleep(61);
+      await post('And?');
+      expect(world.agents).toHaveLength(1);
+      expect(agent().closed).toBe(false);
+    });
+
+    it('keeps the session while a board the assistant drafted waits to be published', async () => {
+      await greeted();
+      const name = assistantName(project.db) as string;
+      requestAgentDraft(
+        project,
+        {
+          name: 'Errands',
+          need: 'Shopping and the like',
+          agent: name,
+          lang: 'en',
+          by: { actor: { kind: 'agent', name }, channel: 'cli' },
+        },
+        clock,
+      );
+      await settle();
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('is not held back for ever by news let go and then settled elsewhere', async () => {
+      await greeted();
+      const id = item();
+      handIn(id);
+      await host().tick();
+      await settle();
+      expect(handed()).toContain(id);
+      // Their message goes first; its answer tells them of the item, which settles the news.
+      await post('One moment');
+      expect(handed()).toContain('One moment');
+      noteRead(project.db, '*', clock());
+      settleTold(project.db, clock(), [id]);
+      await answer('Yes.');
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(2);
+    });
+
+    it('tells the old session again what only the discarded new one was told', async () => {
+      const first = await (async () => {
+        await greeted();
+        return (await messages())[0]?.id as number;
+      })();
+      placeAssistantTopics(project, first, { newTopics: ['Kitchen leak'] }, clock());
+      sleep(61);
+      await next('Do it');
+      expect(handed()).toContain('Kitchen leak');
+      await refused();
+
+      await retry();
+
+      expect(agent().input.resume).toBe('session-1');
+      expect(handed()).toContain('Kitchen leak');
+    });
+
+    it('is not held back by a batch let go that is no longer there to offer', async () => {
+      await greeted();
+      project.db.exec('INSERT INTO talk_older (root) SELECT MIN(id) FROM conversation_messages');
+      await host().look();
+      expect(handed()).toContain('sort the older conversation');
+      await post('Hi?');
+      project.db.exec('DELETE FROM talk_older');
+      await answer('Here.');
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(2);
+    });
+
+    it('keeps the session while a batch is out', async () => {
+      await greeted();
+      sleep(61);
+      updateReview(project.db, { offered_at: clock(), taken_by: null });
+      await next();
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('takes the earlier session up when the new one cannot begin, and answers once', async () => {
+      await greeted();
+      sleep(61);
+      world.failsFresh = true;
+
+      await next('Are you there?');
+
+      expect(agent().input.resume).toBe('session-1');
+      await answer('Here.');
+      expect((await messages()).map(({ text }) => text).slice(-2)).toEqual([
+        'Are you there?',
+        'Here.',
+      ]);
+      expect(await renewals()).toHaveLength(0);
+      expect((await link()).state).toBe('ready');
+    });
+
+    it('takes the earlier session up when the new one fails at its first turn', async () => {
+      await greeted();
+      sleep(61);
+      await next('Do it');
+      await refused();
+      expect(await renewals()).toHaveLength(0);
+
+      await retry();
+
+      expect(agent().input.resume).toBe('session-1');
+      expect(handed()).toContain('Do it');
+      expect(handed()).not.toContain('do nothing twice');
+      await answer('Done.');
+      expect(await renewals()).toHaveLength(0);
+    });
+
+    it.each(['a command', 'a request for permission'])(
+      'goes on with a new session that had begun %s when its turn failed, and warns it',
+      async (acted) => {
+        await greeted();
+        sleep(61);
+        await next('Do it');
+        agent().input.onEvent(
+          acted === 'a command'
+            ? { type: 'tool', id: 't1', what: 'otea add' }
+            : { type: 'ask', id: 'r1', what: 'npm test' },
+        );
+        await refused();
+        expect(await renewals()).toHaveLength(1);
+
+        await retry();
+
+        expect(agent().input.resume).toBe('session-2');
+        expect(handed()).toContain('Do it');
+        expect(handed()).toContain('do nothing twice');
+        await answer('Done.');
+        // Once: the next message is told nothing of it.
+        await post('Thanks');
+        expect(handed()).not.toContain('do nothing twice');
+      },
+    );
+
+    it('goes on with it too when its program dies after a command', async () => {
+      await greeted();
+      sleep(61);
+      await next('Do it');
+      agent().input.onEvent({ type: 'tool', id: 't1', what: 'otea add' });
+      agent().die();
+      await settle();
+      await settle();
+
+      expect(agent().input.resume).toBe('session-2');
+      expect(handed()).toContain('Do it');
+      expect(handed()).toContain('do nothing twice');
+    });
+
+    it('answers once a message sent while the new session starts', async () => {
+      await greeted();
+      sleep(61);
+      let started = () => {};
+      world.gate = new Promise<void>((done) => {
+        started = done;
+      });
+      await call('/conversation/messages', { body: { text: 'First' } });
+      await call('/conversation/messages', { body: { text: 'Second' } });
+      started();
+      world.gate = undefined;
+      await settle();
+
+      expect(world.agents).toHaveLength(2);
+      expect(agent().sent).toHaveLength(1);
+      expect(handed()).toContain('First');
+      expect(handed()).toContain('Second');
+      await answer('Both.');
+      await host().tick();
+      expect((await messages()).map(({ text }) => text).filter((t) => t === 'Both.')).toHaveLength(
+        1,
+      );
+      expect(selectOwed(project.db, clock())).toEqual([]);
+      expect(agent().sent).toHaveLength(1);
+    });
+
+    it('is begun anew by one server only', async () => {
+      await greeted();
+      world.alive.add(899_998);
+      const second = boot(899_998);
+      sleep(61);
+      await host().tick();
+      await next();
+      await second.assistantOf('memory-aaaaaa')?.tick();
+      await second.assistantOf('memory-aaaaaa')?.idle();
+      expect(world.agents).toHaveLength(2);
+      expect(await renewals()).toHaveLength(1);
+      await second.close();
+    });
+
+    it('does not begin anew a session that is still small', async () => {
+      await connect();
+      await post('Hello');
+      agent().write('Hi.');
+      agent().end(false, { first: 30_000, context: 45_000, calls: 1 });
+      await settle();
+      // With a page open, its program is not rested.
+      const page = await follow();
+      await page.until('now');
+      sleep(61);
+      await host().tick();
+      await next();
+      // Not begun anew: the same program, its session in use.
+      expect(world.agents).toHaveLength(1);
+      agent().write('Yes.');
+      agent().end(false, { context: 60_000, calls: 1 });
+      await settle();
+      sleep(61);
+      await host().tick();
+      await next();
+      expect(world.agents).toHaveLength(2);
+    });
+
+    it('is off where the person switched it off', async () => {
+      await greeted();
+      expect((await link()).renew).toBe(true);
+      await call('/assistant/link/set', { body: { renew: false } });
+      expect((await link()).renew).toBe(false);
+      sleep(61);
+      await next();
+      expect(world.agents).toHaveLength(1);
     });
   });
 });

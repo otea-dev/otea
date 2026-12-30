@@ -150,6 +150,10 @@ export const link = {
   'link.tryAgain': 'Probar de nuevo',
   'link.retry': 'Reintentar',
   'link.probe': 'Probar',
+  'link.renew': 'Sesión nueva tras una hora sin uso',
+  'link.renew.on':
+    'Empieza con tus reglas y los últimos mensajes, y suele costar menos que retomar la anterior.',
+  'link.renew.off': 'Retoma la sesión anterior, aunque haya pasado mucho tiempo.',
   'link.probe.cost': '«Probar» tarda uno o dos minutos y puede gastar un poco de tu plan.',
   'link.tested.see': 'Qué se probó',
   'link.tested.hide': 'Ocultar',

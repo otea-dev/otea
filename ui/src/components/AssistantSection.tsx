@@ -12,6 +12,7 @@ import {
   postLink,
   postLinkCheck,
   postLinkRetry,
+  postLinkSet,
   setAssistantAgents,
 } from '../api.ts';
 import { useApp } from '../app/context.tsx';
@@ -107,6 +108,8 @@ function Connection({ link: served, canWrite }: { link: AssistantLink; canWrite:
     setDraft(undefined);
   }, [over, picking]);
   const way = draft?.to.mode ?? link.mode;
+  // On unless the person switched it off (src/app/assistant-renewal.ts).
+  const renews = link.renew !== false;
   const may = canWrite && !link.elsewhere;
 
   const drop = () => {
@@ -351,6 +354,28 @@ function Connection({ link: served, canWrite }: { link: AssistantLink; canWrite:
         </div>
       ) : null}
       {line && seeing && check && !probing ? <Tested check={check} /> : null}
+      {link.mode === 'direct' && link.chosen && !draft ? (
+        <button
+          type="button"
+          role="switch"
+          data-renew=""
+          aria-checked={renews}
+          className="ntog link-renew"
+          disabled={!may || write.busy}
+          onClick={() =>
+            write.run(async () => {
+              const answered = await postLinkSet({ renew: !renews });
+              if (answered.link) setAnswer({ from: served, link: answered.link });
+            })
+          }
+        >
+          <span className="nsw" aria-hidden="true" />
+          <span className="ntx">
+            {t('link.renew')}
+            <small>{t(renews ? 'link.renew.on' : 'link.renew.off')}</small>
+          </span>
+        </button>
+      ) : null}
     </>
   );
 }

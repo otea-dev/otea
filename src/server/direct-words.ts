@@ -15,7 +15,14 @@ import { lineOf, pendingOf, pendingText } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
 import { rulesToTell } from '../app/rules.ts';
-import { readTopic, readTopics, shortList, topicNotes, topicsAbout } from '../app/topics.ts';
+import {
+  readTopic,
+  readTopics,
+  shortList,
+  topicNotes,
+  topicsAbout,
+  withGaps,
+} from '../app/topics.ts';
 import { readable } from '../cli/item-readable.ts';
 import {
   asksHowThingsGo,
@@ -244,16 +251,16 @@ export function directMessage(
     ? topicsAbout(project, { text: said.join('\n') }, 1).topics
     : [undefined];
   if (match !== undefined) {
-    const turns = readTopic(project, match.id, { limit: TOPIC_TURNS + mine.length })
-      .messages.filter(({ id }) => !seen.has(id))
-      .slice(-TOPIC_TURNS);
+    const said = readTopic(project, match.id, { limit: TOPIC_TURNS + mine.length });
+    const turns = said.messages.filter(({ id }) => !seen.has(id)).slice(-TOPIC_TURNS);
     if (turns.length > 0) {
       around.push(`Topic ${match.id} «${match.name}», which may be it, has:`);
-      for (const turn of turns) {
-        const line = turn.text.replace(/\s+/g, ' ').trim();
-        around.push(`  [${turn.id}] ${turn.author}: ${cut(line, TOPIC_TURN_CHARS)}`);
-        seen.add(turn.id);
-      }
+      around.push(
+        ...withGaps(turns, said.gaps, ({ id, author, text }) => {
+          seen.add(id);
+          return `  [${id}] ${author}: ${cut(text.replace(/\s+/g, ' ').trim(), TOPIC_TURN_CHARS)}`;
+        }),
+      );
     }
   }
 

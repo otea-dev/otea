@@ -481,7 +481,12 @@ const BEATS_KEPT_MS = 24 * 60 * 60_000;
 export function noteHeldProgram(
   db: DatabaseSync,
   agent: string,
-  { pid, started, resumed }: { pid: number; started: number | undefined; resumed: boolean },
+  {
+    pid,
+    started,
+    resumed,
+    why,
+  }: { pid: number; started: number | undefined; resumed: boolean; why?: 'idle' | undefined },
   now: Clock = systemClock,
 ): void {
   joinTransaction(db, () => {
@@ -491,7 +496,8 @@ export function noteHeldProgram(
     saveHarness(db, agent, pid, true, started);
     beatProcess(db, pid, now);
     resetOwed(db);
-    if (!resumed && selectLastAssistantSession(db) !== pid) insertAssistantSession(db, pid, now());
+    if (!resumed && selectLastAssistantSession(db) !== pid)
+      insertAssistantSession(db, pid, now(), why);
   });
 }
 

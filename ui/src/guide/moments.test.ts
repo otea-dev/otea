@@ -805,6 +805,24 @@ describe('the news of the line of the rounds', () => {
   });
 });
 
+describe('the news of a new session after an idle hour', () => {
+  const link = (renewed?: true) => ({
+    mode: 'direct' as const,
+    chosen: true,
+    state: 'ready' as const,
+    ...(renewed && { renewed }),
+  });
+
+  it('is due only in the conversation, once Otea has begun a session by itself', () => {
+    const on = (renewed: true | undefined, route: Route) =>
+      due('renewed', facts({ assistantLink: link(renewed), route }));
+    expect(on(true, { view: 'hablar' })).toBe(true);
+    expect(on(true, { view: 'toca' })).toBe(false);
+    expect(on(undefined, { view: 'hablar' })).toBe(false);
+    expect(momentOf('renewed').where(facts({ assistantLink: link() }))).toBeNull();
+  });
+});
+
 describe('the news of the rules', () => {
   // A rule saved or proposed is where the guide can light it: the conversation or the page.
   it('is due only once a rule is there, in the conversation or on the page of rules', () => {
