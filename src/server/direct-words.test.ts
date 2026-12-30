@@ -1,13 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
 import { answerAssistantQuestion, postPersonMessage, sayAsAssistant } from '../app/conversation.ts';
+import { machineDir, openMachine } from '../app/machine.ts';
 import { pendingOf } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
+import { addRule, editRule, listRules, removeRule } from '../app/rules.ts';
 import { pngBytes } from '../core/facts-testing.ts';
-import { directMessage, newSession } from './direct-words.ts';
+import { composeTurn } from './assistant-turn.ts';
+import { directMessage, newSession, type SessionMemory } from './direct-words.ts';
 import { memoryProject } from './testing.ts';
 
 // The assistant Otea holds hears a marked picture as the one connected by hand does: the person's
@@ -69,6 +73,160 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
 
     const { message } = postPersonMessage(project, { text: 'yes, sort them', by: 'person' });
     expect(turnFor(message.id)).toContain(`otea say --withdraw ${second.id} --as ada`);
+  });
+
+  it('carries the question a tapped answer is about, for a session that did not ask it', () => {
+    const asked = ask('Ship the pelican first?');
+    const tapped = answerAssistantQuestion(project, asked.id, { option: 2 });
+
+    expect(turnFor(tapped.id)).toContain(
+      'chose option 2; the question was «Ship the pelican first?»',
+    );
+  });
+
+  it('keeps the end of a long question, where it is asked', () => {
+    const asked = ask(`Background. ${'detail '.repeat(200)}Ship the pelican first?`);
+    const tapped = answerAssistantQuestion(project, asked.id, { option: 1 });
+
+    const line = turnFor(tapped.id)
+      .split('\n')
+      .find((each) => each.startsWith('answer to your question'));
+    expect(line).toContain('Ship the pelican first?»');
+    expect(line?.length).toBeLessThan(700);
+  });
+
+  it('says to look in the records only where an earlier conversation is handed over', () => {
+    const line = 'look in Otea’s records';
+    const first = postPersonMessage(project, { text: 'hello', by: 'person' }).message;
+    expect(turnFor(first.id)).not.toContain(line);
+
+    sayAsAssistant(project, { agent: 'ada', text: 'Hi.', replyTo: first.id });
+    const next = postPersonMessage(project, { text: 'and the pelican?', by: 'person' }).message;
+    const text = turnFor(next.id);
+    expect(text).toContain('Earlier, before this session:');
+    expect(text).toContain(line);
+    expect(text).toContain('`otea search`, `otea conversation`');
+  });
+
+  describe('the rules of the person', () => {
+    let machine: ReturnType<typeof openMachine>;
+
+    beforeEach(() => {
+      machine = openMachine();
+    });
+    afterEach(() => {
+      machine.exec('DELETE FROM rules; DELETE FROM rule_acts');
+      machine.close();
+    });
+
+    const rule = (list: 'general' | 'project', text: string, topics: string[] = []) =>
+      addRule(project, machine, { list, text, where: { topics } });
+    const turn = (session: SessionMemory, words = 'hello') => {
+      const { message } = postPersonMessage(project, { text: words, by: 'person' });
+      const made = composeTurn(project, {
+        name: 'ada',
+        wake: { kind: 'person_message', ref: String(message.id), text: '' },
+        session,
+      });
+      if (made === undefined) throw new Error('no turn');
+      // As the host keeps it once handed (server/assistant-host.ts).
+      Object.assign(session, {
+        past: true,
+        listed: true,
+        rules: made.told.rules ?? session.rules,
+      });
+      return made.text;
+    };
+    // The computer's memory as a newer Otea would leave it: this one cannot read it.
+    const newer = (version: number) => {
+      const raw = new DatabaseSync(join(machineDir(), 'machine.db'));
+      raw.exec(`PRAGMA user_version = ${version}`);
+      raw.close();
+    };
+
+    it('say nothing when they cannot be read, and that none is left only when that is so', () => {
+      rule('general', 'Screenshots in light mode');
+      const session = newSession();
+      turn(session);
+      const told = session.rules;
+      const version = (machine.prepare('PRAGMA user_version').get() as { user_version: number })
+        .user_version;
+
+      newer(999);
+      try {
+        expect(turn(session, 'two')).not.toContain('rules');
+        expect(session.rules).toBe(told);
+      } finally {
+        newer(version);
+      }
+      expect(turn(session, 'three')).not.toContain('likes to work');
+
+      for (const each of listRules(project, machine).general)
+        removeRule(project, machine, each.ref);
+      expect(turn(session, 'four')).toContain('no saved rules now');
+    });
+
+    it('are said again when one that did not fit is edited', () => {
+      const added = Array.from({ length: 30 }, (_, n) =>
+        rule('project', `Project rule ${n} ${'x'.repeat(170)}`),
+      );
+      const session = newSession();
+      const first = turn(session);
+      const beyond = added.at(-1)?.rule.ref as string;
+      expect(first).not.toContain('Project rule 29 ');
+
+      editRule(project, machine, beyond, { text: `Now other ${'z'.repeat(175)}` });
+      expect(turn(session, 'two')).toContain('rules changed');
+    });
+
+    it('are in the first turn of a session, both lists, with refs and where each applies', () => {
+      rule('general', 'Screenshots in light mode');
+      rule('project', 'Call it a Pelican', ['birds']);
+      const session = newSession();
+
+      const first = turn(session);
+      expect(first).toContain('How the person likes to work (their saved rules');
+      expect(first).toMatch(/- g\d+ Screenshots in light mode/);
+      expect(first).toContain('- p1 [topics: birds] Call it a Pelican');
+      expect(first).toContain('never lets you approve, land or drop');
+      // Once: the program remembers them.
+      expect(turn(session, 'and again')).not.toContain('Call it a Pelican');
+    });
+
+    it('are said again when they change, and when none is left', () => {
+      rule('project', 'Call it a Pelican');
+      const session = newSession();
+      turn(session);
+
+      const added = rule('project', 'Never on Fridays');
+      const changed = turn(session, 'two');
+      expect(changed).toContain('rules changed');
+      expect(changed).toContain('Never on Fridays');
+      expect(changed).toContain('Call it a Pelican');
+
+      for (const each of listRules(project, machine).project)
+        removeRule(project, machine, each.ref);
+      expect(added.rule.ref).toBe('p2');
+      expect(turn(session, 'three')).toContain('no saved rules now');
+      expect(turn(session, 'four')).not.toContain('saved rules');
+    });
+
+    it('take no more than their budget, and say how to read the rest', () => {
+      for (let n = 0; n < 30; n++) rule('project', `Project rule ${n} ${'x'.repeat(170)}`);
+      rule('general', `General rule ${'y'.repeat(180)}`);
+
+      const first = turn(newSession());
+      const section = first.slice(first.indexOf('How the person likes to work'));
+      expect(section.indexOf('`otea rules --all`')).toBeGreaterThan(0);
+      expect(section.slice(0, section.indexOf('`otea rules --all`')).length).toBeLessThan(3600);
+      expect(section).toMatch(/\d+ more rules not shown here/);
+    });
+
+    it('add nothing when there is none', () => {
+      const session = newSession();
+      expect(turn(session)).not.toContain('likes to work');
+      expect(session.rules).toBe('');
+    });
   });
 
   it('comes with the notes and their places under its path', () => {

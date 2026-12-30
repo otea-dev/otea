@@ -47,6 +47,7 @@ import { identityOf, processStartNow, processStartSurely } from '../app/process-
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
+import { assistantRules, noteRulesTold, rulesTold } from '../app/rules.ts';
 import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
 import {
@@ -149,6 +150,8 @@ type Running = {
   // Let go so that the person's message goes first.
   cut: boolean;
   greeting: boolean;
+  // The stamp of the rules it was handed with, noted as told once the program answers it.
+  rules?: string | undefined;
   // Whether it was handed to the program, and what the program says it cost.
   sent: boolean;
   usage?: TurnUsage | undefined;
@@ -377,6 +380,8 @@ export class AssistantHost {
       return true;
     });
     if (!mine) return false;
+    // Another server may have held a session since: what it was told is read from the computer.
+    this.session.rules = undefined;
     this.beat(true);
     const started = left?.started == null ? undefined : Number(left.started);
     if (
@@ -476,7 +481,13 @@ export class AssistantHost {
     }
     this.restarting = false;
     if (greet) {
-      this.hand(undefined, opening(projectLanguage(this.deps.project)), true);
+      // A greeting is a session's first turn too: it has the person's rules from the start.
+      const rules = assistantRules(this.deps.project);
+      const lines = [
+        opening(projectLanguage(this.deps.project)),
+        ...(rules?.text ? ['', rules.text] : []),
+      ];
+      this.hand(undefined, lines.join('\n'), true, rules?.stamp);
       return;
     }
     if (wake === undefined) return;
@@ -685,10 +696,15 @@ export class AssistantHost {
       // A resumed session has had the talk; a new one has had nothing.
       if (!began.resumed) {
         this.session = newSession();
+        noteRulesTold(this.deps.project, 'held', '');
         // A new session has no turn of its own to go on with, nor was cut.
         if (this.resume === 'own') this.resume = undefined;
         this.wentFirst = false;
-      } else Object.assign(this.session, { past: true, listed: true });
+      } else {
+        // Resumed after Otea started again, it remembers what it was told: only the stamp is kept.
+        const rules = this.session.rules ?? rulesTold(this.deps.project, 'held');
+        Object.assign(this.session, { past: true, listed: true, rules });
+      }
       const started = this.startOf(began.pid);
       noteHeldProgram(
         this.db,
@@ -823,13 +839,18 @@ export class AssistantHost {
     return true;
   }
 
-  private hand(turn: Turn | undefined, text: string, greeting = false): boolean {
+  private hand(
+    turn: Turn | undefined,
+    text: string,
+    greeting = false,
+    rules = turn?.told.rules,
+  ): boolean {
     const connection = this.connection;
     if (!connection) return false;
     this.begin(turn, greeting);
     try {
       connection.send(text, turn?.pictures ?? []);
-      if (this.running) this.running.sent = true;
+      if (this.running) Object.assign(this.running, { sent: true, rules });
     } catch (error) {
       this.finish(null, false);
       // A program that had just gone says so itself, and is started again.
@@ -844,6 +865,11 @@ export class AssistantHost {
     for (const id of turn?.told.seen ?? []) this.session.seen.add(id);
     this.session.topics = turn?.told.topics ?? this.session.topics;
     return true;
+  }
+
+  private toldRules(stamp: string): void {
+    if (stamp !== this.session.rules) noteRulesTold(this.deps.project, 'held', stamp);
+    this.session.rules = stamp;
   }
 
   private begin(turn: Turn | undefined, greeting = false): void {
@@ -1029,6 +1055,9 @@ export class AssistantHost {
       void this.fail(event.failed.kind, event.failed.said);
       return;
     }
+    // The program has had what it was handed: only now is it told. A turn that failed, or a program
+    // that died first, is handed the rules again.
+    if (running.rules !== undefined) this.toldRules(running.rules);
     // It finished before it could be let go: its answer is whole and is kept.
     if (!event.stopped || running.stopped) running.cut = false;
     if (running.cut) {

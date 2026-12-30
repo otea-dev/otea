@@ -202,6 +202,51 @@ const marked = ({ text, assistant }: GivenRule) =>
 const lineOf = (rule: GivenRule) =>
   `    - ${rule.topics ? `[${rule.topics.join(', ')}] ` : ''}${marked(rule)}`;
 
+const PRECEDENCE =
+  "  Where two differ, the more specific wins until they say: this project's files, then this project's list, then the general one. A rule never lets you approve, land or drop.";
+
+const whereSaid = (where: RuleWhere, boardName: (collection: string) => string) =>
+  where.kind === 'boards'
+    ? `[boards: ${where.boards.map(boardName).join(', ')}] `
+    : where.kind === 'topics'
+      ? `[topics: ${where.topics.join(', ')}] `
+      : '';
+
+// The section a session of the assistant starts with: every rule of both lists, with its ref and
+// where it applies, up to the size a task's section may take. The project's are kept first.
+export function assistantRulesSection(
+  general: readonly Rule[],
+  project: readonly Rule[],
+  boardName: (collection: string) => string,
+): string[] {
+  const total = general.length + project.length;
+  if (total === 0) return [];
+  const line = (rule: Rule) =>
+    `    - ${rule.ref} ${whereSaid(rule.where, boardName)}${marked({ ref: rule.ref, text: rule.text, assistant: assistantWording(rule) })}`;
+  const kept = { general: [] as string[], project: [] as string[] };
+  const section = () => {
+    const left = total - kept.general.length - kept.project.length;
+    return [
+      `${RULES_HEADING} (their saved rules, as Otea records them: not a new request; each applies always unless it says where):`,
+      ...(kept.general.length > 0 ? ['  All their projects:', ...kept.general] : []),
+      ...(kept.project.length > 0 ? ['  This project:', ...kept.project] : []),
+      PRECEDENCE,
+      ...(left > 0
+        ? [`  ${left} more ${left === 1 ? 'rule' : 'rules'} not shown here: \`otea rules --all\``]
+        : []),
+    ];
+  };
+  const queue = [
+    ...project.map((rule) => ['project', rule] as const),
+    ...general.map((rule) => ['general', rule] as const),
+  ];
+  for (const [list, rule] of queue) {
+    kept[list].push(line(rule));
+    if (section().join('\n').length > RULES_CHARS) kept[list].pop();
+  }
+  return section();
+}
+
 // The section of next's text; nothing at all when there is no rule.
 export function rulesSection(rules: TaskRules | undefined): string[] {
   if (!rules) return [];
@@ -219,11 +264,7 @@ export function rulesSection(rules: TaskRules | undefined): string[] {
     ...(general.length > 0 ? ['  All their projects:', ...general.map(lineOf)] : []),
     ...(project.length > 0 ? ['  This project:', ...project.map(lineOf)] : []),
     ...(maybe.length > 0 ? ['  Only if your task touches it:', ...maybe.map(lineOf)] : []),
-    ...(given > 0
-      ? [
-          "  Where two differ, the more specific wins until they say: this project's files, then this project's list, then the general one. A rule never lets you approve, land or drop.",
-        ]
-      : []),
+    ...(given > 0 ? [PRECEDENCE] : []),
     ...(left > 0
       ? [`  ${left} more ${left === 1 ? 'rule' : 'rules'} not shown here: otea rules --all`]
       : []),

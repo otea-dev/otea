@@ -16,9 +16,9 @@ import type { Ran } from './run-tree.ts';
 // never guessed, and only a branch Otea made is written in the item as Otea's. Every name is compared
 // as git has it, never as typed.
 //
-// THE TIDY OF A CLOSED ITEM ASKS NO PROOF (app/tidy.ts). A merged branch goes, as the agents' own
-// worktrees' branches must or they pile up, unless it is known not to be the item's: borrowed or
-// switched to as the mark says, or one the repository lives on (`livedOn`).
+// THE TIDY OF A CLOSED ITEM (app/tidy.ts) deletes a merged branch only when it is proved the
+// item's own: the mark says Otea made it or, with no mark (a worktree the agent made by hand), it is
+// named for the item or was made with the worktree; never one the repository lives on (`livedOn`).
 //
 // THE HANDOFF ASKS NO PROOF (`otea handoff --commit`, `--push`). The agent holds the item and stands
 // in its folder, on a branch it chose (`git worktree add`, as the worker's text says), while a claim

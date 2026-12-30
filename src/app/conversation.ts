@@ -1327,7 +1327,10 @@ export function readAsAssistant(
     const commit = { read: toRead, news };
     const marked = new Set(fresh);
     const read = messages.map((message) =>
-      marked.has(message.id) ? { ...message, delivery: 'read' as const, readAt: now() } : message,
+      withQuestion(
+        project,
+        marked.has(message.id) ? { ...message, delivery: 'read' as const, readAt: now() } : message,
+      ),
     );
     const contexts = new Map(
       read.flatMap((message) =>
@@ -1423,12 +1426,36 @@ export function choiceHeads(message: Message): string[] {
     return [
       `answered ${choice.about}'s question${choice.asked ? ` ${quoteAgent(choice.asked)}` : ''}`,
     ];
+  // The session that reads it may not be the one that asked.
+  const asked = choice.asked ? `; the question was ${quoteQuestion(choice.asked)}` : '';
   if (choice.mode === 'delegated')
-    return ['answer to your question: left the decision to you, your call'];
+    return [`answer to your question: left the decision to you, your call${asked}`];
   if (choice.mode === 'dismissed')
-    return ['answer to your question: it is no longer needed, they put it away'];
-  if (choice.mode === 'option') return [`answer to your question: chose option ${choice.option}`];
-  return ['answer to your question, in their own words'];
+    return [`answer to your question: it is no longer needed, they put it away${asked}`];
+  if (choice.mode === 'option')
+    return [`answer to your question: chose option ${choice.option}${asked}`];
+  return [`answer to your question, in their own words${asked}`];
+}
+
+const QUESTION_CHARS = 600;
+
+// The question is what a long text ends with: past the size it is the end that is kept.
+function quoteQuestion(text: string): string {
+  const line = plainLine(text, Number.POSITIVE_INFINITY);
+  return line.length <= QUESTION_CHARS
+    ? `«${line}»`
+    : `«…${line.slice(1 - QUESTION_CHARS).trimStart()}»`;
+}
+
+// An answer to a question of the assistant's is read with the question's own words (the record of
+// the message holds them only for an agent's question).
+function withQuestion(project: Project, message: Message): Message {
+  const { choice, replyTo } = message;
+  if (choice === null || choice.about !== null || replyTo === null) return message;
+  const question = selectMessage(project.db, replyTo);
+  return question === undefined
+    ? message
+    : { ...message, choice: { ...choice, asked: question.text } };
 }
 
 // The messages as the assistant reads them: plain text, each with its number, who wrote it and
