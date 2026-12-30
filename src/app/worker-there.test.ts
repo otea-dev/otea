@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cambios, tareasDeRepo } from '../core/board/testing.ts';
+import { saveRole } from '../store/assistant.ts';
 import { clearLease, markHarnessGone } from '../store/queries.ts';
+import { assistantStatus, declareAssistant } from './assistant.ts';
 import type { Context } from './context.ts';
 import { createItem, listItems } from './items.ts';
 import { claimItem } from './leases.ts';
@@ -234,6 +236,27 @@ describe('a holder whose wait was cut while its session runs', () => {
     useStartProbe(() => STARTED + 3_600_000);
     noteHarness(ctx.db, ana.name, process.pid, at(0), true, STARTED);
     expect(agent(3 * MIN)).toMatchObject({ ended: true, status: 'away' });
+  });
+
+  // The assistant's seat and the refiner hold no item: a killed wait of theirs says what it said
+  // before. With a harness known by name, the assistant's session is noted and trusted.
+  it('gives no such time to the assistant’s seat, which a new session takes at once', () => {
+    declareAssistant(ctx.db, 'sol', at(0));
+    waitBeat(ctx.db, { agent: 'sol', channel: 'cli', waiter: deadPid() }, at(0), false).run();
+    noteHarness(ctx.db, 'sol', process.pid, at(0), true, STARTED);
+
+    expect(assistantStatus(ctx.db, at(3 * MIN))?.state).toBe('offline');
+    expect(declareAssistant(ctx.db, 'luna', at(3 * MIN)).replaced).toBe('sol');
+  });
+
+  it('gives no such time to the refiner, which holds notes and no item', () => {
+    saveRole(ctx.db, 'quill', 'refiner', at(0)());
+    waitBeat(ctx.db, { agent: 'quill', channel: 'cli', waiter: deadPid() }, at(0), false).run();
+    noteHarness(ctx.db, 'quill', process.pid, at(0), true, STARTED);
+
+    const quill = listAgents(ctx.db, at(3 * MIN)).find(({ name }) => name === 'quill');
+
+    expect(quill?.ended).toBe(true);
   });
 
   it('is still freed by the person whenever they want', () => {
