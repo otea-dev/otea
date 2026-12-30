@@ -211,6 +211,8 @@ describe('the assistant Otea holds', () => {
   let server: OteaServer;
   let world: World;
   let phoneCookie: string;
+  // Otea started again, on the same project and computer.
+  let boot: () => OteaServer;
 
   const clock = () => new Date(Date.now() + world.offset).toISOString();
   const host = () => {
@@ -344,19 +346,21 @@ describe('the assistant Otea holds', () => {
         };
       },
     };
-    server = createServer(project, {
-      token: TOKEN,
-      lan: { addresses: [DESK] },
-      assistant: {
-        harnesses,
-        clock,
-        tickMs: NEVER,
-        alive: (id) => id === process.pid || world.alive.has(id),
-        startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
-        end: (id) => world.alive.delete(id),
-        listing: async () => world.table && { rows: world.table, complete: true },
-      },
-    });
+    boot = () =>
+      createServer(project, {
+        token: TOKEN,
+        lan: { addresses: [DESK] },
+        assistant: {
+          harnesses,
+          clock,
+          tickMs: NEVER,
+          alive: (id) => id === process.pid || world.alive.has(id),
+          startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
+          end: (id) => world.alive.delete(id),
+          listing: async () => world.table && { rows: world.table, complete: true },
+        },
+      });
+    server = boot();
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
   });
   afterEach(() => {
@@ -766,6 +770,24 @@ describe('the assistant Otea holds', () => {
     await post('Hello');
     expect(agent().sent.at(-1)?.text).not.toContain('Call it a Pelican');
     await page.leave();
+  });
+
+  it('says the rules again to a resumed session only when they changed while Otea was off', async () => {
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Heron' });
+    await greeted();
+    const restart = async (words: string) => {
+      server.close();
+      server = boot();
+      await post(words);
+      const handed = agent().sent.at(-1)?.text ?? '';
+      expect(agent().input.resume).toBeDefined();
+      await answer('Ok.');
+      return handed;
+    };
+
+    expect(await restart('Still you?')).not.toContain('Call it a Heron');
+    addRule(project, server.machine, { list: 'project', text: 'Call it a Stork' });
+    expect(await restart('And now?')).toContain('Call it a Stork');
   });
 
   it('begins a new session when its rules change, never for the first board alone', async () => {

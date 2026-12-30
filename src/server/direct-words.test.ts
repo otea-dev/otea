@@ -94,6 +94,19 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
     expect(line?.length).toBeLessThan(700);
   });
 
+  it('says to look in the records only where an earlier conversation is handed over', () => {
+    const line = 'look in Otea’s records';
+    const first = postPersonMessage(project, { text: 'hello', by: 'person' }).message;
+    expect(turnFor(first.id)).not.toContain(line);
+
+    sayAsAssistant(project, { agent: 'ada', text: 'Hi.', replyTo: first.id });
+    const next = postPersonMessage(project, { text: 'and the pelican?', by: 'person' }).message;
+    const text = turnFor(next.id);
+    expect(text).toContain('Earlier, before this session:');
+    expect(text).toContain(line);
+    expect(text).toContain('`otea search`, `otea conversation`');
+  });
+
   describe('the rules of the person', () => {
     let machine: ReturnType<typeof openMachine>;
 

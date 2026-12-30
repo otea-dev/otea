@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answerBandeja, captureToBandeja } from '../app/bandeja.ts';
+import { postPersonMessage } from '../app/conversation.ts';
 import { openMachine } from '../app/machine.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { addRule } from '../app/rules.ts';
@@ -98,6 +99,44 @@ describe('what the assistant is told and what it reads', () => {
       expect((await otea('conversation', '--as', 'sol')).out).toContain('- p1 Call it a Pelican');
       await otea('say', 'Good morning.', '--as', 'sol');
       expect((await otea('conversation', '--as', 'sol')).out).not.toContain('likes to work');
+    });
+  });
+
+  describe('a session by hand', () => {
+    const rule = (text: string) =>
+      inProject((project) => {
+        const machine = openMachine();
+        try {
+          addRule(project, machine, { list: 'project', text });
+        } finally {
+          machine.close();
+        }
+      });
+    const wait = async (words: string) => {
+      inProject((project) => postPersonMessage(project, { text: words }));
+      return (await otea('wait', '--assistant', '--as', 'sol', '--timeout', '5')).out;
+    };
+
+    it('hears a rule changed while it works with its next wait, once', async () => {
+      rule('Call it a Heron');
+      await otea('conversation', '--as', 'sol');
+      expect(await wait('one')).not.toContain('likes to work');
+
+      rule('Call it a Stork');
+      const changed = await wait('two');
+      expect(changed).toContain('My rules changed');
+      expect(changed).toContain('Call it a Stork');
+      expect(await wait('three')).not.toContain('likes to work');
+    });
+
+    it('is told to look in the records when it is handed an earlier conversation', async () => {
+      const line = 'look in Otea’s records';
+      inProject((project) => postPersonMessage(project, { text: 'hello' }));
+      expect((await otea('conversation', '--as', 'sol')).out).not.toContain(line);
+
+      // It restarts before it answered: what was said before comes with the new message.
+      inProject((project) => postPersonMessage(project, { text: 'and the pelican?' }));
+      expect((await otea('conversation', '--as', 'sol')).out).toContain(line);
     });
   });
 
