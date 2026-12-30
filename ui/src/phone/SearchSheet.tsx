@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { fetchRules, type RulesView } from '../api.ts';
 import { useApp } from '../app/context.tsx';
 import { type Hit, useConversationHits } from '../conversation-search.ts';
 import { t } from '../i18n/i18n.ts';
@@ -20,10 +21,11 @@ import { Dialog } from '../kit/pop/Dialog.tsx';
 import { type Look, lookOf } from '../lanes/looks.ts';
 import type { NodeKind } from '../node-kind.ts';
 import { stateWordIn } from '../preset-words.ts';
+import { type RulesAt, rulesAt } from '../selection.ts';
 import type { CollectionView, Item } from '../types.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { useKeyboardInset } from './CaptureSheet.tsx';
-import { findItems, indexItems } from './search.ts';
+import { findItems, findRules, indexItems, namesRules } from './search.ts';
 import {
   closeSearch,
   isSearchShortcut,
@@ -70,10 +72,38 @@ export type SearchBodyProps = {
   // What was said in Hablar that the words match (a consultation included), and where one opens.
   talk?: readonly Hit[];
   onTalk?: (root: number) => void;
+  // The rules tab and the rules the words find, after the items.
+  rules?: readonly RuleHit[];
+  onRules?: (at: RulesAt) => void;
   // On the desk the field answers the keys: one row is chosen (the first from the start), the
   // arrows move it and Enter opens it, and a screen reader is told which (a combobox).
   keys?: boolean;
 };
+
+export type RuleHit = { key: string; title: string; meta: string; at: RulesAt };
+
+// What the words find among the rules: the tab by its name, and each rule by its own words.
+function ruleHits(view: RulesView | undefined, search: string): RuleHit[] {
+  const tab: RuleHit[] = namesRules(search)
+    ? [{ key: 'tab', title: t('rules.title'), meta: t('phone.search.rulesTab'), at: {} }]
+    : [];
+  if (!view) return tab;
+  return [
+    ...tab,
+    ...findRules([...view.project, ...view.general], search)
+      .slice(0, RULES_SHOWN)
+      .map((rule) => {
+        const at = rulesAt(rule.ref);
+        return {
+          key: rule.ref,
+          title: rule.text,
+          meta: t(at.list === 'general' ? 'phone.search.ruleGeneral' : 'phone.search.ruleProject'),
+          at,
+        };
+      }),
+  ];
+}
+const RULES_SHOWN = 6;
 
 export function SearchBody({
   search,
@@ -86,15 +116,18 @@ export function SearchBody({
   onOpen,
   talk = [],
   onTalk,
+  rules = [],
+  onRules,
   keys = false,
 }: SearchBodyProps) {
   const typed = asked.trim() !== '';
+  const ruleCount = rules.filter((hit) => hit.key !== 'tab').length;
   const base = useId();
   const listId = `${base}list`;
   const optionId = (n: number) => `${base}${n}`;
   // The chosen row, of the items and then what was said; a new search starts at the first.
   const [chosen, setChosen] = useState({ asked, at: 0 });
-  const rows = typed ? found.length + talk.length : 0;
+  const rows = typed ? found.length + rules.length + talk.length : 0;
   const at = chosen.asked === asked ? Math.min(chosen.at, rows - 1) : 0;
   const listed = keys && rows > 0;
   const option = (n: number) =>
@@ -143,7 +176,7 @@ export function SearchBody({
         <p className="srch-note" data-i="">
           {t('phone.search.hint')}
         </p>
-      ) : found.length === 0 && talk.length === 0 ? (
+      ) : found.length === 0 && rules.length === 0 && talk.length === 0 ? (
         <p className="srch-note" role="status" data-i="">
           {t('phone.search.none', { search: asked.trim() })}
         </p>
@@ -153,6 +186,8 @@ export function SearchBody({
           <p className="srch-count t-cap" role="status" data-i="">
             {[
               found.length > 0 ? t('phone.search.count', { count: found.length }) : '',
+              // The tab, offered by its name, is no rule.
+              ruleCount > 0 ? t('phone.search.countRules', { count: ruleCount }) : '',
               talk.length > 0 ? t('phone.search.countTalk', { count: talk.length }) : '',
             ]
               .filter(Boolean)
@@ -186,6 +221,24 @@ export function SearchBody({
                 </li>
               );
             })}
+            {rules.length > 0 ? (
+              <li className="srch-head t-cap" role="presentation">
+                {t('rules.title')}
+              </li>
+            ) : null}
+            {rules.map((hit, n) => (
+              <li key={`r${hit.key}`} role={keys ? 'presentation' : undefined}>
+                <button
+                  type="button"
+                  className="srow talk"
+                  {...option(found.length + n)}
+                  onClick={() => onRules?.(hit.at)}
+                >
+                  <span className="srow-title">{hit.title}</span>
+                  <span className="srow-meta">{hit.meta}</span>
+                </button>
+              </li>
+            ))}
             {talk.length > 0 ? (
               <li className="srch-head t-cap" role="presentation">
                 {t('phone.search.talk')}
@@ -196,7 +249,7 @@ export function SearchBody({
                 <button
                   type="button"
                   className="srow talk"
-                  {...option(found.length + n)}
+                  {...option(found.length + rules.length + n)}
                   onClick={() => onTalk?.(hit.root)}
                 >
                   <span className="srow-title">{hit.text}</span>
@@ -229,11 +282,30 @@ export function SearchSheet() {
   const asked = useDeferredValue(search);
   const found = useMemo(() => findItems(index, asked), [index, asked]);
   const { hits: talk } = useConversationHits(asked);
+  // The rules, read once for each opening, when something is typed. With no PC there are none.
+  const [rulesRead, setRulesRead] = useState<RulesView>();
+  const typing = open && asked.trim() !== '';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per opening
+  useEffect(() => {
+    if (!typing) return;
+    const control = new AbortController();
+    fetchRules(control.signal).then(
+      // An answer that is no list of rules is none.
+      (view) => setRulesRead(Array.isArray(view.project) ? view : undefined),
+      // A read that failed offers none, never an earlier opening's.
+      () => {
+        if (!control.signal.aborted) setRulesRead(undefined);
+      },
+    );
+    return () => control.abort();
+  }, [typing, seq]);
+  const rules = useMemo(() => ruleHits(rulesRead, asked), [rulesRead, asked]);
 
   // Each opening starts blank.
   if (open && seq !== seen) {
     setSeen(seq);
     setSearch('');
+    setRulesRead(undefined);
   }
   if (open && now) setNow(false);
 
@@ -284,6 +356,12 @@ export function SearchSheet() {
         app.openItem(id);
       }}
       talk={talk}
+      rules={rules}
+      onRules={(at) => {
+        setNow(true);
+        closeSearch();
+        app.go({ view: 'hablar', rules: at });
+      }}
       keys={!app.phone}
       onTalk={(root) => {
         setNow(true);

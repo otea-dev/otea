@@ -8,6 +8,7 @@ import { NO_WORKER } from '../core/no-worker.ts';
 import { UNHEARD_GRACE_MS } from '../core/notify/signals.ts';
 import {
   type BoardQueue,
+  type ClashNames,
   counted,
   type Pending,
   type PendingDone,
@@ -31,6 +32,7 @@ import { isStuck, landingWaitsForPerson } from '../core/waiting.ts';
 import { selectOpenEscalations, selectWakeHolds } from '../store/assistant.ts';
 import { selectOpenQuestions } from '../store/conversation.ts';
 import { findItem, selectEvents, selectStateEntries } from '../store/queries.ts';
+import { selectClash } from '../store/rules.ts';
 import { landedAhead } from './approval-wait.ts';
 import { assistantName, assistantStatus } from './assistant.ts';
 import { assistantAgentsMax } from './assistant-agents.ts';
@@ -57,6 +59,7 @@ import { PAPERWORK_PROPOSAL, PAPERWORK_REF, paperworkOf, proposalOpen } from './
 import { listAgents, processAlive } from './presence.ts';
 import { storedProjectLang } from './project-language.ts';
 import { responsiveOf, responsiveText } from './responsive.ts';
+import type { ClashSide } from './review-due.ts';
 import { kindOfTurn } from './standing.ts';
 import { stepFactsOf } from './step-facts.ts';
 import { openBlockersOf, waitsForWorker } from './worker-queue.ts';
@@ -179,6 +182,7 @@ export function offItemOf(
       ...(about === undefined ? {} : { about }),
       ...(aboutClosed === undefined ? {} : { aboutClosed }),
       ...(message.action ? { card: message.action.kind } : {}),
+      ...(message.asks === 'rule_clash' ? clashNames(ctx, message.id) : {}),
       title: messageSnippet(message.text, undefined, word),
       since: message.at,
       by: message.by,
@@ -695,6 +699,15 @@ export function pendingStamp(ctx: Context, now: Clock = systemClock): string {
     // And the ones whose holder went quiet while its session runs: time alone moves them too.
     quietOf(items).map(({ id }) => id),
   ]);
+}
+
+function clashNames(ctx: Context, message: number): { clash?: ClashNames } {
+  const found = selectClash(ctx.db, message);
+  if (!found) return {};
+  const [one, other] = (JSON.parse(found.sides) as [ClashSide, ClashSide]).map((side) =>
+    side.kind === 'file' ? { path: side.path } : { list: side.list },
+  ) as ClashNames;
+  return { clash: [one, other] };
 }
 
 export function pendingOf(

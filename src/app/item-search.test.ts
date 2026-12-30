@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { droppedOnAnswer } from '../core/board/questions.ts';
 import type { Actor } from '../core/item.ts';
 import { appendEvent } from '../store/queries.ts';
 import type { Context } from './context.ts';
 import { ITEM_HITS_AT_MOST, itemHitsText, searchItems } from './item-search.ts';
-import { droppedOnAnswer } from './questions.ts';
 import { memoryContext } from './testing.ts';
 
 // P3C-R2-8: a decision made in an item's thread was invisible to a topic search, so the agent said

@@ -15,15 +15,21 @@ export type ViewRoute =
   | { view: 'settings' }
   | { view: 'performance' }
   | { view: 'preferences' }
+  // `log`: opened at its log.
+  | { view: 'rules'; log?: true }
   | { view: 'guide' }
   | { view: 'computer' }
-  | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string }
+  // `rules`: the side panel's «Reglas» tab, over the conversation as it stands.
+  | { view: 'hablar'; turn?: number; bandeja?: string; topic?: string; rules?: RulesAt }
   | { view: 'lan'; over?: 'settings' }
   | { view: 'studio'; page: StudioPage }
   | { view: 'modules'; name?: string }
   | { view: 'brief'; ids: string[] };
 
 export type Route = ViewRoute & { item?: string };
+
+// What the «Reglas» tab shows: a list, and the rule in it to light.
+export type RulesAt = { list?: 'general' | 'project'; rule?: string };
 
 // Studio's pages (ui/src/board-studio): its home (`#/studio`), and a board's editor by the
 // board's hidden id (`#/studio/board/<id>`).
@@ -38,6 +44,7 @@ const PROJECTS = '/projects';
 const SETTINGS = '/settings';
 const PERFORMANCE = '/performance';
 const PREFERENCES = '/preferences';
+const RULES = '/rules';
 const GUIDE = '/guide';
 const COMPUTER = '/computer';
 const HABLAR = '/hablar';
@@ -60,6 +67,18 @@ export const PERFORMANCE_HASH = `#${PERFORMANCE}`;
 // What is yours on this browser, not the project's: theme, language, notifications, the window.
 export const PREFERENCES_HASH = `#${PREFERENCES}`;
 
+// The person's rules and the log of their comments, reached from Configuración and an item's page.
+export const RULES_HASH = `#${RULES}`;
+
+// The «Reglas» tab over where the person is: the conversation, a topic or a turn stays.
+export function rulesHash(route: Route | undefined, at: RulesAt = {}): string {
+  const place = route?.view === 'hablar' ? route : {};
+  return hablarHash({ ...place, rules: at });
+}
+
+// The same page at its log of comments.
+export const RULES_LOG_HASH = `#${RULES}/log`;
+
 // The on-screen guide's page, reached from Preferences: every moment it tells, in the order they come.
 export const GUIDE_HASH = `#${GUIDE}`;
 
@@ -68,7 +87,16 @@ export const COMPUTER_HASH = `#${COMPUTER}`;
 
 // Hablar: the conversation with the project's assistant, open at a turn (the number of the message
 // that began it) or at a Bandeja note (B-3).
-export function hablarHash(at: { turn?: number; bandeja?: string; topic?: string } = {}): string {
+export function hablarHash(
+  at: { turn?: number; bandeja?: string; topic?: string; rules?: RulesAt } = {},
+): string {
+  const { rules, ...place } = at;
+  if (!rules) return placeHash(place);
+  const which = rules.rule ?? rules.list;
+  return `${placeHash(place)}/rules${which ? `/${which}` : ''}`;
+}
+
+function placeHash(at: { turn?: number; bandeja?: string; topic?: string }): string {
   if (at.topic) return `#${HABLAR}/${encodeURIComponent(at.topic)}`;
   if (at.turn !== undefined) return `#${HABLAR}/${at.turn}`;
   if (at.bandeja) return `#${HABLAR}/${encodeURIComponent(at.bandeja)}`;
@@ -95,6 +123,26 @@ export function idFromHash(hash: string): string | undefined {
 
 export function hashFor(id: string): string {
   return `#${encodeURIComponent(id)}`;
+}
+
+// The conversation as it stands: at a turn, in a topic, at a Bandeja note.
+function placeFrom(rest: string): ViewRoute & { view: 'hablar' } {
+  const at = decode(rest);
+  if (!at) return { view: 'hablar' };
+  if (/^[1-9]\d*$/.test(at)) return { view: 'hablar', turn: Number(at) };
+  // t12 is a topic (core/topics.ts), open in the place of the conversation.
+  if (/^t[1-9]\d*$/i.test(at)) return { view: 'hablar', topic: at.toLowerCase() };
+  // B-3 is a Bandeja note (core/bandeja.ts); anything else is the conversation itself.
+  return /^b-[1-9]\d*$/i.test(at)
+    ? { view: 'hablar', bandeja: at.toUpperCase() }
+    : { view: 'hablar' };
+}
+
+// A rule's ref says its list (core/rules.ts): g1 is of all projects, p3 of this one.
+export function rulesAt(which: string | undefined): RulesAt {
+  if (which === 'general' || which === 'project') return { list: which };
+  if (which === undefined || !/^[gp][1-9]\d*$/.test(which)) return {};
+  return { list: which.startsWith('g') ? 'general' : 'project', rule: which };
 }
 
 export function routeFromHash(hash: string): Route {
@@ -127,17 +175,14 @@ export function routeFromHash(hash: string): Route {
   if (path === PERFORMANCE) return { view: 'performance' };
   if (path === PREFERENCES) return { view: 'preferences' };
   if (path === GUIDE) return { view: 'guide' };
+  if (path === RULES) return { view: 'rules' };
+  if (path === `${RULES}/log`) return { view: 'rules', log: true };
   if (path === COMPUTER) return { view: 'computer' };
   if (path === HABLAR || path.startsWith(`${HABLAR}/`)) {
-    const at = decode(path.slice(HABLAR.length + 1));
-    if (!at) return { view: 'hablar' };
-    if (/^[1-9]\d*$/.test(at)) return { view: 'hablar', turn: Number(at) };
-    // t12 is a topic (core/topics.ts), open in the place of the conversation.
-    if (/^t[1-9]\d*$/i.test(at)) return { view: 'hablar', topic: at.toLowerCase() };
-    // B-3 is a Bandeja note (core/bandeja.ts); anything else is the conversation itself.
-    return /^b-[1-9]\d*$/i.test(at)
-      ? { view: 'hablar', bandeja: at.toUpperCase() }
-      : { view: 'hablar' };
+    const rest = path.slice(HABLAR.length + 1);
+    const tab = /^(?:(.*)\/)?rules(?:\/([^/]*))?$/.exec(rest);
+    if (!tab) return placeFrom(rest);
+    return { ...placeFrom(tab[1] ?? ''), rules: rulesAt(tab[2]) };
   }
   if (path === ATASCO || path.startsWith(`${ATASCO}/`)) {
     return withItem({ view: 'atasco' }, path.slice(ATASCO.length));
@@ -192,6 +237,8 @@ export function hashOf(route: Route): string {
       return PERFORMANCE_HASH;
     case 'preferences':
       return PREFERENCES_HASH;
+    case 'rules':
+      return route.log ? RULES_LOG_HASH : RULES_HASH;
     case 'guide':
       return GUIDE_HASH;
     case 'computer':

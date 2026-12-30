@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { rankLookup } from '../../activity.ts';
+import type { RuleList } from '../../api.ts';
 import {
   type AssistantAnswer,
   answerAssistantQuestion,
@@ -50,11 +51,18 @@ import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
-import { entryRoute, type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
+import {
+  bandejaAsking,
+  entryRoute,
+  type PendingEntry,
+  permitsAsked,
+  rowKeyOf,
+} from '../../pending.ts';
 import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
 import { useReportNote } from '../../report/news.tsx';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
+import { hablarHash, type RulesAt, rulesAt } from '../../selection.ts';
 import { useMedia } from '../../shell/use-media.ts';
 import {
   type Cited,
@@ -68,6 +76,7 @@ import {
   useTopics,
 } from '../../topics.ts';
 import type { Item } from '../../types.ts';
+import { RulesPanel } from '../rules/RulesPanel.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { ConnectStrip } from './Away.tsx';
 import { useBandeja } from './Bandeja.tsx';
@@ -76,8 +85,9 @@ import { coverOf, NEAR_BOTTOM, watchFoot } from './foot-watch.ts';
 import { forgetSend, heardOf, isUnsent, useOutbox, withLeft, withOutgoing } from './outbox.ts';
 import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
+import { type Shelf, storedShelf, storeShelf, tabKeys } from './shelf.ts';
 import { TeEspera } from './TeEspera.tsx';
-import { Temas } from './Temas.tsx';
+import { NotesLine, Temas } from './Temas.tsx';
 import { TopicHead } from './TopicHead.tsx';
 import { type Picked, type PickKind, TopicPicker } from './TopicPicker.tsx';
 import { Turns } from './Turns.tsx';
@@ -203,6 +213,7 @@ export function HablarView({
   turn,
   bandeja,
   topic,
+  rules,
   compact = false,
   context = null,
   chip = null,
@@ -212,6 +223,8 @@ export function HablarView({
   topic?: string | undefined;
   // A Bandeja note to open at (B-3): the column or the tab shows, and the note lights.
   bandeja?: string | undefined;
+  // The «Reglas» tab, asked by the address (#/hablar/rules): a list, and a rule to light.
+  rules?: RulesAt | undefined;
   // In the slide-over beside another view: the conversation and its box only (the panel has its own
   // head, and «Historial» is a click away in Hablar), and what the person is looking at goes with
   // what they write.
@@ -222,7 +235,58 @@ export function HablarView({
   const app = useApp();
   const convo = useConversation();
   const notes = useBandeja();
-  const [tab, setTab] = useState<'chat' | 'out'>(bandeja === undefined ? 'chat' : 'out');
+  const rulesKey = compact || !rules ? undefined : `${rules.list ?? ''}/${rules.rule ?? ''}`;
+  const [tab, setTab] = useState<'chat' | 'out'>(
+    bandeja === undefined && rulesKey === undefined ? 'chat' : 'out',
+  );
+  const [shelf, setShelf] = useState<Shelf>(() =>
+    rulesKey === undefined ? storedShelf() : 'rules',
+  );
+  const [ruleList, setRuleList] = useState<RuleList>(rules?.list ?? 'project');
+  // An address that asks for the rules shows them; leaving it by Back returns to the conversation.
+  // A tab pressed over such an address only drops it, and stays where the press went.
+  const hadRules = useRef(rulesKey !== undefined);
+  const pressed = useRef(false);
+  const askedList = rules?.list;
+  useLayoutEffect(() => {
+    if (rulesKey !== undefined) {
+      setShelf('rules');
+      setTab('out');
+      if (askedList) setRuleList(askedList);
+    } else if (hadRules.current && !pressed.current) {
+      // The side panel stays on what is open in it: only a press changes that.
+      setTab('chat');
+    }
+    hadRules.current = rulesKey !== undefined;
+    pressed.current = false;
+  }, [rulesKey, askedList]);
+  const readdress = (at?: RulesAt) => {
+    // The address already says it: no change would follow to take the press back.
+    if (rulesKey === undefined) return;
+    if (at && rulesKey === `${at.list ?? ''}/${at.rule ?? ''}`) return;
+    pressed.current = true;
+    window.location.replace(
+      hablarHash({
+        ...(turn === undefined ? {} : { turn }),
+        ...(bandeja === undefined ? {} : { bandeja }),
+        ...(topic === undefined ? {} : { topic }),
+        ...(at ? { rules: at } : {}),
+      }),
+    );
+  };
+  const chooseTab = (to: 'chat' | Shelf) => {
+    setTab(to === 'chat' ? 'chat' : 'out');
+    if (to !== 'chat') {
+      setShelf(to);
+      storeShelf(to);
+    }
+    readdress();
+  };
+  const moveTo = (ref: string) => readdress(rulesAt(ref));
+  const chooseList = (list: RuleList) => {
+    setRuleList(list);
+    readdress({ list });
+  };
   // Where a question is answered: at the foot of the conversation, whenever it shows (always from
   // 1240 px, on the phone's Conversación tab). The list of what came out then only says where each
   // question stands; with the conversation hidden (the phone's other tab) the list holds the form.
@@ -437,6 +501,7 @@ export function HablarView({
     if (!linkReady || bandeja === undefined || noteAsked.current === bandeja) return;
     noteAsked.current = bandeja;
     setTab('out');
+    setShelf('topics');
     setLitNote(bandeja);
     // The page goes to the question at the foot; else the note's row scrolls into view.
     const frame = requestAnimationFrame(() => {
@@ -1093,47 +1158,42 @@ export function HablarView({
               role="tablist"
               aria-label={t('hablar.tabs')}
               data-enter="fade"
-              onKeyDown={(event) => {
-                const to =
-                  event.key === 'ArrowRight' || event.key === 'ArrowLeft'
-                    ? tab === 'chat'
-                      ? 'out'
-                      : 'chat'
-                    : event.key === 'Home'
-                      ? 'chat'
-                      : event.key === 'End'
-                        ? 'out'
-                        : undefined;
-                if (to === undefined) return;
-                event.preventDefault();
-                setTab(to);
-                document.getElementById(`hb-tab-${to}`)?.focus();
-              }}
+              onKeyDown={tabKeys(
+                ['chat', 'topics', 'rules'],
+                tab === 'chat' ? 'chat' : shelf,
+                (to) => `hb-tab-${to}`,
+                chooseTab,
+              )}
             >
-              <button
-                type="button"
-                role="tab"
-                id="hb-tab-chat"
-                aria-selected={tab === 'chat'}
-                aria-controls="hb-panel-chat"
-                tabIndex={tab === 'chat' ? 0 : -1}
-                onClick={() => setTab('chat')}
-              >
-                {t('hablar.tab.chat')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="hb-tab-out"
-                aria-selected={tab === 'out'}
-                aria-controls="hb-panel-out"
-                tabIndex={tab === 'out' ? 0 : -1}
-                onClick={() => setTab('out')}
-              >
-                {t('topics.tab', {
-                  count: topics.status === 'ready' ? topics.value.totals.topics : 0,
-                })}
-              </button>
+              {(
+                [
+                  ['chat', t('hablar.tab.chat')],
+                  [
+                    'topics',
+                    t('topics.tab', {
+                      count: topics.status === 'ready' ? topics.value.totals.topics : 0,
+                    }),
+                  ],
+                  ['rules', t('rules.title')],
+                ] as const
+              ).map(([value, name]) => {
+                const on = value === (tab === 'chat' ? 'chat' : shelf);
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    id={`hb-tab-${value}`}
+                    aria-selected={on}
+                    aria-controls={value === 'chat' ? 'hb-panel-chat' : 'hb-panel-out'}
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => chooseTab(value)}
+                    data-guide={value === 'rules' ? 'rules-tab' : undefined}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
             </div>
             {/* One slim line under the bar, always in sight in a topic: the way back, and the name once the
               head's own has scrolled out (before that it stands once, in the head). Where it stands and
@@ -1183,7 +1243,9 @@ export function HablarView({
                   : undefined
               }
             />
-            {note}
+            {/* A note about the project stands over the conversation alone: never between the tabs and
+              the topics or the rules. */}
+            {wide || tab === 'chat' ? note : null}
             {inTopic ? null : <UpdateReady />}
             {/* In a topic the legend comes once the whole head has scrolled away: only then does it stand
               right over the rails it names. It lies over the thread and takes no room of its own
@@ -1357,21 +1419,70 @@ export function HablarView({
             bounds={sideBounds}
           />
         )}
-        <aside className="hb-side" id="hb-panel-out" ref={side} aria-label={t('topics.title')}>
-          <Temas
-            list={listed}
-            search={search}
-            onSearch={setSearch}
-            current={opened}
-            onOpen={openTopic}
-            onHit={openTopic}
-            onLoose={here}
-            onLooseAll={() => setLooseAll(true)}
-            searching={searching}
-            // With a topic open the thread holds no note's question: the list is where it is answered.
-            bandeja={{ ...notes, lit: litNote, answerBelow: threadShows && !inTopic }}
-            notesOpen={bandeja !== undefined}
-          />
+        <aside
+          className="hb-side"
+          id="hb-panel-out"
+          ref={side}
+          aria-label={t(shelf === 'rules' ? 'rules.title' : 'topics.title')}
+        >
+          <div
+            className="hb-sidetabs"
+            role="tablist"
+            aria-label={t('hablar.side.tabs')}
+            onKeyDown={tabKeys(['topics', 'rules'], shelf, (to) => `hb-shelf-${to}`, chooseTab)}
+          >
+            {(['topics', 'rules'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                id={`hb-shelf-${value}`}
+                aria-selected={shelf === value}
+                aria-controls="hb-shelf"
+                tabIndex={shelf === value ? 0 : -1}
+                onClick={() => chooseTab(value)}
+                data-guide={value === 'rules' ? 'rules-tab' : undefined}
+              >
+                {t(value === 'rules' ? 'rules.title' : 'topics.title')}
+              </button>
+            ))}
+          </div>
+          <div id="hb-shelf" role="tabpanel" aria-labelledby={`hb-shelf-${shelf}`}>
+            {shelf === 'rules' ? (
+              compact ? null : (
+                <>
+                  {/* What waits is never hidden: a note that asks shows here as over the topics. */}
+                  {bandejaAsking(app.pending) > 0 ? (
+                    <NotesLine
+                      openAt={bandeja !== undefined}
+                      bandeja={{ ...notes, lit: litNote, answerBelow: threadShows && !inTopic }}
+                    />
+                  ) : null}
+                  <RulesPanel
+                    list={ruleList}
+                    onList={chooseList}
+                    onMoved={moveTo}
+                    lit={rules?.rule}
+                  />
+                </>
+              )
+            ) : (
+              <Temas
+                list={listed}
+                search={search}
+                onSearch={setSearch}
+                current={opened}
+                onOpen={openTopic}
+                onHit={openTopic}
+                onLoose={here}
+                onLooseAll={() => setLooseAll(true)}
+                searching={searching}
+                // With a topic open the thread holds no note's question: the list is where it is answered.
+                bandeja={{ ...notes, lit: litNote, answerBelow: threadShows && !inTopic }}
+                notesOpen={bandeja !== undefined}
+              />
+            )}
+          </div>
         </aside>
         <DotBar target={scroller} day={dayInSight} peek={false} {...(compact ? { z: 60 } : {})} />
         {compact ? null : <DotBar target={side} />}

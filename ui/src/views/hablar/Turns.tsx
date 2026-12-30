@@ -50,6 +50,13 @@ import { share } from '../../share.ts';
 import { useTopicTools } from '../../topics.ts';
 import type { Item } from '../../types.ts';
 import { closedOf } from '../../written.ts';
+import {
+  aboutRule,
+  RuleSaid,
+  RulesRead,
+  useGeneralChoices,
+  useTaskChoices,
+} from '../rules/RuleSaid.tsx';
 import { Answer, CutShort } from './Answer.tsx';
 import { AssistantMark } from './AssistantMark.tsx';
 import { Attachments } from './Attachments.tsx';
@@ -722,6 +729,18 @@ function Entry({
   const { message, turn } = row;
   const when = useWhen();
   const tools = useTopicTools();
+  const elsewhere = useAppPick((app) => !app.session.canConfigure);
+  // The list of all projects is this computer's: a choice that would change it is not offered
+  // elsewhere. A proposal's second option adds to it; a clash's may take a rule out of it.
+  const clashChoices = useGeneralChoices(message);
+  const makes = useTaskChoices(message);
+  const onGeneral =
+    message.asks === 'rule' && message.options.length === 3
+      ? [2]
+      : message.asks === 'rule_clash'
+        ? clashChoices
+        : [];
+  const withheld = elsewhere ? onGeneral : [];
   const label = (
     <>
       <KindLabel turn={turn} onKind={onKind} />
@@ -761,7 +780,17 @@ function Entry({
         landed={turn.root === hollow}
         className={chips.length > 0 ? 'has-branch' : undefined}
       >
-        <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+        {aboutRule(message) ? (
+          // The guide lights the question with its options: lit alone, the box would cover it.
+          <div
+            data-guide={row.question === 'open' ? 'rules' : undefined}
+            data-guide-open={row.question === 'open' ? '' : undefined}
+          >
+            <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+          </div>
+        ) : (
+          <Reply message={message} now={now} head={null} answers={row.answers} onGo={onGo} />
+        )}
         {row.question === 'open' ? (
           <AskBody
             bare
@@ -782,6 +811,10 @@ function Entry({
                 })}
             optionText={message.optionText}
             pictured={message.asks === 'diagram_style'}
+            personOnly={message.asks === 'rule' || message.asks === 'rule_clash'}
+            {...(withheld.length ? { withheld } : {})}
+            {...(makes.length ? { makes } : {})}
+            {...(aboutRule(message) ? { guide: 'rules-options' } : {})}
             retract={() => onRetract(message)}
             dismiss={
               canPutAway({ card: message.action, options: message.options })
@@ -793,9 +826,25 @@ function Entry({
           />
         ) : row.question === 'closed' ? (
           <p className="hb-said hb-closed">
-            {t(message.closed?.why === 'withdrawn' ? 'hablar.ask.withdrawn' : 'hablar.ask.settled')}
+            {t(
+              message.closed?.why === 'withdrawn'
+                ? 'hablar.ask.withdrawn'
+                : message.closed?.why === 'moot'
+                  ? 'hablar.ask.moot'
+                  : 'hablar.ask.settled',
+            )}
           </p>
         ) : null}
+        {withheld.length && row.question === 'open' ? (
+          <p className="rl-note-line">
+            {t(
+              message.asks === 'rule'
+                ? 'rules.said.generalOnComputer'
+                : 'rules.said.clashOnComputer',
+            )}
+          </p>
+        ) : null}
+        {aboutRule(message) ? <RuleSaid message={message} /> : null}
         {row.head ? (
           <Branch turn={turn} chips={chips} fresh={(id) => fresh(`c${turn.root}:${id}`)} />
         ) : null}
@@ -1293,7 +1342,12 @@ export function Turns({
   return (
     <div className="lanes hb-lanes" data-sides={sides}>
       <LaneInk ready={turns.length > 0} onDrawn={draw} />
-      {thread}
+      <RulesRead
+        need={turns.some((turn) => turn.messages.some(aboutRule))}
+        clash={turns.some((turn) => turn.messages.some((m) => m.asks === 'rule_clash'))}
+      >
+        {thread}
+      </RulesRead>
     </div>
   );
 }

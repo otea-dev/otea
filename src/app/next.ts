@@ -49,7 +49,6 @@ import {
   DONE,
   DROPPED,
   guardedBranch,
-  type Reviewer,
   SAME,
   type Step,
   stepById,
@@ -97,9 +96,10 @@ import { readDefinition } from '../core/board/schema.ts';
 import { boardLang, type Lang } from '../core/board/templates.ts';
 import { type Waiver, waiversFrom } from '../core/board/waivers.ts';
 import { OteaError } from '../core/errors.ts';
-import { type Actor, OTEA_ACTOR } from '../core/item.ts';
+import { type Actor, OTEA_ACTOR, PERSON_READER } from '../core/item.ts';
 import { type Reason, reasonText } from '../core/landing-reason.ts';
 import { activeLease, type Lease } from '../core/lease.ts';
+import { RULES_HEADING } from '../core/rules.ts';
 import type { Surface } from '../core/surface.ts';
 import { closesOf, turnOf } from '../core/workflow.ts';
 import { findBoardOfCollection, findVersion, listBoards } from '../store/boards.ts';
@@ -149,6 +149,7 @@ import { priorityOf } from './priority.ts';
 import { acceptedResponsive } from './responsive.ts';
 import { liftSetAside, retakeOf, retakeText, SET_ASIDE_LIFTED, setAsideOf } from './set-aside.ts';
 import { earlierCaptures } from './shots.ts';
+import { alreadyGiven, recordGiven, rulesFor } from './task-rules.ts';
 import { approvedTipOf, type Recorded } from './tips.ts';
 
 // What agents meet on a published board: the facts the step engine reads of an item, `next` (the
@@ -754,7 +755,10 @@ export function itemNextText(
 
 // How the text reads, when not whole with the fields one line each: brief (--brief), and how the
 // item's fields come (see NextInput).
-export type Look = Pick<NextInput, 'brief' | 'startsAs' | 'onFrom'>;
+export type Look = Pick<NextInput, 'brief' | 'startsAs' | 'onFrom'> & {
+  // A brief reading that keeps the rules: a second reading of a step that showed them.
+  keepRules?: true;
+};
 
 // The agent the person left a stuck item for (Reasignar), while no agent has claimed or moved it
 // since; undefined otherwise.
@@ -960,6 +964,8 @@ function textFor(
   at: string,
   me?: string,
   look?: Look,
+  // next offers or claims it to `me`: what it says is what the agent is given.
+  offered?: true,
 ): string {
   const def = withHandIn(ctx, item, live, me);
   const on = itemOnBoard(ctx, item, def);
@@ -1032,7 +1038,18 @@ function textFor(
   // And the diagrams to start from (app/diagram-since.ts).
   const drawn =
     on.sentBack === undefined || isClosed(on.position) ? undefined : earlierDiagrams(ctx, item);
-  return nextText(def, {
+  // The person's rules that touch it, for the step and round it stands in; a brief read leaves out
+  // what the agent was already given.
+  const step = isClosed(on.position) ? undefined : on.position.step;
+  const found = step === undefined ? undefined : rulesFor(ctx, item, def.name);
+  const given =
+    found && me !== undefined && step !== undefined
+      ? { item: item.id, agent: me, step, round: on.round, rules: found }
+      : undefined;
+  const rules =
+    look?.brief && !look.keepRules && given && alreadyGiven(ctx, given) ? undefined : found;
+  const text = nextText(def, {
+    ...(rules === undefined ? {} : { rules }),
     ...(selectEvidence(ctx.db, item.id).some(({ kind }) => kind === 'diagram')
       ? { hasDiagram: true as const }
       : {}),
@@ -1091,6 +1108,15 @@ function textFor(
     ...(retaken === undefined ? {} : { retaken }),
     ...look,
   });
+  // Kept on the item when the text that says them goes to the agent that has it.
+  if (
+    given &&
+    me !== PERSON_READER.name &&
+    (offered || lease?.holder === me) &&
+    text.includes(`\n${RULES_HEADING}\n`)
+  )
+    recordGiven(ctx, { ...given, at });
+  return text;
 }
 
 // The agent whose question the person answered in this round, while it has done nothing on the
@@ -1555,6 +1581,8 @@ export function nextFor(
     brief?: boolean;
     startsAs?: 'json';
     baseTipsOf?: BaseTips;
+    // The step's own text as it is offered, for a caller that writes that part again.
+    onStep?: (text: string) => void;
   } = {},
   now = systemClock,
 ): NextAnswer {
@@ -1701,11 +1729,13 @@ export function nextFor(
       ...(brief ? { brief: true as const } : {}),
       ...(options.startsAs ? { startsAs: options.startsAs } : {}),
     };
+    const stepText = textFor(ctx, item, board.def, at, agent, look, true);
+    options.onStep?.(stepText);
     return {
       item: item.id,
       collection: board.collection,
       text: [
-        textFor(ctx, item, board.def, at, agent, look),
+        stepText,
         ...mergeFirstLines(ctx, item),
         ...mergeLines(toMerge),
         ...(later === undefined ? [] : [later]),
@@ -1920,7 +1950,6 @@ function refuseOwnWork(def: BoardDefinition, item: ItemRecord, who: string): nev
 function land(
   ctx: Context,
   item: ItemRecord,
-  board: LiveBoard,
   to: Position,
   input: BoardMoveInput,
   at: string,
@@ -2166,7 +2195,6 @@ export function handoffItem(
     const moved = land(
       ctx,
       item,
-      board,
       result.to,
       {
         ...input,
@@ -2219,7 +2247,7 @@ export function approveItem(
       if (result.code === 'own_work') refuseOwnWork(board.def, item, input.actor.name);
       refuse(board.def, item, result, input.way);
     }
-    const moved = land(ctx, item, board, result.to, input, at);
+    const moved = land(ctx, item, result.to, input, at);
     return { item: moved, text: handedText(board.def, item.id, result.to, 'Approved') };
   });
 }
@@ -2269,7 +2297,7 @@ export function sendBackItem(
     const result = sendBack(board.def, position, { by: input.actor, did });
     if (!result.ok && result.code === 'own_work') refuseOwnWork(board.def, item, input.actor.name);
     if (!result.ok) refuse(board.def, item, result);
-    const moved = land(ctx, item, board, result.to, input, at);
+    const moved = land(ctx, item, result.to, input, at);
     if (isClosed(result.to))
       return { item: moved, text: handedText(board.def, item.id, result.to) };
     const round = itemOnBoard(ctx, requireItem(ctx.db, item.id), board.def).round;
@@ -2337,7 +2365,7 @@ export function dropItem(ctx: Context, input: DropInput, now = systemClock): Boa
     if (input.actor.kind === 'agent' && input.via !== 'relay')
       assertMayWriteItem(ctx, item, input.actor, at);
     const to = dropTarget(board, item, input);
-    const moved = land(ctx, item, board, to, input, at);
+    const moved = land(ctx, item, to, input, at);
     return { item: moved, text: droppedText(board.def, item.id, to) };
   });
 }

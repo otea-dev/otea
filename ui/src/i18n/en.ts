@@ -14,6 +14,7 @@ import { live } from './en/live.ts';
 import { phone } from './en/phone.ts';
 import { projects } from './en/projects.ts';
 import { reports } from './en/reports.ts';
+import { rules } from './en/rules.ts';
 import { shell } from './en/shell.ts';
 import { studioEditor } from './en/studio-editor.ts';
 import { studioHome } from './en/studio-home.ts';
@@ -50,4 +51,5 @@ export const en = {
   ...live,
   ...computer,
   ...reports,
+  ...rules,
 } as const;

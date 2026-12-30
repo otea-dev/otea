@@ -137,6 +137,7 @@ const WORDS: Names = {
   'otea.attempt.': (id) => `otea.attempt.${id}.talk`,
   'otea.new.': (id) => `otea.new.${id}`,
   'otea.sending.': (id) => `otea.sending.${id}`,
+  'otea.rule.': (id) => `otea.rule.${id}.project`,
   'otea.capture.note': (id) => `otea.capture.note:${id}`,
   'otea.capture.draft': (id) => `otea.capture.draft:${id}`,
   'otea.capture.draft:': (id) => `otea.capture.draft:${id}`,
@@ -160,7 +161,7 @@ const OF_NO_PROJECT = `otea. otea.all otea.all.back otea.all.place otea.answer.
   otea.language otea.languageNote otea.listWidth otea.mark.drafts otea.matrix. otea.matrix.axes.
   otea.motion otea.orb.connectTold otea.pageWidth otea.panelWidth otea.phoneNote otea.pick.
   otea.project otea.pushLost otea.railWidth otea.review.detail otea.review.drafts otea.sendBack.
-  otea.sidebar otea.studio.arrived otea.studio.drafters otea.studio.setup. otea.studio.setupLeft
+  otea.side otea.sidebar otea.studio.arrived otea.studio.drafters otea.studio.setup. otea.studio.setupLeft
   otea.theme otea.update-reloads otea.update-tries otea.version otea.voice.loading otea.voice.model
   otea.voice.moved otea.voice.place`.split(/\s+/);
 

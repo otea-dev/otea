@@ -104,6 +104,14 @@ export const guide = {
   'guide.round2.ask': 'How do I compare this round with the previous one?',
   'guide.round2.when': 'Appears when what you sent back returns.',
 
+  'guide.rules.title': 'Say it once',
+  'guide.rules.body':
+    'A rule about how you like to work is kept, and Otea gives it to each agent when its task calls for it.',
+  'guide.rules.tip': 'They are all in the Rules tab, next to Topics.',
+  'guide.rules.points': 'your rule',
+  'guide.rules.ask': 'What rules do you keep for me, and how do I change them?',
+  'guide.rules.when': 'Appears when the first rule is saved or proposed.',
+
   'guide.rounds.title': 'Rounds in one line',
   'guide.rounds.body':
     'It says which round you see. You can compare it with the one before, or open an earlier one from the list beside it.',

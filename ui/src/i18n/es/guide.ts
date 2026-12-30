@@ -103,6 +103,14 @@ export const guide = {
   'guide.round2.ask': '¿Cómo comparo esta ronda con la anterior?',
   'guide.round2.when': 'Aparece cuando vuelva lo que devolviste.',
 
+  'guide.rules.title': 'Dilo una sola vez',
+  'guide.rules.body':
+    'Una regla sobre cómo te gusta trabajar queda guardada, y Otea se la da a cada agente cuando toca su tarea.',
+  'guide.rules.tip': 'Están todas en la pestaña Reglas, al lado de Temas.',
+  'guide.rules.points': 'tu regla',
+  'guide.rules.ask': '¿Qué reglas me guardas y cómo las cambio?',
+  'guide.rules.when': 'Aparece cuando se guarda o se propone la primera regla.',
+
   'guide.rounds.title': 'Las rondas, en una línea',
   'guide.rounds.body':
     'Dice qué ronda ves. Puedes compararla con la anterior, o abrir una de antes en la lista de al lado.',

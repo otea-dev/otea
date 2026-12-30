@@ -118,6 +118,8 @@ function server(view: ConversationView, o: { failures?: number; hold?: Promise<v
         return json({ ...view, messages: view.messages.filter((m) => turns.has(m.root)) });
       }
       if (path.endsWith('/assistant')) return json({ assistant: view.assistant });
+      if (path.endsWith('/rules/review')) return json({ open: clashes });
+      if (path.endsWith('/rules')) return json({ general: [], project: [], said: [], made: [] });
       if (path.endsWith('/project/paperwork')) await noteHeld;
       if (path.endsWith('/project/paperwork') && firstNoteDue)
         return json({ mode: 'otea', dismissed: false, proposal: false, firstNote: true });
@@ -150,8 +152,12 @@ let firstNoteDue = false;
 // The read of that note, while the server has not answered it.
 let noteHeld: Promise<void> | undefined;
 
+// The clashes the review has open (GET /api/rules/review).
+let clashes: unknown[] = [];
+
 beforeEach(() => {
   setLanguage('es');
+  clashes = [];
   firstNoteDue = false;
   noteHeld = undefined;
 });
@@ -328,6 +334,48 @@ describe('the conversation on the two lanes', () => {
     // It says which question the tap is for, as the item page does.
     // The card's own toast says it, with its Deshacer (D-53015b): no message goes with the call.
     expect(answer).toHaveBeenCalledWith('CAM-14', { option: 2, question: 2 });
+  });
+});
+
+// The general rules are this computer's: a card never offers elsewhere a choice that is refused.
+describe('a rule the assistant proposes', () => {
+  const proposal = () => [
+    say({ id: 1, author: 'person', text: 'Para los cambios grandes prefiero ver una maqueta' }),
+    say({
+      id: 2,
+      author: 'assistant',
+      root: 1,
+      replyTo: 1,
+      text: '¿Guardo esto como regla?',
+      asks: 'rule',
+      options: ['Sí', 'Para todos mis proyectos', 'No'],
+    }),
+  ];
+  const offered = (root: HTMLElement) => all(root, '.hb-ask .hb-opt').map((o) => text(o));
+
+  it('offers all three on this computer', async () => {
+    const { root } = await open(conversation({ messages: proposal() }));
+    expect(offered(root)).toEqual(['Sí', 'Para todos mis proyectos', 'No']);
+  });
+
+  // The guide's box stands clear of what it lights: the question too, or it covers it.
+  it('lights the question of the card with its options', async () => {
+    const { root } = await open(conversation({ messages: proposal() }));
+    // The options are lit beside it where the box has room (guide-check's rules case).
+    const lit = all(root, '[data-guide="rules"], [data-guide="rules-options"]')
+      .map((each) => text(each))
+      .join(' ');
+    expect(lit).toContain('¿Guardo esto como regla?');
+    expect(lit).toContain('Para todos mis proyectos');
+  });
+
+  it('leaves out the general list on a paired phone, and says where it is done', async () => {
+    const { root } = await open(conversation({ messages: proposal() }), {
+      phone: true,
+      session: { canWrite: true, canConfigure: false, canManageDevices: false },
+    });
+    expect(offered(root)).toEqual(['Sí', 'No']);
+    expect(root.textContent).toContain('en el equipo');
   });
 });
 
@@ -752,6 +800,15 @@ describe('a question that needs your words, a question that is over, an assistan
 
     expect(q(root, '.hb-opt')).toBeNull();
     expect(text(q(root, '.hb-closed'))).toContain('retiró esta pregunta');
+  });
+
+  it('says a card about two texts no longer asks once one of them changed', async () => {
+    const { root } = await open(
+      conversation({ messages: asked({ closed: { at: ago(1), why: 'moot' } }) }),
+    );
+
+    expect(q(root, '.hb-opt')).toBeNull();
+    expect(text(q(root, '.hb-closed'))).toContain('Uno de esos dos textos cambió');
   });
 
   it('marks a message of the assistant that Otea could not tie to its session', async () => {
@@ -2509,6 +2566,45 @@ describe('what a tap on a card does can be taken back', () => {
         '/api/items/CAM-7/undo',
         { from: 'review' },
       ]);
+    } finally {
+      toasts.unmount();
+    }
+  });
+});
+
+// A tap that makes a task to change a rule file cannot be taken back: the line under the card says
+// what it made. The other tap takes a rule away, and can.
+describe('the toast of a tap on a clash of rules', () => {
+  const clash = () => [
+    say({ id: 1, author: 'person', text: 'revisa mis reglas' }),
+    say({
+      id: 2,
+      author: 'assistant',
+      replyTo: 1,
+      root: 1,
+      text: 'Estos dos textos piden cosas opuestas.',
+      options: ['Quedarme con mi regla', 'Quedarme con lo del archivo'],
+      asks: 'rule_clash',
+    }),
+  ];
+  const sides = [
+    { kind: 'rule', ref: 'p1', list: 'project', text: 'Usa tabs.' },
+    { kind: 'file', path: 'AGENTS.md', text: 'Usa espacios.' },
+  ];
+
+  it.each([
+    [0, false],
+    [1, true],
+  ])('after option %i offers Deshacer: %s', async (option, offered) => {
+    clashes = [{ message: 2, sides }];
+    const toasts = mount(<ToastHost />);
+    try {
+      const { root, calls } = await open(conversation({ messages: clash() }));
+
+      await press(all(root, '.hb-row.assistant .hb-opt')[option] as HTMLElement);
+
+      expect(calls.map(({ body }) => body)).toEqual([{ option: option + 1 }]);
+      expect(buttonNamed(document.body, 'Deshacer') !== undefined).toBe(offered);
     } finally {
       toasts.unmount();
     }

@@ -337,6 +337,8 @@ function said(details: RefusalDetails): string | undefined {
         : undefined;
     case 'answer':
       return t(ANSWER_WHY[details.why]);
+    case 'rule':
+      return t(`rules.refused.${details.why}`);
     default:
       return undefined;
   }

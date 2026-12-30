@@ -26,6 +26,12 @@ export type AnswerMode = 'option' | 'text' | 'delegated' | 'dismissed';
 export const DELEGATED = 'delegated';
 export const DISMISSED = 'no longer needed';
 
+// What an item's drop says of why, when the person's tap on an option that drops it was the reason.
+export const droppedOnAnswer = {
+  en: "Dropped on the person's answer",
+  es: 'Descartado con la respuesta de la persona',
+};
+
 // `via`: the agent that noted an answer the person gave in the chat (otea answer).
 export type QuestionAnswer = {
   text: string;

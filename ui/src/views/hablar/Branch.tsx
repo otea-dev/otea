@@ -12,7 +12,13 @@ import {
 import { flushSync } from 'react-dom';
 import { optionsNeedingWords } from '../../../../src/core/own-words.ts';
 import { withoutDrawings } from '../../../../src/core/said-diagrams.ts';
-import { type AnswerWords, type AssistantAnswer, postUnanswer, reopenDropped } from '../../api.ts';
+import {
+  type AnswerWords,
+  type AssistantAnswer,
+  postUnanswer,
+  Refused,
+  reopenDropped,
+} from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { ShortText } from '../../components/ShortText.tsx';
 import { Ticked } from '../../components/Ticked.tsx';
@@ -265,6 +271,10 @@ export function AskBody({
   later = [],
   joined = false,
   pictured = false,
+  personOnly = false,
+  guide,
+  withheld = [],
+  makes = [],
   retract,
   dismiss,
   reverts,
@@ -300,6 +310,16 @@ export function AskBody({
   joined?: boolean;
   // The question of how the person likes their diagrams: each answer is shown drawn.
   pictured?: boolean;
+  // Only the person decides this one: it is never left to the assistant (a rule it proposes).
+  personOnly?: boolean;
+  // The name the on-screen guide lights this card by.
+  guide?: string;
+  // The numbers (from 1) of the options this browser cannot answer (the rules of all your projects,
+  // from the phone): not offered, so none is a tap that is refused.
+  withheld?: readonly number[];
+  // The numbers (from 1) of the options whose tap makes a task: no Deshacer after it, which the
+  // server would refuse (the task is dropped on its board).
+  makes?: readonly number[];
   // Takes the answer back (Deshacer), while the assistant has not heard it: the question asks again.
   retract?: () => Promise<void>;
   // «Ya no hace falta»: puts the assistant's own question away (core/conversation.ts canPutAway).
@@ -317,9 +337,16 @@ export function AskBody({
   const askAt = askDraftKeyOf(project, about, text);
   const named = (words: string) => (elsewhere ? `${elsewhere.name} · ${words}` : words);
   const failKey = elsewhere ? `answer:${elsewhere.id}` : 'answer';
+  // A card of the person's rules refused elsewhere: said of the rules, not of the settings.
   const failed = (error: unknown) =>
     toast({
-      msg: named(error instanceof Error ? error.message : String(error)),
+      msg: named(
+        personOnly && error instanceof Refused && error.kind === 'desk_only'
+          ? t('rules.said.clashOnComputer')
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      ),
       fail: failKey,
     });
   const [kept] = useState(() => readAskDraft(draftStore(), askAt));
@@ -375,7 +402,11 @@ export function AskBody({
           });
           return;
         }
-        if (retract === undefined || action || ('option' in given && later.includes(given.option)))
+        if (
+          retract === undefined ||
+          action ||
+          ('option' in given && (later.includes(given.option) || makes.includes(given.option)))
+        )
           return;
         toast({
           msg: named(shortSaid(shown, 44)),
@@ -437,6 +468,8 @@ export function AskBody({
       aria-label={about ? `${askedName(text)} · ${about}` : askedName(text)}
       data-answered={said !== null ? '' : undefined}
       data-bare={bare ? '' : undefined}
+      data-guide={guide}
+      data-guide-open={guide ? '' : undefined}
     >
       {bare ? null : (
         <>
@@ -472,43 +505,45 @@ export function AskBody({
           ) : null}
           {options.length > 0 && !(action && free !== null) && picked === null ? (
             <div className="hb-opts" data-pictures={pictured ? '' : undefined}>
-              {options.map((text, index) => (
-                <button
-                  key={text}
-                  type="button"
-                  className="hb-opt"
-                  data-rec={recommended === index + 1 ? '' : undefined}
-                  data-words={words.includes(index + 1) ? '' : undefined}
-                  disabled={blocked}
-                  onClick={() => {
-                    // An option that needs your words opens the box: nothing is sent yet.
-                    if (words.includes(index + 1)) {
-                      setPicked(index + 1);
-                      setFree('');
-                      return;
-                    }
-                    answer({ option: index + 1 }, t('hablar.ask.answered', { text }));
-                  }}
-                >
-                  {pictured ? (
-                    <Suspense fallback={null}>
-                      <StyleOptionPicture option={text} />
-                    </Suspense>
-                  ) : null}
-                  <span>
-                    <Ticked text={text} />
-                  </span>
-                  {recommended === index + 1 ? (
-                    <span className="hb-rec">{t('pick.recommended')}</span>
-                  ) : null}
-                  {drops.includes(index + 1) ? (
-                    <span className="hb-rec">{t('pick.drops')}</span>
-                  ) : null}
-                  {later.includes(index + 1) ? (
-                    <span className="hb-rec">{t('pick.later')}</span>
-                  ) : null}
-                </button>
-              ))}
+              {options.map((text, index) =>
+                withheld.includes(index + 1) ? null : (
+                  <button
+                    key={text}
+                    type="button"
+                    className="hb-opt"
+                    data-rec={recommended === index + 1 ? '' : undefined}
+                    data-words={words.includes(index + 1) ? '' : undefined}
+                    disabled={blocked}
+                    onClick={() => {
+                      // An option that needs your words opens the box: nothing is sent yet.
+                      if (words.includes(index + 1)) {
+                        setPicked(index + 1);
+                        setFree('');
+                        return;
+                      }
+                      answer({ option: index + 1 }, t('hablar.ask.answered', { text }));
+                    }}
+                  >
+                    {pictured ? (
+                      <Suspense fallback={null}>
+                        <StyleOptionPicture option={text} />
+                      </Suspense>
+                    ) : null}
+                    <span>
+                      <Ticked text={text} />
+                    </span>
+                    {recommended === index + 1 ? (
+                      <span className="hb-rec">{t('pick.recommended')}</span>
+                    ) : null}
+                    {drops.includes(index + 1) ? (
+                      <span className="hb-rec">{t('pick.drops')}</span>
+                    ) : null}
+                    {later.includes(index + 1) ? (
+                      <span className="hb-rec">{t('pick.later')}</span>
+                    ) : null}
+                  </button>
+                ),
+              )}
             </div>
           ) : null}
           {free === null ? (
@@ -522,13 +557,15 @@ export function AskBody({
                   <button type="button" disabled={blocked} onClick={() => setFree('')}>
                     {t('hablar.ask.other')}
                   </button>
-                  <button
-                    type="button"
-                    disabled={blocked}
-                    onClick={() => answer({ delegate: true }, t('sheet.qa.delegated'))}
-                  >
-                    {t('sheet.qa.delegate')}
-                  </button>
+                  {personOnly ? null : (
+                    <button
+                      type="button"
+                      disabled={blocked}
+                      onClick={() => answer({ delegate: true }, t('sheet.qa.delegated'))}
+                    >
+                      {t('sheet.qa.delegate')}
+                    </button>
+                  )}
                   {dismiss ? (
                     <button
                       type="button"

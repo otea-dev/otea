@@ -15,7 +15,7 @@ const COMMON_WORDS = new Set(
 );
 
 // The words of a text as a search compares them: folded, split on anything not a letter or digit.
-const wordsOf = (text: string) =>
+export const wordsOf = (text: string) =>
   folded(text)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word !== '');
@@ -28,6 +28,10 @@ function formsOf(word: string): string[] {
   if (word.length > 4 && word.endsWith('es')) forms.push(word.slice(0, -2));
   return forms;
 }
+
+// The words of a text that tell it from others.
+export const tellingWords = (text: string) =>
+  wordsOf(text).filter((word) => !COMMON_WORDS.has(word));
 
 // The words searched, each with its forms: none for a blank search.
 export type Searched = readonly (readonly string[])[];

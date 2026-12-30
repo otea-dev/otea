@@ -192,7 +192,7 @@ function Group({
 // Notes, one line over the list that opens in place with all it does: its notes, their questions,
 // the way to jot the next. The number is the open notes; what asks you is pending's (the one rule
 // every surface counts with).
-function NotesLine({ bandeja, openAt }: { bandeja: BandejaProps; openAt: boolean }) {
+export function NotesLine({ bandeja, openAt }: { bandeja: BandejaProps; openAt: boolean }) {
   const app = useApp();
   const [open, setOpen] = useState(openAt);
   // A link to a note (a notice, Te espera) opens it.
@@ -304,7 +304,8 @@ export function Temas({
   const months = useMemo(() => monthMarks(span.from, span.to), [span]);
   return (
     <div className="tm hb-out">
-      <h2 className="hb-h">{t('topics.title')}</h2>
+      {/* Its tab says the name to the eye. */}
+      <h2 className="visually-hidden">{t('topics.title')}</h2>
       <NotesLine bandeja={bandeja} openAt={notesOpen} />
       <label className="hb-search tm-search">
         <input

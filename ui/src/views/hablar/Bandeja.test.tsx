@@ -449,7 +449,11 @@ describe('Hablar with the Bandeja', () => {
     // Two notes are open (the waiting one and the one that asks), and one asks you. Waiting and
     // filed notes do not call for you.
     expect(text(q(root, '.tm-notesline'))).toBe('Notas21 te pregunta');
-    expect(all(root, '[role=tab]').map((tab) => text(tab))).toEqual(['Conversación', 'Temas · 0']);
+    expect(all(root, '.hb-tabs [role=tab]').map((tab) => text(tab))).toEqual([
+      'Conversación',
+      'Temas · 0',
+      'Reglas',
+    ]);
   });
 
   // docs/internal/shown-facts.md, fact 21: the tab's number is what pending says (the number every

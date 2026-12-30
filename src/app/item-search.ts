@@ -1,7 +1,7 @@
 import { BOARD_MOVES, withoutUndone } from '../core/board/history.ts';
+import { droppedOnAnswer } from '../core/board/questions.ts';
 import { type Searched, searchWords, wordsHeld } from '../core/search-words.ts';
 import type { Context } from './context.ts';
-import { droppedOnAnswer } from './questions.ts';
 
 // otea search looks in the items: a decision is often made in an item's thread (a note and its
 // answer, a question to the person, a handoff or send-back note), not in the item's own fields
@@ -44,7 +44,12 @@ const short = (text: string) => {
 // never a note's number, or why the person moved it (a send-back's, a drop's). Not the reasons Otea
 // writes on their moves: a board's publish or restore, the Request it closes, the drop that an
 // answer of theirs made (the answer itself is searched). An agent's reason is no handoff note.
-function textOf(type: string, person: boolean, data: Record<string, unknown>): string | undefined {
+// The log of the person's comments (app/rules-log.ts) reads their moves with it too.
+export function textOf(
+  type: string,
+  person: boolean,
+  data: Record<string, unknown>,
+): string | undefined {
   if (typeof data.text === 'string' && data.text.trim() !== '') return data.text;
   if (typeof data.note === 'string' && data.note.trim() !== '') return data.note;
   const { reason } = data;

@@ -419,9 +419,12 @@ export function OffRow({
     <>
       <div className="main-c">
         <div className="t" data-leaf="" data-title="">
-          <span className="tt" data-lines={assistant ? listed(entry.text ?? '') : undefined}>
+          <span
+            className="tt"
+            data-lines={assistant && !entry.clash ? listed(entry.text ?? '') : undefined}
+          >
             {assistant ? (
-              <AskedText text={entry.text ?? entry.title} />
+              <AskedText text={entry.text ?? entry.title} clash={entry.clash} />
             ) : report ? (
               (entry.text ?? entry.title)
             ) : (

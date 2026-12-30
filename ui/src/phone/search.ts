@@ -35,19 +35,45 @@ export function indexItems(items: readonly Item[]): SearchIndex {
 const holds = (words: readonly string[], form: string) =>
   words.includes(form) || (form.length >= 4 && words.some((word) => word.startsWith(form)));
 
-export function findItems(index: SearchIndex, search: string): Item[] {
+// How many of the words of a search a text holds; none for a blank search.
+function counter(search: string): ((words: readonly string[]) => number) | null {
   // The word being typed: the last, unless a space or a sign already ended it.
   const tail = /[\p{L}\p{N}]+$/u.exec(search)?.[0] ?? '';
   const typing = folded(tail);
   const whole = searchWords(search.slice(0, search.length - tail.length));
-  if (whole.length === 0 && typing === '') return [];
+  if (whole.length === 0 && typing === '') return null;
   const typed = typing === '' ? [] : searchWords(typing).flat();
-  const count = (words: readonly string[]) =>
+  return (words: readonly string[]) =>
     whole.filter((forms) => forms.some((form) => holds(words, form))).length +
     (typing !== '' &&
     (words.some((word) => word.startsWith(typing)) || typed.some((form) => holds(words, form)))
       ? 1
       : 0);
+}
+
+// The rules whose words the search says, the one holding the most first.
+export function findRules<R extends { ref: string; text: string }>(
+  rules: readonly R[],
+  search: string,
+): R[] {
+  const count = counter(search);
+  if (!count) return [];
+  return rules
+    .map((rule) => ({ rule, held: count(wordsOf(rule.text)) }))
+    .filter(({ held }) => held > 0)
+    .sort((a, b) => b.held - a.held)
+    .map(({ rule }) => rule);
+}
+
+// Whether what is typed names the rules themselves, in either language.
+export const namesRules = (search: string): boolean => {
+  const typed = folded(search.trim());
+  return typed.length >= 3 && ['reglas', 'rules'].some((name) => name.startsWith(typed));
+};
+
+export function findItems(index: SearchIndex, search: string): Item[] {
+  const count = counter(search);
+  if (!count) return [];
   const typedId = folded(search.trim());
   const scored = index.flatMap((entry) => {
     const held = count(entry.all);

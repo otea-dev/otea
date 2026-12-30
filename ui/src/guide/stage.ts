@@ -154,7 +154,9 @@ export function placeBox(
     const at = (c: { y: number }) => mk(x, c.y, x + w, c.y + h);
     const ok = (c: { y: number }) => c.y >= lo - 0.5 && c.y + h <= hi + 0.5 && !hitAny(at(c), keep);
     const best = order.find(ok) ?? order.find((c) => !hitAny(at(c), keep)) ?? foot;
-    return { x, y: Math.round(best.y), w, h, side: best.side, fit: ok(best) };
+    // Where nothing fits, never past the window: a little over the thing's edge is read, a box cut is not.
+    const y = Math.round(cl(best.y, 8, Math.max(8, H - 8 - h)));
+    return { x, y, w, h, side: best.side, fit: ok(best) };
   }
   const keep = pieces.map((p) => inflate(p, 14));
   const ask = rectIf('.ask-btn');

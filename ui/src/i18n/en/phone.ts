@@ -17,6 +17,10 @@ export const phone = {
   'phone.search': 'Search',
   'phone.search.field': 'Search items',
   'phone.search.placeholder': 'A title, an id or a word',
+  'phone.search.ruleProject': 'Rule of this project',
+  'phone.search.ruleGeneral': 'General rule',
+  'phone.search.rulesTab': 'Open the tab',
+  'phone.search.countRules': { one: '{count} rule', other: '{count} rules' },
   'phone.search.hint':
     'Searches the titles, the ids and what each item’s fields say, and what was said in Assistant.',
   'phone.search.talk': 'In Assistant',

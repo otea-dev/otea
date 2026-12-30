@@ -11,4 +11,14 @@ describe('the options that take a value', () => {
     );
     expect([...VALUE_OPTIONS].sort()).toEqual([...new Set(['as', ...taken])].sort());
   });
+
+  // Every command's options are parsed by name (run.ts): a name that is a flag in one command and
+  // takes a value in another is read one way for both.
+  it('are never a flag in another command', () => {
+    const kinds = new Map<string, Set<string>>();
+    for (const { options } of COMMANDS)
+      for (const [name, spec] of Object.entries(options))
+        kinds.set(name, (kinds.get(name) ?? new Set()).add(spec.flag ? 'flag' : 'value'));
+    expect([...kinds].flatMap(([name, kind]) => (kind.size > 1 ? [name] : []))).toEqual([]);
+  });
 });

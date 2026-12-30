@@ -118,6 +118,9 @@ export type GuideFacts = {
   // The item open has a progress note an agent left; and the first one that has.
   noteHere: boolean;
   firstNoted: { id: string; board: string } | undefined;
+  // A rule was saved or proposed here; and one is listed, which the page of rules shows.
+  ruled: boolean;
+  ruleListed: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -126,6 +129,10 @@ export type Moment = {
   id: GuideId;
   group: GuideGroup;
   desk?: true;
+  // Lights one of the things it names, not every one in sight: the open card, else the latest.
+  one?: true;
+  // Lit too where it stands in the same row, and left out where the box then fits nowhere clear.
+  also?: string;
   // Only for who has an invitation to send reports: nobody else is told it or finds it on the page.
   invited?: true;
   // The `data-guide` names it lights, on a computer and on a phone.
@@ -471,6 +478,22 @@ export const MOMENTS: readonly Moment[] = [
       f.firstReturned === undefined ? null : at(f.firstReturned.id, f.firstReturned.board),
     asks: true,
   },
+  {
+    id: 'rules',
+    group: 'news',
+    // Their first rule, or the card that proposes one: in the conversation or on the page.
+    lights: { desk: ['rules'], phone: ['rules'] },
+    // The card's options, lit with its question while the box can stand clear of both.
+    also: 'rules-options',
+    canBe: onView('hablar', 'rules'),
+    due: (f) => f.ruled && view(f.route, 'hablar', 'rules'),
+    // «Mostrarme dónde» lights the tab of the assistant view.
+    shows: { desk: ['rules-tab'], phone: ['rules-tab'] },
+    where: (f) => (f.ruleListed ? { route: { view: 'hablar' } } : null),
+    // A long thread holds many marks: one card or line is lit, never all of them.
+    one: true,
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -643,6 +666,8 @@ export function factsOf(
     invited,
     severalProjects: (app.projects?.length ?? 0) > 1,
     twoWaiting: (app.projects ?? []).filter((p) => waitingIn(p) > 0).length >= 2,
+    ruled: app.guide?.ruled === true,
+    ruleListed: app.guide?.ruleListed === true,
     noteHere: open !== undefined && noted(open.id),
     firstNoted: at2(firstNote),
   };

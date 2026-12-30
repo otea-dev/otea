@@ -664,15 +664,15 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
   const action = checkedAction(input.action, checked.options);
   const { asks } = input;
   if (
-    asks !== undefined &&
+    asks === 'diagram_style' &&
     (checked.options.length > 0 || action !== undefined || input.optionText?.length)
   )
     invalid('Not said: --diagram-style brings its own two answers, give only the question');
   // A card's first button is named by what it does, in the project's language.
   const options =
-    asks === undefined
-      ? cardOptions(action, checked.options, projectLanguage(project))
-      : STYLE_OPTIONS.map((option) => option[projectLanguage(project)]);
+    asks === 'diagram_style'
+      ? STYLE_OPTIONS.map((option) => option[projectLanguage(project)])
+      : cardOptions(action, checked.options, projectLanguage(project));
   const optionText = [...new Set(input.optionText ?? [])].sort((a, b) => a - b);
   for (const number of optionText) {
     if (!Number.isInteger(number) || number < 1 || number > checked.options.length) {
@@ -728,7 +728,8 @@ export function sayAsAssistant(project: Project, said: SayInput, now: Clock = sy
     } else hung.push(item.id);
   }
   const at = now();
-  return transaction(project.db, () => {
+  // Part of a larger act when one is open (a rule added and told at once, app/rules.ts).
+  return joinTransaction(project.db, () => {
     const id = insertMessage(project.db, {
       author: 'assistant',
       name: input.agent,

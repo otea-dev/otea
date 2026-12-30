@@ -20,6 +20,7 @@ export const VIEW_NAMES = [
   'settings',
   'performance',
   'preferences',
+  'rules',
   'guide',
   'hablar',
   'lan',

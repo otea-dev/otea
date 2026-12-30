@@ -1,0 +1,48 @@
+{
+  "version": "0.40.0",
+  "date": "2026-12-30",
+  "en": {
+    "title": "Your rules",
+    "news": [
+      {
+        "title": "Say it once",
+        "text": "Keep a rule about how you like to work, for one project or all of them. Otea gives each agent the ones that fit its task. They are in the Rules tab, next to Topics."
+      },
+      {
+        "title": "The assistant saves them with you",
+        "text": "What you say plainly it saves in the project and tells you, with undo. What it only guesses, it asks first."
+      },
+      {
+        "title": "What each agent was given",
+        "text": "An item's page lists the rules its agent received, and a log keeps your comments with what became of each."
+      },
+      {
+        "title": "Rules that contradict each other",
+        "text": "The assistant looks for them, also against the project's rule files, and asks you which one holds."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Tus reglas",
+    "news": [
+      {
+        "title": "Dilo una sola vez",
+        "text": "Guarda una regla sobre cómo te gusta trabajar, de un proyecto o de todos. Otea le da a cada agente las que tocan su tarea. Están en la pestaña Reglas, al lado de Temas."
+      },
+      {
+        "title": "El asistente las guarda contigo",
+        "text": "Lo que dices con claridad lo guarda en el proyecto y te avisa, con opción de deshacer. Lo que solo deduce, lo pregunta."
+      },
+      {
+        "title": "Qué recibió cada agente",
+        "text": "La página de un ítem dice qué reglas recibió su agente, y la bitácora guarda tus comentarios y qué pasó con cada uno."
+      },
+      {
+        "title": "Reglas que se contradicen",
+        "text": "El asistente las busca, también contra los archivos de reglas del proyecto, y te pregunta cuál vale."
+      }
+    ],
+    "fixes": []
+  }
+}

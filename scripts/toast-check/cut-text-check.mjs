@@ -84,6 +84,23 @@ const W = {
     other: 'tienda',
     otherBoard: 'Tareas',
     draft: 'Reclamos de quienes compran por mayor',
+    rules: {
+      long: 'El costo de envío y el plazo de entrega se muestran antes de pedir los datos de la tarjeta, también cuando la compra es por mayor o sale del país, y el correo de confirmación los repite enteros.',
+      longWords: [
+        'envíos al exterior',
+        'ventas por mayor',
+        'correos de confirmación',
+        'medios de pago',
+        'facturación',
+      ],
+      general: 'Si cambias algo que se ve, muéstrame capturas en escritorio y en teléfono.',
+      topics: 'No agregues dependencias nuevas sin preguntarme antes.',
+      words: ['dependencias', 'paquetes'],
+      board: 'El costo de envío se prueba con tres provincias distintas antes de entregarlo.',
+      added: 'El costo de envío se muestra antes de pedir los datos de la tarjeta.',
+      proposed: 'El costo se ve en el teléfono sin abrir nada.',
+      file: 'El costo de envío se prueba con una sola provincia antes de entregarlo.',
+    },
   },
   en: {
     project: 'web-de-la-tienda-artesanal',
@@ -123,6 +140,23 @@ const W = {
     other: 'shop',
     otherBoard: 'Tasks',
     draft: 'Complaints of the people who buy wholesale',
+    rules: {
+      long: 'The shipping cost and the delivery time show before the card details are asked for, also for bulk orders and orders that leave the country, and the confirmation email repeats both of them whole.',
+      longWords: [
+        'orders that leave the country',
+        'bulk orders',
+        'confirmation emails',
+        'payment methods',
+        'invoicing',
+      ],
+      general: 'If you change something visible, show me screenshots on desktop and phone.',
+      topics: 'Do not add new dependencies without asking me first.',
+      words: ['dependencies', 'packages'],
+      board: 'Try the shipping cost with three different provinces before you hand it in.',
+      added: 'The shipping cost shows before the card details are asked for.',
+      proposed: 'The cost shows on the phone without opening anything.',
+      file: 'Try the shipping cost with a single province before you hand it in.',
+    },
   },
 };
 
@@ -160,6 +194,11 @@ const MEANT = [
     why: 'a table in a 360 px pane: two lines of the title, the whole in its tooltip',
   },
   {
+    kinds: /^early-cut$/,
+    sel: /button\.hb-re$/,
+    why: 'the message a reply answers is quoted as a preview, cut by its characters',
+  },
+  {
     kinds: /^stub$/,
     sel: /button\.tm-row>span\.tm-l2$/,
     why: "a topic's last message is a two-line preview: the whole in its tooltip and in the thread",
@@ -192,6 +231,13 @@ index 5c1d9e2..a04f7b3 100644
    );
 `;
 
+const seedRules = (story, what) =>
+  promisify(execFile)(
+    process.execPath,
+    [join(repo, 'scripts', 'toast-check', 'seed-rules.mjs'), story.project, JSON.stringify(what)],
+    { env: { ...process.env, OTEA_HOME: join(story.base, 'home') } },
+  );
+
 async function seed(story, lang, png) {
   const s = W[lang];
   const { otea } = story;
@@ -214,6 +260,15 @@ async function seed(story, lang, png) {
   await otea([...profile, '--role', 'assistant'], s.boss);
   await otea(profile, s.worker);
   await otea(profile, 'lira');
+  // The rules stand before any item is claimed: each agent's item says which it was given.
+  await seedRules(story, {
+    mine: [
+      { list: 'general', text: s.rules.general },
+      { list: 'general', text: s.rules.topics, where: { topics: s.rules.words } },
+      { list: 'project', text: s.rules.board, where: { boards: [L] } },
+      { list: 'project', text: s.rules.long, where: { topics: s.rules.longWords } },
+    ],
+  });
   const make = async (board, title, fields = [`${s.want}=${s.say}`]) => {
     const out = await otea(
       ['create', '--collection', board, '--title', title, ...fields.flatMap((f) => ['--field', f])],
@@ -263,6 +318,9 @@ async function seed(story, lang, png) {
   ].entries())
     ids[key] = await make(L, s.title[i]);
   ids.short = await make(s.short, s.shortTitle, []).catch(() => make(L, s.shortTitle));
+  // Taken with `next`, which is what gives an agent the rules: the first item made, the one reviewed.
+  const taken = await otea(['next', '--claim', '--collection', L], s.worker);
+  if (!taken.includes(ids.review)) throw new Error(`next did not take ${ids.review}: ${taken}`);
   await otea(['claim', ids.stuck], s.worker);
   // Its lease ran out two hours ago, as of an agent that went quiet: written in the throwaway
   // project's own database, the one way to have it without waiting.
@@ -532,6 +590,20 @@ async function history(story, lang, seeded, page) {
     s.boss,
   );
   await story.otea(['say', s.ask, ...s.askOptions.flatMap((o) => ['--option', o])], s.boss);
+  // A rule the assistant took from the message, and one it asks about, from a comment.
+  const comment = /\bc\d+\b/.exec(await story.otea(['rules', '--comments'], s.boss))?.[0];
+  if (!comment) throw new Error('no comment in the log of rules');
+  await seedRules(story, {
+    agent: s.boss,
+    added: { text: s.rules.added, from: [`m${n}`], replyTo: Number(n) },
+    proposed: { text: s.rules.proposed, from: [comment] },
+  });
+  // Two clashes to answer: a rule of theirs against a rule file, and against another of theirs.
+  writeFileSync(join(story.project, 'AGENTS.md'), `# Agents\n\n- ${s.rules.file}\n`);
+  await seedRules(story, {
+    agent: s.boss,
+    clashes: [`p1 || AGENTS.md: ${s.rules.file}`, 'g1 || p2'],
+  });
   await post(page, '/bandeja', { text: s.jot });
   await post(page, `/items/${ids.done}/move`, { to: 'done' }).catch(async () => {
     await page.goto(`${story.desk.origin}/p/${story.desk.id}/#/i/${ids.done}`);
@@ -566,6 +638,17 @@ function states(group, lang, ctx) {
     await click(page, first(page, '.rbar > .btn'));
   };
   const items = ['review', 'waiting', 'question', 'stuck', 'done', 'rounds', 'working'];
+  // «Reglas que recibió», the quiet line of an item's page, opened.
+  const given = async (page) => {
+    const line = page.getByText(/^(Reglas que recibió|Rules it was given)/).locator('visible=true');
+    await click(page, line.first());
+  };
+  // The «Reglas» tab of the assistant's view, and its editor open on a rule.
+  const editRule = (words) => async (page) => {
+    const rule = page.locator('.rl-panel .rl-rule:visible', { hasText: words });
+    await click(page, rule.locator('.rl-more'));
+    await click(page, page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }));
+  };
   if (group === 'toca')
     return [
       at('toca', '#/'),
@@ -591,7 +674,11 @@ function states(group, lang, ctx) {
       at(`board-${mode}-item`, `${b}/i/${ids.review}`, view(mode)),
       at(`board-${mode}-item-rounds`, `${b}/i/${ids.rounds}`, view(mode)),
     ]);
-  if (group === 'item') return items.map((k) => at(`item-${k}`, `${b}/i/${ids[k]}`));
+  if (group === 'item')
+    return [
+      ...items.map((k) => at(`item-${k}`, `${b}/i/${ids[k]}`)),
+      at('item-rules', `${b}/i/${ids.review}`, { fresh: true, act: given }),
+    ];
   if (group === 'wide')
     return [
       ...items.map((k) => at(`item-${k}-enlarged`, `${b}/i/${ids[k]}`, { act: enlarge })),
@@ -692,6 +779,25 @@ function states(group, lang, ctx) {
         act: (page) => click(page, page.getByText(s.board).locator('visible=true').last()),
       }),
       at('preferences', '#/preferences'),
+      at('rules', '#/rules'),
+      at('rules-empty', '#/rules', { project: n?.empty }),
+      at('rules-edit', '#/rules', {
+        fresh: true,
+        act: async (page) => {
+          await click(page, first(page, '.rl-more'));
+          await click(page, page.getByRole('menuitem', { name: /^(Editar|Edit)$/ }));
+        },
+      }),
+      at('rules-tab', '#/hablar/rules/project', { fresh: true }),
+      at('rules-tab-general', '#/hablar/rules/general', { fresh: true }),
+      at('rules-tab-topics', '#/hablar/rules/project', {
+        fresh: true,
+        act: editRule(s.rules.long),
+      }),
+      at('rules-tab-boards', '#/hablar/rules/project', {
+        fresh: true,
+        act: editRule(s.rules.board),
+      }),
       at('settings', '#/settings'),
       at('settings-phone', '#/settings/lan'),
       at('guide-page', '#/guide'),
@@ -709,6 +815,10 @@ function states(group, lang, ctx) {
     at('phone-toca-todos', '#/projects'),
     at('phone-board', b),
     ...items.map((k) => at(`phone-item-${k}`, `${b}/i/${ids[k]}`)),
+    at('phone-rules', '#/rules'),
+    at('phone-rules-tab', '#/hablar/rules/project', { fresh: true }),
+    at('phone-rules-tab-general', '#/hablar/rules/general', { fresh: true }),
+    at('phone-item-rules', `${b}/i/${ids.review}`, { fresh: true, act: given }),
     at('phone-talk', '#/hablar'),
     at('phone-topic', '#/hablar/t1'),
     at('phone-board-review', `#/i/${ids.draft}`),
@@ -728,6 +838,10 @@ function states(group, lang, ctx) {
     at('phone-preferences', '#/preferences'),
     at('phone-guide', '#/guide'),
     at('phone-empty', '#/', { project: n?.empty }),
+    at('phone-menu-project', '#/', {
+      fresh: true,
+      act: (page) => click(page, first(page, 'header.topbar button')),
+    }),
     at('phone-nav', '#/', {
       fresh: true,
       act: (page) => click(page, first(page, '.tabbar button >> nth=-1')),

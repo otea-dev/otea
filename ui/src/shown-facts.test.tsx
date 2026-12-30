@@ -181,6 +181,38 @@ describe('what waits for you, on every surface', () => {
     expect(num(strip.querySelector('.hb-te-n')?.textContent)).toBe(WAITING);
   });
 
+  // A clash of rules is named by its two sources in a row, never quoted cut: the card one tap away
+  // says the texts.
+  it('names a clash of rules by its sources, on Te toca and Hablar’s strip', async () => {
+    setLanguage('es');
+    const clash = entry({
+      kind: 'assistant',
+      ref: '11',
+      title: 'Estos dos textos piden cosas opuestas.',
+      text: 'Estos dos textos piden cosas opuestas.\nTu regla: «Usa tabs.»\n¿Cuál vale?',
+      options: ['Quedarme con mi regla', 'Quedarme con lo del archivo'],
+      clash: [{ list: 'project' }, { path: 'docs/AGENTS.md' }],
+      turn: 11,
+    });
+    const with_: Pending = { ...pending, entries: [...entries, clash] };
+
+    const toca = await draw(<TocaView />, { pending: with_ });
+    const row = toca.querySelector('.row[data-k="msg:11"]')?.textContent ?? '';
+    const strip = await draw(
+      <TeEspera pending={{ ...with_, entries: [clash] }} onJump={() => undefined} />,
+    );
+    await press(strip.querySelector('.hb-te-head') as HTMLElement);
+    const line = [...strip.querySelectorAll('.hb-te-row')]
+      .map((each) => each.textContent)
+      .join(' ');
+
+    for (const said of [row, line]) {
+      expect(said).toContain('Dos textos se contradicen');
+      expect(said).toContain('tu regla de este proyecto contra docs/AGENTS.md');
+      expect(said).not.toContain('Usa tabs');
+    }
+  });
+
   // D-2e8543 (real-n2): an item you marked as waiting on someone else is in no number of yours; it
   // shows under «Waiting on others», with who and since when, which adds nothing to the dek's count.
   it('leaves what you marked as waiting on someone else out of every number, and lists it apart', async () => {

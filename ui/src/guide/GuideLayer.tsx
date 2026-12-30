@@ -15,7 +15,7 @@ import { Icon } from '../kit/Icon.tsx';
 import { blockedBy } from './calm.ts';
 import { GuideMark } from './GuideMark.tsx';
 import type { Moment } from './moments.ts';
-import { createStage, type Stage } from './stage.ts';
+import { createStage, piecesOf, placeBox, rectOf, type Stage } from './stage.ts';
 import type { MomentWords } from './words.ts';
 
 // What is drawn while a moment is told (and the one question about the guides): the tint and the
@@ -58,6 +58,8 @@ export type BoxHands = {
 type StageProps = {
   phone: boolean;
   els: () => HTMLElement[] | null;
+  // Lit with them while the box can stand clear of everything; else they are left to it.
+  more?: (() => HTMLElement[]) | undefined;
   // The box was really seen: up for GUIDE_READ_MS, or the person acted on it. Said once, and never
   // for a box that went away unseen (`gone`).
   onRead?: (() => void) | undefined;
@@ -93,6 +95,21 @@ function scrollIntoRoom(els: readonly HTMLElement[], phone: boolean) {
   });
 }
 
+// The question of a card the box cannot stand clear of goes to the top of its scroller, so the box
+// has the room under it.
+function scrollToTop(els: readonly HTMLElement[]) {
+  const first = els[0];
+  if (!first) return;
+  for (let e = first.parentElement; e; e = e.parentElement) {
+    if (e.scrollHeight <= e.clientHeight || !/auto|scroll/.test(getComputedStyle(e).overflowY))
+      continue;
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+    e.scrollTop += first.getBoundingClientRect().top - bar - 16;
+    return;
+  }
+  first.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
 export function GuideStage(props: StageProps) {
   const { phone, els, onRead, onClose, pointed = true, children } = props;
   const id = useId();
@@ -109,8 +126,16 @@ export function GuideStage(props: StageProps) {
   const closing = useRef(false);
   const openedAt = useRef(0);
   const back = useRef<HTMLElement | null>(null);
-  const latest = useRef({ els, onClose, onRead, asked: props.asked });
-  latest.current = { els, onClose, onRead, asked: props.asked };
+  const more = props.more;
+  const latest = useRef({ els, more, onClose, onRead, asked: props.asked });
+  latest.current = { els, more, onClose, onRead, asked: props.asked };
+  // Settled once, as it opens: whether `more` is left to the box.
+  const narrow = useRef(false);
+  const litNow = useCallback(() => {
+    const lit = latest.current.els();
+    if (!lit) return null;
+    return narrow.current ? lit : [...lit, ...(latest.current.more?.() ?? [])];
+  }, []);
   const read = useRef(false);
   const said = useCallback(() => {
     if (read.current) return;
@@ -141,7 +166,8 @@ export function GuideStage(props: StageProps) {
   );
 
   useLayoutEffect(() => {
-    const lit = latest.current.els();
+    narrow.current = false;
+    let lit = litNow();
     // The page was calm when the claim was asked for, and may not be now: nothing opens over a field
     // that took the focus or a dialog that came meanwhile. The claim is given back and it comes again.
     const busy = !latest.current.asked && blockedBy(document, Date.now(), layer.current) !== null;
@@ -151,6 +177,17 @@ export function GuideStage(props: StageProps) {
     }
     back.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     scrollIntoRoom(lit, phone);
+    const tall = rectOf(lit);
+    if (
+      phone &&
+      tall &&
+      latest.current.more?.().length &&
+      !placeBox(tall, piecesOf(lit), phone, box.current).fit
+    ) {
+      narrow.current = true;
+      lit = litNow() ?? lit;
+      scrollToTop(lit);
+    }
     const made = createStage({
       dim: dim.current,
       dots: dots.current,
@@ -167,7 +204,7 @@ export function GuideStage(props: StageProps) {
       made.destroy();
       stage.current = null;
     };
-  }, [phone, close]);
+  }, [phone, close, litNow]);
 
   // The page changes under it: what it lights moves (laid out again, drawn once), leaves (it goes
   // away unseen), or something that must not be covered opens (the same). Observers, no clock.
@@ -179,7 +216,7 @@ export function GuideStage(props: StageProps) {
       const force = forced;
       forced = false;
       if (closing.current) return;
-      const lit = latest.current.els();
+      const lit = litNow();
       if (
         !lit ||
         blockedBy(document, Date.now(), layer.current, {
@@ -218,7 +255,7 @@ export function GuideStage(props: StageProps) {
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', soon, true);
     };
-  }, [close]);
+  }, [close, litNow]);
 
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
@@ -235,7 +272,7 @@ export function GuideStage(props: StageProps) {
       if (closing.current || performance.now() - openedAt.current < QUIET_MS) return;
       const target = ev.target as Node | null;
       if (!target || box.current?.contains(target)) return;
-      const lit = latest.current.els() ?? [];
+      const lit = litNow() ?? [];
       const control =
         target instanceof Element
           ? target.closest(CONTROLS)
@@ -260,7 +297,7 @@ export function GuideStage(props: StageProps) {
       document.removeEventListener('keydown', key, true);
       document.removeEventListener('pointerdown', press, true);
     };
-  }, [close]);
+  }, [close, litNow]);
 
   // Up long enough to be read: it is seen even if nobody touches it. Only one timer, never a frame.
   useEffect(() => {
@@ -298,6 +335,8 @@ export function GuideStage(props: StageProps) {
 
 export type LayerProps = {
   moment: Moment;
+  // Passed on to the stage (StageProps).
+  more?: (() => HTMLElement[]) | undefined;
   words: MomentWords;
   phone: boolean;
   // Shown because the person asked to be shown where it is (the guide's page): the way back is the
@@ -451,6 +490,7 @@ export function GuideLayer(props: LayerProps) {
     <GuideStage
       phone={props.phone}
       els={props.els}
+      more={props.more}
       onRead={props.onRead}
       onClose={props.onClose}
       pointed={!off}

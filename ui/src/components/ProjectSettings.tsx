@@ -13,6 +13,7 @@ import { TypeIcon } from '../icons/TypeIcon.tsx';
 import { Button, Icon } from '../kit/index.ts';
 import { RemovalSection } from '../projects/RemovalSection.tsx';
 import { sizeLabel } from '../projects.ts';
+import { RULES_HASH } from '../selection.ts';
 import type { RepoSettings, ProjectSettings as Settings } from '../types.ts';
 import { TechDetails } from './AgentPrompt.tsx';
 import { AssistantSection } from './AssistantSection.tsx';
@@ -469,6 +470,16 @@ export function SettingsBody({
           <div className="pj-add pj-you-go">
             <Button size="sm" onClick={onPreferences}>
               {t('settings.prefsGo')}
+            </Button>
+          </div>
+        </div>
+      </Section>
+      <Section name={t('rules.title')} sub={t('rules.kicker')}>
+        <div className="pj-you">
+          <p className="pj-hint">{t('rules.settings.hint')}</p>
+          <div className="pj-add pj-you-go">
+            <Button size="sm" onClick={() => (window.location.hash = RULES_HASH)}>
+              {t('rules.see')}
             </Button>
           </div>
         </div>
