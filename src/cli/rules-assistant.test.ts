@@ -339,6 +339,8 @@ describe('the assistant and the rules of the person', () => {
     withMachine((machine) =>
       addRule(project, machine, { list: 'project', text: 'Capturas siempre' }),
     );
+    // The person speaks after the rule was written, never in the same millisecond.
+    await new Promise((done) => setTimeout(done, 5));
 
     const done = await call('rules_add', {
       text: 'Capturas siempre',
