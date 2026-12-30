@@ -41,8 +41,9 @@ const subscribe = (listener: () => void) => {
 };
 
 // With no project known yet there is no key: what is typed is held, and stored nowhere.
-const keyOf = (project: string, list: RuleList) => `otea.rule.${project}.${list}`;
-const loose = (key: string) => key.startsWith('otea.rule..');
+const PREFIX = 'otea.rule.';
+const keyOf = (project: string, list: RuleList) => `${PREFIX}${project}.${list}`;
+const loose = (key: string) => key.startsWith(`${PREFIX}.`);
 
 function parse(kept: string | null): ListDrafts {
   try {
