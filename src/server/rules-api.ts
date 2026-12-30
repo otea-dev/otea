@@ -40,7 +40,21 @@ const New = z.object({
   text: z.string().min(1),
   where: Where.optional(),
 });
-const Change = z.object({ text: z.string().min(1).optional(), where: Where.optional() });
+const Change = z.object({
+  text: z.string().min(1).optional(),
+  where: Where.optional(),
+  // What the person saw as they wrote: refused when it is not what there is.
+  was: z
+    .object({
+      text: z.string(),
+      where: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('always') }),
+        z.object({ kind: z.literal('boards'), boards: z.array(z.string()) }),
+        z.object({ kind: z.literal('topics'), topics: z.array(z.string()) }),
+      ]),
+    })
+    .optional(),
+});
 const Undo = z.object({ list: z.enum(['general', 'project']), act: z.number().int().positive() });
 const Settings = z.object({ batchAt: z.number().int() });
 

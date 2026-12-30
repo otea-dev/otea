@@ -31,6 +31,13 @@ export const rules = {
   'rules.changedByAssistant': 'Your assistant changed it, {day}',
   'rules.rewordedByAssistant': "The words are your assistant's since {day}",
   'rules.assistantsWords': "The words are your assistant's",
+  'rules.saveAnyway': 'Save anyway',
+  'rules.saveNew': 'Save as new',
+  'rules.changedMeanwhile':
+    'It changed while you were writing. It now reads: "{text}" ({where}). What you wrote is still here.',
+  'rules.goneMeanwhile':
+    'That rule is no longer in this list: it was removed or moved to the other. What you wrote is still here.',
+  'rules.linkGone': 'That rule is no longer there.',
   'rules.moved': 'You changed where it holds, {day}',
   'rules.noBoard': 'It applies to no board now',
   'rules.noBoard.change': 'Change where it applies',

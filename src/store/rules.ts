@@ -93,6 +93,11 @@ export function selectRules(db: DatabaseSync, list: RuleList): Rule[] {
   return (rows as RuleRow[]).map((row) => toRule(list, row));
 }
 
+export function selectMovedRules(db: DatabaseSync): number[] {
+  const rows = db.prepare("SELECT id FROM rules WHERE removed_why = 'moved'").all();
+  return (rows as { id: number }[]).map(({ id }) => id);
+}
+
 export function selectRule(db: DatabaseSync, list: RuleList, id: number) {
   const row = db.prepare('SELECT * FROM rules WHERE id = ?').get(id) as RuleRow | undefined;
   return row && { rule: toRule(list, row), removed: row.removed_at !== null, row };

@@ -3,13 +3,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MAX_RULE_CHARS, MAX_RULES, rulesSection } from '../core/rules.ts';
+import { MAX_RULE_CHARS, MAX_RULES, type Rule, rulesSection } from '../core/rules.ts';
 import { openDatabase } from '../store/database.ts';
 import { MIGRATIONS, migrate } from '../store/migrations.ts';
 import { insertRuleAct, selectClashStates, selectReview } from '../store/rules.ts';
 import { openMachine } from './machine.ts';
 import type { Project } from './project.ts';
-import { addRule, editRule, listRules, moveRule, removeRule, undoRuleAct } from './rules.ts';
+import {
+  addRule,
+  editRule,
+  listRules,
+  moveRule,
+  removeRule,
+  rulesView,
+  undoRuleAct,
+} from './rules.ts';
 import { rulesFor } from './task-rules.ts';
 import { memoryContext, projectOf } from './testing.ts';
 
@@ -258,6 +266,35 @@ describe('the rules of the person', () => {
     expect(listRules(elsewhere, machine).general.map(({ text }) => text)).toEqual(['Para todos']);
     expect(listRules(elsewhere, machine).project).toEqual([]);
     elsewhere.db.close();
+  });
+
+  it('refuses an edit opened on words that changed since, and keeps the newer ones', () => {
+    add('project', 'Capturas');
+    const opened = listRules(project, machine).project[0] as Rule;
+    editRule(project, machine, 'p1', { text: 'Capturas en oscuro' });
+
+    expect(() =>
+      editRule(project, machine, 'p1', {
+        text: 'Capturas en claro',
+        was: { text: opened.text, where: opened.where },
+      }),
+    ).toThrow(/changed/);
+    expect(texts('project')).toEqual(['Capturas en oscuro']);
+
+    editRule(project, machine, 'p1', {
+      text: 'Capturas en claro',
+      was: { text: 'Capturas en oscuro', where: { kind: 'always' } },
+    });
+    expect(texts('project')).toEqual(['Capturas en claro']);
+  });
+
+  it('says where a rule the person moved went, so a link to it can follow', () => {
+    add('project', 'Capturas');
+    add('project', 'Breve');
+    moveRule(project, machine, 'p1');
+    removeRule(project, machine, 'p2');
+
+    expect(rulesView(project, machine).moved).toEqual({ p1: 'g1' });
   });
 });
 

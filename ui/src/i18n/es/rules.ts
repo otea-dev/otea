@@ -31,6 +31,13 @@ export const rules = {
   'rules.changedByAssistant': 'Tu asistente la cambió, {day}',
   'rules.rewordedByAssistant': 'El texto es de tu asistente desde {day}',
   'rules.assistantsWords': 'El texto es de tu asistente',
+  'rules.saveAnyway': 'Guardar igual',
+  'rules.saveNew': 'Guardar como nueva',
+  'rules.changedMeanwhile':
+    'Cambió mientras la escribías. Ahora dice: «{text}» ({where}). Lo que escribiste sigue aquí.',
+  'rules.goneMeanwhile':
+    'Esa regla ya no está en esta lista: se quitó o pasó a la otra. Lo que escribiste sigue aquí.',
+  'rules.linkGone': 'Esa regla ya no está.',
   'rules.moved': 'Cambiaste dónde vale, {day}',
   'rules.noBoard': 'Ya no se aplica a ningún tablero',
   'rules.noBoard.change': 'Cambiar dónde se aplica',

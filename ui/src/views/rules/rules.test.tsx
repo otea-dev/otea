@@ -259,6 +259,92 @@ describe('the review of the rules', () => {
   });
 });
 
+describe('a rule that changed while it was being edited', () => {
+  const edit = async (project: RuleView[], answer?: { status: number; body: unknown }) => {
+    const state = { ...view, project };
+    const sent: unknown[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const path = new URL(String(input), 'http://127.0.0.1').pathname;
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      if ((init.method ?? 'GET') !== 'GET') {
+        sent.push(JSON.parse(String(init.body)));
+        if (answer) return json(answer.body, answer.status);
+        return json({ undo: { list: 'project', act: 1 } });
+      }
+      if (path.endsWith('/rules/review'))
+        return json({ state: 'none', changed: false, open: [], files: [] });
+      if (path.endsWith('/rules/log')) return json({ comments: [] });
+      return json(state);
+    });
+    page?.unmount();
+    page = mount(
+      <AppTestProvider value={testApp({ now: NOW })}>
+        <RulesPage />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    return { root: page.root, sent, state };
+  };
+  const old = rule({ ref: 'p1', text: 'Capturas.' });
+  const start = async (root: HTMLElement) => {
+    const line = [...root.querySelectorAll('.rl-rule')].find((each) =>
+      each.textContent?.includes('Capturas.'),
+    );
+    await press(line?.querySelector('.rl-more'));
+    await press(buttonNamed(document.body, 'Editar'));
+    // The menu closes first, then acts.
+    await vi.waitFor(() => expect(root.querySelector('.rl-edit')).not.toBeNull());
+    await typeInto(root.querySelector('.rl-edit textarea'), 'Capturas en claro.');
+  };
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('sends the words it was opened on', async () => {
+    const { root, sent } = await edit([old]);
+    await start(root);
+    await press(buttonNamed(root, 'Guardar'));
+    expect(sent).toEqual([
+      {
+        text: 'Capturas en claro.',
+        where: {},
+        was: { text: 'Capturas.', where: { kind: 'always' } },
+      },
+    ]);
+  });
+
+  it('says so, showing the text there is now, and keeps what was typed', async () => {
+    const first = await edit([old]);
+    await start(first.root);
+    const { root, sent } = await edit([{ ...old, text: 'Capturas en oscuro.' }]);
+    expect(root.querySelector('.rl-edit')?.textContent).toContain('«Capturas en oscuro.»');
+    expect(root.querySelector<HTMLTextAreaElement>('.rl-edit textarea')?.value).toBe(
+      'Capturas en claro.',
+    );
+    await press(buttonNamed(root, 'Guardar igual'));
+    expect(sent).toEqual([
+      {
+        text: 'Capturas en claro.',
+        where: {},
+        was: { text: 'Capturas en oscuro.', where: { kind: 'always' } },
+      },
+    ]);
+  });
+
+  it('keeps the words of a rule removed meanwhile, to save as a new one', async () => {
+    const first = await edit([old]);
+    await start(first.root);
+    const { root, sent } = await edit([]);
+    expect(root.textContent).toContain('Esa regla ya no está');
+    await press(buttonNamed(root, 'Guardar como nueva'));
+    expect(sent).toEqual([{ list: 'project', text: 'Capturas en claro.', where: {} }]);
+  });
+});
+
 describe('whose words a rule reads', () => {
   it('says they are the assistant’s when it replaced the words of a rule the person wrote', () => {
     const replaced = rule({

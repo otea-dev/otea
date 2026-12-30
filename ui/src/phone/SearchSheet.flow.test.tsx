@@ -82,6 +82,40 @@ describe('the phone search sheet', () => {
     vi.unstubAllGlobals();
   });
 
+  it('offers no rules of an earlier opening when the new read fails', async () => {
+    let down = false;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'http://127.0.0.1').pathname;
+      if (down && path.endsWith('/rules')) return new Response('', { status: 500 });
+      const body = path.endsWith('/rules')
+        ? { general: [], project: [{ ref: 'p1', text: 'Login copy is short' }] }
+        : { messages: [] };
+      return new Response(JSON.stringify(body), {
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const view = mount(
+      <AppTestProvider value={app}>
+        <SearchSheet />
+      </AppTestProvider>,
+    );
+    await settle();
+    openSearch();
+    await settle();
+    await typeInto(field(), 'short');
+    await settle();
+    expect(rows()).toHaveLength(1);
+    await act(async () => closeSearch());
+    down = true;
+    await act(async () => openSearch());
+    await settle();
+    await typeInto(field(), 'short');
+    await settle();
+    expect(rows()).toEqual([]);
+    view.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it('finds items by their words and opens the one pressed, blank on each opening', async () => {
     const view = mount(
       <AppTestProvider value={app}>

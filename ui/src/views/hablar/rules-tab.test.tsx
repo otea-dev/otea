@@ -212,4 +212,89 @@ describe('the rules tab of the assistant view', () => {
     expect(buttonNamed(root, 'Agregar una regla')).toBeFalsy();
     expect(root.querySelector('.rl-panel')?.textContent).toContain('usa Otea en el equipo');
   });
+
+  it.each([
+    ['the list', 'Generales', 'Este proyecto'],
+    ['the tab', 'Temas', 'Reglas'],
+  ])(
+    'keeps a half-written rule over a change of %s, until it is saved or cancelled',
+    async (_, away, back) => {
+      const { root } = await open({ rules: {} });
+      await press(buttonNamed(root, 'Agregar una regla'));
+      await typeInto(root.querySelector('.rl-panel textarea'), 'A medias');
+      const go = async (name: string) =>
+        press(
+          [
+            ...root.querySelectorAll<HTMLElement>('.hb-sidetabs [role="tab"], .rl-scope button'),
+          ].find((each) => each.textContent === name),
+        );
+      await go(away);
+      await go(back);
+      await settle();
+      const field = () => root.querySelector<HTMLTextAreaElement>('.rl-panel textarea');
+      expect(field()?.value).toBe('A medias');
+      await press(buttonNamed(root, 'Cancelar'));
+      await go(away);
+      await go(back);
+      await settle();
+      expect(field()).toBeNull();
+    },
+  );
+
+  it('keeps a half-written change to a rule over another visit', async () => {
+    const first = await open({ rules: {} });
+    await press(first.root.querySelector('.rl-panel .rl-more'));
+    await press(buttonNamed(document.body, 'Editar'));
+    // The menu closes first, then acts.
+    await vi.waitFor(() => expect(first.root.querySelector('.rl-edit')).not.toBeNull());
+    await typeInto(first.root.querySelector('.rl-panel textarea'), 'A medias');
+    const again = await open({ rules: {} });
+    expect(again.root.querySelector<HTMLTextAreaElement>('.rl-panel textarea')?.value).toBe(
+      'A medias',
+    );
+  });
+
+  it('stays on the rules when the thread is used over an address that asked for them', async () => {
+    const at = { rules: { list: 'project' as const, rule: 'p1' } };
+    const { root } = await open(at);
+    page?.render(
+      <AppTestProvider value={testApp({ now: NOW, route: { view: 'hablar' } })}>
+        <HablarView />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(selected(root, '.hb-sidetabs')).toEqual(['Reglas']);
+    expect(selected(root, '.hb-tabs')).toEqual(['Conversación']);
+  });
+
+  it('goes back to the conversation after the list already chosen was pressed', async () => {
+    const { root } = await open({ rules: { list: 'project' } });
+    await press(buttonNamed(root, 'Este proyecto'));
+    page?.render(
+      <AppTestProvider value={testApp({ now: NOW, route: { view: 'hablar' } })}>
+        <HablarView />
+        <ToastHost />
+      </AppTestProvider>,
+    );
+    await settle();
+    expect(selected(root, '.hb-tabs')).toEqual(['Conversación']);
+  });
+
+  it('keeps a note that asks in sight with the rules chosen and a topic open', async () => {
+    const pending = { entries: [{ kind: 'note' }] } as unknown as App['pending'];
+    const { root } = await open({ topic: 't3', rules: {} }, { pending });
+    expect(root.querySelector('.hb-side .tm-notesline')?.textContent).toContain('1');
+    expect(root.querySelector('.hb-side .tm-ask')).not.toBeNull();
+  });
+
+  it('follows a link to a rule that moved to the other list, and says when one is gone', async () => {
+    view.moved = { p9: 'g1' };
+    await open({ rules: { list: 'project', rule: 'p9' } });
+    expect(window.location.hash).toBe('#/hablar/rules/g1');
+    delete view.moved;
+
+    const gone = await open({ rules: { list: 'project', rule: 'p9' } });
+    expect(gone.root.querySelector('.rl-panel')?.textContent).toContain('Esa regla ya no está');
+  });
 });

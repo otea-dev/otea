@@ -376,6 +376,11 @@
   font: 400 italic 14.5px / 1.45 var(--serif);
   color: var(--ink-3);
 }
+.rl-notice {
+  margin: 0 0 8px;
+  font: 400 italic 14.5px / 1.45 var(--serif);
+  overflow-wrap: anywhere;
+}
 .rl-see {
   justify-self: start;
   font: 500 13.5px / 1.45 var(--sans);

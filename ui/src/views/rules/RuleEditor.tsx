@@ -1,45 +1,63 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_RULE_CHARS, MAX_TOPIC_CHARS, MAX_TOPICS } from '../../../../src/core/rules.ts';
 import type { RulesView, RuleView, RuleWhereInput } from '../../api.ts';
 import { t } from '../../i18n/i18n.ts';
 import { Button, ChipButton } from '../../kit/Button.tsx';
 import { Seg } from '../../kit/Seg.tsx';
+import type { Draft } from './drafts.ts';
 
 // One rule being written: its words and where it applies. Boards only for the project's list.
 
-type Kind = 'always' | 'boards' | 'topics';
+type Kind = Draft['kind'];
+
+export function draftOf(rule?: RuleView): Draft {
+  const where = rule?.where;
+  return {
+    text: rule?.text ?? '',
+    kind: where?.kind ?? 'always',
+    chosen: where?.kind === 'boards' ? where.boards : [],
+    topics: where?.kind === 'topics' ? where.topics.join(', ') : '',
+  };
+}
 
 export function RuleEditor({
-  rule,
+  draft,
+  onDraft,
+  focus,
+  saveWords,
+  notice,
   withBoards,
   boards,
   busy,
   onSave,
   onCancel,
 }: {
-  rule?: RuleView;
+  // What is written so far, held by the caller: it outlives this editor.
+  draft: Draft;
+  onDraft: (draft: Draft) => void;
+  // Whether it was opened by a press just now: one brought back takes no focus.
+  focus: boolean;
+  saveWords?: string | undefined;
+  // What happened to the rule meanwhile.
+  notice?: ReactNode;
   withBoards: boolean;
   boards: RulesView['boards'];
   busy: boolean;
   onSave: (text: string, where: RuleWhereInput) => void;
   onCancel: () => void;
 }) {
-  const where = rule?.where;
   // An archived board is offered only to the rule that names it, to be taken out.
   const offered = boards.filter(
-    ({ collection, archived }) =>
-      !archived || (where?.kind === 'boards' && where.boards.includes(collection)),
+    ({ collection, archived }) => !archived || draft.chosen.includes(collection),
   );
-  const [text, setText] = useState(rule?.text ?? '');
-  const [kind, setKind] = useState<Kind>(
-    where?.kind === 'boards' && offered.length === 0 ? 'always' : (where?.kind ?? 'always'),
-  );
-  const [chosen, setChosen] = useState<string[]>(where?.kind === 'boards' ? where.boards : []);
-  const [topics, setTopics] = useState(where?.kind === 'topics' ? where.topics.join(', ') : '');
+  const { text, chosen, topics } = draft;
+  const kind: Kind = draft.kind === 'boards' && offered.length === 0 ? 'always' : draft.kind;
+  const set = (change: Partial<Draft>) => onDraft({ ...draft, ...change });
   const box = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as it opens only
   useLayoutEffect(() => {
     const field = box.current;
-    if (!field) return;
+    if (!field || !focus) return;
     field.focus();
     field.setSelectionRange(field.value.length, field.value.length);
   }, []);
@@ -83,6 +101,7 @@ export function RuleEditor({
         onCancel();
       }}
     >
+      {notice}
       <textarea
         ref={box}
         className="rl-input"
@@ -92,7 +111,7 @@ export function RuleEditor({
         aria-label={t('rules.field')}
         placeholder={t('rules.field.example')}
         // A rule is one line: Enter saves it, it never breaks it.
-        onChange={(event) => setText(event.target.value.replace(/[\r\n]+/g, ' '))}
+        onChange={(event) => set({ text: event.target.value.replace(/[\r\n]+/g, ' ') })}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
           event.preventDefault();
@@ -106,7 +125,7 @@ export function RuleEditor({
           label={t('rules.applies')}
           value={kind}
           options={options}
-          onChange={setKind}
+          onChange={(next) => set({ kind: next })}
         />
       </div>
       {kind === 'boards' ? (
@@ -116,11 +135,11 @@ export function RuleEditor({
               key={collection}
               on={chosen.includes(collection)}
               onClick={() =>
-                setChosen((was) =>
-                  was.includes(collection)
-                    ? was.filter((each) => each !== collection)
-                    : [...was, collection],
-                )
+                set({
+                  chosen: chosen.includes(collection)
+                    ? chosen.filter((each) => each !== collection)
+                    : [...chosen, collection],
+                })
               }
             >
               {archived ? t('rules.archivedBoard', { board: name }) : name}
@@ -136,7 +155,7 @@ export function RuleEditor({
             value={topics}
             placeholder={t('rules.topics.example')}
             // One list of names: Enter saves, as the rule's own field does.
-            onChange={(event) => setTopics(event.target.value.replace(/[\r\n]+/g, ' '))}
+            onChange={(event) => set({ topics: event.target.value.replace(/[\r\n]+/g, ' ') })}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
               event.preventDefault();
@@ -154,7 +173,7 @@ export function RuleEditor({
       ) : null}
       <div className="rl-acts">
         <Button variant="primary" size="sm" type="submit" disabled={!ready}>
-          {t('rules.save')}
+          {saveWords ?? t('rules.save')}
         </Button>
         <Button variant="quiet" size="sm" onClick={onCancel}>
           {t('common.cancel')}

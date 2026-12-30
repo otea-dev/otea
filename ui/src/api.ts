@@ -1637,7 +1637,12 @@ export function addRule(input: {
 
 export function editRule(
   ref: string,
-  change: { text: string; where: RuleWhereInput },
+  change: {
+    text: string;
+    where: RuleWhereInput;
+    // What it was when the person saw it: the server refuses a change over a newer one.
+    was: Pick<RuleView, 'text' | 'where'>;
+  },
 ): Promise<RuleWrite> {
   return post<RuleWrite>(`/api/rules/${ref}`, change, {}, 'PUT');
 }

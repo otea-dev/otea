@@ -51,12 +51,18 @@ import { F, lerp } from '../../motion/curves.ts';
 import { drive } from '../../motion/drive.ts';
 import { reduced } from '../../motion/reduced.ts';
 import { AssistantOrb } from '../../orb/AssistantOrb.tsx';
-import { entryRoute, type PendingEntry, permitsAsked, rowKeyOf } from '../../pending.ts';
+import {
+  bandejaAsking,
+  entryRoute,
+  type PendingEntry,
+  permitsAsked,
+  rowKeyOf,
+} from '../../pending.ts';
 import { useFoldOnRead } from '../../phone/fold.ts';
 import { useProgress } from '../../progress.ts';
 import { useReportNote } from '../../report/news.tsx';
 import { DotBar } from '../../scrollbar/DotBar.tsx';
-import { hablarHash, type RulesAt } from '../../selection.ts';
+import { hablarHash, type RulesAt, rulesAt } from '../../selection.ts';
 import { useMedia } from '../../shell/use-media.ts';
 import {
   type Cited,
@@ -81,7 +87,7 @@ import { SidesSwitch } from './SidesSwitch.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { type Shelf, storedShelf, storeShelf, tabKeys } from './shelf.ts';
 import { TeEspera } from './TeEspera.tsx';
-import { Temas } from './Temas.tsx';
+import { NotesLine, Temas } from './Temas.tsx';
 import { TopicHead } from './TopicHead.tsx';
 import { type Picked, type PickKind, TopicPicker } from './TopicPicker.tsx';
 import { Turns } from './Turns.tsx';
@@ -248,14 +254,16 @@ export function HablarView({
       setTab('out');
       if (askedList) setRuleList(askedList);
     } else if (hadRules.current && !pressed.current) {
-      setShelf(storedShelf());
+      // The side panel stays on what is open in it: only a press changes that.
       setTab('chat');
     }
     hadRules.current = rulesKey !== undefined;
     pressed.current = false;
   }, [rulesKey, askedList]);
   const readdress = (at?: RulesAt) => {
+    // The address already says it: no change would follow to take the press back.
     if (rulesKey === undefined) return;
+    if (at && rulesKey === `${at.list ?? ''}/${at.rule ?? ''}`) return;
     pressed.current = true;
     window.location.replace(
       hablarHash({
@@ -274,6 +282,7 @@ export function HablarView({
     }
     readdress();
   };
+  const moveTo = (ref: string) => readdress(rulesAt(ref));
   const chooseList = (list: RuleList) => {
     setRuleList(list);
     readdress({ list });
@@ -1441,7 +1450,21 @@ export function HablarView({
           <div id="hb-shelf" role="tabpanel" aria-labelledby={`hb-shelf-${shelf}`}>
             {shelf === 'rules' ? (
               compact ? null : (
-                <RulesPanel list={ruleList} onList={chooseList} lit={rules?.rule} />
+                <>
+                  {/* What waits is never hidden: a note that asks shows here as over the topics. */}
+                  {bandejaAsking(app.pending) > 0 ? (
+                    <NotesLine
+                      openAt={bandeja !== undefined}
+                      bandeja={{ ...notes, lit: litNote, answerBelow: threadShows && !inTopic }}
+                    />
+                  ) : null}
+                  <RulesPanel
+                    list={ruleList}
+                    onList={chooseList}
+                    onMoved={moveTo}
+                    lit={rules?.rule}
+                  />
+                </>
               )
             ) : (
               <Temas

@@ -29,6 +29,7 @@ import {
   type RuleAct,
   type RuleCardRow,
   selectClashes,
+  selectMovedRules,
   selectRefusals,
   selectRemovedSources,
   selectRule,
@@ -196,11 +197,19 @@ export function addRule(
   });
 }
 
+const whereKey = (where: RuleWhere) =>
+  JSON.stringify([where.kind, ...[...whereValues(where)].sort()]);
+
 export function editRule(
   project: Project,
   machine: DatabaseSync,
   ref: string,
-  change: { text?: string | undefined; where?: WhereInput | undefined },
+  change: {
+    text?: string | undefined;
+    where?: WhereInput | undefined;
+    // What the person saw as they wrote the change.
+    was?: { text: string; where: RuleWhere } | undefined;
+  },
   now: Clock = systemClock,
 ): RuleWrite {
   const { list, id } = parseRuleRef(ref);
@@ -213,6 +222,12 @@ export function editRule(
       : whereFor(project, list, change.where, before?.kind === 'boards' ? before.boards : []);
   const written = joinTransaction(db, () => {
     const { rule, row } = liveRule(db, list, id);
+    const { was } = change;
+    if (was && (was.text !== rule.text || whereKey(was.where) !== whereKey(rule.where)))
+      throw new OteaError('invalid_fields', `That rule changed meanwhile (${ref})`, {
+        kind: 'rule',
+        why: 'changed',
+      });
     const next = text ?? rule.text;
     assertRoom(db, list, next, id);
     const at = now();
@@ -1092,6 +1107,16 @@ function whatBecame(
   return { state: 'removed' };
 }
 
+function movedOf(project: Project, machine: DatabaseSync): { moved?: Record<string, string> } {
+  const found = (['general', 'project'] as const).flatMap((list) =>
+    selectMovedRules(dbOf(list, project, machine)).flatMap((id) => {
+      const now = whatBecame(project, machine, { list, id, text: '' });
+      return 'ref' in now ? [[ruleRef(list, id), now.ref] as const] : [];
+    }),
+  );
+  return found.length ? { moved: Object.fromEntries(found) } : {};
+}
+
 // Whether the line's own act was undone: a replacement undone leaves a rule there, with other words.
 function takenBack(project: Project, card: RuleCardRow): boolean {
   if (card.kind !== 'added' || card.list !== 'project' || card.act_id === null) return false;
@@ -1152,6 +1177,8 @@ export function rulesView(project: Project, machine: DatabaseSync) {
     limit: MAX_RULES,
     batchAt: selectRuleSettings(project.db).batchAt,
     boards: boardsOf(project, own),
+    // Rules that went to the other list, by the name they had: a link to one follows it.
+    ...movedOf(project, machine),
     said: selectRuleCards(project.db).map((card) => ({
       message: card.message_id,
       kind: card.kind,

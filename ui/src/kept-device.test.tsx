@@ -137,6 +137,7 @@ const WORDS: Names = {
   'otea.attempt.': (id) => `otea.attempt.${id}.talk`,
   'otea.new.': (id) => `otea.new.${id}`,
   'otea.sending.': (id) => `otea.sending.${id}`,
+  'otea.rule.': (id) => `otea.rule.${id}.project`,
   'otea.capture.note': (id) => `otea.capture.note:${id}`,
   'otea.capture.draft': (id) => `otea.capture.draft:${id}`,
   'otea.capture.draft:': (id) => `otea.capture.draft:${id}`,

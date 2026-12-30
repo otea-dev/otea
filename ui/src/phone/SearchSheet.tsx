@@ -292,7 +292,10 @@ export function SearchSheet() {
     fetchRules(control.signal).then(
       // An answer that is no list of rules is none.
       (view) => setRulesRead(Array.isArray(view.project) ? view : undefined),
-      () => {},
+      // A read that failed offers none, never an earlier opening's.
+      () => {
+        if (!control.signal.aborted) setRulesRead(undefined);
+      },
     );
     return () => control.abort();
   }, [typing, seq]);
@@ -302,6 +305,7 @@ export function SearchSheet() {
   if (open && seq !== seen) {
     setSeen(seq);
     setSearch('');
+    setRulesRead(undefined);
   }
   if (open && now) setNow(false);
 

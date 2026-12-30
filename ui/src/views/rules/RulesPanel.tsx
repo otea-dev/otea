@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { RuleList } from '../../api.ts';
 import { useApp } from '../../app/context.tsx';
 import { SettingsSignIn } from '../../components/ProjectSettings.tsx';
@@ -14,10 +15,13 @@ export function RulesPanel({
   list,
   onList,
   lit,
+  onMoved,
 }: {
   list: RuleList;
   onList: (list: RuleList) => void;
   lit?: string | undefined;
+  // The rule asked for is in the other list now, under this name.
+  onMoved: (ref: string) => void;
 }) {
   const app = useApp();
   const { rules, comments, review, changed, canEdit } = useRules();
@@ -27,6 +31,13 @@ export function RulesPanel({
       : comments.status === 'failed'
         ? comments.message
         : undefined;
+  // What became of a rule a link asked for that is not in its list.
+  const view = rules.status === 'ready' ? rules.value : undefined;
+  const missing = view && lit ? !view[list].some((rule) => rule.ref === lit) : false;
+  const moved = missing && lit ? view?.moved?.[lit] : undefined;
+  useEffect(() => {
+    if (moved) onMoved(moved);
+  }, [moved, onMoved]);
   return (
     <div className="rl-panel">
       <Seg<RuleList>
@@ -55,6 +66,11 @@ export function RulesPanel({
               canWrite={app.session.canWrite}
             />
           )}
+          {missing && !moved ? (
+            <p className="rl-notice warn-t" role="status">
+              {t('rules.linkGone')}
+            </p>
+          ) : null}
           <RuleLines
             key={list}
             list={list}

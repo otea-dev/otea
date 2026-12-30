@@ -28,8 +28,9 @@ import { toast } from '../../kit/index.ts';
 import { MenuItem } from '../../kit/pop/Menu.tsx';
 import { Pop } from '../../kit/pop/Pop.tsx';
 import { hablarHash, hashFor } from '../../selection.ts';
+import { changedSince, type Editing, useRuleDrafts } from './drafts.ts';
 import { ReviewLine } from './ReviewLine.tsx';
-import { RuleEditor } from './RuleEditor.tsx';
+import { draftOf, RuleEditor } from './RuleEditor.tsx';
 import { dayWords, onNoBoard, refusalWords, whereWords, writerWords } from './words.ts';
 
 // «Reglas» (`#/rules`): what the person said once about how they like to work, in two lists, and the
@@ -84,7 +85,17 @@ function Row({
   changed,
   first,
   lit,
-}: ListProps & { rule: RuleView; first: boolean }) {
+  editing,
+  setEditing,
+  opened,
+}: ListProps & {
+  rule: RuleView;
+  first: boolean;
+  editing: Editing | undefined;
+  setEditing: (editing: Editing | undefined) => void;
+  // Whether its editor was opened by a press on this page.
+  opened: { current: Set<string> };
+}) {
   const app = useApp();
   const line = useRef<HTMLLIElement>(null);
   const isLit = lit === rule.ref;
@@ -97,7 +108,10 @@ function Row({
     const timer = setTimeout(() => setGlow(false), 2400);
     return () => clearTimeout(timer);
   }, [isLit]);
-  const [editing, setEditing] = useState(false);
+  const edit = () => {
+    opened.current.add(rule.ref);
+    setEditing({ opened: { text: rule.text, where: rule.where }, draft: draftOf(rule) });
+  };
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
 
@@ -124,25 +138,51 @@ function Row({
   };
   const back = (undo: RuleUndo) => void undoRule(undo).then(changed, failed);
 
-  if (editing)
+  if (editing && canEdit) {
+    const moved = changedSince(editing.opened, rule);
     return (
       <li className="rl-rule">
         <RuleEditor
-          rule={rule}
+          draft={editing.draft}
+          onDraft={(draft) => setEditing({ ...editing, draft })}
+          focus={opened.current.has(rule.ref)}
+          saveWords={moved ? t('rules.saveAnyway') : undefined}
+          notice={
+            moved ? (
+              <p className="rl-notice warn-t" role="status">
+                {t('rules.changedMeanwhile', {
+                  text: rule.text,
+                  where: whereWords(rule.where, view.boards),
+                })}
+              </p>
+            ) : null
+          }
           withBoards={rule.list === 'project'}
           boards={view.boards}
           busy={busy}
-          onCancel={() => setEditing(false)}
+          onCancel={() => setEditing(undefined)}
           onSave={(text, where) =>
+            // `was` is what the person is looking at: a newer one refuses the save.
             write(
-              () => editRule(rule.ref, { text, where }),
+              () =>
+                editRule(rule.ref, {
+                  text,
+                  where,
+                  was: { text: rule.text, where: rule.where },
+                }),
               t('rules.done.edited'),
-              () => setEditing(false),
+              () => setEditing(undefined),
+              // Read again, and the editor says what there is now.
+              (error) => {
+                if (error instanceof Refused && error.kind === 'rule') changed();
+                failed(error);
+              },
             )
           }
         />
       </li>
     );
+  }
   return (
     // The first rule of the page is what the guide lights.
     <li
@@ -166,7 +206,7 @@ function Row({
         ) : null}
       </p>
       {canEdit && onNoBoard(rule.where) ? (
-        <button type="button" className="rl-fix" onClick={() => setEditing(true)}>
+        <button type="button" className="rl-fix" onClick={edit}>
           {t('rules.noBoard.change')}
         </button>
       ) : null}
@@ -191,7 +231,7 @@ function Row({
             label={t('rules.menu')}
             onClose={() => setMenu(null)}
           >
-            <MenuItem onPick={() => setEditing(true)}>{t('rules.edit')}</MenuItem>
+            <MenuItem onPick={edit}>{t('rules.edit')}</MenuItem>
             <MenuItem
               onPick={() =>
                 write(
@@ -215,17 +255,20 @@ function Row({
 }
 
 export function RuleLines(props: ListProps) {
+  const app = useApp();
   const { list, view, canEdit, changed, guided = false } = props;
   const rules = view[list];
-  const [adding, setAdding] = useState(false);
+  const { drafts, setAdd, setEdit } = useRuleDrafts(app.project?.id ?? '', list);
+  // The editors a press opened here: only those take the focus.
+  const opened = useRef(new Set<string>());
   const [busy, setBusy] = useState(false);
   const full = rules.length >= view.limit;
-  const add = (text: string, where: RuleWhereInput) => {
+  const add = (text: string, where: RuleWhereInput, done: () => void) => {
     setBusy(true);
     addRule({ list, text, where }).then(
       () => {
         setBusy(false);
-        setAdding(false);
+        done();
         changed();
       },
       (error: unknown) => {
@@ -234,10 +277,14 @@ export function RuleLines(props: ListProps) {
       },
     );
   };
+  // Changes to rules that left this list while they were being written.
+  const gone = Object.entries(drafts.edit).filter(
+    ([ref]) => !rules.some((rule) => rule.ref === ref),
+  );
   return (
     <>
       {rules.length === 0 ? (
-        adding ? null : (
+        drafts.add || gone.length ? null : (
           <p className="rl-empty">{t(`rules.${list}.empty`)}</p>
         )
       ) : (
@@ -248,22 +295,56 @@ export function RuleLines(props: ListProps) {
               {...props}
               rule={rule}
               first={guided && at === 0 && (list === 'general' || view.general.length === 0)}
+              editing={drafts.edit[rule.ref]}
+              setEditing={(editing) => setEdit(rule.ref, editing)}
+              opened={opened}
             />
           ))}
         </ul>
       )}
-      {!canEdit ? null : adding ? (
+      {canEdit
+        ? gone.map(([ref, editing]) => (
+            <RuleEditor
+              key={ref}
+              draft={editing.draft}
+              onDraft={(draft) => setEdit(ref, { ...editing, draft })}
+              focus={false}
+              saveWords={t('rules.saveNew')}
+              notice={
+                <p className="rl-notice warn-t" role="status">
+                  {t('rules.goneMeanwhile')}
+                </p>
+              }
+              withBoards={list === 'project'}
+              boards={view.boards}
+              busy={busy}
+              onCancel={() => setEdit(ref, undefined)}
+              onSave={(text, where) => add(text, where, () => setEdit(ref, undefined))}
+            />
+          ))
+        : null}
+      {!canEdit ? null : drafts.add ? (
         <RuleEditor
+          draft={drafts.add}
+          onDraft={setAdd}
+          focus={opened.current.has('')}
           withBoards={list === 'project'}
           boards={view.boards}
           busy={busy}
-          onSave={add}
-          onCancel={() => setAdding(false)}
+          onSave={(text, where) => add(text, where, () => setAdd(undefined))}
+          onCancel={() => setAdd(undefined)}
         />
       ) : full ? (
         <p className="rl-empty">{t('rules.full', { limit: view.limit })}</p>
       ) : (
-        <Button size="sm" className="rl-add" onClick={() => setAdding(true)}>
+        <Button
+          size="sm"
+          className="rl-add"
+          onClick={() => {
+            opened.current.add('');
+            setAdd(draftOf());
+          }}
+        >
           {t('rules.add')}
         </Button>
       )}
