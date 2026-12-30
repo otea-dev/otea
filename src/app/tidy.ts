@@ -161,6 +161,48 @@ function keptByGit(tree: string): boolean {
   return ['locked', 'modules'].some((name) => isThere(join(dir, name)));
 }
 
+// The branch carries the item's id as a whole word, as the names Otea gives do (copy.ts).
+const namesItem = (branch: string, id: string): boolean =>
+  new RegExp(`(^|[/_.-])${id.replaceAll('.', '\\.')}($|[/_.-])`, 'i').test(branch);
+
+// How long git may take between making a new branch and the worktree it makes it for.
+const MADE_TOGETHER_MS = 10_000;
+
+// Whether the branch was made with this worktree (`git worktree add -b`, as the worker's text says):
+// its history starts with its creation, at the moment the worktree's git folder was written (git
+// never writes `commondir` again). A branch that was there before, or whose start git no longer
+// keeps, is not known to be.
+async function madeWithTree(root: string, tree: string, branch: string): Promise<boolean> {
+  const dir = gitDirOf(tree);
+  const log = await git(
+    root,
+    'log',
+    '-g',
+    '--date=unix',
+    '--format=%gd%x09%gs',
+    `refs/heads/${branch}`,
+    '--',
+  );
+  const first = log?.trim().split(/\r?\n/).at(-1);
+  const born = /@\{(\d+)\}\tbranch: Created from /.exec(first ?? '')?.[1];
+  if (dir === undefined || born === undefined) return false;
+  try {
+    const after = lstatSync(join(dir, 'commondir')).mtimeMs - Number(born) * 1000;
+    return after > -MADE_TOGETHER_MS && after < MADE_TOGETHER_MS;
+  } catch {
+    return false;
+  }
+}
+
+// Whether Otea can prove the branch of the item's worktree is the item's own: with its mark, that
+// Otea made it for the item; with none (a worktree made by hand), that it is named for the item or
+// was made with the worktree. In doubt it is not.
+async function itemsOwn(root: string, tree: string, id: string, branch: string): Promise<boolean> {
+  const mark = readCopyMark(tree);
+  if (mark !== undefined) return madeByOtea(mark, id, branch);
+  return namesItem(branch, id) || (await madeWithTree(root, tree, branch));
+}
+
 // Moves the worktree aside. On Windows this fails, with nothing touched, while a program works in the
 // folder or holds a file of it (macOS and Linux move and remove it all the same, as git does). A virus scanner lets go in a moment, so it is tried a few times.
 export async function moveAside(tree: string): Promise<boolean> {
@@ -232,17 +274,18 @@ export async function tidyClosedItem(
     if (!(await losesNothing(tree))) return done;
   }
   const mark = readCopyMark(tree);
+  // Asked while the worktree is at its place: its git folder says when it was made.
+  const own = branch !== null && (await itemsOwn(root, tree, id, branch));
   if (!isFolder(tree) || samePlace(root, tree) || !(await moveAside(tree))) return done;
   await takeAway(root, tree).catch(() => undefined);
   // No `git worktree prune`: it takes every worktree of the repository whose folder is not there now,
   // the person's own included (a folder on a drive that is off, a network share that is not mounted).
   done.worktree = true;
-  // A merged branch goes, but one known not to be the item's: borrowed or switched to, as the mark
-  // says, or one the repository lives on (`stays`). A worktree with no mark is the
-  // agent's own, and its branches are what piled up.
+  // A merged branch goes only when it is proved the item's own (`itemsOwn`), and never one the
+  // repository lives on (`stays`).
   if (
+    own &&
     branch !== null &&
-    (mark === undefined || madeByOtea(mark, id, branch)) &&
     !(await stays(root, branch, bases)) &&
     (await inBase(root, branch, mark))
   ) {
