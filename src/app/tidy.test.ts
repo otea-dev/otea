@@ -357,15 +357,33 @@ describe('what a closed item leaves under .otea/', () => {
     },
   );
 
-  // With no mark and no word of the item in its name, an older branch is in doubt: it stays.
-  it('keeps an older branch that only names another item', async () => {
-    execFileSync('git', ['branch', 'change/MIO-12-other'], {
+  // A branch that was there before the worktree goes only by its name, as Otea writes it.
+  const olderTaken = async (branch: string) => {
+    execFileSync('git', ['branch', branch], {
       cwd: root,
       env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
     });
-    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), 'change/MIO-12-other');
+    git(root, 'worktree', 'add', '-q', under('worktrees', 'MIO-1'), branch);
+    return (await tidyClosedItem(root, 'MIO-1')).branch;
+  };
 
-    expect((await tidyClosedItem(root, 'MIO-1')).branch).toBeUndefined();
+  it.each(['change/MIO-1-the-login', 'change/MIO-1-2fa-login-2', 'MIO-1'])(
+    'takes %s, an older branch named for the item',
+    async (branch) => {
+      expect(await olderTaken(branch)).toBe(branch);
+    },
+  );
+
+  // With no mark and a name Otea would not write for the item, it is in doubt: it stays.
+  it.each([
+    'change/MIO-12-other',
+    'release/mio-1',
+    'release/MIO-1.0',
+    'release/MIO-1-2.0',
+    'MIO-1-2',
+    'spike-MIO-1',
+  ])('keeps %s, an older branch', async (branch) => {
+    expect(await olderTaken(branch)).toBeUndefined();
   });
 
   it('goes when the person drops it, but a branch the base does not hold stays', async () => {

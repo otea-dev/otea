@@ -229,13 +229,27 @@ describe('a holder whose wait was cut while its session runs', () => {
     expect(claimItem(ctx, { id, actor: bea }, at(36 * MIN)).lease?.holder).toBe(bea.name);
   });
 
-  it('is gone at once when its process ended, or its id is another process’s', () => {
+  it('is gone at once when its process ended', () => {
     cutWait(deadPid());
-    expect(agent(3 * MIN)).toMatchObject({ ended: true, status: 'away' });
 
-    useStartProbe(() => STARTED + 3_600_000);
-    noteHarness(ctx.db, ana.name, process.pid, at(0), true, STARTED);
     expect(agent(3 * MIN)).toMatchObject({ ended: true, status: 'away' });
+  });
+
+  // Asking a process when it started is a program run on Windows: the desk's look, every 2 s, asks
+  // nothing for this, and a claim, which takes the item, does.
+  it('asks when the process started only where the item would be taken', () => {
+    cutWait(process.pid);
+    let asked = 0;
+    useStartProbe(() => {
+      asked += 1;
+      return STARTED + 3_600_000;
+    });
+
+    expect(agent(3 * MIN)?.ended).toBe(false);
+    expect(asked).toBe(0);
+
+    expect(claimItem(ctx, { id, actor: bea }, at(3 * MIN)).lease?.holder).toBe(bea.name);
+    expect(asked).toBeGreaterThan(0);
   });
 
   // The assistant's seat and the refiner hold no item: a killed wait of theirs says what it said
