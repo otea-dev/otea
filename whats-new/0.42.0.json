@@ -10,7 +10,8 @@
       }
     ],
     "fixes": [
-      "When your assistant reads a topic, it is now told where turns are left out, so an idea you never took up no longer looks agreed."
+      "When your assistant reads a topic, it is now told where turns are left out, so an idea you never took up no longer looks agreed.",
+      "On a slow computer, your assistant is no longer refused because the list of open programs came incomplete."
     ]
   },
   "es": {
@@ -22,7 +23,8 @@
       }
     ],
     "fixes": [
-      "Cuando tu asistente lee un tema, ahora se le dice dónde faltan turnos, así una idea que no aceptaste ya no parece acordada."
+      "Cuando tu asistente lee un tema, ahora se le dice dónde faltan turnos, así una idea que no aceptaste ya no parece acordada.",
+      "En un equipo lento, ya no se rechaza a tu asistente porque la lista de programas abiertos llegó incompleta."
     ]
   }
 }
