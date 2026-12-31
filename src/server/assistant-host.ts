@@ -51,7 +51,12 @@ import {
   processAlive,
   runningProcesses,
 } from '../app/presence.ts';
-import { identityOf, processStartNow, processStartSurely } from '../app/process-start.ts';
+import {
+  identityOf,
+  processStart,
+  processStartNow,
+  processStartSurely,
+} from '../app/process-start.ts';
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
@@ -190,6 +195,8 @@ export class AssistantHost {
   // What this server holds is read with the same judgement of what runs (app/pending.ts).
   readonly alive: (pid: number) => boolean;
   private readonly startOf: (pid: number) => number | undefined;
+  // The quick reading, kept a while, for a judgement made at every look.
+  private readonly quickStartOf: (pid: number) => number | undefined;
   private readonly end: (pid: number, started: number) => void;
 
   private connection: HarnessConnection | undefined;
@@ -257,6 +264,7 @@ export class AssistantHost {
     this.pid = deps.pid ?? process.pid;
     this.alive = deps.alive ?? ((pid) => processAlive(pid));
     this.startOf = deps.startOf ?? processStartSurely;
+    this.quickStartOf = deps.startOf ?? processStart;
     this.end =
       deps.end ?? ((pid, started) => endNoted(pid, started, deps.startOf ?? processStartNow));
     this.wait = this.newWait();
@@ -353,7 +361,7 @@ export class AssistantHost {
   // than the noted one. A start not noted or not read says nothing.
   private gone({ harness, started }: NotedHarness): boolean {
     if (started === GONE_START || !this.alive(harness)) return true;
-    return started !== null && identityOf(this.startOf(harness), started) === 'another';
+    return started !== null && identityOf(this.quickStartOf(harness), started) === 'another';
   }
 
   private holding(): NotedHarness[] {
