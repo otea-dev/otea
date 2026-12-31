@@ -81,28 +81,31 @@ const SAID = {
 
 export function startRefused(
   ctx: Context,
-  // The ids handed no start, and whether each was asked a moment after it was told.
-  refused: readonly { id: string; recent: boolean; changed: boolean }[],
+  // The ids handed no start: whether each was asked a moment after it was told, and whether a turn
+  // let go may have started an agent for it.
+  refused: readonly { id: string; recent: boolean; changed: boolean; ran: boolean }[],
   notHeard: ReadonlyMap<string, NotHeard>,
   // Whether the same turn hands a start for other items.
   also: boolean,
   now: Clock,
-): string {
+): string | undefined {
   const lang = projectLanguage(ctx);
   const say = REASONS[lang];
   const at = now();
   const items = new Map(listItems(ctx, {}, now).map((item) => [item.id, item]));
   const setting = assistantAgents(ctx);
-  const reason = ({ id, recent, changed }: (typeof refused)[number]): string => {
+  // Undefined: what holds it may be the agent started for it, so nothing is said.
+  const reason = ({ id, recent, changed, ran }: (typeof refused)[number]): string | undefined => {
     const item = items.get(id);
     // The list leaves an archived board's items out.
     if (item === undefined) return findItem(ctx.db, id) ? say.archived : say.unknown;
-    if (item.closes !== undefined) return item.closes === 'done' ? say.done : say.dropped;
+    if (item.closes === 'done') return ran ? undefined : say.done;
+    if (item.closes !== undefined) return say.dropped;
     const lease = activeLease(item.lease, at);
-    if (lease !== null) return say.held(lease.holder);
+    if (lease !== null) return ran ? undefined : say.held(lease.holder);
     // Theirs by the turn or by its landing: a stuck item counts for them and is no such wait.
     if ((item.turn === 'human' && !item.waitingOn) || landingWaitsForPerson(item))
-      return say.person;
+      return ran ? undefined : say.person;
     if (item.waitingOn) return say.other;
     if (setAsideOf(selectEvents(ctx.db, id)) !== undefined) return say.aside;
     const blockers = openBlockersOf(ctx, item);
@@ -110,6 +113,7 @@ export function startRefused(
     const passed = notHeard.get(id);
     if (passed?.why === 'landing') return say.landing(passed.first);
     if (setting !== 'yes') return setting === 'ask' ? say.ask : say.none;
+    if (ran) return undefined;
     if (passed?.why === 'tended')
       return passed.there.map(({ who, did, id }) => say[did](who, id)).join(', ');
     if (passed?.why === 'woken') return say.woken(passed.who);
@@ -118,6 +122,9 @@ export function startRefused(
     if (recent) return say.asked;
     return changed ? say.changed(id) : say.notNow;
   };
-  const list = refused.map((each) => `${each.id} (${reason(each)})`).join('; ');
-  return SAID[lang](also, list);
+  const list = refused.flatMap((each) => {
+    const why = reason(each);
+    return why === undefined ? [] : [`${each.id} (${why})`];
+  });
+  return list.length === 0 ? undefined : SAID[lang](also, list.join('; '));
 }

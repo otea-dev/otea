@@ -181,7 +181,7 @@ type Running = {
 const MAX_CUTS = 2;
 
 // The start turn that ran a command may have started an agent for what it was handed: those are
-// never told back as not started.
+// not told back for a reason that agent itself may be (app/start-refused.ts).
 const mayHaveStarted = (asked: AskedStarts, handed: readonly string[] = []): AskedStarts =>
   new Map(
     [...asked].map(([id, start]) => [
@@ -223,7 +223,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Map<string, { after: number; recent?: true; ran?: true }>();
+  private readonly toStart = new Map<string, { after: number; recent?: number; ran?: true }>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -658,7 +658,7 @@ export class AssistantHost {
       const ran = this.toStart.get(id)?.ran;
       this.toStart.set(id, {
         after,
-        ...(atOnce ? {} : { recent: true as const }),
+        ...(atOnce ? {} : { recent: Date.parse(this.clock()) }),
         ...(ran ? { ran } : {}),
       });
     }
