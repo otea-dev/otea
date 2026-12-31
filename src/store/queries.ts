@@ -1216,13 +1216,17 @@ export type ListenerProcesses = {
 };
 
 // The process noted as each agent's harness, a candidate or not (saveHarness).
-export function selectAgentHarnesses(db: DatabaseSync): { name: string; harness: number }[] {
+export type NotedHarness = { name: string; harness: number; started: number | null };
+
+// `started`: when that process began, as noted (GONE_START: marked gone; null: not read).
+export function selectAgentHarnesses(db: DatabaseSync): NotedHarness[] {
   return db
     .prepare(
-      `SELECT name, abs(listening_harness) AS harness FROM agents
+      `SELECT name, abs(listening_harness) AS harness, listening_harness_started AS started
+         FROM agents
         WHERE listening_harness IS NOT NULL AND listening_harness != 0`,
     )
-    .all() as { name: string; harness: number }[];
+    .all() as NotedHarness[];
 }
 
 // The processes each agent was last heard listening through: its MCP server, its running wait, and

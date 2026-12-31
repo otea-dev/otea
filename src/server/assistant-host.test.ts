@@ -30,6 +30,7 @@ import {
   seeAgent,
   waitBeat,
 } from '../app/presence.ts';
+import { useStartProbe } from '../app/process-start.ts';
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
@@ -222,6 +223,8 @@ type World = {
   blind?: boolean;
   // The program is no longer on this computer.
   gone?: boolean;
+  // Starts the system says otherwise than noted (undefined: it says none).
+  starts: Map<number, number | undefined>;
   // The processes of the computer as the server reads them; none: it cannot.
   table?: { pid: number; parent: number; name: string }[] | undefined;
 };
@@ -337,7 +340,14 @@ describe('the assistant Otea holds', () => {
   };
 
   beforeEach(() => {
-    world = { agents: [], alive: new Set(), signedOut: false, offset: 0, stops: [] };
+    world = {
+      agents: [],
+      alive: new Set(),
+      signedOut: false,
+      offset: 0,
+      stops: [],
+      starts: new Map(),
+    };
     project = memoryProject();
     insertProjectIdentity(project.db, project.identity);
     setProjectLanguage(project, 'en');
@@ -378,7 +388,12 @@ describe('the assistant Otea holds', () => {
           clock,
           tickMs: NEVER,
           alive: (id) => id === process.pid || world.alive.has(id),
-          startOf: (id) => (world.alive.has(id) ? 1_000 + id : undefined),
+          startOf: (id) =>
+            world.starts.has(id)
+              ? world.starts.get(id)
+              : world.alive.has(id)
+                ? 1_000 + id
+                : undefined,
           end: (id) => world.alive.delete(id),
           listing: async () => world.table && { rows: world.table, complete: true },
         },
@@ -387,6 +402,7 @@ describe('the assistant Otea holds', () => {
     phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
   });
   afterEach(() => {
+    useStartProbe();
     server.close();
     project.db.close();
   });
@@ -3367,6 +3383,34 @@ describe('the assistant Otea holds', () => {
 
       expect(world.agents).toHaveLength(1);
       await page.leave();
+    });
+
+    // The processes cannot be listed, so where an agent runs is not known: what is known of its own
+    // process still is. An old hold of one that is gone keeps nothing.
+    it.each<[string, (pid: number) => void, boolean]>([
+      ['runs', () => {}, false],
+      ['says no start', (pid) => void world.starts.set(pid, undefined), false],
+      ['has ended', (pid) => void world.alive.delete(pid), true],
+      [
+        'is another process under its id',
+        (pid) => void world.starts.set(pid, 1_000 + pid + 3_600_000),
+        true,
+      ],
+    ])('with no listing, after the holder of a lease that ran out %s', async (_how, so, anew) => {
+      await greeted();
+      const id = item();
+      const pid = madeUpPid(800_000);
+      // What presence reads of the system says the same as the server's own reading.
+      useStartProbe((id) => (world.starts.has(id) ? world.starts.get(id) : 1_000 + id));
+      world.alive.add(pid);
+      launched('quill', pid);
+      claimItem(project, { id, actor: quill }, clock);
+      so(pid);
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(anew ? 2 : 1);
     });
 
     it('keeps the session of a program that cannot tell its helpers while an agent waits inside', async () => {

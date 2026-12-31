@@ -85,7 +85,7 @@ import { selectOpenSignals, selectRenewals, selectStretches } from '../store/ass
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
-import { lastEventId, saveStartedOne } from '../store/queries.ts';
+import { GONE_START, lastEventId, type NotedHarness, saveStartedOne } from '../store/queries.ts';
 import {
   composeTurn,
   OWN_AGAIN,
@@ -328,24 +328,35 @@ export class AssistantHost {
     });
   }
 
-  private busy(): { name: string; harness: number }[] {
+  private busy(): NotedHarness[] {
     return busyAgents(this.db, assistantName(this.db), this.clock, this.alive);
   }
 
   // The agents at work inside its program (background agents it launched): ending the program ends
   // them, so it is neither rested nor begun anew while there is one. One started through another
-  // program (`npx`, a .cmd) has them further down. One whose place is not known counts.
+  // program (`npx`, a .cmd) has them further down. One whose place is not known counts, unless its
+  // noted process is known to have ended.
   private workers(): number {
     return this.inside(this.busy()).length;
   }
 
-  private inside<T extends { harness: number }>(agents: T[]): T[] {
+  private inside(agents: NotedHarness[]): NotedHarness[] {
     const program = this.program;
     if (program === undefined) return [];
-    return agents.filter(({ harness }) => harness === program || this.below.get(harness) !== false);
+    return agents.filter(
+      (agent) =>
+        agent.harness === program || (this.below.get(agent.harness) !== false && !this.gone(agent)),
+    );
   }
 
-  private holding(): { name: string; harness: number }[] {
+  // Known to have ended: marked so, no process under its id, or one that started at another time
+  // than the noted one. A start not noted or not read says nothing.
+  private gone({ harness, started }: NotedHarness): boolean {
+    if (started === GONE_START || !this.alive(harness)) return true;
+    return started !== null && identityOf(this.startOf(harness), started) === 'another';
+  }
+
+  private holding(): NotedHarness[] {
     return agentsHolding(this.db, assistantName(this.db));
   }
 

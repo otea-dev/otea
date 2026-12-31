@@ -7,6 +7,7 @@ import { timeText } from '../core/time.ts';
 import { selectRoles } from '../store/assistant.ts';
 import { selectHolders } from '../store/bandeja.ts';
 import {
+  type NotedHarness,
   selectAgentHarnesses,
   selectItems,
   selectLeases,
@@ -168,7 +169,7 @@ export function busyAgents(
   except: string | undefined,
   now: () => string,
   processes: (pid: number) => boolean = processAlive,
-): { name: string; harness: number }[] {
+): NotedHarness[] {
   const noted = selectAgentHarnesses(db).filter(({ name }) => name !== except);
   if (noted.length === 0) return [];
   // One at a long step makes no call: its lease is kept while its session runs.
@@ -189,10 +190,7 @@ export function busyAgents(
 // its program: whoever holds an item or a note of the Bandeja, also on a hold that ran out (a long
 // step says nothing). One that only waits (for the person's review, for a note) holds nothing: it
 // ends with the old session, and its item goes the usual way.
-export function agentsHolding(
-  db: DatabaseSync,
-  except: string | undefined,
-): { name: string; harness: number }[] {
+export function agentsHolding(db: DatabaseSync, except: string | undefined): NotedHarness[] {
   const noted = selectAgentHarnesses(db).filter(({ name }) => name !== except);
   if (noted.length === 0) return [];
   const holding = new Set([
