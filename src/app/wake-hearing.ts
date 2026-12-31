@@ -90,7 +90,19 @@ export type WakeScan = {
   held: Map<string, string>;
   // Every item that waits for a worker (heard or not): what a pickup record is kept for.
   waiting: Set<string>;
+  // Why an item that waits for a worker is left out of `unheard`: what a start asked for it is told.
+  notHeard: Map<string, NotHeard>;
 };
+
+export type NotHeard =
+  // It waits its turn to land behind another item.
+  | { why: 'landing'; first: string }
+  // A worker of its board comes to it.
+  | { why: 'tended'; who: string }
+  // The person's maximum of agents is at work.
+  | { why: 'full' }
+  // A worker waits for it, or was woken for it.
+  | { why: 'coming'; who: string };
 
 // The judgement above, for whoever says it: whether another worker could be launched now.
 export function agentsFull(
@@ -122,6 +134,7 @@ export function wakeScan(
   const unheard = new Map<string, UnheardItem>();
   const held = new Map<string, string>();
   const waiting = new Set<string>();
+  const notHeard = new Map<string, NotHeard>();
   for (const item of items) {
     if (!waitsForWake(ctx, item, at)) continue;
     waiting.add(item.id);
@@ -129,7 +142,11 @@ export function wakeScan(
     const board = liveBoardOf(ctx, item.collection);
     const position = positionOf(item.state);
     if (board && 'step' in position && isLandStep(board.def, position.step)) {
-      if (landWaitOf(scan, requireItem(ctx.db, item.id), at) !== undefined) continue;
+      const behind = landWaitOf(scan, requireItem(ctx.db, item.id), at);
+      if (behind !== undefined) {
+        notHeard.set(item.id, { why: 'landing', first: behind.first });
+        continue;
+      }
     }
     // The asker whose answer nobody read is no worker coming to this item: it ended its turn, or its
     // wait ran out, with the answer unread. What it did elsewhere on the board (it took another item)
@@ -138,9 +155,15 @@ export function wakeScan(
     const unread = freedUnread(ctx, item.id);
     // A worker at work on the board, or between two items of it: it comes to this one.
     const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
-    if (there.length > 0) continue;
+    if (there.length > 0) {
+      notHeard.set(item.id, { why: 'tended', who: there.map(({ name }) => name).join(', ') });
+      continue;
+    }
     // At the person's maximum there is no worker to launch.
-    if (atMaximum(most, counted, unread?.asker)) continue;
+    if (atMaximum(most, counted, unread?.asker)) {
+      notHeard.set(item.id, { why: 'full' });
+      continue;
+    }
     // A worker its wait woke for this item is on its way to claim it: it counts as coming for the
     // claim grace from then, until it claims it (the item is then held), claims something else, or
     // its session ends. Its wait returned, so it no longer waits: this is what keeps the assistant
@@ -155,6 +178,7 @@ export function wakeScan(
       Date.parse(at) - Date.parse(woken.at) < CLAIM_GRACE_MS
     ) {
       held.set(item.id, `${woken.agent} was woken for it`);
+      notHeard.set(item.id, { why: 'coming', who: woken.agent });
       continue;
     }
     const events = selectEvents(ctx.db, item.id);
@@ -184,7 +208,10 @@ export function wakeScan(
       // was first noted (recorded), never from a wait that began long after.
       const since = holds.get(item.id);
       const noted = since?.why === why ? Date.parse(since.at) : Date.parse(at);
-      if (!byPerson || Date.parse(at) - noted < CLAIM_GRACE_MS) continue;
+      if (!byPerson || Date.parse(at) - noted < CLAIM_GRACE_MS) {
+        notHeard.set(item.id, { why: 'coming', who: first.name });
+        continue;
+      }
     }
     // An item no worker of the board comes to: the stretch is counted under its state and round.
     unheard.set(keyOf(item), {
@@ -195,5 +222,5 @@ export function wakeScan(
       ...(unread === undefined ? {} : { unreadBy: unread.asker, unreadHow: unread.how }),
     });
   }
-  return { unheard, held, waiting };
+  return { unheard, held, waiting, notHeard };
 }

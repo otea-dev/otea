@@ -80,6 +80,7 @@ import { type AgentPresence, listAgents, processAlive, runningProcesses } from '
 import type { Project } from './project.ts';
 import { reviewWake, unmarkReview } from './review-due.ts';
 import { rulesBatch } from './rules-log.ts';
+import { startRefused } from './start-refused.ts';
 import { type UnheardItem, wakeScan } from './wake-hearing.ts';
 
 // The project's assistant (0.8): one agent with the role `assistant`, which talks with the person
@@ -428,11 +429,14 @@ export type AssistantWake = {
   words?: string[];
   // An unheard wake the assistant's own answer asked for (startWake): what was asked of its items.
   start?: AskedStarts;
+  // Some of what it asked to start is told back with why, so its words are expected.
+  startRefused?: true;
   text: string;
 };
 
-// The items an answer asked to have started, each with its last event when it asked.
-export type AskedStarts = ReadonlyMap<string, number>;
+// The items an answer asked to have started, each with its last event when it asked. `recent`: it
+// was told a moment ago (askStart), so none is handed, and the assistant is told why.
+export type AskedStarts = ReadonlyMap<string, { after: number; recent?: true }>;
 
 // What a source of wake-ups that keeps its own state tells the wait while something is pending.
 export type AssistantPending = { kind: AssistantSignalKind; ref?: string; text?: string };
@@ -730,36 +734,62 @@ export function startsAsked(ctx: Context, now: Clock = systemClock): Map<string,
 
 // The start the program Otea holds asked for in its answer (`@otea start`): handed with no grace,
 // for those of the named items the unheard rule's own judgement finds with no worker coming, that
-// nobody but the assistant wrote on since it asked, and only where the person lets the assistant
-// start agents. Nothing is marked as told here: the items' grace counts from now.
+// nobody but the assistant wrote on since it asked (a claim let go again is no writing), and only
+// where the person lets the assistant start agents. Every other id it named is told back in the
+// same turn with why (start-refused.ts): the assistant said an agent would start. Nothing is marked
+// as told here: the items' grace counts from now.
 export function startWake(
   ctx: Context,
   asked: AskedStarts,
   now: Clock = systemClock,
   processes: (pid: number) => boolean = processAlive,
 ): AssistantWake | undefined {
-  if (assistantAgents(ctx) !== 'yes') return undefined;
+  if (asked.size === 0) return undefined;
   const me = assistantName(ctx.db);
-  const found = [...scanBoards(ctx, now, processes).unheard].filter(([, item]) => {
-    const after = asked.get(item.id);
-    return (
-      after !== undefined &&
-      !selectEvents(ctx.db, item.id).some(
-        ({ id, actor }) => id > after && (actor.kind !== 'agent' || actor.name !== me),
-      )
+  const scan = assistantAgents(ctx) === 'yes' ? scanBoards(ctx, now, processes) : undefined;
+  const changed = new Set<string>();
+  const found = [...(scan?.unheard ?? [])].filter(([, item]) => {
+    const start = asked.get(item.id);
+    if (start === undefined || start.recent) return false;
+    const written = selectEvents(ctx.db, item.id).some(
+      ({ id, type, actor }) =>
+        id > start.after &&
+        type !== 'claimed' &&
+        type !== 'released' &&
+        (actor.kind !== 'agent' || actor.name !== me),
     );
+    if (written) changed.add(item.id);
+    return !written;
   });
-  if (found.length === 0) return undefined;
-  const at = Date.parse(now());
-  for (const [key] of found) insertStretch(ctx.db, key, at);
-  const wake = launchWake(
-    ctx,
-    'direct',
-    found.map(([, item]) => item),
-    { signals: [], stretches: [], start: found.map(([key]) => key) },
-  );
-  wake.start = new Map(found.map(([, { id }]) => [id, asked.get(id) ?? 0]));
-  wake.text = `${wake.text} ${ASKED}`;
+  const handed = new Set(found.map(([, { id }]) => id));
+  const refused = [...asked]
+    .filter(([id]) => !handed.has(id))
+    .map(([id, { recent }]) => ({ id, recent: recent === true, changed: changed.has(id) }));
+  const start = found.map(([key]) => key);
+  const marks: Marks = { signals: [], stretches: [], start };
+  let wake: AssistantWake;
+  if (found.length > 0) {
+    const at = Date.parse(now());
+    for (const key of start) insertStretch(ctx.db, key, at);
+    wake = launchWake(
+      ctx,
+      'direct',
+      found.map(([, item]) => item),
+      marks,
+    );
+    wake.text = `${wake.text} ${ASKED}`;
+  } else {
+    // Not an item's ref: its answer settles nothing about one.
+    const ref = `start:${refused.map(({ id }) => id).join(' ')}`;
+    wake = { kind: 'unheard', ref, items: [], text: '' };
+    marked.set(wake, marks);
+  }
+  wake.start = asked;
+  if (refused.length > 0) {
+    const said = startRefused(ctx, refused, scan?.notHeard ?? new Map(), found.length > 0, now);
+    wake.text = [wake.text, said].filter(Boolean).join(' ');
+    wake.startRefused = true;
+  }
   return wake;
 }
 

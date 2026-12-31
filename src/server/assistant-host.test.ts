@@ -18,9 +18,9 @@ import { messagesText, sayAsAssistant } from '../app/conversation.ts';
 import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
-import { claimItem } from '../app/leases.ts';
+import { claimItem, releaseItem } from '../app/leases.ts';
 import { memoryMachine } from '../app/machine.ts';
-import { approveItem, handoffItem, sendBackItem } from '../app/next.ts';
+import { approveItem, dropItem, handoffItem, sendBackItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
   beatProcess,
@@ -33,10 +33,12 @@ import {
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { setProjectLanguage } from '../app/project-language.ts';
+import { linkItems } from '../app/relations.ts';
 import { addRule, noteRulesTold } from '../app/rules.ts';
 import { bindsToAnother, notedSession } from '../app/session-bound.ts';
 import { publishAs } from '../app/testing.ts';
 import { placeAssistantTopics } from '../app/topics.ts';
+import { setWaitingOn } from '../app/waiting-on.ts';
 import type {
   AssistantLink,
   HarnessCheck,
@@ -2649,7 +2651,9 @@ describe('the assistant Otea holds', () => {
       await answer('Changed.');
       await settle();
 
-      expect(turns()).toBe(3);
+      expect(turns()).toBe(4);
+      expect(handed()).toContain(`${id} (somebody else wrote on it after you asked`);
+      expect(handed()).not.toContain(startText(id));
     });
 
     it('hands no second start for an item just told, also by a bare line that links it', async () => {
@@ -2661,7 +2665,9 @@ describe('the assistant Otea holds', () => {
       await answer(`${queued(id)}\n@otea start`);
       await settle();
 
-      expect(turns()).toBe(4);
+      expect(turns()).toBe(5);
+      expect(handed()).toContain(`${id} (you were asked to start an agent for it a moment ago`);
+      expect(handed()).not.toContain(startText(id));
     });
 
     it('takes a new ask for a start they had stopped', async () => {
@@ -2728,15 +2734,74 @@ describe('the assistant Otea holds', () => {
       const id = await requested();
       await answer(`${queued(id)}\n@otea start ZZZ-9`);
       await settle();
-      await post('Thanks');
 
-      expect(handed()).toContain('@otea start ZZZ-9 (no such item)');
+      expect(turns()).toBe(3);
+      expect(handed()).toContain('ZZZ-9 (there is no such item)');
     });
 
     const worker = { kind: 'agent' as const, name: 'worker-1' };
-    it.each([
-      ['they are to be asked first', () => void setAssistantAgents(project, 'ask')],
-      ['they let it start none', () => void setAssistantAgents(project, 'no')],
+    const person = { kind: 'human' as const, name: 'fede' };
+    const notStarted = 'No start was handed for these ids of your `@otea start`';
+    const holds = (id: string) => void claimItem(project, { id, actor: worker }, clock);
+    // At the review: the person's turn.
+    const handedIn = (id: string) => {
+      claimItem(project, { id, actor: worker }, clock);
+      insertEvidence(project.db, {
+        itemId: id,
+        role: 'after',
+        module: 'eart',
+        kind: 'image',
+        sha256: 'a'.repeat(64),
+        filename: 'ranapop.png',
+        size: 3,
+        contentType: 'image/png',
+        caption: null,
+        actor: worker,
+        createdAt: clock(),
+        channel: 'cli',
+      });
+      handoffItem(project, { id, actor: worker, channel: 'cli' }, clock);
+    };
+
+    it.each<[string, (id: string) => void, string]>([
+      ['an agent holds the item', holds, 'worker-1 holds it'],
+      ['it waits for the person', handedIn, 'it waits for the person, not for an agent'],
+      [
+        'it waits on someone else',
+        (id) => {
+          handedIn(id);
+          setWaitingOn(project, { id, who: 'Ana', actor: person, channel: 'ui' }, clock);
+        },
+        'it waits on someone else',
+      ],
+      [
+        'it is done',
+        // Closed as an approval on a board with no step left leaves it.
+        (id) => void project.db.prepare("UPDATE items SET state = 'done' WHERE id = ?").run(id),
+        'it is done already',
+      ],
+      [
+        'it was dropped',
+        (id) => void dropItem(project, { id, actor: person, channel: 'ui', reason: 'No' }, clock),
+        'it was dropped',
+      ],
+      [
+        'it is set aside',
+        (id) => void releaseItem(project, { id, actor: worker, later: true }, clock),
+        'it is set aside for later',
+      ],
+      [
+        'something blocks it',
+        (id) => {
+          const other = make('The pond');
+          linkItems(
+            project,
+            { id: other, kind: 'blocks', other: id, actor: worker, channel: 'cli' },
+            clock,
+          );
+        },
+        'it is blocked by CRI-2',
+      ],
       [
         'an agent is on the board already',
         () => {
@@ -2744,18 +2809,108 @@ describe('the assistant Otea holds', () => {
           seeAgent(project.db, { agent: worker.name, channel: 'cli', call: true }, clock);
           claimItem(project, { id: make('The moth'), actor: worker }, clock);
         },
+        'worker-1 is at work on its board and takes it in turn',
       ],
       [
-        'an agent holds the item',
-        (id: string) => void claimItem(project, { id, actor: worker }, clock),
+        'they are to be asked first',
+        () => void setAssistantAgents(project, 'ask'),
+        'the person set that you ask them before an agent starts',
       ],
-    ])('starts nothing when %s', async (_why, so) => {
+      [
+        'they let it start none',
+        () => void setAssistantAgents(project, 'no'),
+        'the person set that you start no agent',
+      ],
+    ])('starts nothing and tells it back once when %s', async (_why, so, reason) => {
       const id = await requested();
       so(id);
       await answer(asking(id));
       await settle();
 
-      expect(turns()).toBe(2);
+      // In whatever session: another setting begins one anew.
+      const told = () =>
+        world.agents.flatMap(({ sent }) => sent).filter(({ text }) => text.includes(notStarted));
+      expect(told()).toHaveLength(1);
+      expect(handed()).toContain(`${id} (${reason}`);
+      expect(handed()).not.toContain(startText(id));
+
+      // Nothing of it counts for the person.
+      const before = pendingOf(project, undefined, { blocks: false }).count;
+      // It says so, and repeats the line with nothing changed: no second turn.
+      await answer(`No agent was started for ${id}.\n@otea start ${id}`);
+      await settle();
+      expect((await texts()).at(-1)).toBe(`No agent was started for ${id}.`);
+      expect(told()).toHaveLength(1);
+      expect(pendingOf(project, undefined, { blocks: false }).count).toBe(before);
+    });
+
+    it('says it in Spanish in a project in Spanish', async () => {
+      const id = await requested();
+      holds(id);
+      setProjectLanguage(project, 'es');
+      // The rules in another language begin a session anew, once no agent is inside.
+      await answer(asking(id));
+      await settle();
+
+      expect(handed()).toContain(
+        `Otea no entregó el arranque de estos ids de tu \`@otea start\`: ${id} (lo tiene worker-1).`,
+      );
+    });
+
+    it('hands what can start and says what cannot in one turn', async () => {
+      const id = await requested();
+      const held = make('The moth');
+      // Held on a lease, by an agent nothing is known of: its board has no worker there.
+      claimItem(project, { id: held, actor: worker }, clock);
+      await answer(`${queued(id)}\n@otea start ${id} ${held}`);
+      await settle();
+
+      expect(turns()).toBe(3);
+      expect(handed()).toContain(startText(id));
+      expect(handed()).toContain(
+        `Also, even if the start above goes well: ${notStarted[0]?.toLowerCase()}`,
+      );
+      expect(handed()).toContain(`${held} (worker-1 holds it)`);
+      // Words about the other leave the start made: it is not told again, and may be on its way.
+      launch();
+      await answer(`${held} was not started: worker-1 holds it.`);
+      await unheard();
+      await unheard();
+      expect(turns()).toBe(3);
+    });
+
+    it('hands the start of an item freed before it was looked at, with no complaint', async () => {
+      const id = await requested();
+      holds(id);
+      await post('And the moth?');
+      await answer(asking(id));
+      await settle();
+      releaseItem(project, { id, actor: worker }, clock);
+      await answer('Nothing about it.');
+      await settle();
+
+      expect(handed()).toContain(startText(id));
+      expect(handed()).not.toContain(notStarted);
+    });
+
+    it('lets their message go first, and tells back after its answer', async () => {
+      const id = await requested();
+      holds(id);
+      await post('And the moth?');
+      await answer(asking(id));
+      await settle();
+      expect(handed().startsWith('And the moth?\n')).toBe(true);
+      expect(handed()).not.toContain(notStarted);
+
+      await answer('Nothing about it.');
+      await settle();
+      expect(handed()).toContain(`${id} (worker-1 holds it)`);
+      // Let go for another message of theirs, it comes again.
+      await post('One more');
+      await settle();
+      await answer('Yes?');
+      await settle();
+      expect(handed()).toContain(`${id} (worker-1 holds it)`);
     });
 
     it('lets their next message go first, and starts after its answer', async () => {
@@ -2902,6 +3057,9 @@ describe('the assistant Otea holds', () => {
           clock,
         );
         await answer('Changed.');
+        // Told that the start was not handed for it.
+        await settle();
+        await answer('@otea nothing');
       };
 
       it.each([
@@ -2966,6 +3124,8 @@ describe('the assistant Otea holds', () => {
           const atOnce = outcome === 'handed at once';
           expect(starts(from, id)).toHaveLength(atOnce ? 1 : 0);
           if (atOnce) return;
+          // Told that no second start was handed.
+          await answer('@otea nothing');
           // Never lost: still with no agent after the grace, it is told.
           await unheard();
           expect(starts(from, id)).toHaveLength(1);

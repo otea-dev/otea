@@ -206,7 +206,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Map<string, number>();
+  private readonly toStart = new Map<string, { after: number; recent?: true }>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -596,16 +596,19 @@ export class AssistantHost {
   }
 
   private wantStart(ids: readonly string[] = []): void {
-    for (const id of ids)
-      if (askStart(this.db, id, this.clock)) this.toStart.set(id, lastEventId(this.db, id));
+    for (const id of ids) {
+      const atOnce = askStart(this.db, id, this.clock);
+      const after = lastEventId(this.db, id);
+      this.toStart.set(id, atOnce ? { after } : { after, recent: true as const });
+    }
   }
 
   // A start let go is owed still, as it was asked, unless it was asked anew meanwhile.
   private startAgain(asked: AskedStarts): void {
-    for (const [id, after] of asked) if (!this.toStart.has(id)) this.toStart.set(id, after);
+    for (const [id, start] of asked) if (!this.toStart.has(id)) this.toStart.set(id, start);
   }
 
-  // The start its answer asked for, if the items still wait with no agent coming.
+  // The start its answer asked for, and what of it is told back with why.
   private askedStart(): AssistantWake | undefined {
     if (this.toStart.size === 0) return undefined;
     const asked = new Map(this.toStart);
@@ -1205,8 +1208,9 @@ export class AssistantHost {
     if (recorded.message !== null) this.session.seen.add(recorded.message);
     this.giveBack(recorded);
     // A start ended: it said words, or said nothing after a command that worked or `@otea
-    // nothing`. Any other way it stays owed (app/assistant.ts, askStart).
-    const said = recorded.message !== null;
+    // nothing`. Any other way it stays owed (app/assistant.ts, askStart). Where some of it was
+    // told back, its words are about that and say nothing of the start.
+    const said = recorded.message !== null && !running.turn?.wake.startRefused;
     const quiet = !running.failed && (running.ran || splitAnswer(text).lines.nothing);
     if (start && running.turn && !stopped && (said || quiet))
       closeStart(this.db, running.turn.wake, said, this.clock);
