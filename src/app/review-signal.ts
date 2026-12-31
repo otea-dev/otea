@@ -1,7 +1,7 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import {
+  hasReviewSignal,
   insertSignal,
-  selectLastReviewSignal,
   selectOpenSignals,
   selectRoles,
   settleAdviceAbout,
@@ -31,12 +31,12 @@ export function signalReview(
   insertSignal(ctx.db, { kind: 'ready_for_review', ref: item.id, text: item.title }, at);
 }
 
-// Advice recorded on a delivery the assistant was already told of wakes it, to say it once: the
-// notice carries the advice there was then and asks for no other look. While the notice has not been
-// taken, it carries this one too, and an agent with a wake of its own waiting adds none.
+// Advice recorded on a delivery the assistant has a notice of is kept, to be said once: the notice
+// carries the advice there was when it was taken and asks for no other look, and one settled without
+// being taken carried none. A notice taken after this one takes it along (app/assistant.ts); an
+// agent with a signal of its own not taken yet adds none.
 export function signalAdvice(ctx: Context, item: string, by: string, at: string): void {
-  const notice = selectLastReviewSignal(ctx.db, item);
-  if (notice === undefined || (notice.takenAt === null && notice.ackedAt === null)) return;
+  if (!hasReviewSignal(ctx.db, item)) return;
   const waiting = selectOpenSignals(ctx.db).some(
     (signal) =>
       signal.kind === 'advised' &&

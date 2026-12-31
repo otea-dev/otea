@@ -1,3 +1,4 @@
+import { shellName } from '../core/agent-prompts.ts';
 import { isClosed, positionOf } from '../core/board/engine.ts';
 import { landingStateOf } from '../core/board/landing-state.ts';
 import { DONE } from '../core/board/model.ts';
@@ -901,9 +902,9 @@ function queueLine({
   if (full && (workers.length === 0 || (workers.length < limit && waiting.length >= 2)))
     return `${head} ${AT_MAXIMUM}`;
   if (workers.length === 0)
-    return `${head} Launch its worker as rule 5 says, its prompt naming: otea prompt --role worker --board ${board}.`;
+    return `${head} Launch its worker as rule 5 says, its prompt naming: otea prompt --role worker --board ${shellName(board)}.`;
   if (workers.length < limit && waiting.length >= 2)
-    return `${head} Launch a second worker on your own, no need to ask, as rule 5 says: otea prompt --role worker --board ${board} (its own name).`;
+    return `${head} Launch a second worker on your own, no need to ask, as rule 5 says: otea prompt --role worker --board ${shellName(board)} (its own name).`;
   return head;
 }
 

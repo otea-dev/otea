@@ -568,10 +568,10 @@ export class AssistantHost {
   private putOff(wake: AssistantWake): void {
     returnAssistantWake(this.db, wake);
     this.held = undefined;
-    // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
-    // a start it asked for is judged anew.
+    // One already let go once is kept here, as it was. A batch of older turns is offered anew, a
+    // start it asked for is judged anew, and advice is built anew from what stands then.
     if (wake.start) this.startAgain(wake.start);
-    else if (!['older', 'rules', 'review'].includes(wake.kind) && this.wasCut(wake))
+    else if (!['older', 'rules', 'review', 'advised'].includes(wake.kind) && this.wasCut(wake))
       this.resume = wake;
   }
 
@@ -669,6 +669,7 @@ export class AssistantHost {
       wake.kind !== 'older' &&
       wake.kind !== 'rules' &&
       wake.kind !== 'review' &&
+      wake.kind !== 'advised' &&
       all.some((news) => this.ranNews.has(news))
     )
       this.resume = wake;

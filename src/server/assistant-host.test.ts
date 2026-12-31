@@ -2419,6 +2419,33 @@ describe('the assistant Otea holds', () => {
       expect(turns()).toBe(before + 1);
     });
 
+    it('is not said again from memory when its turn is let go and the person approves', async () => {
+      const frog = await told();
+      adviseOnItem(
+        project,
+        { id: frog, agent: 'quill', kind: 'doubt', note: 'The tongue clips.' },
+        clock,
+      );
+      await host().look();
+      await settle();
+      expect(handed()).toContain(`Advice on ${frog}`);
+      // A command ran in the turn, so what it took off the list is remembered by this server.
+      agent().input.onEvent({ type: 'tool', id: 'a', what: 'Bash' });
+      ackAssistantReturns(project.db, 'sol', clock, [frog]);
+      agent().input.onEvent({ type: 'tool-done', id: 'a', failed: false });
+      await post('Are you there?');
+      await settle();
+      const you = { kind: 'human' as const, name: 'fede' };
+      approveItem(project, { id: frog, actor: you, channel: 'ui' }, clock);
+
+      await answer('Yes.');
+      await settle();
+      await host().look();
+      await settle();
+
+      expect(handed()).not.toContain('Advice on');
+    });
+
     it('costs no turn where there is none', async () => {
       await told();
       const before = turns();
@@ -2592,7 +2619,7 @@ describe('the assistant Otea holds', () => {
       world.offset += 3 * 60_000;
 
       expect(assistantWake(project, wait, clock)?.text).toBe(
-        `${id} (board Criaturas) waits for an agent and nobody is listening. Launch a worker for the board in one step: a background subagent whose whole prompt is «Your task is what this prints; run it in the project folder: otea prompt --role worker --board Criaturas --as <worker name>». Do not run that command yourself or copy its text. If you cannot start one, tell the person. When it ends, run nothing and say nothing, unless it failed: Otea tells you what it handed in.`,
+        `${id} (board Criaturas) waits for an agent and nobody is listening. Launch a worker for the board in one step: a background subagent whose whole prompt is «Your task is what this prints; run it in the project folder: otea prompt --role worker --board Criaturas --as "<worker name>"». Do not run that command yourself or copy its text. If you cannot launch background subagents, follow rule 8 instead, which needs that text. When it ends, run nothing and say nothing, unless it failed, asks or left work: then read its item. Otea tells you what it handed in.`,
       );
     });
 

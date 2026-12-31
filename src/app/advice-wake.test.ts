@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { creatures } from '../core/board/testing.ts';
+import { noteRead, settleTold } from '../store/assistant.ts';
 import { insertEvidence } from '../store/queries.ts';
 import { adviseOnItem } from './advice.ts';
 import {
   ackAssistantReturns,
   assistantWake,
   declareAssistant,
+  retakeAssistantWake,
   returnAssistantWake,
   startAssistantWait,
 } from './assistant.ts';
@@ -13,6 +15,7 @@ import { createItem } from './items.ts';
 import { approveItem, handoffItem, sendBackItem } from './next.ts';
 import type { Project } from './project.ts';
 import { memoryContext, projectOf, publishAs } from './testing.ts';
+import { clearWaitingOn, setWaitingOn } from './waiting-on.ts';
 
 const you = { kind: 'human' as const, name: 'human' };
 const quill = { kind: 'agent' as const, name: 'quill' };
@@ -146,13 +149,108 @@ describe('advice recorded after the assistant was told of the review', () => {
   });
 
   it('goes with a notice that is handed again, never as a second wake', () => {
-    const first = wake();
-    if (!first) throw new Error('no notice');
-    returnAssistantWake(project.db, first);
-    doubt('While the turn was cut.');
+    expect(wake()?.kind).toBe('ready_for_review');
+    doubt('While it was not acted on.');
 
+    expect(wake()?.kind).toBe('ready_for_review');
+    expect(wake()).toBeUndefined();
+  });
+
+  it('is told when the notice it would have gone with is settled by a mention', () => {
+    noteRead(project.db, '*', now());
+    doubt('After the assistant read it.');
+
+    settleTold(project.db, now(), [id]);
+
+    expect(wake()?.text).toContain('«After the assistant read it.»');
+    acted();
+    expect(wake()).toBeUndefined();
+  });
+
+  it('is built anew when its turn was let go, even after the turn ran a command', () => {
     told();
+    doubt('Old words.');
+    const cut = wake();
+    if (!cut) throw new Error('no wake');
+    acted();
+    returnAssistantWake(project.db, cut);
+
+    expect(wake()?.text).toContain('«Old words.»');
+  });
+
+  it('is not told twice when the notice that carried it is handed again from memory', () => {
+    doubt('Carried.');
+    const cut = wake();
+    if (!cut) throw new Error('no notice');
+    acted();
+    returnAssistantWake(project.db, cut);
+
+    retakeAssistantWake(project.db, cut, now);
+    acted();
 
     expect(wake()).toBeUndefined();
+  });
+
+  it('keeps it while the item waits on someone else, and tells it when it is back', () => {
+    told();
+    doubt('Held.');
+    setWaitingOn(project, { id, who: 'Mara', actor: you, channel: 'ui' }, now);
+
+    expect(wake()).toBeUndefined();
+    clearWaitingOn(project, { id, actor: you, channel: 'ui' }, now);
+
+    expect(wake()?.text).toContain('«Held.»');
+  });
+
+  it('keeps it while the item cannot be read, and tells it when it can', () => {
+    told();
+    doubt('Unread.');
+    const row = project.db.prepare('SELECT fields FROM items WHERE id = ?').get(id) as {
+      fields: string;
+    };
+    const write = project.db.prepare('UPDATE items SET fields = ? WHERE id = ?');
+    write.run('{', id);
+
+    // An item this broken may stop the whole look: what matters is that nothing is spent on it.
+    let woke: unknown;
+    try {
+      woke = wake();
+    } catch {}
+    expect(woke).toBeUndefined();
+    write.run(row.fields, id);
+
+    expect(wake()?.text).toContain('«Unread.»');
+  });
+
+  it('adds nothing for words under the assistant’s name that do not show beside Aprobar', () => {
+    adviseOnItem(project, { id, agent: 'sol', kind: 'doubt', note: 'The verified one.' }, now);
+    told();
+
+    adviseOnItem(
+      project,
+      { id, agent: 'sol', kind: 'doubt', note: 'An impostor’s.', unverified: true },
+      now,
+    );
+
+    expect(wake()).toBeUndefined();
+  });
+
+  // 0.42 reads an open row as `acked_at IS NULL`, and any kind it does not know as an escalation.
+  it('is a row an older Otea on the same database neither reads nor prunes', () => {
+    told();
+    doubt('For the new one only.');
+    const advised = () =>
+      project.db.prepare("SELECT acked_at FROM assistant_signals WHERE kind = 'advised'").all();
+
+    const open = project.db
+      .prepare("SELECT kind FROM assistant_signals WHERE acked_at IS NULL AND kind = 'advised'")
+      .all();
+    project.db
+      .prepare('DELETE FROM assistant_signals WHERE acked_at IS NOT NULL AND acked_at < ?')
+      .run(now());
+
+    expect(open).toEqual([]);
+    expect(advised()).toHaveLength(1);
+    expect(wake()?.kind).toBe('advised');
   });
 });

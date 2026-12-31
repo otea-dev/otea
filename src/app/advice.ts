@@ -62,7 +62,12 @@ export function adviseOnItem(project: Project, input: AdviseInput, now: Clock = 
   });
   // The assistant knows its own; the same words again are nothing new.
   const own = assistant && input.unverified !== true;
-  if (!own && (before?.kind !== input.kind || before.note !== note))
+  // Only what shows beside Aprobar: an unverified word under the assistant's name does not replace
+  // the verified one there.
+  const shown = advicesAfterHandoff(getItem(project, input.id).events).some(
+    (advice) => advice.by === input.agent && advice.at === at && advice.note === note,
+  );
+  if (!own && shown && (before?.kind !== input.kind || before.note !== note))
     signalAdvice(project, input.id, input.agent, at);
   return { id: input.id, kind: input.kind, note, assistant };
 }

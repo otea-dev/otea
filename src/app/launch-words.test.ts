@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { rolePrompt } from '../core/agent-prompts.ts';
+import { rolePrompt, shellName } from '../core/agent-prompts.ts';
 import { creatures } from '../core/board/testing.ts';
 import { assistantWake, declareAssistant, startAssistantWait, wakeText } from './assistant.ts';
 import { setAssistantAgents } from './assistant-agents.ts';
@@ -27,7 +27,7 @@ describe('the assistant’s text on launching (rules 5 and 6)', () => {
       const text = rolePrompt('assistant', lang, { name: 'sol', ownBoards: true, ...facts });
       const rule = text.split('\n').find((line) => line.startsWith('5. ')) ?? '';
 
-      expect(rule).toContain(`${lang === 'es' ? LINE_ES : LINE}<`);
+      expect(rule).toContain(`${lang === 'es' ? LINE_ES : LINE}"<`);
       expect(rule).toContain(
         lang === 'es' ? 'no lo ejecutes ni lo copies' : 'never run or copy it yourself',
       );
@@ -91,9 +91,35 @@ describe('the wakes', () => {
     const text = unheard(talk);
 
     expect(text).toContain(`${id} (board Criaturas)`);
-    expect(text).toContain(`${LINE}Criaturas --as <worker name>»`);
+    expect(text).toContain(`${LINE}Criaturas --as "<worker name>"»`);
     expect(text).toContain('Do not run that command yourself or copy its text');
-    expect(text).toContain(`run nothing and ${end}, unless it failed`);
+    // Without subagents, rule 8 has the command run for the text it gives the person.
+    expect(text).toContain(
+      'If you cannot launch background subagents, follow rule 8 instead, which needs that text.',
+    );
+    expect(text).toContain(`run nothing and ${end}, unless it failed, asks or left work`);
+  });
+
+  it('quotes a board whose name has spaces, for bash and PowerShell', () => {
+    publishAs(project, { ...creatures(), name: 'Cosas rápidas' }, 'qk01', now);
+    createItem(
+      project,
+      {
+        collection: 'Cosas rápidas',
+        title: 'Sapo',
+        fields: { fdesc: 'Rápido' },
+        actor: { kind: 'agent', name: 'sol' },
+      },
+      now,
+    );
+
+    const text = unheard();
+
+    expect(text).toContain('otea prompt --role worker --board "<board>" --as "<worker name>"»');
+    expect(shellName('Cosas rápidas')).toBe('"Cosas rápidas"');
+    expect(shellName('Criaturas')).toBe('Criaturas');
+    // Double quotes would let either shell read it.
+    expect(shellName('Precio $ hoy')).toBe("'Precio $ hoy'");
   });
 
   it.each(['ask', 'no'] as const)('says what it said before where the setting is %s', (mode) => {

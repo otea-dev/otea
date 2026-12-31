@@ -61,6 +61,15 @@ describe('several boards with work and no agent are one thing that waits', () =>
     expect(text).toContain('its prompt naming: otea prompt --role worker');
   });
 
+  it('quotes a board name with spaces in the command a prompt names', () => {
+    const ctx = memoryContext();
+    item(ctx, board(ctx, 'Cosas rápidas', 'b1'), 'a1', 0);
+
+    expect(pendingText(pendingOf(ctx, at(10)))).toContain(
+      'otea prompt --role worker --board "Cosas rápidas"',
+    );
+  });
+
   it('takes a board in as it reaches its third minute, which moves the stamp', () => {
     const ctx = memoryContext();
     const a = board(ctx, 'Uno', 'b1');

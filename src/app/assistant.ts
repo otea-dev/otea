@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { noBoardFitsLine, subagentPrompt } from '../core/agent-prompts.ts';
+import { noBoardFitsLine, shellName, subagentPrompt } from '../core/agent-prompts.ts';
 import {
   ASSISTANT_SIGNALS,
   type AssistantSignalKind,
@@ -27,6 +27,7 @@ import {
   noteRead,
   pruneAssistant,
   prunePickups,
+  reopenAdvice,
   replaceWakeHolds,
   type SignalRecord,
   saveRole,
@@ -67,6 +68,7 @@ import { draftRequestOf } from './draft-request.ts';
 import {
   type Clock,
   getItem,
+  type ItemWithEvents,
   requestChangedOf,
   systemClock,
   withoutDroppedPartners,
@@ -768,13 +770,13 @@ export function startWake(
 function launchAdvice(ctx: Context, talk: 'direct' | undefined, boards: string[]): string {
   const [only] = boards;
   const board = boards.length === 1 && only !== undefined ? only : '<board>';
-  const named = /^[\p{L}\p{N}_.<>-]+$/u.test(board) ? board : `"${board}"`;
   const which = boards.length === 1 ? 'the board' : 'each board';
-  const command = `otea prompt --role worker --board ${named}`;
+  const command = `otea prompt --role worker --board ${shellName(board)}`;
   if (assistantAgents(ctx) !== 'yes')
     return `Launch a worker for ${which} (${command}), or tell the person.`;
   const end = talk === 'direct' ? 'write only `@otea nothing`' : 'say nothing';
-  return `Launch a worker for ${which} in one step: a background subagent whose whole prompt is ${subagentPrompt('en', `${command} --as <worker name>`)}. Do not run that command yourself or copy its text. If you cannot start one, tell the person. When it ends, run nothing and ${end}, unless it failed: Otea tells you what it handed in.`;
+  const prompted = `otea prompt --role worker --board ${shellName(board)} --as ${shellName('<worker name>')}`;
+  return `Launch a worker for ${which} in one step: a background subagent whose whole prompt is ${subagentPrompt('en', prompted)}. Do not run that command yourself or copy its text. If you cannot launch background subagents, follow rule 8 instead, which needs that text. When it ends, run nothing and ${end}, unless it failed, asks or left work: then read its item. Otea tells you what it handed in.`;
 }
 
 function launchWake(
@@ -844,13 +846,20 @@ type Marks = {
   review?: boolean;
   // The stretches of the items a start is for, which nothing marks until it ends.
   start?: string[];
+  // Advice a notice of a review took along: done with, unless its turn is let go.
+  carried?: number[];
 };
 const marked = new WeakMap<AssistantWake, Marks>();
 
 // The wake's marks undone, so a later look returns it again.
 export function returnAssistantWake(db: DatabaseSync, wake: AssistantWake): void {
   const marks = marked.get(wake);
-  for (const { id, was } of marks?.signals ?? []) untakeSignal(db, id, was);
+  // Advice is open again even where a command of the turn acked it: it is built anew, never kept.
+  for (const id of marks?.carried ?? []) reopenAdvice(db, id);
+  for (const { id, was } of marks?.signals ?? []) {
+    reopenAdvice(db, id);
+    untakeSignal(db, id, was);
+  }
   for (const { key, was } of marks?.stretches ?? []) untellStretch(db, key, was);
   // The offer is not spent: a later look offers it anew.
   if (marks?.older) unmarkOffered(db, marks.older);
@@ -879,6 +888,7 @@ export function retakeAssistantWake(
   const marks = marked.get(wake);
   for (const { id, was } of marks?.signals ?? []) takeSignal(db, id, was, now());
   for (const { key, was } of marks?.stretches ?? []) tellStretch(db, key, was, now());
+  for (const id of marks?.carried ?? []) dropSignal(db, id, now());
 }
 
 // What the assistant adds to the wake of a delivery whose request changed after the handoff (the
@@ -947,7 +957,8 @@ function firstBoardText(ctx: Context, refs: readonly string[]): string {
 
 // The oldest signal this wait is to return, taken atomically (two waits at once never both get it).
 function signalWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWake | undefined {
-  for (const signal of selectOpenSignals(ctx.db)) {
+  const open = selectOpenSignals(ctx.db);
+  for (const signal of open) {
     if (signal.takenAt !== null) {
       // Returned to a wait running now (or begun after this one): its own. Returned to an earlier
       // one and not acted on: again, once more at most.
@@ -959,13 +970,13 @@ function signalWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWak
         continue;
       }
     }
-    if (!takeSignal(ctx.db, signal.id, signal.takenAt, now())) continue;
-    if (signal.kind === 'landed') return landedWake(ctx, wait, signal, now);
     if (signal.kind === 'advised') {
-      const wake = advisedWake(ctx, wait, signal, now);
+      const wake = advisedWake(ctx, wait, signal, open, now);
       if (wake) return wake;
       continue;
     }
+    if (!takeSignal(ctx.db, signal.id, signal.takenAt, now())) continue;
+    if (signal.kind === 'landed') return landedWake(ctx, wait, signal, now);
     const { kind, ref, text } = signal;
     const pending = {
       kind,
@@ -984,32 +995,34 @@ function signalWake(ctx: Context, wait: AssistantWait, now: Clock): AssistantWak
       ...(ref === null ? {} : { ref }),
       text: `${wakeText(pending, wait.talk)}${changed}${stranger}`,
     };
-    // Advice recorded since a notice that was let go: the notice given now carries it.
+    // Advice recorded before this notice is taken goes with its state: done with, unless the state
+    // cannot be said now.
     const carried =
-      kind === 'ready_for_review' && ref !== null
-        ? takeAlso(ctx, wait, 'advised', ref, signal.id, now)
+      kind === 'ready_for_review' && ref !== null && typeof advisedItem(ctx, ref) !== 'string'
+        ? open.filter((other) => other.kind === 'advised' && other.ref === ref).map(({ id }) => id)
         : [];
+    for (const id of carried) dropSignal(ctx.db, id, now());
     marked.set(wake, {
-      signals: [signal, ...carried].map(({ id, takenAt }) => ({ id, was: takenAt })),
+      signals: [{ id: signal.id, was: signal.takenAt }],
       stretches: [],
+      carried,
     });
     return wake;
   }
   return undefined;
 }
 
-// The other open signals of a kind about an item, taken with the one a wait is given, by the same
-// rules: each once a wait, and one seen twice and not acted on let go.
+// The other open advice about an item, taken with the one a wait is given, by the same rules: each
+// once a wait, and one seen twice and not acted on let go.
 function takeAlso(
   ctx: Context,
   wait: AssistantWait,
-  kind: AssistantSignalKind,
   ref: string,
   first: number,
   now: Clock,
 ): SignalRecord[] {
   return selectOpenSignals(ctx.db).filter((signal) => {
-    if (signal.kind !== kind || signal.ref !== ref || signal.id === first) return false;
+    if (signal.kind !== 'advised' || signal.ref !== ref || signal.id === first) return false;
     if (signal.takenAt !== null) {
       if (signal.takenAt >= wait.startedAt) return false;
       if (signal.deliveries >= MAX_DELIVERIES) {
@@ -1021,37 +1034,57 @@ function takeAlso(
   });
 }
 
-// What the agents in `names` advise on a delivery that still waits for the person, one line each.
-function advisedLines(ctx: Context, id: string, names: ReadonlySet<string>) {
+// The item whose advice can be said now. Held while it cannot be read, is set aside or waits on
+// someone else (back to the person's review in the same round, it is told then); gone once the
+// person moved it on.
+function advisedItem(ctx: Context, id: string): ItemWithEvents | 'held' | 'gone' {
   try {
     const item = getItem(ctx, id);
-    if (item.turn !== 'human' || item.setAside || item.waitingOn) return [];
-    return withoutDroppedPartners(ctx, advicesAfterHandoff(item.events))
-      .filter(({ by }) => names.has(by))
-      .map(({ by, kind, note, assistant, verified, unchecked }) => {
-        const quoted = quoteAgent(note, MAX_ADVICE_CHARS);
-        return {
-          quoted,
-          line: `advice, ${assistant ? 'yours' : by} ${ADVICE_WORDS[kind]}: ${quoted}${verified ? '' : unchecked ? ' (unverified: Otea could not check it in time)' : ' (unverified: Otea cannot tell it came from that agent)'}`,
-        };
-      });
+    if (item.setAside || item.waitingOn) return 'held';
+    return item.turn === 'human' ? item : 'gone';
   } catch {
-    // The item is gone: nothing to tell.
-    return [];
+    return 'held';
   }
 }
 
-// Advice recorded after the assistant was told of a review: every one on the item as one wake. One
-// the person dealt with meanwhile (or that a later delivery left behind) is let go with no wake.
+// What the agents in `names` advise on a delivery, one line each.
+function advisedLines(ctx: Context, item: ItemWithEvents, names: ReadonlySet<string>) {
+  return withoutDroppedPartners(ctx, advicesAfterHandoff(item.events))
+    .filter(({ by }) => names.has(by))
+    .map(({ by, kind, note, assistant, verified, unchecked }) => {
+      const quoted = quoteAgent(note, MAX_ADVICE_CHARS);
+      return {
+        quoted,
+        line: `advice, ${assistant ? 'yours' : by} ${ADVICE_WORDS[kind]}: ${quoted}${verified ? '' : unchecked ? ' (unverified: Otea could not check it in time)' : ' (unverified: Otea cannot tell it came from that agent)'}`,
+      };
+    });
+}
+
+// Advice the notice of a review did not carry: every one on the item as one wake. One the person
+// dealt with meanwhile (or that a later delivery left behind) is let go with no wake; one that
+// cannot be said now is left as it is, nothing spent.
 function advisedWake(
   ctx: Context,
   wait: AssistantWait,
   first: SignalRecord,
+  open: readonly SignalRecord[],
   now: Clock,
 ): AssistantWake | undefined {
   const ref = first.ref ?? '';
-  const batch = [first, ...takeAlso(ctx, wait, 'advised', ref, first.id, now)];
-  const said = advisedLines(ctx, ref, new Set(batch.map(({ text }) => text ?? '')));
+  // Behind a notice not taken yet, it goes with that notice.
+  const behind = open.some(
+    (other) => other.kind === 'ready_for_review' && other.ref === ref && other.takenAt === null,
+  );
+  if (behind) return undefined;
+  const item = advisedItem(ctx, ref);
+  if (item === 'held') return undefined;
+  if (item === 'gone') {
+    dropSignal(ctx.db, first.id, now());
+    return undefined;
+  }
+  if (!takeSignal(ctx.db, first.id, first.takenAt, now())) return undefined;
+  const batch = [first, ...takeAlso(ctx, wait, ref, first.id, now)];
+  const said = advisedLines(ctx, item, new Set(batch.map(({ text }) => text ?? '')));
   if (said.length === 0) {
     for (const { id } of batch) dropSignal(ctx.db, id, now());
     return undefined;
