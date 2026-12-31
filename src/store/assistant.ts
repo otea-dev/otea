@@ -154,6 +154,27 @@ export function countPendingSignals(db: DatabaseSync): number {
   return Number((db.prepare(sql).get() as { n: number }).n);
 }
 
+// The latest notice of a review of the item, open or done with; none where none was kept.
+export function selectLastReviewSignal(
+  db: DatabaseSync,
+  ref: string,
+): { takenAt: string | null; ackedAt: string | null } | undefined {
+  return db
+    .prepare(
+      `SELECT taken_at AS takenAt, acked_at AS ackedAt FROM assistant_signals
+        WHERE kind = 'ready_for_review' AND ref = ? ORDER BY id DESC LIMIT 1`,
+    )
+    .get(ref) as { takenAt: string | null; ackedAt: string | null } | undefined;
+}
+
+// What was advised on the item's earlier delivery is done with: the new one says its own.
+export function settleAdviceAbout(db: DatabaseSync, ref: string, at: string): void {
+  db.prepare(
+    `UPDATE assistant_signals SET acked_at = :at
+      WHERE kind = 'advised' AND acked_at IS NULL AND ref = :ref`,
+  ).run({ ref, at });
+}
+
 // Returns the signal to one wait, atomically: only if nobody returned it since `was` (the taken_at
 // the caller read), so two waits at once never both get it. True when this call took it.
 export function takeSignal(db: DatabaseSync, id: number, was: string | null, at: string): boolean {

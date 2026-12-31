@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
+import { adviseOnItem } from '../app/advice.ts';
 import { requestAgentDraft } from '../app/agent-draft.ts';
 import {
   ackAssistantReturns,
@@ -2383,6 +2384,52 @@ describe('the assistant Otea holds', () => {
   });
 
   // The answer goes first: the agent it asks for is handed right after, as a turn of its own.
+  describe('advice recorded after the notice of a review', () => {
+    const handed = () => agent().sent.at(-1)?.text ?? '';
+    const turns = () => agent().sent.length;
+    const told = async () => {
+      await greeted();
+      const [frog] = inReview(['Frog']) as [string];
+      await host().look();
+      expect(handed()).toContain('reached my review');
+      expect(handed()).toContain('advice included: run no command');
+      await answer(`The frog waits for you.\n@otea links ${frog}`);
+      await settle();
+      return frog;
+    };
+
+    it('is one more turn, with the item and the words', async () => {
+      const frog = await told();
+      const before = turns();
+
+      adviseOnItem(
+        project,
+        { id: frog, agent: 'quill', kind: 'doubt', note: 'The tongue clips.' },
+        clock,
+      );
+      await host().look();
+      await settle();
+
+      expect(turns()).toBe(before + 1);
+      expect(handed()).toContain(`Advice on ${frog}`);
+      expect(handed()).toContain('quill has a doubt: «The tongue clips.»');
+      await answer(`Quill doubts the frog.\n@otea links ${frog}`);
+      await host().look();
+      await settle();
+      expect(turns()).toBe(before + 1);
+    });
+
+    it('costs no turn where there is none', async () => {
+      await told();
+      const before = turns();
+
+      await host().look();
+      await settle();
+
+      expect(turns()).toBe(before);
+    });
+  });
+
   describe('a start the answer asks for', () => {
     const handed = () => agent().sent.at(-1)?.text ?? '';
     const turns = () => agent().sent.length;
@@ -2545,7 +2592,7 @@ describe('the assistant Otea holds', () => {
       world.offset += 3 * 60_000;
 
       expect(assistantWake(project, wait, clock)?.text).toBe(
-        `${id} (board Criaturas) waits for an agent and nobody is listening. Launch a worker for the board (otea prompt --role worker --board Criaturas), or tell the person.`,
+        `${id} (board Criaturas) waits for an agent and nobody is listening. Launch a worker for the board in one step: a background subagent whose whole prompt is «Your task is what this prints; run it in the project folder: otea prompt --role worker --board Criaturas --as <worker name>». Do not run that command yourself or copy its text. If you cannot start one, tell the person. When it ends, run nothing and say nothing, unless it failed: Otea tells you what it handed in.`,
       );
     });
 

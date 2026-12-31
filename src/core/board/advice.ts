@@ -16,6 +16,12 @@ export function isAdviceKind(value: unknown): value is AdviceKind {
   return typeof value === 'string' && (ADVICE_KINDS as readonly string[]).includes(value);
 }
 
+// What an agent is said to do, wherever an agent reads advice.
+export const ADVICE_WORDS = {
+  send_back: 'recommends sending it back',
+  doubt: 'has a doubt',
+} as const;
+
 // One short line: a reason the person reads beside the button, never a report.
 export const MAX_ADVICE_CHARS = 400;
 

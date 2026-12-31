@@ -341,6 +341,11 @@ export function carryWake(
     };
   } catch {
     // What could not be read stays as the wake had it: nothing is marked read that was not printed.
-    return { text: wake.text, items: [], failed: true };
+    // A review's notice says its state follows, so it says that here it does not.
+    const text =
+      wake.kind === 'ready_for_review' && wake.ref !== undefined
+        ? `${wake.text}\n${wake.ref}: its state could not be read here; otea show ${wake.ref}`
+        : wake.text;
+    return { text, items: [], failed: true };
   }
 }
