@@ -106,8 +106,8 @@ export const guide = {
 
   'guide.renewed.title': 'A new session',
   'guide.renewed.body':
-    'After an hour without use, your assistant starts afresh with your rules and the latest messages. The older talk stays in Otea, and it looks it up when it needs to.',
-  'guide.renewed.tip': 'You can switch this off on your computer, in Settings under Assistant.',
+    'With this switched on, after an hour without use your assistant starts afresh with your rules and the latest messages. The older talk stays in Otea, and it looks it up when it needs to.',
+  'guide.renewed.tip': 'You switch it on or off on your computer, in Settings under Assistant.',
   'guide.renewed.points': 'the line and what it keeps',
   'guide.renewed.ask': 'What do you keep when you start a new session?',
   'guide.renewed.when':

@@ -2948,6 +2948,38 @@ describe('the assistant Otea holds', () => {
       },
     );
 
+    it('tells why nothing starts after a cut turn, where no agent it started can be the reason', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      launch();
+      await post('Wait, one thing');
+      await settle();
+      setAssistantAgents(project, 'ask');
+      await answer(asking(id));
+      await settle();
+
+      expect(handed()).toContain(`${id} (the person set that you ask them before an agent starts)`);
+    });
+
+    it('hands a start held so long that it was not asked a moment ago any more', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await answer('@otea nothing');
+      await post('And the moth?');
+      // They write again meanwhile, and that goes first.
+      await post('And the snail?');
+      await answer(asking(id));
+      await settle();
+      world.offset += 3 * 60_000;
+      await answer('Nothing about it.');
+      await settle();
+
+      expect(handed()).toContain(startText(id));
+      expect(handed()).not.toContain('a moment ago');
+    });
+
     it('says a turn was cut when what is told back changed with it', async () => {
       const id = await requested();
       await answer(asking(id));

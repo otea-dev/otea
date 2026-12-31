@@ -437,7 +437,7 @@ export type AssistantWake = {
 // The items an answer asked to have started, each with its last event when it asked. `recent`: it
 // was told a moment ago (askStart), so none is handed, and the assistant is told why. `ran`: a turn
 // that was handed it ran a command and was cut, so an agent may have been started: never told back.
-export type AskedStarts = ReadonlyMap<string, { after: number; recent?: true; ran?: true }>;
+export type AskedStarts = ReadonlyMap<string, { after: number; recent?: number; ran?: true }>;
 
 // What a source of wake-ups that keeps its own state tells the wait while something is pending.
 export type AssistantPending = { kind: AssistantSignalKind; ref?: string; text?: string };
@@ -749,9 +749,12 @@ export function startWake(
   const me = assistantName(ctx.db);
   const scan = assistantAgents(ctx) === 'yes' ? scanBoards(ctx, now, processes) : undefined;
   const changed = new Set<string>();
+  // Judged as it is handed: a start held for long was not asked for a moment ago any more.
+  const askedJustNow = ({ recent }: { recent?: number }) =>
+    recent !== undefined && Date.parse(now()) - recent < UNHEARD_GRACE_MS;
   const found = [...(scan?.unheard ?? [])].filter(([, item]) => {
     const start = asked.get(item.id);
-    if (start === undefined || start.recent) return false;
+    if (start === undefined || askedJustNow(start)) return false;
     const written = selectEvents(ctx.db, item.id).some(
       ({ id, type, actor }) =>
         id > start.after &&
@@ -763,11 +766,16 @@ export function startWake(
     return !written;
   });
   const handed = new Set(found.map(([, { id }]) => id));
-  // One a cut turn may have started is never told back: what holds it may be that agent.
   const refused = [...asked]
-    .filter(([id, { ran }]) => !handed.has(id) && !ran)
-    .map(([id, { recent }]) => ({ id, recent: recent === true, changed: changed.has(id) }));
-  if (found.length === 0 && refused.length === 0) return undefined;
+    .filter(([id]) => !handed.has(id))
+    .map(([id, start]) => ({
+      id,
+      recent: askedJustNow(start),
+      changed: changed.has(id),
+      ran: start.ran === true,
+    }));
+  const said = startRefused(ctx, refused, scan?.notHeard ?? new Map(), found.length > 0, now);
+  if (found.length === 0 && said === undefined) return undefined;
   const start = found.map(([key]) => key);
   const marks: Marks = { signals: [], stretches: [], start };
   let wake: AssistantWake;
@@ -787,8 +795,7 @@ export function startWake(
     marked.set(wake, marks);
   }
   wake.start = asked;
-  if (refused.length > 0) {
-    const said = startRefused(ctx, refused, scan?.notHeard ?? new Map(), found.length > 0, now);
+  if (said !== undefined) {
     wake.text = [wake.text, said].filter(Boolean).join(' ');
     wake.startRefused = true;
   }
