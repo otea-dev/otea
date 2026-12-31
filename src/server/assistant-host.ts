@@ -34,7 +34,7 @@ import {
 import {
   batchOut,
   commitRenewal,
-  idleLongEnough,
+  renewalWait,
   revertRenewal,
   settingUp,
 } from '../app/assistant-renewal.ts';
@@ -360,26 +360,35 @@ export class AssistantHost {
     return agentsHolding(this.db, assistantName(this.db));
   }
 
-  // What ending the program for a new session would lose: an item or a note an agent inside holds,
-  // or work of its own in the background. One that only waits loses nothing, where the program can
-  // tell that it only waits; where it cannot, any agent that is or may be inside counts.
-  private loses(): boolean {
-    if (this.inside(this.holding()).length > 0) return true;
-    return this.connection?.helperAtWork?.() ?? this.workers() > 0;
-  }
-
-  // Whether what arrived goes to a new session, and if so the old one's program is let go. Asked only
-  // at a calm moment; the agents inside that only wait end with it, and are no longer waiting.
-  private async renews(name: string): Promise<boolean> {
+  // Whether what arrived goes to a new session, and if so the old one's program is let go. `inHand`:
+  // what makes this no calm moment. The agents inside that only wait end with it, and are no longer
+  // waiting. After an idle hour, why the session is kept goes to the server's log, by the name of the
+  // condition alone.
+  private async renews(name: string, inHand: string | undefined): Promise<boolean> {
     const record = linkRecord(this.db);
-    if (!record.renew || record.session === undefined || record.rules !== this.rulesOf(name))
+    const wait = renewalWait(this.db, record, this.now());
+    if (wait === 'not-idle') return false;
+    const kept = (why: string) => {
+      console.error(`otea: the assistant kept its session after an idle hour: ${why}`);
       return false;
-    if (!idleLongEnough(this.db, record, this.now()) || settingUp(this.deps.project, name))
-      return false;
+    };
+    if (!record.renew) return kept('switched-off');
+    if (record.session === undefined) return kept('no-session');
+    if (record.rules !== this.rulesOf(name)) return kept('rules-changed');
+    if (wait !== undefined) return kept(wait);
+    if (settingUp(this.deps.project, name)) return kept('setting-up');
+    if (inHand !== undefined) return kept(inHand);
     if (this.connection) {
       await this.lookBelow();
       // What happened while the processes were looked at.
-      if (this.running || this.asks.size > 0 || this.loses()) return false;
+      if (this.running) return kept('turn-running');
+      if (this.asks.size > 0) return kept('request-waiting');
+      // What ending the program would lose: an item or a note an agent inside holds, or work of its
+      // own in the background. One that only waits loses nothing, where the program can tell that it
+      // only waits; where it cannot, any agent that is or may be inside counts.
+      if (this.inside(this.holding()).length > 0) return kept('something-held-inside');
+      if (this.connection?.helperAtWork?.() ?? this.workers() > 0)
+        return kept('helper-or-agent-at-work');
       const ended = this.inside(this.busy());
       await this.release();
       for (const agent of ended) endWaiting(this.db, agent.name, this.clock());
@@ -515,18 +524,23 @@ export class AssistantHost {
     const name = assistantName(this.db) ?? holdPost(this.db, this.clock);
     this.wait.older = this.connection !== undefined;
     const theirs = selectPending(this.db).length > 0;
-    // Calm, read before anything is taken: nothing held, cut or to go on with, no start asked, no
-    // request and no batch out.
+    // What makes this no calm moment, read before anything is taken: something held, cut or to go on
+    // with, a start asked, a request or a batch out.
     this.forgetSettled();
-    const calm =
-      this.held === undefined &&
-      this.resume === undefined &&
-      this.toStart.size === 0 &&
-      this.dropped.length === 0 &&
+    const news =
+      this.held !== undefined ||
+      this.resume !== undefined ||
+      this.toStart.size > 0 ||
+      this.dropped.length > 0 ||
       // What is out of a batch of housekeeping is `batchOut`'s to say.
-      ![...this.cutNews].some(judged) &&
-      this.asks.size === 0 &&
-      !batchOut(this.db, this.now(), this.alive);
+      [...this.cutNews].some(judged);
+    const inHand = news
+      ? 'news-in-hand'
+      : this.asks.size > 0
+        ? 'request-waiting'
+        : batchOut(this.db, this.now(), this.alive)
+          ? 'batch-out'
+          : undefined;
     if (theirs && this.held !== undefined && this.held.kind !== 'person_message')
       this.putOff(this.held);
     if (this.resume === 'own' && !theirs && this.held === undefined && this.connection) {
@@ -550,7 +564,7 @@ export class AssistantHost {
     if (stale && wake !== undefined && this.asks.size === 0) {
       await this.lookBelow();
       if (this.workers() === 0) await this.release();
-    } else if (wake !== undefined && calm) await this.renews(name);
+    } else if (wake !== undefined) await this.renews(name, inHand);
     // Started at need: something waits, a page looks, or it died in use.
     if (!this.connection) {
       if (wake === undefined && !this.restarting && this.listeners.size === 0) return;

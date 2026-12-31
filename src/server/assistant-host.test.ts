@@ -3664,5 +3664,50 @@ describe('the assistant Otea holds', () => {
       await next();
       expect(world.agents).toHaveLength(1);
     });
+
+    it.each<[string, () => unknown]>([
+      ['switched-off', () => call('/assistant/link/set', { body: { renew: false } })],
+      [
+        'something-held-inside',
+        () => {
+          const id = item();
+          launched('quill');
+          claimItem(project, { id, actor: quill }, clock);
+        },
+      ],
+      [
+        'helper-or-agent-at-work',
+        () => {
+          world.helper = true;
+        },
+      ],
+      [
+        'request-waiting',
+        async () => {
+          agent().ask('r', 'npm test');
+          await settle();
+        },
+      ],
+      ['batch-out', () => void updateReview(project.db, { offered_at: clock(), taken_by: null })],
+    ])('records why it kept the session: %s', async (why, so) => {
+      // The made-up program's start, as noted: nothing asks the system.
+      useStartProbe((id) => 1_000 + id);
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const lines = () =>
+        said.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('session'));
+      await greeted();
+      // Not yet an idle hour: nothing to record.
+      sleep(1);
+      await next('Hi');
+      await answer('Yes.');
+      expect(lines()).toEqual([]);
+
+      sleep(61);
+      await so();
+      await next('And now?');
+
+      expect(lines()).toEqual([`otea: the assistant kept its session after an idle hour: ${why}`]);
+      said.mockRestore();
+    });
   });
 });
