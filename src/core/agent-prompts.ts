@@ -337,7 +337,7 @@ export const greetingLine = (lang: Lang, as: string): string => GREETING[lang](a
 // Said only where a session that begins is handed the earlier conversation, which is when it matters
 // (the text has no room for it, and is paid for at every turn).
 export const LOOK_IN_RECORDS =
-  'Before saying you do not know or remember something, look in Otea’s records: `otea search`, `otea conversation`.';
+  'Before saying you do not know or remember something, look in Otea’s records: `otea search`, `otea conversation`. Look there too before saying what I want or how I want it, and before making an item of something talked about earlier: if I put it off, turned it down or never said yes, tell me and ask first.';
 
 // Said where a message of the person's reaches the assistant (the wake and `otea conversation`): the
 // clause in its text («offer a board that does») was not enough, it made no item and offered nothing.

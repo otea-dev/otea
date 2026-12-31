@@ -8,13 +8,17 @@ import { type Clock, type Item, listItems, systemClock } from '../app/items.ts';
 import { liveBoardOf } from '../app/next.ts';
 import { doneOf } from '../app/pending.ts';
 import { stateName } from '../core/board/reading.ts';
+import type { Message } from '../core/conversation.ts';
 import { searchWords, wordsHeld } from '../core/search-words.ts';
 import { isStuck, waitsForPerson } from '../core/waiting.ts';
+import { selectMessage } from '../store/conversation.ts';
+import { selectEvents } from '../store/queries.ts';
 
 const STANDS_CHARS = 1500;
 const TITLE_CHARS = 90;
 const DONE_AT_MOST = 6;
 const ALREADY_AT_MOST = 3;
+const ASKED_CHARS = 160;
 
 const named = ({ id, title }: { id: string; title: string }) =>
   `${id} «${title.length <= TITLE_CHARS ? title : `${title.slice(0, TITLE_CHARS - 1)}…`}»`;
@@ -80,8 +84,33 @@ export function howItStands(ctx: Context, clock: Clock = systemClock): string[] 
   return [...lines, ...(cut ? ['(Cut here: `otea list` has the rest.)'] : []), ...last];
 }
 
-// The items, open or done, that hold two or more of the telling words of a message.
-export function mayAlreadyDo(ctx: Context, text: string, listed: readonly string[]): string[] {
+// The message of the person's that asked for an item, when one did and the session has not had it.
+function askedWith(ctx: Context, id: string, had: ReadonlySet<number>): Message | undefined {
+  const made = selectEvents(ctx.db, id).find(({ type }) => type === 'created')?.data.fromMessage;
+  if (typeof made !== 'number' || had.has(made)) return undefined;
+  const message = selectMessage(ctx.db, made);
+  return message?.author === 'person' ? message : undefined;
+}
+
+// The day as this computer's clock reads it, as `2026-03-02`.
+const dayOf = (at: string) => new Date(at).toLocaleDateString('en-CA');
+
+// Said once where a request is quoted: a state is where the work is, never what was last decided.
+const STATE_IS_NO_DECISION =
+  'An item says where work stands, not what I decided: a done one may have been changed since, and one not done yet still says what I asked. Go by my latest words.';
+
+// The items, open or done, that hold two or more of the telling words of a message, each with the
+// words and the day the person asked for it, which tell the older request from the later one.
+// `had`: the messages the session was handed; `quoted` collects the ones these lines hand it.
+export function mayAlreadyDo(
+  ctx: Context,
+  text: string,
+  {
+    listed,
+    had,
+    quoted,
+  }: { listed: readonly string[]; had: ReadonlySet<number>; quoted: Set<number> },
+): string[] {
   const searched = searchWords(text);
   const held = listItems(ctx, {}).flatMap((item) => {
     if (item.closes !== undefined && item.closes !== 'done') return [];
@@ -90,8 +119,19 @@ export function mayAlreadyDo(ctx: Context, text: string, listed: readonly string
     const score = wordsHeld([item.title, ...fields].join('\n'), searched);
     return score < 2 || wordsHeld(item.title, searched) === 0 ? [] : [{ item, score }];
   });
-  return held
+  let asked = false;
+  const lines = held
     .sort((a, b) => b.score - a.score)
     .slice(0, ALREADY_AT_MOST)
-    .map(({ item }) => `May already do what I ask: ${named(item)} (${stepOf(ctx, item)})`);
+    .map(({ item }) => {
+      const line = `May already do what I ask: ${named(item)} (${stepOf(ctx, item)})`;
+      const message = askedWith(ctx, item.id, had);
+      if (message === undefined) return line;
+      asked = true;
+      quoted.add(message.id);
+      const words = message.text.replace(/\s+/g, ' ').trim();
+      const short = words.length <= ASKED_CHARS ? words : `${words.slice(0, ASKED_CHARS - 1)}…`;
+      return `${line}, made from my message [${message.id}] of ${dayOf(message.at)}: «${short}»`;
+    });
+  return asked ? [...lines, STATE_IS_NO_DECISION] : lines;
 }
