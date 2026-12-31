@@ -53,7 +53,8 @@ export type LinkRecord = {
   asks?: LinkAsk[] | undefined;
   // The tokens a new session of it was seen to begin with.
   start?: number | undefined;
-  // The person's switch: a new session after an idle hour (app/assistant-renewal.ts). On unless off.
+  // The person's switch: a new session after an idle hour (app/assistant-renewal.ts). Off until
+  // they switch it on: it costs less, and in our tests it missed more of what they had decided.
   renew: boolean;
   renewedAt?: string | undefined;
   // The session before one begun so, kept only while the new one has not done anything yet.
@@ -94,7 +95,7 @@ function parsed<T>(json: string | null): T | undefined {
 
 export function linkRecord(db: DatabaseSync): LinkRecord {
   const row = selectLink(db);
-  if (row === undefined) return { mode: 'manual', chosen: false, renew: true };
+  if (row === undefined) return { mode: 'manual', chosen: false, renew: false };
   const record: LinkRecord = {
     mode: isLinkMode(row.mode) ? row.mode : 'manual',
     chosen: true,
@@ -114,7 +115,7 @@ export function linkRecord(db: DatabaseSync): LinkRecord {
     activeAt: row.active_at ?? undefined,
     asks: parsed<LinkAsk[]>(row.asks),
     start: Number.isSafeInteger(row.start) && Number(row.start) > 0 ? Number(row.start) : undefined,
-    renew: row.renew !== 0,
+    renew: row.renew === 1,
     renewedAt: row.renewed_at ?? undefined,
     earlier:
       row.earlier === null || row.earlier === undefined

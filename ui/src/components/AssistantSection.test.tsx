@@ -403,24 +403,24 @@ describe('how the assistant connects, in Configuración', () => {
   });
 });
 
-// Otea begins a new session after an hour without use; the person may have it resume instead.
+// The person may have Otea begin a new session after an hour without use; it resumes unless they do.
 describe('the new session after an hour without use', () => {
   const toggle = (root: HTMLElement) =>
     root.querySelector<HTMLButtonElement>('[role=switch][data-renew]');
 
-  it('is on until the person switches it off, and back', async () => {
+  it('is off until the person switches it on, and back', async () => {
     const sent = server();
     const { root } = await draw();
-    expect(toggle(root)?.getAttribute('aria-checked')).toBe('true');
+    expect(toggle(root)?.getAttribute('aria-checked')).toBe('false');
     expect(toggle(root)?.textContent).toContain('Sesión nueva tras una hora sin uso');
     await press(toggle(root));
-    expect(posts(sent).map((s) => s.body)).toEqual([{ renew: false }]);
+    expect(posts(sent).map((s) => s.body)).toEqual([{ renew: true }]);
     page?.unmount();
 
-    const off = await draw({ link: { ...direct, renew: false } });
-    expect(toggle(off.root)?.getAttribute('aria-checked')).toBe('false');
-    await press(toggle(off.root));
-    expect(posts(sent).at(-1)?.body).toEqual({ renew: true });
+    const on = await draw({ link: { ...direct, renew: true } });
+    expect(toggle(on.root)?.getAttribute('aria-checked')).toBe('true');
+    await press(toggle(on.root));
+    expect(posts(sent).at(-1)?.body).toEqual({ renew: false });
   });
 
   it('is not offered by hand, and is not pressed without the signed-in desk', async () => {
