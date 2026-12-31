@@ -2,11 +2,11 @@ import { isLandStep, positionOf } from '../core/board/engine.ts';
 import type { UnreadHow } from '../core/board/questions.ts';
 import { activeLease } from '../core/lease.ts';
 import type { Pickup, WakeHold } from '../store/assistant.ts';
-import { selectEvents } from '../store/queries.ts';
+import { selectEvents, selectRecentAgentWork } from '../store/queries.ts';
 import { freedUnread } from './answer-unread.ts';
 import { wakesWhileAsking } from './asking-wakes.ts';
 import { assistantAgentsMax } from './assistant-agents.ts';
-import { atMaximum, workersAtWork, workersByBoard } from './board-workers.ts';
+import { atMaximum, BETWEEN_ITEMS_MS, workersAtWork, workersByBoard } from './board-workers.ts';
 import type { Context } from './context.ts';
 import { type Clock, type Item, listItems, requireItem } from './items.ts';
 import { landWaitOf, liveBoardOf, offerableTo } from './next.ts';
@@ -97,12 +97,39 @@ export type WakeScan = {
 export type NotHeard =
   // It waits its turn to land behind another item.
   | { why: 'landing'; first: string }
-  // A worker of its board comes to it.
-  | { why: 'tended'; who: string }
+  // Workers count on its board, each for what is known of it: an item it holds there, or the last it
+  // did there a moment ago.
+  | { why: 'tended'; there: Tending[] }
   // The person's maximum of agents is at work.
   | { why: 'full' }
-  // A worker waits for it, or was woken for it.
-  | { why: 'coming'; who: string };
+  // A worker was woken for it, or one waits for it; neither has claimed it.
+  | { why: 'woken' | 'listening'; who: string };
+
+export type Tending = { who: string; id: string; did: 'holds' | 'released' | 'moved' | 'claimed' };
+
+const DID = { released: 'released', transitioned: 'moved', claimed: 'claimed' } as const;
+
+// What makes each of the workers count on the item's board (workersByBoard).
+function tending(
+  ctx: Context,
+  items: readonly Item[],
+  item: Item,
+  there: readonly { name: string }[],
+  at: string,
+): Tending[] {
+  const since = new Date(Date.parse(at) - BETWEEN_ITEMS_MS).toISOString();
+  const recent = selectRecentAgentWork(ctx.db, since).filter(
+    ({ collection }) => collection === item.collection,
+  );
+  return there.flatMap(({ name }): Tending[] => {
+    const held = items.find(
+      (each) => each.collection === item.collection && activeLease(each.lease, at)?.holder === name,
+    );
+    if (held) return [{ who: name, id: held.id, did: 'holds' }];
+    const last = recent.findLast(({ agent }) => agent === name);
+    return last ? [{ who: name, id: last.item, did: DID[last.type] }] : [];
+  });
+}
 
 // The judgement above, for whoever says it: whether another worker could be launched now.
 export function agentsFull(
@@ -156,7 +183,7 @@ export function wakeScan(
     // A worker at work on the board, or between two items of it: it comes to this one.
     const there = (workers.get(item.collection) ?? []).filter(({ name }) => name !== unread?.asker);
     if (there.length > 0) {
-      notHeard.set(item.id, { why: 'tended', who: there.map(({ name }) => name).join(', ') });
+      notHeard.set(item.id, { why: 'tended', there: tending(ctx, items, item, there, at) });
       continue;
     }
     // At the person's maximum there is no worker to launch.
@@ -178,7 +205,7 @@ export function wakeScan(
       Date.parse(at) - Date.parse(woken.at) < CLAIM_GRACE_MS
     ) {
       held.set(item.id, `${woken.agent} was woken for it`);
-      notHeard.set(item.id, { why: 'coming', who: woken.agent });
+      notHeard.set(item.id, { why: 'woken', who: woken.agent });
       continue;
     }
     const events = selectEvents(ctx.db, item.id);
@@ -209,7 +236,7 @@ export function wakeScan(
       const since = holds.get(item.id);
       const noted = since?.why === why ? Date.parse(since.at) : Date.parse(at);
       if (!byPerson || Date.parse(at) - noted < CLAIM_GRACE_MS) {
-        notHeard.set(item.id, { why: 'coming', who: first.name });
+        notHeard.set(item.id, { why: 'listening', who: first.name });
         continue;
       }
     }

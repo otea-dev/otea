@@ -435,8 +435,9 @@ export type AssistantWake = {
 };
 
 // The items an answer asked to have started, each with its last event when it asked. `recent`: it
-// was told a moment ago (askStart), so none is handed, and the assistant is told why.
-export type AskedStarts = ReadonlyMap<string, { after: number; recent?: true }>;
+// was told a moment ago (askStart), so none is handed, and the assistant is told why. `ran`: a turn
+// that was handed it ran a command and was cut, so an agent may have been started: never told back.
+export type AskedStarts = ReadonlyMap<string, { after: number; recent?: true; ran?: true }>;
 
 // What a source of wake-ups that keeps its own state tells the wait while something is pending.
 export type AssistantPending = { kind: AssistantSignalKind; ref?: string; text?: string };
@@ -762,9 +763,11 @@ export function startWake(
     return !written;
   });
   const handed = new Set(found.map(([, { id }]) => id));
+  // One a cut turn may have started is never told back: what holds it may be that agent.
   const refused = [...asked]
-    .filter(([id]) => !handed.has(id))
+    .filter(([id, { ran }]) => !handed.has(id) && !ran)
     .map(([id, { recent }]) => ({ id, recent: recent === true, changed: changed.has(id) }));
+  if (found.length === 0 && refused.length === 0) return undefined;
   const start = found.map(([key]) => key);
   const marks: Marks = { signals: [], stretches: [], start };
   let wake: AssistantWake;
@@ -779,9 +782,8 @@ export function startWake(
     );
     wake.text = `${wake.text} ${ASKED}`;
   } else {
-    // Not an item's ref: its answer settles nothing about one.
-    const ref = `start:${refused.map(({ id }) => id).join(' ')}`;
-    wake = { kind: 'unheard', ref, items: [], text: '' };
+    // No item's ref: its answer settles nothing about one.
+    wake = { kind: 'unheard', items: [], text: '' };
     marked.set(wake, marks);
   }
   wake.start = asked;
@@ -905,6 +907,8 @@ export function wakeNews(wake: AssistantWake): string[] {
     ...(marks?.signals ?? []).map(({ id }) => `signal ${id}`),
     ...(marks?.stretches ?? []).map(({ key }) => `stretch ${key}`),
     ...(marks?.start ?? []).map((key) => `stretch ${key}`),
+    // By what was asked, so a start judged anew is known again whatever it can hand by then.
+    ...[...(wake.start?.keys() ?? [])].map((id) => `start ${id}`),
   ];
   return taken.length > 0 ? taken : [`${wake.kind} ${wake.ref ?? ''}`];
 }

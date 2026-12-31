@@ -1216,13 +1216,20 @@ export type ListenerProcesses = {
 };
 
 // The process noted as each agent's harness, a candidate or not (saveHarness).
-export type NotedHarness = { name: string; harness: number; started: number | null };
+export type NotedHarness = {
+  name: string;
+  harness: number;
+  started: number | null;
+  // 0: only a candidate (saveHarness), which may be a launcher that lived one command.
+  confirmed: number;
+};
 
 // `started`: when that process began, as noted (GONE_START: marked gone; null: not read).
 export function selectAgentHarnesses(db: DatabaseSync): NotedHarness[] {
   return db
     .prepare(
-      `SELECT name, abs(listening_harness) AS harness, listening_harness_started AS started
+      `SELECT name, abs(listening_harness) AS harness, listening_harness_started AS started,
+          listening_harness > 0 AS confirmed
          FROM agents
         WHERE listening_harness IS NOT NULL AND listening_harness != 0`,
     )

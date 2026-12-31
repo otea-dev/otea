@@ -2668,7 +2668,7 @@ describe('the assistant Otea holds', () => {
       await settle();
 
       expect(turns()).toBe(4);
-      expect(handed()).toContain(`${id} (somebody else wrote on it after you asked`);
+      expect(handed()).toContain(`${id} (it was written on after you asked, not by you`);
       expect(handed()).not.toContain(startText(id));
     });
 
@@ -2682,7 +2682,7 @@ describe('the assistant Otea holds', () => {
       await settle();
 
       expect(turns()).toBe(5);
-      expect(handed()).toContain(`${id} (you were asked to start an agent for it a moment ago`);
+      expect(handed()).toContain(`${id} (you were asked a moment ago to start an agent for it`);
       expect(handed()).not.toContain(startText(id));
     });
 
@@ -2825,7 +2825,7 @@ describe('the assistant Otea holds', () => {
           seeAgent(project.db, { agent: worker.name, channel: 'cli', call: true }, clock);
           claimItem(project, { id: make('The moth'), actor: worker }, clock);
         },
-        'worker-1 is at work on its board and takes it in turn',
+        'worker-1 holds CRI-2 on its board, so it still counts there',
       ],
       [
         'they are to be asked first',
@@ -2895,18 +2895,136 @@ describe('the assistant Otea holds', () => {
       expect(turns()).toBe(3);
     });
 
-    it('hands the start of an item freed before it was looked at, with no complaint', async () => {
+    // A worker as Otea knows one: it claims, and lets the item go while the assistant still answers
+    // the person, before the start is judged.
+    const letGo = async (minutesAfter: number) => {
       const id = await requested();
-      holds(id);
+      seeAgent(project.db, { agent: worker.name, channel: 'cli', call: true }, clock);
+      claimItem(project, { id, actor: worker }, clock);
       await post('And the moth?');
       await answer(asking(id));
       await settle();
       releaseItem(project, { id, actor: worker }, clock);
+      world.offset += minutesAfter * 60_000;
       await answer('Nothing about it.');
       await settle();
+      return id;
+    };
+
+    it('hands the start of an item freed before it was looked at, with no complaint', async () => {
+      // Long enough for the worker to count no more.
+      const id = await letGo(6);
 
       expect(handed()).toContain(startText(id));
       expect(handed()).not.toContain(notStarted);
+    });
+
+    it('says who let it go a moment ago while that agent still counts on the board', async () => {
+      const id = await letGo(0);
+
+      expect(handed()).toContain(
+        `${id} (worker-1 let ${id} go a moment ago and still counts on its board)`,
+      );
+      expect(handed()).not.toContain(startText(id));
+    });
+
+    // The start turn launched an agent, was cut for their message, and that agent has claimed since.
+    it.each(['Yes?', 'Yes?\n@otea start'])(
+      'never tells as not started what a cut turn may have started, after «%s»',
+      async (after) => {
+        const id = await requested();
+        await answer(asking(id));
+        await settle();
+        launch();
+        await post('Wait, one thing');
+        await settle();
+        seeAgent(project.db, { agent: 'worker-2', channel: 'cli', call: true }, clock);
+        claimItem(project, { id, actor: { kind: 'agent', name: 'worker-2' } }, clock);
+        await answer(after.endsWith('start') ? `${after} ${id}` : after);
+        await settle();
+        await settle();
+
+        expect(agent().sent.filter(({ text }) => text.includes(notStarted))).toEqual([]);
+      },
+    );
+
+    it('says a turn was cut when what is told back changed with it', async () => {
+      const id = await requested();
+      await answer(asking(id));
+      await settle();
+      await post('Wait, one thing');
+      await settle();
+      holds(id);
+      await answer('Yes?');
+      await settle();
+
+      expect(handed()).toContain('Otea cut your turn');
+      expect(handed()).toContain(`${id} (worker-1 holds it)`);
+    });
+
+    it('says no turn was cut long after one was', async () => {
+      const id = await requested();
+      holds(id);
+      await answer(asking(id));
+      await settle();
+      await post('Wait, one thing');
+      await settle();
+      releaseItem(project, { id, actor: worker }, clock);
+      await answer('Yes?');
+      await settle();
+      // Freed, so handed and not told back; this turn is the one that was cut, told again.
+      expect(handed()).toContain('Otea cut your turn');
+      expect(handed()).toContain(startText(id));
+      launch();
+      await answer('');
+
+      holds(id);
+      await post('Start it');
+      await answer(asking(id));
+      await settle();
+      expect(handed()).toContain(`${id} (worker-1 holds it)`);
+      expect(handed()).not.toContain('Otea cut your turn');
+    });
+
+    it('does not say a stuck item waits for the person', async () => {
+      const id = await requested();
+      holds(id);
+      // Its lease runs out with no sign of its holder.
+      world.offset += 24 * 60 * 60_000;
+      setAssistantAgents(project, 'ask');
+      await answer(asking(id));
+      await settle();
+
+      expect(handed()).toContain(`${id} (the person set that you ask them before an agent starts)`);
+    });
+
+    it('says an item of an archived board is there', async () => {
+      const id = await requested();
+      project.db
+        .prepare('UPDATE boards SET archived_at = ? WHERE collection = ?')
+        .run(clock(), 'Criaturas');
+      await answer(asking(id));
+      await settle();
+
+      expect(handed()).toContain(`${id} (its board is archived)`);
+    });
+
+    it('judges again a start held while its program could not start', async () => {
+      const id = await requested();
+      // Another language begins a session anew, and that start fails.
+      setProjectLanguage(project, 'es');
+      world.gone = true;
+      await answer(asking(id));
+      await settle();
+      await settle();
+      expect((await link()).state).toBe('failed');
+
+      holds(id);
+      world.gone = false;
+      await retry();
+
+      expect(handed()).toContain(`${id} (lo tiene worker-1)`);
+      expect(handed()).not.toContain(startText(id));
     });
 
     it('lets their message go first, and tells back after its answer', async () => {
@@ -3411,6 +3529,27 @@ describe('the assistant Otea holds', () => {
       await next();
 
       expect(world.agents).toHaveLength(anew ? 2 : 1);
+    });
+
+    // A process noted only as a candidate may be a launcher that lived one command: its end says
+    // nothing of the agent.
+    it('keeps the session while a holder noted only as a candidate may be inside', async () => {
+      await greeted();
+      const id = item();
+      const pid = madeUpPid(800_000);
+      useStartProbe((each) => 1_000 + each);
+      world.alive.add(pid);
+      seeAgent(project.db, { agent: 'quill', channel: 'cli', call: true }, clock);
+      noteHarness(project.db, 'quill', pid, clock, false, 1_000 + pid, (each) =>
+        world.alive.has(each),
+      );
+      claimItem(project, { id, actor: quill }, clock);
+      world.alive.delete(pid);
+      sleep(61);
+
+      await next();
+
+      expect(world.agents).toHaveLength(1);
     });
 
     it('keeps the session of a program that cannot tell its helpers while an agent waits inside', async () => {

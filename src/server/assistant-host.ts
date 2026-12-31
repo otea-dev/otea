@@ -180,8 +180,18 @@ type Running = {
 // finish, so no news waits for ever.
 const MAX_CUTS = 2;
 
-// News let go that was a signal or a stretch: the database says whether it still waits.
-const judged = (news: string): boolean => /^(signal|stretch) /.test(news);
+// The start turn that ran a command may have started an agent for what it was handed: those are
+// never told back as not started.
+const mayHaveStarted = (asked: AskedStarts, handed: readonly string[] = []): AskedStarts =>
+  new Map(
+    [...asked].map(([id, start]) => [
+      id,
+      handed.includes(id) ? { ...start, ran: true as const } : start,
+    ]),
+  );
+
+// News let go that was a signal, a stretch or a start asked: whether it still waits is known.
+const judged = (news: string): boolean => /^(signal|stretch|start) /.test(news);
 
 const opening = (lang: string): string =>
   lang === 'es'
@@ -213,7 +223,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Map<string, { after: number; recent?: true }>();
+  private readonly toStart = new Map<string, { after: number; recent?: true; ran?: true }>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -358,8 +368,10 @@ export class AssistantHost {
   }
 
   // Known to have ended: marked so, no process under its id, or one that started at another time
-  // than the noted one. A start not noted or not read says nothing.
-  private gone({ harness, started }: NotedHarness): boolean {
+  // than the noted one. A start not noted or not read says nothing, and nor does the end of a process
+  // noted only as a candidate.
+  private gone({ harness, started, confirmed }: NotedHarness): boolean {
+    if (!confirmed) return false;
     if (started === GONE_START || !this.alive(harness)) return true;
     return started !== null && identityOf(this.quickStartOf(harness), started) === 'another';
   }
@@ -594,7 +606,17 @@ export class AssistantHost {
     if (wake.kind !== 'person_message' && selectPending(this.db).length > 0) {
       this.putOff(wake);
       void this.look();
-    } else if (!this.take(name, wake) && waited) void this.look();
+    } else {
+      // A start is judged as it is handed: one held while its program could not start, or while it
+      // started, says nothing of how things stand now.
+      let now: AssistantWake | undefined = wake;
+      if (wake.start) {
+        this.putOff(wake);
+        now = this.askedStart();
+        this.held = now;
+      }
+      if (now === undefined || (!this.take(name, now) && waited)) void this.look();
+    }
   }
 
   // News taken before their message came waits behind it.
@@ -632,7 +654,13 @@ export class AssistantHost {
     for (const id of ids) {
       const atOnce = askStart(this.db, id, this.clock);
       const after = lastEventId(this.db, id);
-      this.toStart.set(id, atOnce ? { after } : { after, recent: true as const });
+      // One a cut turn may have started stays so while that request is still owed.
+      const ran = this.toStart.get(id)?.ran;
+      this.toStart.set(id, {
+        after,
+        ...(atOnce ? {} : { recent: true as const }),
+        ...(ran ? { ran } : {}),
+      });
     }
   }
 
@@ -700,7 +728,7 @@ export class AssistantHost {
     }
     // Its own command, in this turn or one let go before, may have taken the news off the list:
     // then only this server still has it.
-    if (wake.start) this.startAgain(wake.start);
+    if (wake.start) this.startAgain(ran ? mayHaveStarted(wake.start, wake.items) : wake.start);
     else if (
       wake.kind !== 'older' &&
       wake.kind !== 'rules' &&
