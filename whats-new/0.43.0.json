@@ -11,7 +11,8 @@
     ],
     "fixes": [
       "A doubt an agent records after handing in now reaches you in the conversation, once, before you approve.",
-      "Your assistant starts agents correctly on boards whose name has spaces."
+      "Your assistant starts agents correctly on boards whose name has spaces.",
+      "When your assistant says an agent will start and it cannot, it now tells you, and why."
     ]
   },
   "es": {
@@ -24,7 +25,8 @@
     ],
     "fixes": [
       "Una duda que un agente anota después de entregar ahora te llega en la conversación, una sola vez, antes de que apruebes.",
-      "Tu asistente inicia bien los agentes en tableros con espacios en el nombre."
+      "Tu asistente inicia bien los agentes en tableros con espacios en el nombre.",
+      "Si tu asistente anuncia que va a iniciar un agente y no puede, ahora te avisa y te dice por qué."
     ]
   }
 }
