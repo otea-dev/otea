@@ -15,6 +15,13 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.44.0](https://github.com/otea-dev/otea/compare/v0.43.0...v0.44.0) (2027-01-01)
+
+
+### Features
+
+* **accounts:** several accounts of Claude Code, and the one each project's assistant uses ([f7240cd](https://github.com/otea-dev/otea/commit/f7240cd1efb06c2c7a5d23a6d316497aa8e89560))
+
 ## [0.43.0](https://github.com/otea-dev/otea/compare/v0.42.0...v0.43.0) (2027-01-01)
 
 
