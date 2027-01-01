@@ -1,0 +1,24 @@
+{
+  "version": "0.44.1",
+  "date": "2027-01-02",
+  "en": {
+    "title": "A safer update check",
+    "news": [
+      {
+        "title": "The app reads updates with a corrected library",
+        "text": "The desktop app reads the file that announces a new version with a corrected library. A file made on purpose to exhaust memory could have closed the app."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Una búsqueda de actualizaciones más segura",
+    "news": [
+      {
+        "title": "La app lee las actualizaciones con una biblioteca corregida",
+        "text": "La app de escritorio lee el archivo que anuncia una versión nueva con una biblioteca corregida. Un archivo hecho a propósito para agotar la memoria podía cerrar la app."
+      }
+    ],
+    "fixes": []
+  }
+}
