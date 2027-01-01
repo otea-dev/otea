@@ -75,6 +75,21 @@ for (const name of names) {
     console.log(`${name} could not be measured: ${(error as Error).message.split('\n')[0]}`);
   }
 }
+// The chosen one's memory while it searches varies from run to run: its search and first indexing
+// again, as it is and with a smaller young generation for the process that holds it.
+for (const flags of [[], ['--max-semi-space-size=4']]) {
+  console.log(`repeated, ${flags[0] ?? 'as it is'}`);
+  const step = (what: string) =>
+    node([
+      '--expose-gc',
+      ...flags,
+      join(here, 'measure.ts'),
+      what,
+      ...['--models', models, '--work', measured, '--name', 'e5-small-es-en@web'],
+    ]);
+  step('index');
+  for (let i = 0; i < 3; i++) step('search');
+}
 for (const name of names) {
   try {
     node([
