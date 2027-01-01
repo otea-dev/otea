@@ -148,7 +148,13 @@ export function lexicalLists(
   corpus: Corpus,
   queries: string[],
 ): { turns: number[][]; items: string[][] } {
-  const db = index(corpus);
+  return lexicalListsIn(index(corpus), queries);
+}
+
+export function lexicalListsIn(
+  db: DatabaseSync,
+  queries: string[],
+): { turns: number[][]; items: string[][] } {
   const turns: number[][] = [];
   const items: string[][] = [];
   for (const query of queries) {

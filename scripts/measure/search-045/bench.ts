@@ -8,8 +8,8 @@ import { constants, setPriority } from 'node:os';
 import { parseArgs } from 'node:util';
 import { type Engine, loadCorpus, loadPhrasings, loadQuestions, type Shown } from './data.ts';
 import { engineA, engineAPlus } from './engine-a.ts';
-import { engineB } from './engine-b.ts';
-import { engineC } from './engine-c.ts';
+import { B, engineB } from './engine-b.ts';
+import { C, engineC } from './engine-c.ts';
 import {
   isAnswered,
   isExact,
@@ -40,8 +40,18 @@ const { values } = parseArgs({
     engines: { type: 'string', default: 'A,A+,B,C' },
     without: { type: 'string', default: '' },
     misses: { type: 'boolean', default: false },
+    // For tuning on the dev questions only: B.depth=5,C.model=granite-97m
+    set: { type: 'string', default: '' },
   },
 });
+for (const pair of (values.set ?? '').split(',').filter(Boolean)) {
+  const [path, value] = pair.split('=') as [string, string];
+  const [engine, key] = path.split('.') as ['B' | 'C', string];
+  const held = { B, C }[engine] as Record<string, unknown>;
+  if (held?.[key] === undefined) throw new Error(`no setting ${path}`);
+  held[key] = typeof held[key] === 'string' ? value : JSON.parse(value);
+  console.log(`SET ${path}=${value} (tuning run)`);
+}
 const need = (name: 'corpus' | 'questions' | 'phrasings') => {
   const path = values[name];
   if (!path) throw new Error(`--${name} <file> is needed`);

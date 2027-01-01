@@ -52,10 +52,9 @@ export function nearest<T>(query: Float32Array, held: Piece<T>[], most: number):
 export async function searchVectors(
   embedder: Embedder,
   vectors: Vectors,
-  corpus: Corpus,
+  lexical: { turns: number[][]; items: string[][] },
   queries: string[],
 ): Promise<Shown> {
-  const lexical = lexicalLists(corpus, queries);
   const dense: { turns: number[][]; items: string[][] } = { turns: [], items: [] };
   for (const query of queries) {
     const vector = await embedder.query(query);
@@ -83,5 +82,5 @@ export const engineC: Engine = async (corpus, queries) => {
   indexed.set(corpus, byModel);
   const vectors = byModel.get(C.model) ?? indexVectors(await embedder, corpus);
   byModel.set(C.model, vectors);
-  return searchVectors(await embedder, await vectors, corpus, queries);
+  return searchVectors(await embedder, await vectors, lexicalLists(corpus, queries), queries);
 };
