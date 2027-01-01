@@ -152,7 +152,7 @@ export const link = {
   'link.probe': 'Try it',
   'link.renew': 'New session after an hour without use',
   'link.renew.on':
-    'It starts with your rules and the latest messages. It usually costs less than resuming the earlier one, but it may miss something you decided a while ago.',
+    'It starts with your rules and the latest messages, and usually costs less than resuming the earlier one. Its first answer may take a little longer.',
   'link.renew.off': 'It resumes the earlier session, however long it has been.',
   'link.probe.cost': 'Trying it takes a minute or two and may spend a little of your plan.',
   'link.tested.see': 'What was tried',

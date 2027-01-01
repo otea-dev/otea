@@ -108,8 +108,8 @@ function Connection({ link: served, canWrite }: { link: AssistantLink; canWrite:
     setDraft(undefined);
   }, [over, picking]);
   const way = draft?.to.mode ?? link.mode;
-  // Off until the person switches it on (src/app/assistant-renewal.ts).
-  const renews = link.renew === true;
+  // On unless the person switched it off (src/app/assistant-renewal.ts).
+  const renews = link.renew !== false;
   const may = canWrite && !link.elsewhere;
 
   const drop = () => {

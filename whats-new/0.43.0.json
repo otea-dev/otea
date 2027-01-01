@@ -1,6 +1,6 @@
 {
   "version": "0.43.0",
-  "date": "2026-12-31",
+  "date": "2027-01-01",
   "en": {
     "title": "Starting agents costs less",
     "news": [
@@ -9,8 +9,8 @@
         "text": "When it starts an agent and tells you what it handed in, your assistant no longer repeats steps it did not need. In our tests its share of a task cost about 40% less."
       },
       {
-        "title": "A new session after an hour is now your choice",
-        "text": "It costs less, but in a harder test it overlooked decisions more often. It is now off unless you switched it on yourself: Settings, Assistant."
+        "title": "A new session keeps to what you decided",
+        "text": "When your assistant starts a new session after an hour without use, it now sees what you asked for in your own words. In our new test it made fewer serious mistakes than the earlier session."
       }
     ],
     "fixes": [
@@ -27,8 +27,8 @@
         "text": "Al iniciar un agente y contarte qué entregó, tu asistente ya no repite pasos que no hacían falta. En nuestras pruebas, su parte de cada tarea costó cerca de un 40% menos."
       },
       {
-        "title": "La sesión nueva tras una hora ahora la eliges tú",
-        "text": "Cuesta menos, pero en una prueba más dura pasó por alto más decisiones. Ahora está apagada, salvo que la hayas encendido tú: Configuración, Asistente."
+        "title": "La sesión nueva respeta lo que decidiste",
+        "text": "Cuando tu asistente empieza una sesión nueva tras una hora sin uso, ahora ve lo que pediste con tus palabras. En nuestra prueba nueva cometió menos errores graves que la sesión anterior."
       }
     ],
     "fixes": [

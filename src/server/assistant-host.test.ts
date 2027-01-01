@@ -3320,10 +3320,9 @@ describe('the assistant Otea holds', () => {
     const renewals = async () => (await json<{ renewals: string[] }>('/conversation')).renewals;
     const worker = () => listAgents(project.db, clock, (id) => world.alive.has(id));
 
-    // A project that is set up: it has a board of its own, and its person switched this on.
+    // A project that is set up: it has a board of its own.
     beforeEach(() => {
       publishAs(project, creatures(), 'bcri', clock);
-      changeLink(project.db, { renew: true });
     });
     // An item by the person, at the agent's step of a board with a review.
     const item = () => {
@@ -3827,19 +3826,14 @@ describe('the assistant Otea holds', () => {
       expect(world.agents).toHaveLength(2);
     });
 
-    it.each<[string, boolean | undefined, number]>([
-      ['is off until the person switches it on', undefined, 1],
-      ['is off where the person switched it off', false, 1],
-      ['is on where the person switched it on', true, 2],
-    ])('%s', async (_, renew, programs) => {
-      // As a link nobody chose this for has it.
-      project.db.exec('UPDATE assistant_link SET renew = NULL');
+    it('is off where the person switched it off', async () => {
       await greeted();
-      if (renew !== undefined) await call('/assistant/link/set', { body: { renew } });
-      expect((await link()).renew).toBe(renew ?? false);
+      expect((await link()).renew).toBe(true);
+      await call('/assistant/link/set', { body: { renew: false } });
+      expect((await link()).renew).toBe(false);
       sleep(61);
       await next();
-      expect(world.agents).toHaveLength(programs);
+      expect(world.agents).toHaveLength(1);
     });
 
     it.each<[string, () => unknown]>([
