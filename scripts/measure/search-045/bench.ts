@@ -1,5 +1,6 @@
 // The bench: runs the engines over a corpus, questions and their phrasings, and prints the hits by
-// kind and language, the paired differences and the decision of steps 1 and 2.
+// kind and language, the paired differences and the decision: of steps 1 and 2, or, with D among
+// the engines, of the confirmation.
 //   node scripts/measure/search-045/bench.ts --corpus c.json --questions q.json --phrasings p.json
 //     [--limits limits.json] [--out result.json] [--engines A,A+,B,C] [--without id,id]
 import { createHash } from 'node:crypto';
@@ -10,7 +11,9 @@ import { type Engine, loadCorpus, loadPhrasings, loadQuestions, type Shown } fro
 import { engineA, engineAPlus } from './engine-a.ts';
 import { B, engineB } from './engine-b.ts';
 import { C, engineC } from './engine-c.ts';
+import { D, engineD } from './engine-d.ts';
 import {
+  confirmD,
   isAnswered,
   isExact,
   isHit,
@@ -22,7 +25,13 @@ import {
   unknownIds,
 } from './score.ts';
 
-const ENGINES: Record<string, Engine> = { A: engineA, 'A+': engineAPlus, B: engineB, C: engineC };
+const ENGINES: Record<string, Engine> = {
+  A: engineA,
+  'A+': engineAPlus,
+  B: engineB,
+  C: engineC,
+  D: engineD,
+};
 
 try {
   setPriority(0, constants.priority.PRIORITY_BELOW_NORMAL);
@@ -46,8 +55,8 @@ const { values } = parseArgs({
 });
 for (const pair of (values.set ?? '').split(',').filter(Boolean)) {
   const [path, value] = pair.split('=') as [string, string];
-  const [engine, key] = path.split('.') as ['B' | 'C', string];
-  const held = { B, C }[engine] as Record<string, unknown>;
+  const [engine, key] = path.split('.') as ['B' | 'C' | 'D', string];
+  const held = { B, C, D }[engine] as Record<string, unknown>;
   if (held?.[key] === undefined) throw new Error(`no setting ${path}`);
   held[key] = typeof held[key] === 'string' ? value : JSON.parse(value);
   console.log(`SET ${path}=${value} (tuning run)`);
@@ -89,7 +98,9 @@ for (const name of names) {
   const of = new Map<string, Shown>();
   for (const question of questions) {
     const phrased = phrasings.get(question.id);
-    const queries = name === 'A' ? [phrased?.one ?? ''] : (phrased?.several ?? []);
+    const one = phrased?.one ?? '';
+    const several = phrased?.several ?? [];
+    const queries = name === 'A' ? [one] : name === 'D' ? [one, ...several] : several;
     of.set(question.id, await engine(corpus, queries));
   }
   shown.set(name, of);
@@ -146,7 +157,16 @@ const a = hits.get('A');
 const aPlus = hits.get('A+');
 const b = hits.get('B');
 const c = hits.get('C');
-if (a && aPlus && b) {
+const d = hits.get('D');
+if (a && d) {
+  // Steps 1 and 2 are closed (PLAN.md): only D against A decides; B and C are read beside it.
+  const confirmed = confirmD(questions, a, d);
+  line('\nD - A', confirmed.overA);
+  console.log(
+    `confirmation (5 more of 100, interval over 0, at most 1 exact lost): D ${confirmed.goes ? 'GOES ON to step 3' : "does NOT go on; today's search stays"}`,
+  );
+  decision = { confirmation: confirmed };
+} else if (a && aPlus && b) {
   const first = step1(questions, a, aPlus, b);
   console.log(
     `\nstep 1: B over A+ is ${first.bOverAPlus.diff.toFixed(2)} of 100 (3 needed), so ${first.pick} is put against A; winner: ${first.winner}`,

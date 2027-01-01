@@ -30,9 +30,7 @@ export function unknownIds(question: Question, corpus: Corpus): Ref[] {
     ...corpus.messages.map(({ id }) => String(id)),
     ...corpus.items.map(({ id }) => id),
   ]);
-  return partsOf(question)
-    .flat()
-    .filter((id) => !known.has(String(id)));
+  return [...partsOf(question).flat(), ...question.answers].filter((id) => !known.has(String(id)));
 }
 
 // A changed decision's `answers` hold the latest; what it superseded never counts.
@@ -134,6 +132,13 @@ export function step1(questions: readonly Question[], a: Hits, aPlus: Hits, b: H
   if (!atLeast(pickOverA, 5)) return { ...base, winner: 'A' };
   const otherOverA = paired(questions, over[other], a);
   return { ...base, otherOverA, winner: enters(otherOverA, 5) ? other : 'A' };
+}
+
+// The confirmation of the repaired design: D goes on to step 3 with at least 5 more of 100 than A,
+// the interval wholly over 0 and at most 1 exact one lost. Else today's search stays.
+export function confirmD(questions: readonly Question[], a: Hits, d: Hits) {
+  const overA = paired(questions, d, a);
+  return { overA, goes: enters(overA, 5) };
 }
 
 export type Limits = {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Question, Shown } from './data.ts';
 import {
+  confirmD,
   type Hits,
   isAnswered,
   isHit,
@@ -140,6 +141,36 @@ test('A+ joins lists 20 deep, and A still shows the 5 of the product', async () 
   assert.deepEqual((await engineA(corpus, ['glaze'])).turns, [8, 7, 6, 5, 4]);
   // Turn 2 is the 7th of one list and the 1st of the other: only a list deeper than 5 joins them.
   assert.equal((await engineAPlus(corpus, ['glaze', 'kiln'])).turns[0], 2);
+});
+
+test('D goes on with 5 more of 100, the interval over 0 and at most 1 exact one lost', () => {
+  const a = upTo(20);
+  assert.equal(confirmD(questions, a, upTo(25)).goes, true);
+  assert.equal(confirmD(questions, a, upTo(24)).goes, false);
+  // 5 more by chance: the interval reaches 0.
+  const half = upTo(50);
+  const noisy = hits((i) => (i >= 15 && i < 50) || (i >= 50 && i < 70));
+  assert.equal(confirmD(questions, half, noisy).goes, false);
+  // Exact ones lost, whatever is gained beside them.
+  const exact = hits((i) => i >= 50 && i < 60);
+  const lose = (n: number) => hits((i) => (i >= 50 + n && i < 90) || i < 20);
+  assert.equal(confirmD(questions, exact, lose(1)).goes, true);
+  assert.equal(confirmD(questions, exact, lose(2)).goes, false);
+});
+
+test('D keeps the direct search first: its joins', async () => {
+  const { D, join } = await import('./engine-d.ts');
+  const lists = [
+    ['a', 'b', 'c', 'd', 'e'],
+    ['f', 'g', 'h', 'i', 'j'],
+    ['f', 'g', 'h', 'i', 'j'],
+  ];
+  const held = { ...D };
+  Object.assign(D, { weight: 1, keep: 0 });
+  assert.deepEqual(join(lists), ['f', 'g', 'h', 'i', 'j']);
+  Object.assign(D, { weight: 1, keep: 2 });
+  assert.deepEqual(join(lists), ['a', 'b', 'f', 'g', 'h']);
+  Object.assign(D, held);
 });
 
 const fine: Limits = {

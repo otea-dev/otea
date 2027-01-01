@@ -85,18 +85,18 @@ function context(corpus: Corpus): Context {
 }
 
 // One search, 20 deep.
-function once(corpus: Corpus, query: string): Shown {
+export function searchDeep(corpus: Corpus, query: string): Shown {
   const found = searchProject(context(corpus), query, { conversation: true });
   return { turns: found.turns.map(({ turn }) => turn), items: found.items.map(({ id }) => id) };
 }
 
 export const engineA: Engine = async (corpus, queries) => {
-  const { turns, items } = once(corpus, queries[0] ?? '');
+  const { turns, items } = searchDeep(corpus, queries[0] ?? '');
   return { turns: turns.slice(0, AT_MOST), items: items.slice(0, AT_MOST) };
 };
 
 export const engineAPlus: Engine = async (corpus, queries) => {
-  const each = queries.map((query) => once(corpus, query));
+  const each = queries.map((query) => searchDeep(corpus, query));
   return {
     turns: fuse(each.map(({ turns }) => turns)).slice(0, AT_MOST),
     items: fuse(each.map(({ items }) => items)).slice(0, AT_MOST),
