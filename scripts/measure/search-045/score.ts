@@ -37,11 +37,15 @@ export function unknownIds(question: Question, corpus: Corpus): Ref[] {
 
 // A changed decision's `answers` hold the latest; what it superseded never counts.
 export function isHit(question: Question, shown: Shown, roots: Map<string, number>): boolean {
-  if (question.answers.length === 0) return false;
+  if (!isAnswered(question)) return false;
+  // With parts listed, an id in `answers` gives them all by itself.
+  if (Array.isArray(question.needs) && question.answers.some((id) => isShown(id, shown, roots)))
+    return true;
   return partsOf(question).every((part) => part.some((id) => isShown(id, shown, roots)));
 }
 
-export const isAnswered = (question: Question) => question.answers.length > 0;
+export const isAnswered = (question: Question) =>
+  question.answers.length > 0 || (Array.isArray(question.needs) && question.needs.length > 0);
 
 export const isExact = (question: Question) => /exact|code|figure/i.test(question.kind);
 

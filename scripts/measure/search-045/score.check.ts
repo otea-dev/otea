@@ -3,7 +3,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Question, Shown } from './data.ts';
-import { type Hits, isHit, type Limits, limitsFailed, paired, step1, step2 } from './score.ts';
+import {
+  type Hits,
+  isAnswered,
+  isHit,
+  type Limits,
+  limitsFailed,
+  paired,
+  step1,
+  step2,
+} from './score.ts';
 
 const roots = new Map([
   ['1', 1],
@@ -34,6 +43,16 @@ test('needs asks for all its parts', () => {
   const either = q('c', { answers: [2], needs: [[2, 'TAS-1'], 3] });
   assert.equal(isHit(either, shown([3], ['TAS-1']), roots), true);
   assert.equal(isHit(either, shown([3]), roots), false);
+});
+
+test('a split answer with no id that gives it whole is answered, and one that does is enough', () => {
+  const split = q('f', { answers: [], needs: [[2], [3]] });
+  assert.equal(isAnswered(split), true);
+  assert.equal(isHit(split, shown([1]), roots), false);
+  assert.equal(isHit(split, shown([1, 3]), roots), true);
+  const whole = q('g', { answers: [9], needs: [[2], [3]] });
+  assert.equal(isHit(whole, shown([9]), roots), true);
+  assert.equal(isAnswered(q('h', { answers: [] })), false);
 });
 
 test('a changed decision counts only the latest, and never said is no hit', () => {
