@@ -95,6 +95,37 @@ function askedWith(ctx: Context, id: string, had: ReadonlySet<number>): Message 
 // The day as this computer's clock reads it, as `2026-03-02`.
 const dayOf = (at: string) => new Date(at).toLocaleDateString('en-CA');
 
+// Cut at either end, never in the middle of a character of two halves.
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
+const startOf = (text: string) => {
+  const line = plain(text);
+  if (line.length <= ASKED_CHARS) return line;
+  return `${line.slice(0, ASKED_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+};
+const endOf = (text: string) => {
+  const line = plain(text);
+  if (line.length <= ASKED_CHARS) return line;
+  return `…${line.slice(1 - ASKED_CHARS).replace(/^[\uDC00-\uDFFF]/, '')}`;
+};
+
+// What the person said that made an item. The words of a tap are the option's, which the assistant
+// wrote, or Otea's own: it is said as what they chose, with the question, never quoted as theirs.
+function requestOf(ctx: Context, message: Message): string {
+  const { choice, replyTo, text } = message;
+  const sent = `[${message.id}] of ${dayOf(message.at)}`;
+  if (choice === null || choice.mode === 'text') return `message ${sent}: «${startOf(text)}»`;
+  const asked =
+    choice.asked ?? (replyTo === null ? undefined : selectMessage(ctx.db, replyTo)?.text);
+  const about = asked ? ` to «${endOf(asked)}»` : '';
+  const said =
+    choice.mode === 'option'
+      ? `I chose «${startOf(text)}»`
+      : choice.mode === 'delegated'
+        ? 'I left it to you'
+        : 'I put the question away';
+  return `answer ${sent}${about}: ${said}`;
+}
+
 // Said once where a request is quoted: a state is where the work is, never what was last decided.
 const STATE_IS_NO_DECISION =
   'An item says where work stands, not what I decided: a done one may have been changed since, and one not done yet still says what I asked. Go by my latest words.';
@@ -129,9 +160,7 @@ export function mayAlreadyDo(
       if (message === undefined) return line;
       asked = true;
       quoted.add(message.id);
-      const words = message.text.replace(/\s+/g, ' ').trim();
-      const short = words.length <= ASKED_CHARS ? words : `${words.slice(0, ASKED_CHARS - 1)}…`;
-      return `${line}, made from my message [${message.id}] of ${dayOf(message.at)}: «${short}»`;
+      return `${line}, made from my ${requestOf(ctx, message)}`;
     });
   return asked ? [...lines, STATE_IS_NO_DECISION] : lines;
 }

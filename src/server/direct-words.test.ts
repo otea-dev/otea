@@ -154,6 +154,38 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
       expect(lines.filter((each) => each.includes('not what I decided'))).toHaveLength(1);
     });
 
+    const lineOf = (words: string, id: string) =>
+      turnFor(said(words, '2026-06-01').id)
+        .split('\n')
+        .find((each) => each.includes(`do what I ask: ${id} `));
+
+    it.each<[string, Parameters<typeof answerAssistantQuestion>[2], string]>([
+      ['a tapped option', { option: 1 }, 'I chose «Yes»'],
+      ['a decision left to the assistant', { delegate: true }, 'I left it to you'],
+    ])('never quotes %s as the person’s words, and says what was asked', (_, given, says) => {
+      const question = ask('Shall I water the orchids on Monday?');
+      const answer = answerAssistantQuestion(project, question.id, given, at('2026-03-02'));
+      const line = lineOf('When do we water the orchids?', made('Water the orchids', answer.id));
+      expect(line).toContain(
+        `my answer [${answer.id}] of 2026-03-02 to «Shall I water the orchids on Monday?»: ${says}`,
+      );
+      expect(line).not.toContain('my message');
+    });
+
+    it('quotes an answer the person typed as theirs', () => {
+      const question = ask('Shall I water the orchids on Monday?');
+      const answer = answerAssistantQuestion(project, question.id, { text: 'Only on Friday' });
+      const line = lineOf('When do we water the orchids?', made('Water the orchids', answer.id));
+      expect(line).toContain('«Only on Friday»');
+    });
+
+    it('cuts a request without breaking an emoji', () => {
+      const long = said(`${'a'.repeat(158)}🌱 and the rest of it`, '2026-03-02');
+      const line = lineOf('Water the orchids?', made('Water the orchids', long.id));
+      expect(line).toContain('a…»');
+      expect(line?.isWellFormed()).toBe(true);
+    });
+
     it('quotes a long request cut, and once in a session', () => {
       const long = said(`Water the orchids. ${'Slowly. '.repeat(100)}`, '2026-03-02');
       made('Water the orchids', long.id);
