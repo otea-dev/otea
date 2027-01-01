@@ -725,7 +725,7 @@ export function showItem(
 // stops being said once the person drops that item: it is about something that is gone, and left
 // beside Aprobar it contradicts what they just did (D-f8bb9a). Only an item dropped after the advice
 // was given counts, and only a drop: one that closed as done is a thing that happened.
-function withoutDroppedPartners(ctx: Context, advice: Advice[]): Advice[] {
+export function withoutDroppedPartners(ctx: Context, advice: Advice[]): Advice[] {
   return advice.filter(({ note, at }) =>
     [...note.matchAll(/\b[A-Z][A-Z0-9]*-\d+\b/g)].every(([id]) => {
       const named = id === undefined ? undefined : findItem(ctx.db, id);

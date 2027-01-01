@@ -57,6 +57,17 @@ describe('several boards with work and no agent are one thing that waits', () =>
     for (const name of [a, b, c]) {
       expect(text).toContain(`otea prompt --role worker --board ${name}`);
     }
+    // The command is what the worker's prompt names, never one to run first.
+    expect(text).toContain('its prompt naming: otea prompt --role worker');
+  });
+
+  it('quotes a board name with spaces in the command a prompt names', () => {
+    const ctx = memoryContext();
+    item(ctx, board(ctx, 'Cosas rápidas', 'b1'), 'a1', 0);
+
+    expect(pendingText(pendingOf(ctx, at(10)))).toContain(
+      'otea prompt --role worker --board "Cosas rápidas"',
+    );
   });
 
   it('takes a board in as it reaches its third minute, which moves the stamp', () => {

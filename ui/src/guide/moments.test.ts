@@ -806,8 +806,9 @@ describe('the news of the line of the rounds', () => {
 });
 
 describe('the news of a new session after an idle hour', () => {
-  const link = (renewed?: true) => ({
+  const link = (renewed?: true, renew = true) => ({
     mode: 'direct' as const,
+    renew,
     chosen: true,
     state: 'ready' as const,
     ...(renewed && { renewed }),
@@ -819,6 +820,9 @@ describe('the news of a new session after an idle hour', () => {
     expect(on(true, { view: 'hablar' })).toBe(true);
     expect(on(true, { view: 'toca' })).toBe(false);
     expect(on(undefined, { view: 'hablar' })).toBe(false);
+    // Switched off since, it no longer happens.
+    const off = facts({ assistantLink: link(true, false), route: { view: 'hablar' } });
+    expect(due('renewed', off)).toBe(false);
     expect(momentOf('renewed').where(facts({ assistantLink: link() }))).toBeNull();
   });
 });

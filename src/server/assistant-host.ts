@@ -34,7 +34,7 @@ import {
 import {
   batchOut,
   commitRenewal,
-  idleLongEnough,
+  renewalWait,
   revertRenewal,
   settingUp,
 } from '../app/assistant-renewal.ts';
@@ -51,7 +51,12 @@ import {
   processAlive,
   runningProcesses,
 } from '../app/presence.ts';
-import { identityOf, processStartNow, processStartSurely } from '../app/process-start.ts';
+import {
+  identityOf,
+  processStart,
+  processStartNow,
+  processStartSurely,
+} from '../app/process-start.ts';
 import { declareProfile } from '../app/profile.ts';
 import type { Project } from '../app/project.ts';
 import { projectLanguage } from '../app/project-language.ts';
@@ -85,7 +90,7 @@ import { selectOpenSignals, selectRenewals, selectStretches } from '../store/ass
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
-import { lastEventId, saveStartedOne } from '../store/queries.ts';
+import { GONE_START, lastEventId, type NotedHarness, saveStartedOne } from '../store/queries.ts';
 import {
   composeTurn,
   OWN_AGAIN,
@@ -175,8 +180,18 @@ type Running = {
 // finish, so no news waits for ever.
 const MAX_CUTS = 2;
 
-// News let go that was a signal or a stretch: the database says whether it still waits.
-const judged = (news: string): boolean => /^(signal|stretch) /.test(news);
+// The start turn that ran a command may have started an agent for what it was handed: those are
+// not told back for a reason that agent itself may be (app/start-refused.ts).
+const mayHaveStarted = (asked: AskedStarts, handed: readonly string[] = []): AskedStarts =>
+  new Map(
+    [...asked].map(([id, start]) => [
+      id,
+      handed.includes(id) ? { ...start, ran: true as const } : start,
+    ]),
+  );
+
+// News let go that was a signal, a stretch or a start asked: whether it still waits is known.
+const judged = (news: string): boolean => /^(signal|stretch|start) /.test(news);
 
 const opening = (lang: string): string =>
   lang === 'es'
@@ -190,6 +205,8 @@ export class AssistantHost {
   // What this server holds is read with the same judgement of what runs (app/pending.ts).
   readonly alive: (pid: number) => boolean;
   private readonly startOf: (pid: number) => number | undefined;
+  // The quick reading, kept a while, for a judgement made at every look.
+  private readonly quickStartOf: (pid: number) => number | undefined;
   private readonly end: (pid: number, started: number) => void;
 
   private connection: HarnessConnection | undefined;
@@ -206,7 +223,7 @@ export class AssistantHost {
   private resume: AssistantWake | 'own' | undefined;
   // The items its answers asked to have an agent started for, not handed over yet. Not kept: what a
   // server that ends leaves is told by the unheard rule.
-  private readonly toStart = new Map<string, number>();
+  private readonly toStart = new Map<string, { after: number; recent?: number; ran?: true }>();
   // Let go in a row, the news of those, and whether the next message of the person's is told.
   private cutsInRow = 0;
   private readonly cutNews = new Set<string>();
@@ -257,6 +274,7 @@ export class AssistantHost {
     this.pid = deps.pid ?? process.pid;
     this.alive = deps.alive ?? ((pid) => processAlive(pid));
     this.startOf = deps.startOf ?? processStartSurely;
+    this.quickStartOf = deps.startOf ?? processStart;
     this.end =
       deps.end ?? ((pid, started) => endNoted(pid, started, deps.startOf ?? processStartNow));
     this.wait = this.newWait();
@@ -328,47 +346,69 @@ export class AssistantHost {
     });
   }
 
-  private busy(): { name: string; harness: number }[] {
+  private busy(): NotedHarness[] {
     return busyAgents(this.db, assistantName(this.db), this.clock, this.alive);
   }
 
   // The agents at work inside its program (background agents it launched): ending the program ends
   // them, so it is neither rested nor begun anew while there is one. One started through another
-  // program (`npx`, a .cmd) has them further down. One whose place is not known counts.
+  // program (`npx`, a .cmd) has them further down. One whose place is not known counts, unless its
+  // noted process is known to have ended.
   private workers(): number {
     return this.inside(this.busy()).length;
   }
 
-  private inside<T extends { harness: number }>(agents: T[]): T[] {
+  private inside(agents: NotedHarness[]): NotedHarness[] {
     const program = this.program;
     if (program === undefined) return [];
-    return agents.filter(({ harness }) => harness === program || this.below.get(harness) !== false);
+    return agents.filter(
+      (agent) =>
+        agent.harness === program || (this.below.get(agent.harness) !== false && !this.gone(agent)),
+    );
   }
 
-  private holding(): { name: string; harness: number }[] {
+  // Known to have ended: marked so, no process under its id, or one that started at another time
+  // than the noted one. A start not noted or not read says nothing, and nor does the end of a process
+  // noted only as a candidate.
+  private gone({ harness, started, confirmed }: NotedHarness): boolean {
+    if (!confirmed) return false;
+    if (started === GONE_START || !this.alive(harness)) return true;
+    return started !== null && identityOf(this.quickStartOf(harness), started) === 'another';
+  }
+
+  private holding(): NotedHarness[] {
     return agentsHolding(this.db, assistantName(this.db));
   }
 
-  // What ending the program for a new session would lose: an item or a note an agent inside holds,
-  // or work of its own in the background. One that only waits loses nothing, where the program can
-  // tell that it only waits; where it cannot, any agent that is or may be inside counts.
-  private loses(): boolean {
-    if (this.inside(this.holding()).length > 0) return true;
-    return this.connection?.helperAtWork?.() ?? this.workers() > 0;
-  }
-
-  // Whether what arrived goes to a new session, and if so the old one's program is let go. Asked only
-  // at a calm moment; the agents inside that only wait end with it, and are no longer waiting.
-  private async renews(name: string): Promise<boolean> {
+  // Whether what arrived goes to a new session, and if so the old one's program is let go. `inHand`:
+  // what makes this no calm moment. The agents inside that only wait end with it, and are no longer
+  // waiting. After an idle hour, why the session is kept goes to the server's log, by the name of the
+  // condition alone.
+  private async renews(name: string, inHand: string | undefined): Promise<boolean> {
     const record = linkRecord(this.db);
-    if (!record.renew || record.session === undefined || record.rules !== this.rulesOf(name))
+    const wait = renewalWait(this.db, record, this.now());
+    if (wait === 'not-idle') return false;
+    const kept = (why: string) => {
+      console.error(`otea: the assistant kept its session after an idle hour: ${why}`);
       return false;
-    if (!idleLongEnough(this.db, record, this.now()) || settingUp(this.deps.project, name))
-      return false;
+    };
+    if (!record.renew) return kept('switched-off');
+    if (record.session === undefined) return kept('no-session');
+    if (record.rules !== this.rulesOf(name)) return kept('rules-changed');
+    if (wait !== undefined) return kept(wait);
+    if (settingUp(this.deps.project, name)) return kept('setting-up');
+    if (inHand !== undefined) return kept(inHand);
     if (this.connection) {
       await this.lookBelow();
       // What happened while the processes were looked at.
-      if (this.running || this.asks.size > 0 || this.loses()) return false;
+      if (this.running) return kept('turn-running');
+      if (this.asks.size > 0) return kept('request-waiting');
+      // What ending the program would lose: an item or a note an agent inside holds, or work of its
+      // own in the background. One that only waits loses nothing, where the program can tell that it
+      // only waits; where it cannot, any agent that is or may be inside counts.
+      if (this.inside(this.holding()).length > 0) return kept('something-held-inside');
+      if (this.connection?.helperAtWork?.() ?? this.workers() > 0)
+        return kept('helper-or-agent-at-work');
       const ended = this.inside(this.busy());
       await this.release();
       for (const agent of ended) endWaiting(this.db, agent.name, this.clock());
@@ -504,18 +544,23 @@ export class AssistantHost {
     const name = assistantName(this.db) ?? holdPost(this.db, this.clock);
     this.wait.older = this.connection !== undefined;
     const theirs = selectPending(this.db).length > 0;
-    // Calm, read before anything is taken: nothing held, cut or to go on with, no start asked, no
-    // request and no batch out.
+    // What makes this no calm moment, read before anything is taken: something held, cut or to go on
+    // with, a start asked, a request or a batch out.
     this.forgetSettled();
-    const calm =
-      this.held === undefined &&
-      this.resume === undefined &&
-      this.toStart.size === 0 &&
-      this.dropped.length === 0 &&
+    const news =
+      this.held !== undefined ||
+      this.resume !== undefined ||
+      this.toStart.size > 0 ||
+      this.dropped.length > 0 ||
       // What is out of a batch of housekeeping is `batchOut`'s to say.
-      ![...this.cutNews].some(judged) &&
-      this.asks.size === 0 &&
-      !batchOut(this.db, this.now(), this.alive);
+      [...this.cutNews].some(judged);
+    const inHand = news
+      ? 'news-in-hand'
+      : this.asks.size > 0
+        ? 'request-waiting'
+        : batchOut(this.db, this.now(), this.alive)
+          ? 'batch-out'
+          : undefined;
     if (theirs && this.held !== undefined && this.held.kind !== 'person_message')
       this.putOff(this.held);
     if (this.resume === 'own' && !theirs && this.held === undefined && this.connection) {
@@ -539,7 +584,7 @@ export class AssistantHost {
     if (stale && wake !== undefined && this.asks.size === 0) {
       await this.lookBelow();
       if (this.workers() === 0) await this.release();
-    } else if (wake !== undefined && calm) await this.renews(name);
+    } else if (wake !== undefined) await this.renews(name, inHand);
     // Started at need: something waits, a page looks, or it died in use.
     if (!this.connection) {
       if (wake === undefined && !this.restarting && this.listeners.size === 0) return;
@@ -561,17 +606,27 @@ export class AssistantHost {
     if (wake.kind !== 'person_message' && selectPending(this.db).length > 0) {
       this.putOff(wake);
       void this.look();
-    } else if (!this.take(name, wake) && waited) void this.look();
+    } else {
+      // A start is judged as it is handed: one held while its program could not start, or while it
+      // started, says nothing of how things stand now.
+      let now: AssistantWake | undefined = wake;
+      if (wake.start) {
+        this.putOff(wake);
+        now = this.askedStart();
+        this.held = now;
+      }
+      if (now === undefined || (!this.take(name, now) && waited)) void this.look();
+    }
   }
 
   // News taken before their message came waits behind it.
   private putOff(wake: AssistantWake): void {
     returnAssistantWake(this.db, wake);
     this.held = undefined;
-    // One already let go once is kept here, as it was. A batch of older turns is offered anew, and
-    // a start it asked for is judged anew.
+    // One already let go once is kept here, as it was. A batch of older turns is offered anew, a
+    // start it asked for is judged anew, and advice is built anew from what stands then.
     if (wake.start) this.startAgain(wake.start);
-    else if (!['older', 'rules', 'review'].includes(wake.kind) && this.wasCut(wake))
+    else if (!['older', 'rules', 'review', 'advised'].includes(wake.kind) && this.wasCut(wake))
       this.resume = wake;
   }
 
@@ -596,16 +651,25 @@ export class AssistantHost {
   }
 
   private wantStart(ids: readonly string[] = []): void {
-    for (const id of ids)
-      if (askStart(this.db, id, this.clock)) this.toStart.set(id, lastEventId(this.db, id));
+    for (const id of ids) {
+      const atOnce = askStart(this.db, id, this.clock);
+      const after = lastEventId(this.db, id);
+      // One a cut turn may have started stays so while that request is still owed.
+      const ran = this.toStart.get(id)?.ran;
+      this.toStart.set(id, {
+        after,
+        ...(atOnce ? {} : { recent: Date.parse(this.clock()) }),
+        ...(ran ? { ran } : {}),
+      });
+    }
   }
 
   // A start let go is owed still, as it was asked, unless it was asked anew meanwhile.
   private startAgain(asked: AskedStarts): void {
-    for (const [id, after] of asked) if (!this.toStart.has(id)) this.toStart.set(id, after);
+    for (const [id, start] of asked) if (!this.toStart.has(id)) this.toStart.set(id, start);
   }
 
-  // The start its answer asked for, if the items still wait with no agent coming.
+  // The start its answer asked for, and what of it is told back with why.
   private askedStart(): AssistantWake | undefined {
     if (this.toStart.size === 0) return undefined;
     const asked = new Map(this.toStart);
@@ -664,11 +728,12 @@ export class AssistantHost {
     }
     // Its own command, in this turn or one let go before, may have taken the news off the list:
     // then only this server still has it.
-    if (wake.start) this.startAgain(wake.start);
+    if (wake.start) this.startAgain(ran ? mayHaveStarted(wake.start, wake.items) : wake.start);
     else if (
       wake.kind !== 'older' &&
       wake.kind !== 'rules' &&
       wake.kind !== 'review' &&
+      wake.kind !== 'advised' &&
       all.some((news) => this.ranNews.has(news))
     )
       this.resume = wake;
@@ -1204,8 +1269,9 @@ export class AssistantHost {
     if (recorded.message !== null) this.session.seen.add(recorded.message);
     this.giveBack(recorded);
     // A start ended: it said words, or said nothing after a command that worked or `@otea
-    // nothing`. Any other way it stays owed (app/assistant.ts, askStart).
-    const said = recorded.message !== null;
+    // nothing`. Any other way it stays owed (app/assistant.ts, askStart). Where some of it was
+    // told back, its words are about that and say nothing of the start.
+    const said = recorded.message !== null && !running.turn?.wake.startRefused;
     const quiet = !running.failed && (running.ran || splitAnswer(text).lines.nothing);
     if (start && running.turn && !stopped && (said || quiet))
       closeStart(this.db, running.turn.wake, said, this.clock);

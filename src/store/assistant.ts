@@ -60,6 +60,12 @@ export type SignalRecord = {
   unverified: boolean;
 };
 
+// An open `advised` signal is stored as acked in a time that never comes. An Otea that does not know
+// the kind (0.42, which may share the database) reads an open row (`acked_at IS NULL`) as an
+// escalation, and prunes only what was acked before a past time: to it this row is not there.
+const OPEN_ADVICE = '9999';
+const OPEN = `(acked_at IS NULL OR acked_at = '${OPEN_ADVICE}')`;
+
 export function insertSignal(
   db: DatabaseSync,
   signal: {
@@ -70,14 +76,15 @@ export function insertSignal(
   },
   at: string,
 ): number {
-  const sql = `INSERT INTO assistant_signals (kind, ref, text, at, unverified)
-    VALUES (:kind, :ref, :text, :at, :unverified)`;
+  const sql = `INSERT INTO assistant_signals (kind, ref, text, at, unverified, acked_at)
+    VALUES (:kind, :ref, :text, :at, :unverified, :acked)`;
   const result = db.prepare(sql).run({
     kind: signal.kind,
     ref: signal.ref ?? null,
     text: signal.text ?? null,
     at,
     unverified: signal.unverified ? 1 : 0,
+    acked: signal.kind === 'advised' ? OPEN_ADVICE : null,
   });
   return Number(result.lastInsertRowid);
 }
@@ -86,7 +93,7 @@ export function insertSignal(
 // has not acted on.
 export function selectOpenSignals(db: DatabaseSync): SignalRecord[] {
   const sql = `SELECT id, kind, ref, text, at, taken_at AS takenAt, deliveries, unverified
-    FROM assistant_signals WHERE acked_at IS NULL ORDER BY id`;
+    FROM assistant_signals WHERE ${OPEN} ORDER BY id`;
   return (
     db.prepare(sql).all() as (Omit<SignalRecord, 'unverified'> & { unverified: number })[]
   ).map((row) => ({ ...row, unverified: row.unverified === 1 }));
@@ -154,18 +161,40 @@ export function countPendingSignals(db: DatabaseSync): number {
   return Number((db.prepare(sql).get() as { n: number }).n);
 }
 
+// Whether a notice of a review of the item was ever kept, open or done with.
+export function hasReviewSignal(db: DatabaseSync, ref: string): boolean {
+  const sql = `SELECT 1 AS found FROM assistant_signals
+    WHERE kind = 'ready_for_review' AND ref = ?`;
+  return db.prepare(sql).get(ref) !== undefined;
+}
+
+// What was advised on the item's earlier delivery is done with: the new one says its own.
+export function settleAdviceAbout(db: DatabaseSync, ref: string, at: string): void {
+  db.prepare(
+    `UPDATE assistant_signals SET acked_at = :at
+      WHERE kind = 'advised' AND ${OPEN} AND ref = :ref`,
+  ).run({ ref, at });
+}
+
+// Advice the turn that was let go had acked is open again: nothing of that turn counts as told.
+export function reopenAdvice(db: DatabaseSync, id: number): void {
+  const sql = `UPDATE assistant_signals SET acked_at = '${OPEN_ADVICE}'
+    WHERE id = ? AND kind = 'advised'`;
+  db.prepare(sql).run(id);
+}
+
 // Returns the signal to one wait, atomically: only if nobody returned it since `was` (the taken_at
 // the caller read), so two waits at once never both get it. True when this call took it.
 export function takeSignal(db: DatabaseSync, id: number, was: string | null, at: string): boolean {
   const sql = `UPDATE assistant_signals SET taken_at = :at, deliveries = deliveries + 1
-    WHERE id = :id AND acked_at IS NULL AND taken_at IS :was`;
+    WHERE id = :id AND ${OPEN} AND taken_at IS :was`;
   return Number(db.prepare(sql).run({ id, was, at }).changes) === 1;
 }
 
 // Puts a taken signal back as it was before (`was`): its turn was let go, so nothing was returned.
 export function untakeSignal(db: DatabaseSync, id: number, was: string | null): void {
   const sql = `UPDATE assistant_signals SET taken_at = :was, deliveries = deliveries - 1
-    WHERE id = :id AND acked_at IS NULL AND taken_at IS NOT :was`;
+    WHERE id = :id AND ${OPEN} AND taken_at IS NOT :was`;
   db.prepare(sql).run({ id, was });
 }
 
@@ -180,7 +209,7 @@ export function dropSignal(db: DatabaseSync, id: number, at: string): void {
 export function ackReturned(db: DatabaseSync, at: string, refs: readonly string[] = []): void {
   db.prepare(
     `UPDATE assistant_signals SET acked_at = :at
-      WHERE taken_at IS NOT NULL AND acked_at IS NULL
+      WHERE taken_at IS NOT NULL AND ${OPEN}
         AND (kind <> 'escalation'
           OR lower(ref) IN (SELECT lower(value) FROM json_each(:refs)))`,
   ).run({ at, refs: JSON.stringify(refs) });

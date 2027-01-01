@@ -35,26 +35,30 @@ export function settingUp(ctx: Context, name: string): boolean {
   });
 }
 
-// Whether the session kept is old and large enough to be left, by the clock and what was recorded.
-// A clock that went back gives a negative time, which is never long enough.
-export function idleLongEnough(db: DatabaseSync, record: LinkRecord, nowMs: number): boolean {
+// Why the session kept is not old and large enough to be left, by the clock and what was recorded;
+// undefined when it is. A clock that went back gives a negative time, which is never long enough.
+export function renewalWait(
+  db: DatabaseSync,
+  record: LinkRecord,
+  nowMs: number,
+): 'not-idle' | 'renewed-this-hour' | 'small-session' | undefined {
   const [last] = selectTurns(db, 1);
-  if (last === undefined) return false;
+  if (last === undefined) return 'not-idle';
   // A turn under way when Otea was ended left no row: the last sign of work says of it.
   const ended = Math.max(
     Date.parse(last.at),
     record.activeAt === undefined ? 0 : Date.parse(record.activeAt),
   );
-  if (nowMs - ended < RENEW_AFTER_MS) return false;
+  if (nowMs - ended < RENEW_AFTER_MS) return 'not-idle';
   // One in any idle hour, also when the last one never got to a turn.
   if (record.renewedAt !== undefined && nowMs - Date.parse(record.renewedAt) < RENEW_AFTER_MS)
-    return false;
+    return 'renewed-this-hour';
   // A harness that says no usage is judged by the time alone.
-  return (
+  const worth =
     last.context === null ||
     record.start === undefined ||
-    last.context >= record.start + WORTH_TOKENS
-  );
+    last.context >= record.start + WORTH_TOKENS;
+  return worth ? undefined : 'small-session';
 }
 
 // Whether a batch of the assistant's housekeeping (the older conversation, the tidy step, the

@@ -1,6 +1,6 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { emitAssistantSignal } from '../app/assistant.ts';
+import { emitAssistantSignal, wakeText } from '../app/assistant.ts';
 import { listConversation, postPersonMessage } from '../app/conversation.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { createMcpServer } from '../mcp/server.ts';
@@ -13,6 +13,7 @@ import {
   spawnCli,
   type TempRepo,
 } from './testing.ts';
+import { carryWake } from './wake-carry.ts';
 
 // The assistant's wake carries what it would ask for next (the person's new messages whole, as
 // `conversation` gives them, and where the items they name stand), and `otea show` gives it the state
@@ -215,6 +216,44 @@ describe('the assistant without the day', () => {
       // Not the page: no fields, no files, no history table.
       expect(woke.out).not.toContain('Dark colours everywhere');
       expect(woke.out).not.toContain('Evidence:');
+      // That is enough: the notice sends it to no other command.
+      expect(woke.out).toContain('advice included: run no other command');
+    });
+
+    it('a notice whose state could not be read says so, never that it follows', async () => {
+      const id = await delivered();
+      const project = openProject(repo.dir);
+      project.db.close();
+
+      const carried = carryWake(
+        project,
+        {
+          cwd: repo.dir,
+          me: 'sol',
+          performer: { actor: { kind: 'agent', name: 'sol' }, channel: 'cli' },
+          view: (item) => item,
+        },
+        {
+          kind: 'ready_for_review',
+          ref: id,
+          text: wakeText({ kind: 'ready_for_review', ref: id }),
+        },
+      );
+
+      expect(carried.text).toContain(`${id}: its state could not be read here; otea show ${id}`);
+    });
+
+    // A doubt recorded after the notice was read still reaches the person.
+    it('wakes again for a doubt the agent records after the notice', async () => {
+      const id = await delivered();
+
+      await otea('advise', id, 'The toggle never saves.', '--doubt', '--as', 'worker');
+      const woke = await otea('wait', '--assistant', '--as', 'sol', '--json');
+
+      const { kind, text } = JSON.parse(woke.out);
+      expect(kind).toBe('advised');
+      expect(text).toContain(`Advice on ${id}`);
+      expect(text).toContain('worker has a doubt: «The toggle never saves.»');
     });
   });
 

@@ -1,0 +1,40 @@
+{
+  "version": "0.43.0",
+  "date": "2027-01-01",
+  "en": {
+    "title": "Starting agents costs less",
+    "news": [
+      {
+        "title": "Your assistant spends less on each task",
+        "text": "When it starts an agent and tells you what it handed in, your assistant no longer repeats steps it did not need. In our tests its share of a task cost about 40% less."
+      },
+      {
+        "title": "A new session keeps to what you decided",
+        "text": "When your assistant starts a new session after an hour without use, it now sees what you asked for in your own words. In our new test it made fewer serious mistakes than the earlier session."
+      }
+    ],
+    "fixes": [
+      "A doubt an agent records after handing in now reaches you in the conversation, once, before you approve.",
+      "Your assistant starts agents correctly on boards whose name has spaces.",
+      "When your assistant says an agent will start and it cannot, it now tells you, and why."
+    ]
+  },
+  "es": {
+    "title": "Iniciar agentes gasta menos",
+    "news": [
+      {
+        "title": "Tu asistente gasta menos en cada tarea",
+        "text": "Al iniciar un agente y contarte qué entregó, tu asistente ya no repite pasos que no hacían falta. En nuestras pruebas, su parte de cada tarea costó cerca de un 40% menos."
+      },
+      {
+        "title": "La sesión nueva respeta lo que decidiste",
+        "text": "Cuando tu asistente empieza una sesión nueva tras una hora sin uso, ahora ve lo que pediste con tus palabras. En nuestra prueba nueva cometió menos errores graves que la sesión anterior."
+      }
+    ],
+    "fixes": [
+      "Una duda que un agente anota después de entregar ahora te llega en la conversación, una sola vez, antes de que apruebes.",
+      "Tu asistente inicia bien los agentes en tableros con espacios en el nombre.",
+      "Si tu asistente anuncia que va a iniciar un agente y no puede, ahora te avisa y te dice por qué."
+    ]
+  }
+}

@@ -1,5 +1,11 @@
 import { isClosed, positionOf } from '../core/board/engine.ts';
-import { insertSignal, selectRoles } from '../store/assistant.ts';
+import {
+  hasReviewSignal,
+  insertSignal,
+  selectOpenSignals,
+  selectRoles,
+  settleAdviceAbout,
+} from '../store/assistant.ts';
 import type { Context } from './context.ts';
 
 // An item that just reached the person's review (a handoff, a second round after a send-back)
@@ -21,7 +27,25 @@ export function signalReview(
     if (isClosed(position) || position.phase === 'doing') return;
   }
   if (![...selectRoles(ctx.db).values()].includes('assistant')) return;
+  settleAdviceAbout(ctx.db, item.id, at);
   insertSignal(ctx.db, { kind: 'ready_for_review', ref: item.id, text: item.title }, at);
+}
+
+// Advice recorded on a delivery the assistant has a notice of is kept, to be said once: the notice
+// carries the advice there was when it was taken and asks for no other look, and one settled without
+// being taken carried none. A notice taken after this one takes it along (app/assistant.ts); an
+// agent with a signal of its own not taken yet adds none.
+export function signalAdvice(ctx: Context, item: string, by: string, at: string): void {
+  if (!hasReviewSignal(ctx.db, item)) return;
+  const waiting = selectOpenSignals(ctx.db).some(
+    (signal) =>
+      signal.kind === 'advised' &&
+      signal.ref === item &&
+      signal.text === by &&
+      signal.takenAt === null,
+  );
+  if (waiting) return;
+  insertSignal(ctx.db, { kind: 'advised', ref: item, text: by }, at);
 }
 
 // An item an agent closed as Done (landed, for work with code) is news the person may have missed:

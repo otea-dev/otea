@@ -244,6 +244,13 @@ export function directMessage(
     'direct',
   );
 
+  // Before the topic's turns, so that a request quoted here is not listed there again.
+  const already = mayAlreadyDo(project, said.join('\n'), {
+    listed: states.shown,
+    had: session.seen,
+    quoted: seen,
+  });
+
   // A topic their words are about that the message is not in yet: its last turns, once.
   const around: string[] = [];
   const unplaced = mine.every(({ root }) => selectTurnRows(project.db, root).length === 0);
@@ -278,7 +285,6 @@ export function directMessage(
         ];
 
   const asked = said.join('\n');
-  const already = mayAlreadyDo(project, asked, states.shown);
   // Read only when asked: `pending` comes without what was done, which every turn would pay for.
   const stands = asksHowThingsGo(asked) ? howItStands(project) : [];
   const waits: string[] = [];

@@ -1,6 +1,7 @@
 import type { ItemView } from '../app/items.ts';
 import { progressLine } from '../app/progress.ts';
 import type { RelatedItem } from '../app/relations.ts';
+import { ADVICE_WORDS } from '../core/board/advice.ts';
 import type { ItemNote } from '../core/board/notes.ts';
 import { decisionsOf, type ItemQuestion, openQuestion } from '../core/board/questions.ts';
 import { diagramSaid } from '../core/note-place.ts';
@@ -35,8 +36,6 @@ export type StateLook = {
   // The person's notes of the round under way (roundNotesOf), which the page prints in its Next block.
   notes?: readonly ItemNote[] | undefined;
 };
-
-const ADVICE_WORDS = { send_back: 'recommends sending it back', doubt: 'has a doubt' } as const;
 
 const oneLine = (text: string, max = 300): string => {
   const flat = text.replace(/\s+/g, ' ').trim();

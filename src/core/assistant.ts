@@ -29,7 +29,9 @@ export function isAgentRole(value: string): value is (typeof AGENT_ROLES)[number
 //                   consultation); `ref` is the turn's first message
 //   ready_for_review  an item reached the person's review (a first delivery, or a second round
 //                   after a send-back); `ref` is the item
-//   landed          an agent closed an item as Done (integrated); `ref` is the item. Returned in one
+//   advised         an agent recorded advice on an item after the assistant was told of its review;
+//                   `ref` is the item, the signal's text the agent
+//   landed         an agent closed an item as Done (integrated); `ref` is the item. Returned in one
 //                   wake for every landing since the assistant last acted (a stay away's worth)
 export const ASSISTANT_SIGNALS = [
   'person_message',
@@ -37,6 +39,7 @@ export const ASSISTANT_SIGNALS = [
   'escalation',
   'kind_changed',
   'ready_for_review',
+  'advised',
   'landed',
 ] as const;
 
