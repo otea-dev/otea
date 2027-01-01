@@ -5,6 +5,7 @@ import {
   cacheFirst,
   DATA_CACHE,
   dataCacheFor,
+  forgetLiveOnly,
   homeFirst,
   LAST_PROJECT,
   networkFirst,
@@ -83,6 +84,8 @@ describe('swRoute', () => {
     '/api/computer',
     // The assistant's words as it writes them: a stream that never ends, which a copy would hold back.
     '/api/assistant/live',
+    // The accounts, with the person's address: never written to the browser's disk.
+    '/api/assistant/account',
   ])('leaves %s to the network', (path) => {
     expect(route(path)).toBe('network');
     // An evidence file opened in a tab is a page load, yet never the app.
@@ -543,5 +546,17 @@ describe('versions', () => {
     expect(unreachable(undefined)).toBe(true);
     expect(unreachable(json({}, 504))).toBe(true);
     expect(unreachable(json({}, 404))).toBe(false);
+  });
+});
+
+describe('what an earlier version kept and this one reads live', () => {
+  it('is taken off the disk, and nothing else of it', async () => {
+    const account = `${ORIGIN}/p/memory-aaaaaa/api/assistant/account`;
+    const items = `${ORIGIN}/p/memory-aaaaaa/api/items`;
+    const { cache, map } = memoryCache({ [account]: json({}), [items]: json([]) });
+
+    await forgetLiveOnly(cache, ORIGIN);
+
+    expect([...map.keys()]).toEqual([items]);
   });
 });

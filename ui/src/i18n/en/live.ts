@@ -56,6 +56,8 @@ export const live = {
   'live.fail.refused': 'The {name} service said no.',
   'live.fail.permission':
     '{name} cannot work with the permission it has set: it would not ask you.',
+  'live.fail.account': 'The account chosen for {name} cannot be used.',
+  'live.fail.account.do': 'Do what it says, or choose another account, then tap “Retry”.',
   'live.fail.waiting': 'Your message is kept: it gets an answer once it is back.',
   'live.fail.kept': 'What you write is kept.',
   'live.fail.ended.do': 'Tap “Retry”.',

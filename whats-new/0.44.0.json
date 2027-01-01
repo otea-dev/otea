@@ -1,0 +1,32 @@
+{
+  "version": "0.44.0",
+  "date": "2027-01-01",
+  "en": {
+    "title": "More than one account",
+    "news": [
+      {
+        "title": "Your Claude Code accounts, side by side",
+        "text": "On Windows and Linux, add a second account in Settings, Assistant, without signing out of the first. Your settings, skills and MCP servers are the same in both, and you sign in with Claude Code's own command."
+      },
+      {
+        "title": "Choose which one each project uses",
+        "text": "Each project's assistant runs in the account you pick. The list shows each plan's quota as last read, and changing account starts a new session that knows the conversation."
+      }
+    ],
+    "fixes": []
+  },
+  "es": {
+    "title": "Más de una cuenta",
+    "news": [
+      {
+        "title": "Tus cuentas de Claude Code, una al lado de otra",
+        "text": "En Windows y Linux, agrega una segunda cuenta en Configuración, Asistente, sin cerrar sesión en la primera. Tus ajustes, skills y servidores MCP son iguales en las dos, y entras con el comando del propio Claude Code."
+      },
+      {
+        "title": "Elige cuál usa cada proyecto",
+        "text": "El asistente de cada proyecto trabaja con la cuenta que elijas. La lista muestra la cuota de cada plan según la última lectura, y cambiar de cuenta empieza una sesión nueva que conoce la conversación."
+      }
+    ],
+    "fixes": []
+  }
+}

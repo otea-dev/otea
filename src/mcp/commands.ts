@@ -124,6 +124,13 @@ export const CLI_ONLY_COMMANDS = [
   'devices list',
   'devices browsers',
   'devices revoke',
+  // The person's accounts of the agent programs, and their sign-ins.
+  'accounts list',
+  'accounts add',
+  'accounts sign-in',
+  'accounts remove',
+  'accounts run',
+  'assistant account',
   'phone status',
   'phone lan',
   'phone tailscale',

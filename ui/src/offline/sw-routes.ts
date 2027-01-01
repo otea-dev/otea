@@ -32,6 +32,9 @@ const LIVE_ONLY = [
   '/api/version',
   // Dictation on the computer: what it has and what it heard are never answered from a copy.
   '/api/voice',
+  // The accounts of Claude Code, with the person's address: never written to the browser's disk,
+  // and never an older answer said as the account now.
+  '/api/assistant/account',
   // The words the assistant is writing: a stream that never ends.
   '/api/assistant/live',
   // Who works and what the computer is doing now: a kept answer would be said as now.

@@ -895,6 +895,28 @@ describe("claude's work in the background", () => {
     expect(it.connection.helperAtWork?.()).toBe(atWork);
   });
 
+  it('says how many are at work, and that it cannot where only a launch is known', async () => {
+    const listed = harness('claude');
+    await listed.connection.start();
+    expect(listed.connection.helpersAtWork?.()).toEqual([]);
+    await listed.say('behind local_bash,local_agent,local_agent');
+    expect(listed.connection.helpersAtWork?.()).toEqual([undefined, undefined, undefined]);
+    await listed.say('helper otea wait CHA-1');
+    expect(listed.connection.helpersAtWork?.()).toEqual([]);
+    // The agent it works under, from what it takes an item with; another's read says nothing.
+    await listed.say('helper otea claim CHA-1 --as quill');
+    expect(listed.connection.helpersAtWork?.()).toEqual(['quill']);
+    const reads = harness('claude');
+    await reads.connection.start();
+    await reads.say('helper otea show CHA-1 --as heron');
+    expect(reads.connection.helpersAtWork?.()).toEqual([undefined]);
+
+    const unlisted = harness('claude');
+    await unlisted.connection.start();
+    await unlisted.say('launches behind');
+    expect(unlisted.connection.helpersAtWork?.()).toBeUndefined();
+  });
+
   // A command of its own in the background goes on whatever becomes of the turn.
   it('lets a turn go when no agent of its own is at work', async () => {
     const it = harness('claude');

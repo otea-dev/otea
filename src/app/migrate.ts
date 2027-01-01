@@ -16,7 +16,12 @@ import {
   selectProjectPaths,
   selectRegisteredProject,
 } from '../store/registry.ts';
-import { directChoiceHere, recordDirectChoice } from './assistant-consent.ts';
+import {
+  accountChoiceHere,
+  directChoiceHere,
+  recordAccountChoice,
+  recordDirectChoice,
+} from './assistant-consent.ts';
 import {
   addProjectPath,
   keyOf,
@@ -133,6 +138,7 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
   const to = join(oteaHome(env), 'data', identity.id);
   // How the person connected its assistant here goes with its data: it is of the folder.
   const chosen = directChoiceHere(env, project);
+  const account = accountChoiceHere(env, project);
   // A project of this id that was deleted and kept (its data may still stand in `to`): nothing here
   // is written over it or removed; the person restores it or deletes it for good first.
   if (inTrash(env, identity.id)) throw keptRefusal(env, identity.id);
@@ -202,10 +208,11 @@ function migrate(project: Project, env: Env, now: Date): MigrationReport {
     const files = COPIED.reduce((sum, name) => sum + countFiles(join(to, name)), 0);
     const undo = undoSteps(root, from, backup, to);
     try {
-      if (chosen)
-        withMachine(env, (machine) =>
-          recordDirectChoice(machine, { identity, dataDir: to }, chosen),
-        );
+      if (chosen || account)
+        withMachine(env, (machine) => {
+          if (chosen) recordDirectChoice(machine, { identity, dataDir: to }, chosen);
+          if (account) recordAccountChoice(machine, { identity, dataDir: to }, account);
+        });
     } catch {
       // The migration is done: the desk offers to connect again.
     }

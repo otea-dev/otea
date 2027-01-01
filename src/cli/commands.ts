@@ -437,6 +437,14 @@ import {
   selectScope,
   selectStartedOne,
 } from '../store/queries.ts';
+import {
+  accountsAdd,
+  accountsList,
+  accountsRemove,
+  accountsRun,
+  accountsSignIn,
+  assistantAccount,
+} from './accounts.ts';
 import { carriedCommits } from './carried-git.ts';
 import {
   type Command,
@@ -559,10 +567,12 @@ import {
 import { STARTED_BY } from './started-by.ts';
 import { statsText } from './stats.ts';
 import {
+  accountsIn,
   atRisk,
   dataTargets,
   purgeData,
   type RepoReport,
+  removeAccountsData,
   type Step,
   uninstallRepos,
   uninstallServer,
@@ -7550,7 +7560,24 @@ const uninstall: Command = {
     const targets = purge ? dataTargets(home, cwd, repoScope) : [];
     // What goes with it that the records do not say: who is at work now, and code not committed.
     const risk = purge && !dryRun && targets.length > 0 ? atRisk(targets) : undefined;
+    // A program running in an account would lose its folder under it: asked now, and again after
+    // the question was answered.
+    const assertNoneRunning = async () => {
+      const found = await accountsIn(targets);
+      if (found.running.length > 0)
+        throw new CommandFailure(
+          'in_use',
+          `Nothing was deleted or changed. A program is running in the account ${found.running.join(', ')}: end it, then run this again`,
+        );
+      return found.names;
+    };
+    const signIns = risk ? await assertNoneRunning() : [];
     const losses = [
+      ...(signIns.length
+        ? [
+            `The sign-ins of the accounts you added (${signIns.join(', ')}) go with it, and what was made only inside an account is lost.`,
+          ]
+        : []),
       ...(risk?.agents.length ? [`There are agents at work now: ${risk.agents.join(', ')}.`] : []),
       ...(risk?.unread.length
         ? [`Otea could not read whether agents are at work in ${risk.unread.join(', ')}.`]
@@ -7587,6 +7614,7 @@ const uninstall: Command = {
         );
       }
     }
+    if (risk) await assertNoneRunning();
     // The server first, when it is stopped at all: a home is never deleted under a live server, so
     // whatever --only says, purging the data stops it, and one that will not stop refuses the whole
     // run before anything is changed.
@@ -7622,7 +7650,13 @@ const uninstall: Command = {
       lines.push(server.text);
     }
     if (purge) {
-      const data = purgeData(targets, dryRun);
+      const accounts = dryRun ? { rest: targets, failed: [] } : await removeAccountsData(targets);
+      const data = [
+        ...accounts.failed,
+        ...(targets.length === 0 || accounts.rest.length > 0
+          ? purgeData(accounts.rest, dryRun)
+          : []),
+      ];
       steps.push(...data);
       lines.push(...data.map(({ text }) => text));
     }
@@ -8566,6 +8600,7 @@ const OWN_COMMANDS: readonly Command[] = [
   events,
   stats,
   assistantTurns,
+  assistantAccount,
   wait,
   claim,
   profileCommandSpec,
@@ -8631,6 +8666,10 @@ const OWN_COMMANDS: readonly Command[] = [
   devicesList,
   devicesBrowsers,
   devicesRevoke,
+  accountsList,
+  accountsAdd,
+  accountsSignIn,
+  accountsRemove,
   ...PHONE_COMMANDS,
   mcp,
 ];
@@ -8638,7 +8677,12 @@ const OWN_COMMANDS: readonly Command[] = [
 // Each command checks first that the name it acts under is not another session's (session-guard.ts).
 // otea run does not: it opens no project and writes nothing there, and with turns off it must only
 // run the command it was given.
-export const COMMANDS: readonly Command[] = [...OWN_COMMANDS.map(sessionBound), runCommand];
+export const COMMANDS: readonly Command[] = [
+  ...OWN_COMMANDS.map(sessionBound),
+  runCommand,
+  // As otea run: it opens no project and writes nothing there.
+  accountsRun,
+];
 
 export function findCommand(tokens: readonly string[]): Command | undefined {
   return COMMANDS.find((command) =>

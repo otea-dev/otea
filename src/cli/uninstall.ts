@@ -4,7 +4,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, parse, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
+import { runningIn } from '../app/accounts.ts';
 import { removeAgentsMd } from '../app/agents.ts';
+import { removeTree } from '../app/copy.ts';
 import { listProjects } from '../app/home.ts';
 import { databasePath, type Env, gitCommonDir, oteaDir } from '../app/project.ts';
 import { agentsAtWork } from '../app/removal.ts';
@@ -425,7 +427,8 @@ export function dataTargets(
 ): string[] {
   const targets: string[] = [];
   const folder = resolve(cwd, home);
-  if (existsSync(join(folder, REGISTRY_FILE))) {
+  // Accounts are data too, and there may be some before there is any project.
+  if (existsSync(join(folder, REGISTRY_FILE)) || accountFolders(folder).length > 0) {
     const projects = readRegistry(folder);
     // A registry that cannot be read cannot say which folders are registered in it: refused.
     if (projects === undefined) {
@@ -453,6 +456,82 @@ export function dataTargets(
   return targets;
 }
 
+// The folders of the accounts added in an Otea home (app/accounts.ts); `machine.db` marks it as one.
+function accountFolders(home: string): string[] {
+  const dir = join(home, 'accounts');
+  if (!existsSync(join(home, 'machine.db')) || !existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(dir, entry.name));
+}
+
+// The names of the accounts by their folder's, read without writing anything; a folder whose name
+// cannot be read is told by its own.
+function accountNames(home: string): Map<string, string> {
+  const file = join(home, 'machine.db');
+  let db: DatabaseSync | undefined;
+  try {
+    const live = existsSync(`${file}-wal`);
+    db = new DatabaseSync(live ? file : `${pathToFileURL(file).href}?immutable=1`, {
+      readOnly: true,
+    });
+    const rows = db.prepare('SELECT id, name FROM accounts').all() as {
+      id: string;
+      name: string;
+    }[];
+    return new Map(rows.map(({ id, name }) => [id, name]));
+  } catch {
+    return new Map();
+  } finally {
+    db?.close();
+  }
+}
+
+// The accounts whose sign-ins go with `targets`, and those a program is running in.
+export async function accountsIn(
+  targets: readonly string[],
+): Promise<{ names: string[]; running: string[] }> {
+  const names: string[] = [];
+  const running: string[] = [];
+  for (const target of targets) {
+    const folders = accountFolders(target);
+    if (folders.length === 0) continue;
+    const known = accountNames(target);
+    for (const folder of folders) {
+      const name = known.get(basename(folder)) ?? basename(folder);
+      names.push(name);
+      const pid = await runningIn(folder);
+      if (pid !== undefined) running.push(`${name} (process ${pid})`);
+    }
+  }
+  return { names, running };
+}
+
+// Takes the accounts out before the rest, their links as links: a clone links the person's own
+// folders. A target whose accounts could not be taken out whole is left out, and said.
+export async function removeAccountsData(
+  targets: readonly string[],
+): Promise<{ rest: string[]; failed: Step[] }> {
+  const rest: string[] = [];
+  const failed: Step[] = [];
+  for (const target of targets) {
+    try {
+      if (accountFolders(target).length > 0) await removeTree(join(target, 'accounts'));
+      rest.push(target);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failed.push({
+        what: 'data',
+        path: target,
+        changed: false,
+        failed: true,
+        text: `Could not delete the accounts in ${target}: ${reason} (is something still using them? close it, then run this again)`,
+      });
+    }
+  }
+  return { rest, failed };
+}
+
 // What the person is told goes with `targets`, beside their records: who is at work in the
 // projects deleted, the projects whose agents could not be read (`unsure`: those among them whose
 // data can be read, so agents may well be at work), and the folders of a local project that hold its
@@ -478,7 +557,7 @@ export function atRisk(targets: readonly string[]): {
     }
   };
   for (const target of targets) {
-    if (existsSync(join(target, REGISTRY_FILE))) {
+    if (existsSync(join(target, REGISTRY_FILE)) || accountFolders(target).length > 0) {
       const env = { ...process.env, OTEA_HOME: target };
       for (const project of readRegistry(target) ?? []) {
         // A project whose data is elsewhere is not deleted with this folder.

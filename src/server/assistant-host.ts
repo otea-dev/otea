@@ -1,5 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { cloneOf } from '../accounts/clone.ts';
+import {
+  addAccount,
+  assertCanAdd,
+  FIRST_NAME,
+  type First,
+  findAccount,
+  firstHere,
+  firstIn,
+  pathsOf,
+  removeAccount,
+  runningIn,
+  type Status,
+} from '../app/accounts.ts';
 import { PIN_ENV } from '../app/agents.ts';
 import {
   type AskedStarts,
@@ -19,7 +33,24 @@ import {
   startWake,
   wakeNews,
 } from '../app/assistant.ts';
-import { directChoice, recordDirectChoice } from '../app/assistant-consent.ts';
+import {
+  AccountBusy,
+  accountEnv,
+  accountNamed,
+  accountProblem,
+  assertNoProjectChose,
+  chooseAccount,
+  keepUsage,
+  listAssistantAccounts,
+  NO_ACCOUNT,
+  noteHeldAccount,
+  openAccount,
+  signedOut,
+  type Use,
+  type Wanted,
+  wantedAccount,
+} from '../app/assistant-account.ts';
+import { directChoice, forgetAccountChoice, recordDirectChoice } from '../app/assistant-consent.ts';
 import {
   changeLink,
   type LinkRecord,
@@ -38,9 +69,10 @@ import {
   revertRenewal,
   settingUp,
 } from '../app/assistant-renewal.ts';
-import { agentsHolding, busyAgents } from '../app/board-workers.ts';
+import { agentsHolding, busyAgents, recentAgents } from '../app/board-workers.ts';
 import { syncBoardPresets } from '../app/boards.ts';
 import { commitRead } from '../app/conversation.ts';
+import { samePlace } from '../app/copy.ts';
 import { oteaHome } from '../app/home.ts';
 import type { Clock } from '../app/items.ts';
 import {
@@ -63,6 +95,7 @@ import { projectLanguage } from '../app/project-language.ts';
 import { assistantRules, noteRulesTold, rulesTold } from '../app/rules.ts';
 import { endNoted } from '../app/run-tree.ts';
 import { ancestorsOf, listProcesses, type ProcessLister } from '../cli/owner.ts';
+import type { AssistantAccounts, Waiting } from '../core/assistant-link.ts';
 import {
   type AssistantLink,
   type HarnessId,
@@ -80,6 +113,7 @@ import {
 import { OteaError } from '../core/errors.ts';
 import { UNKNOWN } from '../core/profile.ts';
 import { HARNESS } from '../harness/connect.ts';
+import type { Launch } from '../harness/found.ts';
 import {
   type Began,
   type HarnessConnection,
@@ -90,6 +124,7 @@ import { selectOpenSignals, selectRenewals, selectStretches } from '../store/ass
 import { recordTurn } from '../store/assistant-turns.ts';
 import { resetOwed, selectLastMessageId, selectPending } from '../store/conversation.ts';
 import { joinTransaction } from '../store/database.ts';
+import { selectAccounts } from '../store/machine.ts';
 import { GONE_START, lastEventId, type NotedHarness, saveStartedOne } from '../store/queries.ts';
 import {
   composeTurn,
@@ -112,6 +147,8 @@ import { TurnWords } from './turn-words.ts';
 export const REST_AFTER_MS = 30 * 60_000;
 // A second death within this of the restart is a failure.
 export const RESTART_WINDOW_MS = 5 * 60_000;
+// How long what the program said of a sign-in stands before it is asked again.
+const SIGN_IN_KEPT_MS = 30_000;
 const USAGE_EVERY_MS = 60_000;
 const BEAT_EVERY_MS = 20_000;
 const ACTIVE_EVERY_MS = 10_000;
@@ -147,6 +184,8 @@ export type HostDeps = {
   end?: (pid: number, started: number) => void;
   // How the processes are listed, to know what runs under the program.
   listing?: ProcessLister | undefined;
+  // The system, where a test says another than the one it runs on.
+  platform?: NodeJS.Platform | undefined;
 };
 
 // The turn in hand: what was handed (none for one of its own) and what it wrote so far.
@@ -190,6 +229,13 @@ const mayHaveStarted = (asked: AskedStarts, handed: readonly string[] = []): Ask
     ]),
   );
 
+// What is at work inside the held program, as a change of account counts it (atWork).
+type AtWork = { agents: number; atLeast: boolean; upTo: boolean };
+
+// `end` handles its own failures: this is what is left, and must never end the server.
+const endFailed = (error: unknown) =>
+  console.error('otea: the account of a program let go could not be closed:', error);
+
 // News let go that was a signal, a stretch or a start asked: whether it still waits is known.
 const judged = (news: string): boolean => /^(signal|stretch|start) /.test(news);
 
@@ -213,6 +259,14 @@ export class AssistantHost {
   // The one being started, so closing the server ends it too.
   private starting: HarnessConnection | undefined;
   private program: number | undefined;
+  // The account the held program runs in, and what ends its use.
+  private account: (Wanted & { use: Use }) | undefined;
+  // The syncs of programs let go, one after another.
+  private ending: Promise<void> = Promise.resolve();
+  // Ends the wait for the account of a start the person chose away from.
+  private interrupt: (() => void) | undefined;
+  // What the terminal was last told of the held program.
+  private toldHeld: string | undefined;
   // Whether each process an agent was noted under runs below the program, from the looks at the
   // process table since it started.
   private readonly below = new Map<number, boolean>();
@@ -244,6 +298,10 @@ export class AssistantHost {
   // A permission chosen during the turn that runs holds only from the next message.
   private later = false;
   private usedAt = 0;
+  // What the program said of each account's sign-in, by its folder, and when it was asked.
+  private readonly signIns = new Map<string, { at: number; status: Promise<Status | undefined> }>();
+  // Whether the program said, the last time it was asked, that nobody is signed in there.
+  private readonly signedOutFolders = new Set<string>();
   private beatAt = 0;
   private activeAt = 0;
   private lastUse: number;
@@ -295,9 +353,23 @@ export class AssistantHost {
     return { ...startAssistantWait(() => new Date(this.now() + 1).toISOString()), talk: 'direct' };
   }
 
-  // Resolves when the work queued so far is done.
+  // Resolves when the work queued so far is done, and the accounts of the programs let go are synced.
   idle(): Promise<void> {
-    return this.work;
+    return this.work.then(() => this.ending);
+  }
+
+  // The sync after a program is not waited for by what lets it go: going by hand works at once. The
+  // next sync before a start waits for it.
+  private endUse(use: Use): void {
+    this.ending = this.ending.then(() => use.end()).catch(endFailed);
+  }
+
+  // `work`, or nothing as soon as what it was for is chosen otherwise; `work` itself goes on.
+  private unlessLeft<T>(work: Promise<T>): Promise<T | undefined> {
+    return new Promise((done, failed) => {
+      this.interrupt = () => done(undefined);
+      work.then(done, failed);
+    });
   }
 
   // Nothing more to do: it was closed, or the project's database was (nothing to read or write).
@@ -514,8 +586,10 @@ export class AssistantHost {
   private async abandon(): Promise<void> {
     const connection = this.connection;
     const program = this.program;
+    const account = this.account;
     this.connection = undefined;
     this.program = undefined;
+    this.account = undefined;
     this.windows = [];
     this.usedAt = 0;
     this.held = undefined;
@@ -526,6 +600,196 @@ export class AssistantHost {
     if (program !== undefined) endProcess(this.db, program);
     this.deps.changed();
     await connection?.close().catch(() => {});
+    if (account) this.endUse(account.use);
+  }
+
+  // The account the assistant is to run in: only Claude Code has accounts.
+  private wanted(record: LinkRecord = linkRecord(this.db)): Wanted {
+    return record.harness === 'claude'
+      ? wantedAccount(this.deps.machine, this.deps.project)
+      : NO_ACCOUNT;
+  }
+
+  // Whether the held program runs in another account than the one chosen.
+  private moved(): boolean {
+    return (
+      this.connection !== undefined &&
+      ((this.account?.id ?? null) !== this.wanted().id || this.elsewhereFirst())
+    );
+  }
+
+  // The held program is the first account's by name, and in another folder than the accounts are
+  // clones of: one started before the first was added, from a folder other than ~/.claude.
+  private elsewhereFirst(): boolean {
+    const { env, machine } = this.deps;
+    const held = this.account;
+    const wanted = this.wanted();
+    if (!held || held.id !== null || wanted.id !== null || !wanted.inPlay) return false;
+    return !samePlace(firstHere(held.use.env).folder, firstIn(machine, env).folder);
+  }
+
+  // The folder of an account, and what the program says of its sign-in, kept about half a minute.
+  private folderOf(wanted: Wanted): string | undefined {
+    const { env, machine } = this.deps;
+    if (accountProblem(env, machine, wanted) !== undefined) return undefined;
+    const first = firstIn(machine, env);
+    return wanted.row ? cloneOf(pathsOf(env, first, wanted.row.id)) : first.folder;
+  }
+
+  private signIn(launch: Launch, first: First, folder: string, fresh = false) {
+    const kept = this.signIns.get(folder);
+    if (kept && !fresh && this.now() - kept.at < SIGN_IN_KEPT_MS) return kept.status;
+    const status = this.deps.harnesses.accountStatus(launch, this.deps.env, first, folder);
+    this.signIns.set(folder, { at: this.now(), status });
+    void status.then(
+      (said) => {
+        if (said?.signedIn === false) this.signedOutFolders.add(folder);
+        else this.signedOutFolders.delete(folder);
+      },
+      () => this.signIns.delete(folder),
+    );
+    return status;
+  }
+
+  // Whether the program says nobody is signed in to the account, asked now or a moment ago.
+  private async signedOutOf(wanted: Wanted, fresh = false): Promise<boolean> {
+    const folder = this.folderOf(wanted);
+    const launch = folder === undefined ? undefined : await this.claudeProgram();
+    if (folder === undefined || !launch) return false;
+    const first = firstIn(this.deps.machine, this.deps.env);
+    return (await this.signIn(launch, first, folder, fresh))?.signedIn === false;
+  }
+
+  // What the change of account waits for, as an answer says it.
+  private waitingFor(): Waiting {
+    const wanted = this.wanted();
+    const work = this.atWork();
+    const { endAgents } = wanted;
+    const covers =
+      endAgents === 'all' || (!work.atLeast && endAgents !== undefined && work.agents <= endAgents);
+    // A task nobody accepted to end is said before the sign-in: ending it is still offered.
+    const uncovered = work.agents > 0 && !covers;
+    // Your own account is never held back for its sign-in.
+    const folder = this.folderOf(wanted);
+    const why =
+      this.asks.size > 0
+        ? 'request'
+        : this.running
+          ? 'turn'
+          : !uncovered &&
+              wanted.id !== null &&
+              folder !== undefined &&
+              this.signedOutFolders.has(folder)
+            ? 'sign-in'
+            : 'tasks';
+    return {
+      ...this.said(work),
+      for: why,
+      ...(endAgents !== undefined && covers ? { accepted: true as const } : {}),
+      ...(this.elsewhereFirst() ? { again: true as const } : {}),
+    };
+  }
+
+  // What ending its program would lose: the agents inside that hold an item or a note, those that
+  // acted a moment ago and do not wait, and the helpers of its own that do not only wait, each
+  // counted once where the program shows which agent a helper is. `atLeast`: it cannot be counted.
+  // `upTo`: there may be fewer, as one may have ended or be counted twice.
+  private atWork(): AtWork {
+    const connection = this.connection;
+    const holding = new Set(this.inside(this.holding()).map(({ name }) => name));
+    // A program that cannot tell who only waits: every agent inside counts.
+    if (!connection?.helperAtWork) {
+      for (const { name } of this.inside(this.busy())) holding.add(name);
+      return { agents: holding.size, atLeast: holding.size > 0, upTo: false };
+    }
+    const helpers = connection.helpersAtWork?.();
+    // One of them may be any of those holding: no more than those, or one, is sure.
+    if (helpers === undefined && connection.helperAtWork())
+      return { agents: Math.max(holding.size, 1), atLeast: true, upTo: false };
+    const recent = recentAgents(this.db, assistantName(this.db), this.clock, this.alive);
+    const ended = this.inside(recent).filter(({ name }) => !holding.has(name));
+    const agents = new Set([...holding, ...ended.map(({ name }) => name)]);
+    // The agents no helper has been matched with, and the helpers matched with none.
+    const unmatched = new Set(agents);
+    const others = (helpers ?? []).filter((name) => !name || !unmatched.delete(name)).length;
+    // One no helper of the program's list was matched with may be done: it only holds an item, or
+    // acted lately.
+    return { agents: agents.size + others, atLeast: false, upTo: unmatched.size > 0 };
+  }
+
+  // As an answer says it.
+  private said({ agents, atLeast, upTo }: AtWork) {
+    return {
+      agents,
+      ...(atLeast ? { atLeast: true as const } : {}),
+      ...(upTo ? { upTo: true as const } : {}),
+    };
+  }
+
+  // For the person's terminal, which has no look into this process (`otea assistant account`). One
+  // that cannot be written fails nothing, and is written at a later look.
+  private noteHeld(waiting?: Waiting): void {
+    const { machine, project } = this.deps;
+    try {
+      if (!this.account || this.program === undefined || !this.wanted().inPlay) return;
+      const held = {
+        program: this.program,
+        name: this.account.name,
+        ...waiting,
+      };
+      const said = JSON.stringify(held);
+      if (said === this.toldHeld) return;
+      noteHeldAccount(machine, project, held);
+      this.toldHeld = said;
+    } catch (error) {
+      console.error('otea: what the assistant runs in could not be noted:', error);
+    }
+  }
+
+  // The account changed: the program is let go once nothing is at work inside it, or the person
+  // said they accept to end that many, and the next one starts in the other account. Never during a
+  // turn or while a request waits for them.
+  private async move(): Promise<void> {
+    // The sign-in is asked first, as it may take a while: everything else is read after it, and
+    // nothing is awaited between that and `release`.
+    const asked = this.wanted();
+    // Only of an added account: a key in the project's own settings is not in your own's status.
+    const nobody = asked.id !== null && (await this.signedOutOf(asked));
+    await this.lookBelow();
+    // The person stayed or chose another meanwhile: a later look judges that.
+    if (!this.moved() || this.wanted().id !== asked.id) {
+      this.noteHeld(this.moved() ? this.waitingFor() : undefined);
+      return;
+    }
+    if (this.running || this.asks.size > 0) {
+      this.noteHeld(this.waitingFor());
+      return;
+    }
+    const { endAgents } = this.wanted();
+    const atWork = this.atWork();
+    // A number covers what was counted: where it cannot be, none does. All is the person's word.
+    const covered =
+      endAgents === 'all' ||
+      (!atWork.atLeast && endAgents !== undefined && atWork.agents <= endAgents);
+    if (atWork.agents > 0 && !covered) {
+      this.noteHeld(this.waitingFor());
+      return;
+    }
+    // A session that works is never closed for an account nobody is signed in to.
+    if (nobody) {
+      this.noteHeld(this.waitingFor());
+      return;
+    }
+    const ended = this.inside(this.busy());
+    await this.release();
+    for (const agent of ended) endWaiting(this.db, agent.name, this.clock());
+    // The plan said is the other account's.
+    const { offers } = linkRecord(this.db);
+    if (offers) changeLink(this.db, { offers: { ...offers, planName: undefined } });
+    // Started now, with nothing to hand over too: what the page says next is whether it works.
+    this.restarting = true;
+    this.restartedAt = undefined;
+    this.recheck = true;
   }
 
   private async step(): Promise<void> {
@@ -537,6 +801,8 @@ export class AssistantHost {
     }
     if (!this.claim() || record.state === 'failed') return;
     if (this.running) {
+      // Also that nothing waits any more, once the person stays.
+      this.noteHeld(this.moved() ? this.waitingFor() : undefined);
       this.letGo();
       return;
     }
@@ -579,16 +845,26 @@ export class AssistantHost {
     // To somebody who looks: connected from Configuración it starts, and greets on the conversation.
     const greet = !this.greeted && this.listeners.size > 0 && this.nothingSaid();
     // Another language or setting since it began: what waits goes to a session with the new rules,
-    // once no agent inside this one would end with it.
-    const stale = this.connection && this.rulesOf(name) !== linkRecord(this.db).rules;
-    if (stale && wake !== undefined && this.asks.size === 0) {
-      await this.lookBelow();
-      if (this.workers() === 0) await this.release();
-    } else if (wake !== undefined) await this.renews(name, inHand);
+    // once no agent inside this one would end with it. Another account waits its own way.
+    const moving = this.moved();
+    const stale = !moving && this.connection && this.rulesOf(name) !== linkRecord(this.db).rules;
+    if (moving) await this.move();
+    else {
+      this.noteHeld();
+      if (stale && wake !== undefined && this.asks.size === 0) {
+        await this.lookBelow();
+        if (this.workers() === 0) await this.release();
+      } else if (wake !== undefined) await this.renews(name, inHand);
+    }
     // Started at need: something waits, a page looks, or it died in use.
     if (!this.connection) {
       if (wake === undefined && !this.restarting && this.listeners.size === 0) return;
       if (!(await this.start(name))) return;
+      // Another account was chosen while it started: nothing is handed to this one.
+      if (this.moved()) {
+        void this.look();
+        return;
+      }
     }
     this.restarting = false;
     if (greet) {
@@ -756,8 +1032,17 @@ export class AssistantHost {
     this.deps.changed();
   }
 
-  private rulesOf(name: string): string {
-    return createHash('sha256').update(this.deps.instructions(name).rules).digest('hex');
+  // The account is part of it: a session of one account is never resumed in another. With the
+  // person's own folder it says nothing, so what was kept before accounts is still resumed.
+  private rulesOf(name: string, account: string | null = this.wanted().id): string {
+    const hash = createHash('sha256').update(this.deps.instructions(name).rules);
+    if (account !== null) hash.update(`\0account:${account}`);
+    // A session of the program's own folder is not one of the folder the accounts are clones of.
+    else if (this.wanted().inPlay) {
+      const first = firstIn(this.deps.machine, this.deps.env).folder;
+      if (!samePlace(first, firstHere(this.deps.env).folder)) hash.update(`\0first:${first}`);
+    }
+    return hash.digest('hex');
   }
 
   // The folder whose `otea` is this server's. One that could not be written leaves the program the
@@ -796,15 +1081,35 @@ export class AssistantHost {
     const left = () => this.closed || choice !== this.choice;
     const { renewing } = this;
     this.renewing = false;
+    const wanted = this.wanted(record);
+    const { machine } = this.deps;
+    let use: Use | undefined;
     try {
       const { harness } = record;
       const program =
         harness === undefined
           ? undefined
-          : await harnesses.program(harness, env, project.root, record.command);
+          : await harnesses.program(
+              harness,
+              accountEnv(env, machine, wanted),
+              project.root,
+              record.command,
+            );
       if (left()) return false;
       if (harness === undefined || program === undefined) throw new HarnessError('not-found');
-      const rules = this.rulesOf(name);
+      // After the sync of the one let go. The sync is not cut short by a person who goes by hand:
+      // it ends by itself, and lets the account go then.
+      const opening = this.ending.then(() => openAccount(env, machine, project, wanted, program));
+      use = await this.unlessLeft(opening);
+      if (use === undefined || left()) {
+        // One that did not open holds nothing.
+        this.ending = opening.then(
+          (each) => each.end().catch(endFailed),
+          () => {},
+        );
+        return false;
+      }
+      const rules = this.rulesOf(name, wanted.id);
       // A resumed session may keep the rules it began with (Claude Code does).
       const resume = !renewing && record.rules === rules ? record.session : undefined;
       const connection: HarnessConnection = program.connect({
@@ -813,7 +1118,7 @@ export class AssistantHost {
         ...(program.args === undefined ? {} : { args: program.args }),
         cwd: project.root,
         // Pinned: it, and what it launches, write in no other project.
-        env: { ...heldEnv(env, this.heldBin()), [PIN_ENV]: project.identity.id },
+        env: { ...heldEnv(use.env, this.heldBin()), [PIN_ENV]: project.identity.id },
         instructions: this.deps.instructions(name).text,
         allowed: ALLOWED,
         writable: [oteaHome(env)],
@@ -827,6 +1132,8 @@ export class AssistantHost {
       });
       this.starting = connection;
       const began = await connection.start();
+      // The account is held by the program too: were this server killed, it still runs in it.
+      await use.child(began.pid);
       // It asked the person before, and this version has no way to: it is not left to run without.
       const strict = record.permission === 'ask' || record.permission === 'edits';
       if (strict && began.permission === undefined)
@@ -840,10 +1147,12 @@ export class AssistantHost {
       // Switched away or closing while it started.
       if (left() || linkRecord(this.db).mode !== 'direct') {
         await connection.close();
+        this.endUse(use);
         return false;
       }
       this.connection = connection;
       this.program = began.pid;
+      this.account = { ...wanted, use };
       this.fresh = !began.resumed;
       this.below.clear();
       // A resumed session has had the talk; a new one has had nothing.
@@ -866,12 +1175,14 @@ export class AssistantHost {
           pid: began.pid,
           started,
           resumed: began.resumed,
-          why: renewing ? 'idle' : undefined,
+          why: renewing ? 'idle' : wanted.inPlay ? 'account' : undefined,
         },
         this.clock,
       );
-      // The session before a new one begun for idleness is kept until this one does something.
-      const kept = renewing && record.session !== undefined;
+      // The session before a new one begun for idleness, or where accounts are in play, is kept
+      // until this one does something: one that never did is begun again, with the talk before.
+      // One just begun for an account is not begun again for the idle hour before it.
+      const kept = (renewing || (wanted.inPlay && !began.resumed)) && record.session !== undefined;
       changeLink(this.db, {
         ...(kept
           ? {
@@ -900,18 +1211,36 @@ export class AssistantHost {
       this.lastUse = this.now();
       this.deps.changed();
       this.usage();
-      this.quickCheck(harness, program.version ?? began.version);
+      this.noteHeld();
+      this.quickCheck(harness, program.version ?? began.version, use.env);
       return true;
-    } catch (error) {
+    } catch (caught) {
       const half = this.starting;
       this.starting = undefined;
       await half?.close().catch(() => {});
+      if (use) this.endUse(use);
       if (left()) return false;
+      // Another sync holds the account's folders, which ends by itself; or another account was
+      // chosen while this one was failing, whose trouble is nobody's now. Tried again.
+      const busy = caught instanceof AccountBusy;
+      if (busy || this.wanted().id !== wanted.id) {
+        if (busy) console.error(`otea: the account "${wanted.name}" waits: ${caught.said}`);
+        this.renewing = renewing;
+        this.setState('resting');
+        this.restarting = true;
+        // A lock is looked at again at the next tick, never at once.
+        if (!busy) void this.look();
+        return false;
+      }
       // The new one could not begin: the session kept is taken up, and no other is tried for an hour.
       if (renewing) {
         changeLink(this.db, { renewedAt: this.clock() });
         return this.start(name);
       }
+      const error =
+        caught instanceof HarnessError && caught.kind === 'signed-out' && wanted.id !== null
+          ? signedOut(wanted.name)
+          : caught;
       await this.fail(
         error instanceof HarnessError ? error.kind : 'protocol',
         error instanceof HarnessError ? error.said : String(error),
@@ -962,8 +1291,12 @@ export class AssistantHost {
 
   // The contract check that costs nothing: when the person connects it, and once for each version
   // installed here. A full check of the same version says more and is kept.
-  private quickCheck(harness: HarnessId, version: string | undefined): void {
-    const { machine, harnesses, env } = this.deps;
+  private quickCheck(
+    harness: HarnessId,
+    version: string | undefined,
+    env: NodeJS.ProcessEnv,
+  ): void {
+    const { machine, harnesses } = this.deps;
     const last = storedCheck(machine, harness);
     const fresh = version !== undefined && last?.version === version;
     const asked = this.recheck;
@@ -971,8 +1304,20 @@ export class AssistantHost {
     if (fresh && (!asked || last.kind === 'full')) return;
     if (version === undefined && !asked) return;
     const { command } = linkRecord(this.db);
-    harnesses
-      .check({ harness, kind: 'quick', command, env, root: this.deps.project.root })
+    const check = (env: NodeJS.ProcessEnv) =>
+      harnesses.check({ harness, kind: 'quick', command, env, root: this.deps.project.root });
+    // In an added account it holds the account itself: it goes on when the program is let go.
+    const account = this.account;
+    const run = async () => {
+      if (!account || account.id === null) return check(env);
+      const use = await this.accountFor(account.name);
+      try {
+        return await check(use.env);
+      } finally {
+        await use.end();
+      }
+    };
+    run()
       .then((check) => {
         if (!this.closed) storeCheck(machine, harness, check);
       })
@@ -1324,6 +1669,11 @@ export class AssistantHost {
   }
 
   private async fail(kind: LinkFailureKind, said?: string): Promise<void> {
+    // An added account that says nobody is signed in is said by its name.
+    if (kind === 'signed-out' && this.account && this.account.id !== null) {
+      const gone = signedOut(this.account.name);
+      return this.fail(gone.kind, gone.said);
+    }
     this.noteUnfinished();
     this.finish(null, false);
     changeLink(this.db, {
@@ -1340,8 +1690,10 @@ export class AssistantHost {
   private async release(): Promise<void> {
     const connection = this.connection;
     const program = this.program;
+    const account = this.account;
     this.connection = undefined;
     this.program = undefined;
+    this.account = undefined;
     this.windows = [];
     this.usedAt = 0;
     // What the program asked goes with it.
@@ -1360,6 +1712,8 @@ export class AssistantHost {
     // Closing ends the program and what it started at once (src/harness/line-process.ts, which also
     // ends it when this process ends by itself).
     await connection?.close().catch(() => {});
+    // Synced once nothing runs in it.
+    if (account) this.endUse(account.use);
   }
 
   private async rest(): Promise<void> {
@@ -1440,8 +1794,179 @@ export class AssistantHost {
 
   // ---- what the person does ----
 
+  private accountView(): AssistantLink['account'] {
+    const wanted = this.wanted();
+    if (!wanted.inPlay) return undefined;
+    const name = this.account?.name ?? wanted.name;
+    const running = this.connection ? { running: true as const } : {};
+    if (!this.moved()) return { name, ...running };
+    // The same account from another folder: there is no other to name, and it does not work in it yet.
+    if (this.elsewhereFirst()) return { name, ...this.waitingFor() };
+    return { name, next: wanted.name, ...running, ...this.waitingFor() };
+  }
+
+  // What another program of Claude Code started to try it (a check, a look at what is installed)
+  // runs with: the account asked about, else the chosen one.
+  private wantedFor(name?: string): Wanted {
+    const { machine, project } = this.deps;
+    return name === undefined ? wantedAccount(machine, project) : accountNamed(machine, name);
+  }
+
+  envFor(name?: string): NodeJS.ProcessEnv {
+    return accountEnv(this.deps.env, this.deps.machine, this.wantedFor(name));
+  }
+
+  // The same, for a program that runs in the account: synced before it and after `end`.
+  async accountFor(name?: string): Promise<Use & { name: string; added: boolean }> {
+    const { project, env, machine, harnesses } = this.deps;
+    const wanted = this.wantedFor(name);
+    const about = { name: wanted.name, added: wanted.id !== null };
+    const program = wanted.inPlay
+      ? await harnesses.program('claude', this.envFor(name), project.root)
+      : undefined;
+    if (!program) return { env, child: async () => {}, end: async () => {}, ...about };
+    return { ...(await openAccount(env, machine, project, wanted, program)), ...about };
+  }
+
+  // The person adds an account on the signed-in desk. The sign-in is the program's own, in their
+  // terminal: this makes only the folder.
+  async addAccount(name: string): Promise<void> {
+    const { project, env } = this.deps;
+    assertCanAdd(this.deps.platform);
+    const launch = await this.claudeProgram();
+    if (!launch)
+      throw new OteaError(
+        'not_found',
+        'Claude Code is not found on this computer (claude on PATH)',
+      );
+    const { account, synced } = await addAccount(env, project.root, undefined, launch, name);
+    this.signIns.clear();
+    // The program that runs is the first account's: its quota is kept from now on, and said at once.
+    this.usedAt = 0;
+    this.usage();
+    this.deps.changed();
+    if (!synced.ok)
+      throw new OteaError(
+        'invalid_draft',
+        `"${account.name}" was added, and is not ready: ${synced.problems.map(({ item, message }) => `${item}: ${message}`).join('; ')}`,
+      );
+    void this.look();
+  }
+
+  // And removes one, never while the assistant of this project is set to it or anything runs in it.
+  async removeAccount(name: string): Promise<void> {
+    const { env, machine, project } = this.deps;
+    if (name.toLowerCase() === FIRST_NAME)
+      throw new OteaError(
+        'forbidden',
+        `"${FIRST_NAME}" is your own configuration folder: Otea never removes it`,
+      );
+    const account = findAccount(env, name);
+    const record = linkRecord(this.db);
+    // By hand, or in another agent, nothing of Otea's runs in it: only a program still running
+    // holds it (below), and the choice goes with it.
+    const direct = record.mode === 'direct' && record.harness === 'claude';
+    const uses = () =>
+      wantedAccount(machine, project).id === account.id || this.account?.id === account.id;
+    if (direct && uses())
+      throw new OteaError(
+        'in_use',
+        `The assistant of this project uses "${account.name}": choose another account for it first. Nothing was removed`,
+      );
+    assertNoProjectChose(env, machine, account, { except: project.identity.id });
+    // The sync of a program just let go holds the account a moment.
+    await this.ending;
+    const first = firstIn(machine, env);
+    const running = await runningIn(pathsOf(env, first, account.id).account);
+    if (running !== undefined)
+      throw new OteaError(
+        'in_use',
+        `A program is running in "${account.name}" (process ${running}): end it, then remove the account. Nothing was removed`,
+      );
+    const removed = await removeAccount(env, first, await this.claudeProgram(), account);
+    if (removed.removed && wantedAccount(machine, project).id === account.id)
+      forgetAccountChoice(machine, project);
+    this.signIns.clear();
+    this.deps.changed();
+    if (!removed.removed)
+      throw new OteaError(
+        'in_use',
+        `"${account.name}" was not removed: ${removed.problems.map(({ item, message }) => `${item}: ${message}`).join('; ')}`,
+      );
+  }
+
+  private claudeProgram() {
+    const { env, harnesses, project } = this.deps;
+    return harnesses.program('claude', env, project.root);
+  }
+
+  // The accounts of Claude Code, the chosen one, the one the program runs in, and what a change
+  // waits for.
+  async accounts(signing?: string): Promise<AssistantAccounts> {
+    const { project, env, machine, harnesses } = this.deps;
+    const wanted = wantedAccount(machine, project);
+    const launch = await harnesses.program(
+      'claude',
+      accountEnv(env, machine, wanted),
+      project.root,
+    );
+    // The program is asked who is signed in only where accounts are in use: with one added, and
+    // never for a project whose assistant is another agent.
+    const { harness } = linkRecord(this.db);
+    const asks =
+      selectAccounts(machine).some((each) => each.harness === 'claude') &&
+      (harness === undefined || harness === null || harness === 'claude');
+    const listed = await listAssistantAccounts(
+      env,
+      machine,
+      project,
+      async (first, folder, name) =>
+        launch && asks
+          ? this.signIn(launch, first, folder, name.toLowerCase() === signing?.toLowerCase())
+          : undefined,
+    );
+    // Where each process runs is looked at, so a choice is made knowing the number.
+    if (this.connection) await this.lookBelow();
+    const work = this.connection ? this.said(this.atWork()) : undefined;
+    return {
+      ...listed,
+      available: launch !== undefined,
+      ...((this.deps.platform ?? process.platform) === 'darwin' ? { macos: true as const } : {}),
+      ...(this.account && !this.elsewhereFirst() ? { running: this.account.name } : {}),
+      ...(work ? { atWork: work } : {}),
+      ...(this.moved() ? { waiting: this.waitingFor() } : {}),
+    };
+  }
+
+  // The person chose the account of the assistant, on the signed-in desk: applied at the next calm
+  // moment, as one recorded by their terminal is.
+  async chooseAccount(name: string, endAgents?: number | 'all'): Promise<void> {
+    this.mustHold();
+    // One nobody is signed in to is refused before anything is closed for it; the one the program
+    // runs in is not asked about again.
+    const target = accountNamed(this.deps.machine, name);
+    const held = this.account !== undefined && this.account.id === target.id;
+    if (target.id !== null && !held && (await this.signedOutOf(target, true)))
+      throw new OteaError(
+        'forbidden',
+        `Nobody is signed in to the account "${target.name}": run otea accounts sign-in ${target.name}`,
+      );
+    const failed = linkRecord(this.db).state === 'failed';
+    chooseAccount(this.deps.env, this.deps.machine, this.deps.project, name, endAgents);
+    if (failed) {
+      this.restartedAt = undefined;
+      this.again.clear();
+      this.wait = this.newWait();
+      this.restarting = true;
+    }
+    this.deps.changed();
+    void this.look();
+  }
+
   view(): AssistantLink {
+    const account = this.accountView();
     return linkView(linkRecord(this.db), rememberedHarness(this.deps.machine), {
+      ...(account ? { account } : {}),
       windows: this.windows,
       // Read as every surface reads them, so also those another server holds.
       asks: waitingAsks(this.db, this.clock, this.alive),
@@ -1469,6 +1994,7 @@ export class AssistantHost {
     this.mustHold();
     // One that is starting is not waited for: it may take its whole limit to fail.
     this.choice += 1;
+    this.interrupt?.();
     void this.starting?.close().catch(() => {});
     const before = linkRecord(this.db);
     const { machine, project } = this.deps;
@@ -1662,6 +2188,10 @@ export class AssistantHost {
       .usage()
       .then(({ windows }) => {
         if (connection !== this.connection) return;
+        // What each account had left, and when it was read. Also of a program started before the
+        // first account was added, which runs in the first one.
+        if (this.account && this.wanted().inPlay && !this.elsewhereFirst())
+          keepUsage(this.deps.machine, this.account.id, { at: this.clock(), windows });
         if (JSON.stringify(windows) === JSON.stringify(this.windows)) return;
         this.windows = windows;
         this.deps.changed();
@@ -1703,6 +2233,8 @@ export class AssistantHost {
     const released = held ? this.release() : this.abandon();
     if (held) changeLink(this.db, { server: null, program: null, state: 'resting' });
     endProcess(this.db, this.pid);
+    this.interrupt?.();
     await Promise.all([released, starting?.close().catch(() => {})]);
+    await this.ending;
   }
 }

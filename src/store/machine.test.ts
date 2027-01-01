@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase } from './database.ts';
-import { MACHINE_MIGRATIONS } from './machine.ts';
+import { insertAccount, MACHINE_MIGRATIONS, migrateMachine } from './machine.ts';
 import { applyMigrations } from './migrations.ts';
 
 describe('the machine database', () => {
@@ -12,6 +12,20 @@ describe('the machine database', () => {
   });
 
   afterEach(() => db.close());
+
+  // The accounts table is added without a version of its own: a higher one would make an older
+  // `otea` on the PATH refuse the whole file (its devices, its phone, its guide).
+  it('keeps the accounts without raising the schema version, one per name whatever its case', () => {
+    migrateMachine(db);
+    migrateMachine(db);
+    const row = { id: 'a1', harness: 'claude', name: 'Work', added_at: 't' };
+
+    expect(insertAccount(db, row)).toBe(true);
+    expect(insertAccount(db, { ...row, id: 'a2', name: 'work' })).toBe(false);
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: MACHINE_MIGRATIONS.length,
+    });
+  });
 
   // The assistant was "the secretary" while 0.8 was built: a device keeps the choice it made for
   // the two notice switches under the new names.

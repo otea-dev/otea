@@ -113,6 +113,14 @@ export const guide = {
   'guide.renewed.when':
     'Appears the first time your assistant starts a new session after a while without use.',
 
+  'guide.accounts.title': 'Your accounts',
+  'guide.accounts.body':
+    'Each account has its own sign-in and quota, and all of them share your settings, skills and MCP servers. Choose here which one this project’s assistant uses.',
+  'guide.accounts.tip': 'Changing it starts a new session that knows the conversation.',
+  'guide.accounts.points': 'your accounts',
+  'guide.accounts.ask': 'What do my accounts share, and what stays apart?',
+  'guide.accounts.when': 'Appears in Settings once you add a second account.',
+
   'guide.rules.title': 'Say it once',
   'guide.rules.body':
     'A rule about how you like to work is kept, and Otea gives it to each agent when its task calls for it.',

@@ -64,7 +64,10 @@ export function cliAt(
   // A fake tailscale CLI and network probe (otea phone), a fake forge (gh), none by default; the
   // processes above the command as the person-only check reads them, a person's terminal by default;
   // and the computer as the turns read it (the system's by default).
-  network: Pick<Io, 'tailscale' | 'probe' | 'forge' | 'listing' | 'turns'> = {},
+  network: Pick<
+    Io,
+    'tailscale' | 'probe' | 'forge' | 'listing' | 'turns' | 'claude' | 'platform'
+  > = {},
   // Whether stdin is a terminal too: with stdout, the person at a keyboard.
   stdinTerminal = false,
 ): Cli {

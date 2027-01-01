@@ -1,4 +1,5 @@
 import { delimiter } from 'node:path';
+import { accountStatus } from '../app/accounts.ts';
 import { oteaHome } from '../app/home.ts';
 import type { HarnessCheck, HarnessFound, HarnessId } from '../core/assistant-link.ts';
 import { broughtBy } from '../harness/brings.ts';
@@ -47,6 +48,8 @@ export type Harnesses = {
     env: NodeJS.ProcessEnv;
     root: string;
   }): Promise<HarnessCheck>;
+  // What Claude Code says of the sign-in of an account's folder (app/accounts.ts).
+  accountStatus: typeof accountStatus;
 };
 
 // The environment the held program starts in: nothing of a session that started Otea, the home
@@ -102,6 +105,7 @@ export const localHarnesses: Harnesses = {
       };
     }),
   program: programOf,
+  accountStatus,
   async check({ harness, kind, command, env, root }) {
     const program = await programOf(harness, env, root, command);
     if (!program) throw new HarnessError('not-found');
@@ -125,6 +129,7 @@ export const localHarnesses: Harnesses = {
 export const NO_HARNESSES: Harnesses = {
   found: async () => [],
   program: async () => undefined,
+  accountStatus: async () => undefined,
   check: async () => {
     throw new HarnessError('not-found');
   },

@@ -112,6 +112,14 @@ export const guide = {
   'guide.renewed.when':
     'Aparece la primera vez que tu asistente empieza una sesión nueva tras un rato sin uso.',
 
+  'guide.accounts.title': 'Tus cuentas',
+  'guide.accounts.body':
+    'Cada cuenta tiene su inicio de sesión y su cuota, y todas comparten tus ajustes, skills y servidores MCP. Aquí eliges cuál usa el asistente de este proyecto.',
+  'guide.accounts.tip': 'Al cambiarla empieza una sesión nueva que conoce la conversación.',
+  'guide.accounts.points': 'tus cuentas',
+  'guide.accounts.ask': '¿Qué comparten mis cuentas y qué queda aparte?',
+  'guide.accounts.when': 'Aparece en Configuración cuando agregas una segunda cuenta.',
+
   'guide.rules.title': 'Dilo una sola vez',
   'guide.rules.body':
     'Una regla sobre cómo te gusta trabajar queda guardada, y Otea se la da a cada agente cuando toca su tarea.',

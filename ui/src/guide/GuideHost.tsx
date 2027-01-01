@@ -312,6 +312,7 @@ export function GuideHost() {
         if (!place) return;
         if (ask.id === 'tray') setAskedTray(true);
         if (ask.id === 'turns') focusSettings('turns');
+        if (ask.id === 'accounts') focusSettings('assistant');
         if ('route' in place) a.go(place.route);
         const started = Date.now();
         const wait = setInterval(() => {

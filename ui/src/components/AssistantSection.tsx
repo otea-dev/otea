@@ -30,6 +30,7 @@ import { assistantUnknown } from '../listening.ts';
 import { useSaved } from '../saved.ts';
 import type { ProjectSettings } from '../types.ts';
 import { AgentsMax } from './AgentsMax.tsx';
+import { AccountLine, AssistantAccounts } from './AssistantAccounts.tsx';
 import { HandSteps } from './ConnectSteps.tsx';
 import { HarnessList } from './HarnessList.tsx';
 import { useHarnesses } from './use-harnesses.ts';
@@ -57,6 +58,11 @@ export function AssistantSection({
         <p className="t-small">{t('common.loading')}</p>
       ) : (
         <ByHand />
+      )}
+      {canWrite ? (
+        <AssistantAccounts link={app.assistantLink} />
+      ) : (
+        <AccountLine link={app.assistantLink} />
       )}
       <h3 className="pj-subhead link-next">{t('link.sec.agents')}</h3>
       <Launches value={mayStart} canWrite={canWrite} onChanged={onChanged} />

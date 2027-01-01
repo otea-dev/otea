@@ -18,6 +18,7 @@ import {
   clearStretchesFor,
   forgetSessions,
   insertAssistantSession,
+  type SessionWhy,
   selectLastAssistantSession,
   selectRoles,
 } from '../store/assistant.ts';
@@ -486,7 +487,7 @@ export function noteHeldProgram(
     started,
     resumed,
     why,
-  }: { pid: number; started: number | undefined; resumed: boolean; why?: 'idle' | undefined },
+  }: { pid: number; started: number | undefined; resumed: boolean; why?: SessionWhy | undefined },
   now: Clock = systemClock,
 ): void {
   joinTransaction(db, () => {

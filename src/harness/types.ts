@@ -79,6 +79,9 @@ export type HarnessConnection = {
   // Whether an agent or a command of its own is at work in the background, one that only waits in
   // Otea's wait apart. Absent from a program that cannot say (only Claude Code does).
   helperAtWork?(): boolean;
+  // Those, one entry each, with the agent name it works under where the program shows it; undefined
+  // when it knows of one and cannot count them.
+  helpersAtWork?(): (string | undefined)[] | undefined;
   // Ends the program and everything below it.
   close(): Promise<void>;
 };

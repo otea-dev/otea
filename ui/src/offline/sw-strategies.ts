@@ -1,4 +1,4 @@
-import { CLOSED, FROM_CACHE, PROJECT, SAVED_AT, SHELL_KEY } from './sw-routes.ts';
+import { CLOSED, FROM_CACHE, PROJECT, SAVED_AT, SHELL_KEY, swRoute } from './sw-routes.ts';
 
 // How the service worker answers each route (sw-routes.ts), over the few calls of the Cache API it
 // needs, so the tests give it a map and a fake network.
@@ -233,6 +233,16 @@ export function plain(response: Response): Response {
     statusText: response.statusText,
     headers: response.headers,
   });
+}
+
+// What an earlier version kept of an answer this one reads live: taken off the device.
+export async function forgetLiveOnly(cache: CacheLike, origin: string): Promise<void> {
+  for (const key of await cache.keys()) {
+    const request = { method: 'GET', url: key, mode: 'cors' };
+    const path = new URL(key, origin).pathname.replace(/^\/p\/[^/]+(?=\/)/, '');
+    if (path.startsWith('/api/') && swRoute(request, origin, new Set()) === 'network')
+      await cache.delete(key);
+  }
 }
 
 // The page and its files: the cached copy, else the network's (kept when it is good).

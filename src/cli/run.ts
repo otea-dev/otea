@@ -14,6 +14,7 @@ import { CLI_HARNESS } from '../app/presence.ts';
 import { NO_TAILSCALE, type TailscaleCli } from '../app/tailscale.ts';
 import type { TurnsSystem } from '../app/turns.ts';
 import { type Actor, agentActor, PERSON_READER, readerActor } from '../core/item.ts';
+import type { Launch } from '../harness/found.ts';
 import { NewerDatabaseError } from '../store/migrations.ts';
 import {
   type Command,
@@ -66,6 +67,10 @@ export type Io = {
   stdin?: () => Promise<string>;
   // The computer as otea run reads it, only in tests (command.ts Input.turns).
   turns?: TurnsSystem;
+  // A Claude Code of a test's own (command.ts Input.claude).
+  claude?: Launch;
+  // A system of a test's own (command.ts Input.platform).
+  platform?: NodeJS.Platform;
 };
 
 type Values = Record<string, string | boolean | (string | boolean)[] | undefined>;
@@ -268,6 +273,8 @@ function inputFor(command: Command, values: Values, args: string[], io: Io, json
     openUrl: io.openUrl,
     ...(io.listing ? { listing: io.listing } : {}),
     ...(io.turns ? { turns: io.turns } : {}),
+    ...(io.claude ? { claude: io.claude } : {}),
+    ...(io.platform ? { platform: io.platform } : {}),
     tailscale: io.tailscale ?? NO_TAILSCALE,
     probe: io.probe ?? (async () => false),
     ...(io.gh === undefined ? {} : { gh: io.gh }),
@@ -324,9 +331,13 @@ function unknownCommand(positionals: readonly string[]): string {
 // after `--` is that program's, `--json`, `--help` and all. With no `--` before it (PowerShell takes
 // the first one out of what it gives a .ps1, which is how npm installs otea there) the program is
 // the first word after the command that is no option of Otea's, nor its value: nothing from there
-// on is read.
+// on is read. A command with arguments of its own (`otea accounts run <name>`) names the program
+// itself: everything after the last of them goes to it as typed, less one leading `--`.
 function split(argv: string[]): { own: string[]; rest?: string[] } {
   let command: Command | undefined;
+  const words: string[] = [];
+  // The command's own arguments still to come (`otea accounts run <name>`), before the program's.
+  let owed = 0;
   for (let at = 0; at < argv.length; at++) {
     const token = argv[at] as string;
     if (token === '--') {
@@ -337,9 +348,20 @@ function split(argv: string[]): { own: string[]; rest?: string[] } {
       if (PARSE_OPTIONS[token.slice(2)]?.type === 'string') at++;
       continue;
     }
-    if (command) return { own: argv.slice(0, at), rest: argv.slice(at) };
-    command = findCommand([token]);
-    if (!command?.passthrough) break;
+    if (command) {
+      if (owed > 0) {
+        if (--owed > 0) continue;
+        const rest = argv.slice(at + 1);
+        return { own: argv.slice(0, at + 1), rest: rest[0] === '--' ? rest.slice(1) : rest };
+      }
+      return { own: argv.slice(0, at), rest: argv.slice(at) };
+    }
+    words.push(token);
+    command = findCommand(words);
+    if (command) {
+      if (!command.passthrough) break;
+      owed = command.args.length;
+    } else if (!COMMANDS.some(({ name }) => name.startsWith(`${words.join(' ')} `))) break;
   }
   return { own: argv };
 }

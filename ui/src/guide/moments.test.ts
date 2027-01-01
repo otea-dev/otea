@@ -827,6 +827,18 @@ describe('the news of a new session after an idle hour', () => {
   });
 });
 
+describe('the news of several accounts', () => {
+  it('is due only in Settings, on the desk that may change them, once one was added', () => {
+    const on = (accounts: boolean, route: Route, more: Parameters<typeof facts>[0] = {}) =>
+      due('accounts', facts({ guide: guideOf(accounts ? { accounts } : {}), route, ...more }));
+    expect(on(true, { view: 'settings' })).toBe(true);
+    expect(on(false, { view: 'settings' })).toBe(false);
+    expect(on(true, { view: 'toca' })).toBe(false);
+    expect(on(true, { view: 'settings' }, { phone: true })).toBe(false);
+    expect(momentOf('accounts').desk).toBe(true);
+  });
+});
+
 describe('the news of the rules', () => {
   // A rule saved or proposed is where the guide can light it: the conversation or the page.
   it('is due only once a rule is there, in the conversation or on the page of rules', () => {

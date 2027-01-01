@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { directChoiceHere, recordDirectChoice } from '../app/assistant-consent.ts';
+import {
+  accountChoiceHere,
+  directChoiceHere,
+  recordAccountChoice,
+  recordDirectChoice,
+} from '../app/assistant-consent.ts';
 import { withMachine } from '../app/machine.ts';
 import { openProject, type Project } from '../app/project.ts';
 import { removeServeFile, writeServeFile } from './serve-file.ts';
@@ -44,13 +49,18 @@ describe('migrate', () => {
         project.db.close();
       }
     };
+    const account = { account: 'a1', name: 'work' };
     chosen((project) =>
-      withMachine(process.env, (machine) => recordDirectChoice(machine, project, choice)),
+      withMachine(process.env, (machine) => {
+        recordDirectChoice(machine, project, choice);
+        recordAccountChoice(machine, project, account);
+      }),
     );
 
     await otea('migrate', '--to', 'common');
 
     expect(chosen((project) => directChoiceHere(process.env, project))).toEqual(choice);
+    expect(chosen((project) => accountChoiceHere(process.env, project))).toEqual(account);
   });
 
   it('says there is nothing to do on a second run', async () => {

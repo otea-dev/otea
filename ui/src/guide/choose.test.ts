@@ -55,6 +55,7 @@ const quiet: GuideFacts = {
   ruled: false,
   ruleListed: false,
   renewed: false,
+  accounts: false,
 };
 
 const guide = (o: Partial<GuideView> = {}): GuideView => ({

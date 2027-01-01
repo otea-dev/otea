@@ -192,4 +192,6 @@ export const KNOWN: Readonly<Record<GuideId, (project: Project) => boolean>> = {
   rules: () => false,
   // Nothing the person did before is this: it is told the first time it happens.
   renewed: () => false,
+  // Accounts are the computer's, in no project's records: the desk says it when one is chosen there.
+  accounts: () => false,
 };
