@@ -5,10 +5,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { declareAssistant } from '../app/assistant.ts';
 import { answerAssistantQuestion, postPersonMessage, sayAsAssistant } from '../app/conversation.ts';
+import { createItem } from '../app/items.ts';
 import { machineDir, openMachine } from '../app/machine.ts';
 import { pendingOf } from '../app/pending.ts';
 import type { Project } from '../app/project.ts';
 import { addRule, editRule, listRules, removeRule } from '../app/rules.ts';
+import { publishAs } from '../app/testing.ts';
+import { creatures } from '../core/board/testing.ts';
 import { pngBytes } from '../core/facts-testing.ts';
 import { composeTurn } from './assistant-turn.ts';
 import { directMessage, newSession, type SessionMemory } from './direct-words.ts';
@@ -106,6 +109,113 @@ describe('a marked picture, handed to the assistant Otea holds', () => {
     expect(text).toContain('Earlier, before this session:');
     expect(text).toContain(line);
     expect(text).toContain('`otea search`, `otea conversation`');
+    expect(text).toContain('turned it down');
+  });
+
+  describe('an item that may already do what is asked', () => {
+    const at = (day: string) => () => `${day}T12:00:00.000Z`;
+    const made = (title: string, fromMessage?: number) =>
+      createItem(project, {
+        collection: 'Criaturas',
+        title,
+        fields: { fdesc: title },
+        actor: { kind: 'agent', name: 'ada' },
+        channel: 'cli',
+        ...(fromMessage === undefined ? {} : { fromMessage }),
+      }).id;
+    const said = (text: string, day: string) =>
+      postPersonMessage(project, { text, by: 'person' }, at(day)).message;
+    const answered = (replyTo: number) =>
+      sayAsAssistant(project, { agent: 'ada', text: 'Noted.', replyTo });
+
+    beforeEach(() => publishAs(project, creatures(), 'bcri'));
+
+    it('comes with the words and the date the person asked for it with', () => {
+      const monday = said('Water the orchids every Monday, early.', '2026-03-02');
+      const old = made('Water the orchids on Monday', monday.id);
+      answered(monday.id);
+      const friday = said('Water the orchids on Friday instead.', '2026-05-11');
+      const newer = made('Water the orchids on Friday', friday.id);
+      answered(friday.id);
+      const unasked = made('Water the orchids by hand');
+
+      const asked = said('When do we water the orchids?', '2026-06-01');
+      const lines = turnFor(asked.id).split('\n');
+      const line = (id: string) => lines.find((each) => each.includes(`do what I ask: ${id} `));
+
+      expect(line(old)).toContain(
+        `my message [${monday.id}] of 2026-03-02: «Water the orchids every Monday, early.»`,
+      );
+      expect(line(newer)).toContain(
+        `my message [${friday.id}] of 2026-05-11: «Water the orchids on Friday instead.»`,
+      );
+      expect(line(unasked)).not.toContain('my message');
+      // Said once, so that no state is read as what was last decided.
+      expect(lines.filter((each) => each.includes('not what I decided'))).toHaveLength(1);
+    });
+
+    const lineOf = (words: string, id: string) =>
+      turnFor(said(words, '2026-06-01').id)
+        .split('\n')
+        .find((each) => each.includes(`do what I ask: ${id} `));
+
+    it.each<[string, Parameters<typeof answerAssistantQuestion>[2], string]>([
+      ['a tapped option', { option: 1 }, 'I chose «Yes»'],
+      ['a decision left to the assistant', { delegate: true }, 'I left it to you'],
+    ])('never quotes %s as the person’s words, and says what was asked', (_, given, says) => {
+      const question = ask('Shall I water the orchids on Monday?');
+      const answer = answerAssistantQuestion(project, question.id, given, at('2026-03-02'));
+      const line = lineOf('When do we water the orchids?', made('Water the orchids', answer.id));
+      expect(line).toContain(
+        `my answer [${answer.id}] of 2026-03-02 to «Shall I water the orchids on Monday?»: ${says}`,
+      );
+      expect(line).not.toContain('my message');
+    });
+
+    it('quotes an answer the person typed as theirs', () => {
+      const question = ask('Shall I water the orchids on Monday?');
+      const answer = answerAssistantQuestion(project, question.id, { text: 'Only on Friday' });
+      const line = lineOf('When do we water the orchids?', made('Water the orchids', answer.id));
+      expect(line).toContain('«Only on Friday»');
+    });
+
+    it('cuts a request without breaking an emoji', () => {
+      const long = said(`${'a'.repeat(158)}🌱 and the rest of it`, '2026-03-02');
+      const line = lineOf('Water the orchids?', made('Water the orchids', long.id));
+      expect(line).toContain('a…»');
+      expect(line?.isWellFormed()).toBe(true);
+    });
+
+    it('quotes a long request cut, and once in a session', () => {
+      const long = said(`Water the orchids. ${'Slowly. '.repeat(100)}`, '2026-03-02');
+      made('Water the orchids', long.id);
+      answered(long.id);
+      const session = newSession();
+      const turn = (id: number) => {
+        const got = directMessage(project, {
+          name: 'ada',
+          wake: { kind: 'person_message', ref: String(id), text: '' },
+          pending: pendingOf(project, undefined, { blocks: false }),
+          session,
+        });
+        for (const seen of got?.told.seen ?? []) session.seen.add(seen);
+        session.past = true;
+        return got?.text ?? '';
+      };
+
+      const first = said('Did you water the orchids?', '2026-06-01');
+      const quote = turn(first.id)
+        .split('\n')
+        .find((each) => each.startsWith('May already do'));
+      expect(quote).toContain('Slowly.');
+      expect(quote?.length).toBeLessThan(320);
+      answered(first.id);
+
+      const again = said('And did you water the orchids today?', '2026-06-02');
+      const second = turn(again.id);
+      expect(second).toContain('May already do what I ask');
+      expect(second).not.toContain('Slowly.');
+    });
   });
 
   describe('the rules of the person', () => {
