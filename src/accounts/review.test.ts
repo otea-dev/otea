@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClone, type Deps, type Paths, removeClone, syncClone } from './clone.ts';
@@ -235,15 +236,29 @@ describe('servers that all go at once', () => {
 
 describe('a linked file', () => {
   // Windows asks for a privilege to link a file.
-  it.skipIf(process.platform === 'win32')('has its half-written file swept beside it', async () => {
-    const target = join(at.root, 'dotfiles', 'mine.json');
-    put(target, { a: 1 });
-    put(`${target}.0123456789ab.otea-tmp`, '{"a":');
-    put(join(at.root, 'dotfiles', 'mine.json.bak'), 'kept');
-    symlinkSync(target, join(first, 'settings.json'));
-    await createClone(paths, deps);
-    expect(readdirSync(join(at.root, 'dotfiles')).sort()).toEqual(['mine.json', 'mine.json.bak']);
-  });
+  it.skipIf(process.platform === 'win32')(
+    'has the half-written file of its account swept beside it, never another account’s',
+    async () => {
+      const target = join(at.root, 'dotfiles', 'mine.json');
+      put(target, { a: 1 });
+      put(join(at.root, 'dotfiles', 'mine.json.bak'), 'kept');
+      symlinkSync(target, join(first, 'settings.json'));
+      await createClone(paths, deps);
+      // Several accounts write beside that file: the name says whose it is (`tagOf`, clone.ts).
+      const tag = createHash('sha256')
+        .update(realpathSync(paths.account))
+        .digest('hex')
+        .slice(0, 6);
+      const other = tag === '000000' ? '111111' : '000000';
+      for (const whose of [tag, other]) put(`${target}.${whose}456789.otea-tmp`, '{"a":');
+      await syncClone(paths, deps);
+      expect(readdirSync(join(at.root, 'dotfiles')).sort()).toEqual([
+        'mine.json',
+        `mine.json.${other}456789.otea-tmp`,
+        'mine.json.bak',
+      ]);
+    },
+  );
 });
 
 describe('a record of servers made again', () => {
