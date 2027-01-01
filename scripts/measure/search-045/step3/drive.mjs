@@ -109,7 +109,7 @@ function written(was, db, message) {
 // own command and files under the world's .otea folder. Nothing that changes the code or leaves it,
 // and no path that climbs out of the world or names the database.
 const WORDS = new Set(
-  '[ [[ otea git set-location cat ls head tail grep rg wc find echo cd pwd sort uniq cut date true test printf expr bc awk sed tr jq diff which basename dirname for do done if then fi else seq column nl get-content get-childitem select-string select-object measure-object where-object foreach-object get-date write-output format-table format-list test-path sort-object out-string'.split(
+  '[ [[ otea git set-location cat ls head tail grep rg wc find echo cd pwd sort uniq cut date true test printf expr bc awk sed tr jq diff which basename dirname for foreach do done if then fi else seq column nl get-content get-childitem select-string select-object measure-object where-object foreach-object get-date write-output format-table format-list test-path sort-object out-string'.split(
     ' ',
   ),
 );
