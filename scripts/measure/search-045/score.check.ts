@@ -79,6 +79,50 @@ test('an interval that reaches 0 does not enter', () => {
   assert.equal(got.winner, 'A');
 });
 
+test('the picked one that loses exact ones, or whose interval reaches 0, gives way to the other', () => {
+  // A finds 10 exact ones and 10 others; no gain makes up for the exact ones lost.
+  const a = hits((i) => i < 10 || (i >= 50 && i < 60));
+  const losesExact = hits((i) => i < 40 || (i >= 52 && i < 60));
+  const keeps = hits((i) => i < 20 || (i >= 50 && i < 60));
+  const got = step1(questions, a, keeps, losesExact);
+  assert.deepEqual([got.pick, got.pickOverA.exactLost, got.winner], ['B', 2, 'A+']);
+  assert.equal(step1(questions, a, losesExact, losesExact).winner, 'A');
+  // 5 more by chance (interval over 0 not reached): the other is tried.
+  const half = upTo(50);
+  const noisy = hits((i) => (i >= 15 && i < 50) || (i >= 50 && i < 70));
+  const other = step1(questions, half, noisy, upTo(56));
+  assert.deepEqual([other.pick, other.winner], ['A+', 'B']);
+  // Fewer than 5 more is no fall back: the ruling names the interval and the exact ones.
+  assert.equal(step1(questions, upTo(20), upTo(24), upTo(24)).otherOverA, undefined);
+  const fallback = step1(questions, half, noisy, upTo(50));
+  assert.deepEqual([fallback.pick, fallback.winner], ['A+', 'A']);
+  assert.ok(fallback.otherOverA);
+});
+
+test('A+ joins lists 20 deep, and A still shows the 5 of the product', async () => {
+  const { engineA, engineAPlus, DEEP } = await import('./engine-a.ts');
+  // Eight turns hold «glaze», the newest first; the turn with both words is 7th for «glaze» alone.
+  const said = (id: number, text: string) => ({
+    id,
+    root: id,
+    author: 'person',
+    at: `2026-01-01T00:00:${String(id).padStart(2, '0')}Z`,
+    text,
+  });
+  const corpus = {
+    messages: [
+      said(1, 'kiln'),
+      said(2, 'glaze kiln'),
+      ...[3, 4, 5, 6, 7, 8].map((id) => said(id, 'glaze')),
+    ],
+    items: [],
+  };
+  assert.equal(DEEP, 20);
+  assert.deepEqual((await engineA(corpus, ['glaze'])).turns, [8, 7, 6, 5, 4]);
+  // Turn 2 is the 7th of one list and the 1st of the other: only a list deeper than 5 joins them.
+  assert.equal((await engineAPlus(corpus, ['glaze', 'kiln'])).turns[0], 2);
+});
+
 const fine: Limits = {
   searchSeconds: 1.49,
   indexMessageSeconds: 0.9,

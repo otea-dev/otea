@@ -114,13 +114,22 @@ export type Step1 = {
   winner: 'A' | 'A+' | 'B';
   bOverAPlus: Paired;
   pickOverA: Paired;
+  // The other of A+ and B, tried when the picked one has its 5 more and fails on the interval or on
+  // the exact ones lost.
+  otherOverA?: Paired;
 };
 
 export function step1(questions: readonly Question[], a: Hits, aPlus: Hits, b: Hits): Step1 {
   const bOverAPlus = paired(questions, b, aPlus);
   const pick = atLeast(bOverAPlus, 3) ? 'B' : 'A+';
-  const pickOverA = paired(questions, pick === 'B' ? b : aPlus, a);
-  return { pick, winner: enters(pickOverA, 5) ? pick : 'A', bOverAPlus, pickOverA };
+  const other = pick === 'B' ? 'A+' : 'B';
+  const over = { 'A+': aPlus, B: b };
+  const pickOverA = paired(questions, over[pick], a);
+  const base = { pick, bOverAPlus, pickOverA } as const;
+  if (enters(pickOverA, 5)) return { ...base, winner: pick };
+  if (!atLeast(pickOverA, 5)) return { ...base, winner: 'A' };
+  const otherOverA = paired(questions, over[other], a);
+  return { ...base, otherOverA, winner: enters(otherOverA, 5) ? other : 'A' };
 }
 
 export type Limits = {

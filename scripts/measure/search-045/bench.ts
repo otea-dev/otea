@@ -152,6 +152,8 @@ if (a && aPlus && b) {
     `\nstep 1: B over A+ is ${first.bOverAPlus.diff.toFixed(2)} of 100 (3 needed), so ${first.pick} is put against A; winner: ${first.winner}`,
   );
   line(`${first.pick} - A`, first.pickOverA);
+  if (first.otherOverA)
+    line(`${first.pick} failed, so ${first.pick === 'B' ? 'A+' : 'B'} - A`, first.otherOverA);
   decision = { step1: first };
   if (c) {
     const winner = { A: a, 'A+': aPlus, B: b }[first.winner];

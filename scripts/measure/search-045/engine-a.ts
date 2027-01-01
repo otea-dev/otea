@@ -2,10 +2,34 @@
 // database in memory, filled with the corpus. No logic of the search is copied here: this file only
 // writes the rows it reads.
 
+import { registerHooks } from 'node:module';
 import type { Context } from '../../../src/app/context.ts';
-import { searchProject } from '../../../src/app/search.ts';
-import { memoryContext } from '../../../src/app/testing.ts';
 import { AT_MOST, type Corpus, type Engine, fuse, type Shown } from './data.ts';
+
+// A+ joins lists 20 deep, as B and C do (the plan's ruling), and the product stops at 5. So its two
+// limits, and nothing else, are raised as its source loads; each ranks first and cuts after, so A's
+// own 5 are the first 5 of the 20.
+export const DEEP = 20;
+
+const raised = new Set<string>();
+registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context);
+    const name = /\/src\/app\/(search|item-search)\.ts$/.exec(url)?.[1];
+    if (!name) return loaded;
+    const limit = name === 'search' ? 'TURN_HITS_AT_MOST' : 'ITEM_HITS_AT_MOST';
+    const line = `export const ${limit} = ${AT_MOST};`;
+    const source = String(loaded.source);
+    if (!source.includes(line)) throw new Error(`${url} has no "${line}"`);
+    raised.add(name);
+    return { ...loaded, source: source.replace(line, `export const ${limit} = ${DEEP};`) };
+  },
+});
+
+const { searchProject } = await import('../../../src/app/search.ts');
+const { memoryContext } = await import('../../../src/app/testing.ts');
+// Loaded before the hook (by an earlier import), the limits would still be 5.
+if (raised.size !== 2) throw new Error('the product search was loaded before engine-a');
 
 const made = new WeakMap<Corpus, Context>();
 
@@ -60,12 +84,16 @@ function context(corpus: Corpus): Context {
   return kept;
 }
 
+// One search, 20 deep.
 function once(corpus: Corpus, query: string): Shown {
   const found = searchProject(context(corpus), query, { conversation: true });
   return { turns: found.turns.map(({ turn }) => turn), items: found.items.map(({ id }) => id) };
 }
 
-export const engineA: Engine = async (corpus, queries) => once(corpus, queries[0] ?? '');
+export const engineA: Engine = async (corpus, queries) => {
+  const { turns, items } = once(corpus, queries[0] ?? '');
+  return { turns: turns.slice(0, AT_MOST), items: items.slice(0, AT_MOST) };
+};
 
 export const engineAPlus: Engine = async (corpus, queries) => {
   const each = queries.map((query) => once(corpus, query));
