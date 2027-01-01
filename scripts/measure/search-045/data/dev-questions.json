@@ -1,0 +1,711 @@
+[
+ {
+  "id": "d001",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "Which punctuation sign is banned when writing to shoppers?",
+  "answers": [
+   122,
+   123
+  ],
+  "fact": "no exclamation marks"
+ },
+ {
+  "id": "d002",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Qué afirmación sobre el plomo no podemos hacer porque nos falta un análisis?",
+  "answers": [
+   378,
+   379
+  ],
+  "fact": "lead free claim"
+ },
+ {
+  "id": "d003",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Aceptamos que nos abonen en efectivo cuando llega el paquete a la puerta?",
+  "answers": [
+   107,
+   108
+  ],
+  "fact": "no cash on delivery"
+ },
+ {
+  "id": "d004",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "Did I agree to personalising cups for individual buyers?",
+  "answers": [
+   556,
+   557,
+   558
+  ],
+  "fact": "engraved names refused"
+ },
+ {
+  "id": "d005",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿En qué quedó lo de que la gente venga a buscar sus compras al taller?",
+  "answers": [
+   242,
+   243,
+   244
+  ],
+  "fact": "local pickup refused"
+ },
+ {
+  "id": "d006",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Quedó en algo lo de hacer fiestas de aniversario para chicos con barro?",
+  "answers": [
+   307,
+   335,
+   336
+  ],
+  "fact": "birthday rental refused"
+ },
+ {
+  "id": "d007",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "Can another potter pay to bake her work with us?",
+  "answers": [
+   325,
+   326,
+   327,
+   328
+  ],
+  "fact": "kiln space renting refused"
+ },
+ {
+  "id": "d008",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "Is a refund possible for an introductory lesson?",
+  "answers": [
+   442,
+   443
+  ],
+  "fact": "trial class not refunded"
+ },
+ {
+  "id": "d009",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "What arrangement did I set for storing top quality apart from flawed ware?",
+  "answers": [
+   376,
+   377
+  ],
+  "fact": "firsts and seconds shelves"
+ },
+ {
+  "id": "d010",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Qué decimales deben mostrar nuestras cifras de venta?",
+  "answers": [
+   248,
+   249
+  ],
+  "fact": "price endings"
+ },
+ {
+  "id": "d011",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "Is there a floor below which an article is not worth listing on the web?",
+  "answers": [
+   402,
+   403
+  ],
+  "fact": "minimum online price"
+ },
+ {
+  "id": "d012",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "By when in each month must purchases from our vendors be placed?",
+  "answers": [
+   504,
+   505
+  ],
+  "fact": "supplier order deadline"
+ },
+ {
+  "id": "d013",
+  "kind": "other-words",
+  "lang": "en",
+  "question": "When in the month do the coffee shops receive their bills?",
+  "answers": [
+   220,
+   221
+  ],
+  "fact": "café invoicing day"
+ },
+ {
+  "id": "d014",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Quién no puede meter piezas a cocer por un problema físico?",
+  "answers": [
+   163,
+   164
+  ],
+  "fact": "Abril kiln loading"
+ },
+ {
+  "id": "d015",
+  "kind": "other-words",
+  "lang": "es",
+  "question": "¿Qué obsequio para atraer nuevos locales de hostelería dejamos para después de enero?",
+  "answers": [
+   427,
+   428,
+   429,
+   430
+  ],
+  "fact": "café sample box"
+ },
+ {
+  "id": "d016",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "Who handles the parcels, and who must never be given that job?",
+  "answers": [
+   26,
+   27
+  ],
+  "fact": "Teo packs, not Abril"
+ },
+ {
+  "id": "d017",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "From what age may a minor join a lesson, and on what condition?",
+  "answers": [
+   94,
+   95,
+   96,
+   97
+  ],
+  "fact": "minimum age in adult class"
+ },
+ {
+  "id": "d018",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "What free time did Abril ask for in January?",
+  "answers": [
+   386,
+   387
+  ],
+  "fact": "Abril January afternoons"
+ },
+ {
+  "id": "d019",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "For how long is the glaze supplier shut at the start of the year?",
+  "answers": [
+   323,
+   324
+  ],
+  "fact": "glaze supplier closure"
+ },
+ {
+  "id": "d020",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "Which weekday does Barro Sur deliver?",
+  "answers": [
+   608,
+   609
+  ],
+  "fact": "Barro Sur delivery day"
+ },
+ {
+  "id": "d021",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "How does Abril like to be told about changes?",
+  "answers": [
+   230,
+   231
+  ],
+  "fact": "Abril notice channel"
+ },
+ {
+  "id": "d022",
+  "kind": "other-language",
+  "lang": "es",
+  "question": "¿Qué guardamos de cada factura para el contador?",
+  "answers": [
+   173,
+   174
+  ],
+  "fact": "invoice copies"
+ },
+ {
+  "id": "d023",
+  "kind": "other-language",
+  "lang": "es",
+  "question": "¿Qué tengo que llevar al puesto para cobrar con tarjeta sin quedarme sin energía?",
+  "answers": [
+   415,
+   416,
+   "TAS3-5"
+  ],
+  "fact": "card reader and batteries for stall"
+ },
+ {
+  "id": "d024",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "Which days of the week is Abril with us?",
+  "answers": [
+   92,
+   93
+  ],
+  "fact": "Abril working days"
+ },
+ {
+  "id": "d025",
+  "kind": "other-language",
+  "lang": "en",
+  "question": "When is Teo away at the start of the new year?",
+  "answers": [
+   370,
+   371
+  ],
+  "fact": "Teo January holiday"
+ },
+ {
+  "id": "d026",
+  "kind": "exact",
+  "lang": "en",
+  "question": "What is the studio VAT number?",
+  "answers": [
+   440,
+   441,
+   "TAS-34"
+  ],
+  "fact": "VAT number"
+ },
+ {
+  "id": "d027",
+  "kind": "exact",
+  "lang": "es",
+  "question": "¿Qué código de descuento se les da a los huéspedes del hostel?",
+  "answers": [
+   498,
+   499,
+   "TAS-36"
+  ],
+  "fact": "lost parcel number"
+ },
+ {
+  "id": "d028",
+  "kind": "exact",
+  "lang": "en",
+  "question": "What are the codes of the Sea Salt and Rust glazes?",
+  "answers": [
+   136,
+   137
+  ],
+  "fact": "glaze codes Sea Salt and Rust"
+ },
+ {
+  "id": "d029",
+  "kind": "exact",
+  "lang": "es",
+  "question": "¿Qué número de pedido lleva el encargo de la panadería?",
+  "answers": [
+   485,
+   486,
+   "TAS2-7"
+  ],
+  "fact": "Miga order number"
+ },
+ {
+  "id": "d030",
+  "kind": "exact",
+  "lang": "en",
+  "question": "What was our stall number at the winter market?",
+  "answers": [
+   202,
+   203,
+   501,
+   502,
+   559,
+   560,
+   "TAS3-5",
+   "TAS-37"
+  ],
+  "fact": "winter stall number"
+ },
+ {
+  "id": "d031",
+  "kind": "exact",
+  "lang": "es",
+  "question": "¿Qué código tiene el jarrón grande?",
+  "answers": [
+   487,
+   488
+  ],
+  "fact": "large vase code"
+ },
+ {
+  "id": "d032",
+  "kind": "exact",
+  "lang": "en",
+  "question": "Which order number are the harbour cafe espresso cups under?",
+  "answers": [
+   584,
+   585,
+   "TAS2-8"
+  ],
+  "fact": "harbour first order number"
+ },
+ {
+  "id": "d033",
+  "kind": "exact",
+  "lang": "es",
+  "question": "¿Qué medidas tienen las cajas de doble pared?",
+  "answers": [
+   73,
+   74,
+   "TAS3-2"
+  ],
+  "fact": "double wall box size"
+ },
+ {
+  "id": "d034",
+  "kind": "changed",
+  "lang": "es",
+  "question": "¿Cuánto tiempo valen hoy las tarjetas de obsequio?",
+  "answers": [
+   303,
+   304,
+   "TAS-12",
+   594
+  ],
+  "superseded": [
+   109,
+   110
+  ],
+  "fact": "gift card validity"
+ },
+ {
+  "id": "d035",
+  "kind": "changed",
+  "lang": "en",
+  "question": "How much notice must a student now give to cancel a lesson?",
+  "answers": [
+   337,
+   338,
+   "TASK-10"
+  ],
+  "superseded": [
+   310,
+   311
+  ],
+  "fact": "cancellation notice"
+ },
+ {
+  "id": "d036",
+  "kind": "changed",
+  "lang": "en",
+  "question": "What prefix do product codes use now?",
+  "answers": [
+   367,
+   368,
+   "TAS-31"
+  ],
+  "superseded": [
+   53,
+   54,
+   "TAS-5"
+  ],
+  "fact": "product code prefix"
+ },
+ {
+  "id": "d037",
+  "kind": "changed",
+  "lang": "es",
+  "question": "¿Qué día sale hoy el boletín?",
+  "answers": [
+   360,
+   361,
+   "TAS-30",
+   "TAS-33",
+   "TAS-35"
+  ],
+  "superseded": [
+   78,
+   79,
+   "TAS-9"
+  ],
+  "fact": "newsletter send day"
+ },
+ {
+  "id": "d038",
+  "kind": "changed",
+  "lang": "en",
+  "question": "How long are items held in a basket now?",
+  "answers": [
+   342,
+   343,
+   "TAS-28"
+  ],
+  "superseded": [
+   76,
+   77,
+   "TAS-8"
+  ],
+  "fact": "cart hold time"
+ },
+ {
+  "id": "d039",
+  "kind": "changed",
+  "lang": "es",
+  "question": "¿Con cuánta anticipación cierra ahora la reserva en la web?",
+  "answers": [
+   383,
+   384,
+   "TASK-11"
+  ],
+  "superseded": [
+   149,
+   150,
+   "TASK-5"
+  ],
+  "fact": "online booking closing time"
+ },
+ {
+  "id": "d040",
+  "kind": "changed",
+  "lang": "en",
+  "question": "How many days after the due date does the unpaid bill reminder go out now?",
+  "answers": [
+   492,
+   493
+  ],
+  "superseded": [
+   316,
+   317,
+   "TAS-25"
+  ],
+  "fact": "payment reminder delay"
+ },
+ {
+  "id": "d041",
+  "kind": "changed",
+  "lang": "en",
+  "question": "What order value gets a cafe free delivery now?",
+  "answers": [
+   570,
+   571
+  ],
+  "superseded": [
+   250,
+   251,
+   "TAS2-4"
+  ],
+  "fact": "free café delivery threshold"
+ },
+ {
+  "id": "d042",
+  "kind": "changed",
+  "lang": "es",
+  "question": "¿En qué papel imprimimos al final las etiquetas de precio?",
+  "answers": [
+   358,
+   359
+  ],
+  "superseded": [
+   154,
+   155,
+   "TAS3-4"
+  ],
+  "fact": "price label material"
+ },
+ {
+  "id": "d043",
+  "kind": "passing",
+  "lang": "es",
+  "question": "¿Qué dijimos que había que esperar antes de anotar el encargo de las tacitas del puerto?",
+  "answers": [
+   134,
+   135
+  ],
+  "fact": "harbour order waits for deposit"
+ },
+ {
+  "id": "d044",
+  "kind": "passing",
+  "lang": "en",
+  "question": "Which samples did I owe Café Bruma, and when was I to be reminded?",
+  "answers": [
+   551,
+   552,
+   579
+  ],
+  "fact": "Bruma Rust samples reminder"
+ },
+ {
+  "id": "d045",
+  "kind": "passing",
+  "lang": "en",
+  "question": "By what date were the new plate samples promised to the hostel?",
+  "answers": [
+   545,
+   546
+  ],
+  "fact": "Dunas sample date"
+ },
+ {
+  "id": "d046",
+  "kind": "passing",
+  "lang": "en",
+  "question": "What did I tell Barro Sur I would confirm, and before when?",
+  "answers": [
+   576,
+   577
+  ],
+  "fact": "Barro Sur confirmation date"
+ },
+ {
+  "id": "d047",
+  "kind": "passing",
+  "lang": "es",
+  "question": "¿Cuántas tazas se vendieron en la feria?",
+  "answers": [
+   578,
+   579,
+   "TAS3-5"
+  ],
+  "fact": "mugs sold at market"
+ },
+ {
+  "id": "d048",
+  "kind": "passing",
+  "lang": "en",
+  "question": "What had to be checked before the December firing?",
+  "answers": [
+   390,
+   391,
+   613,
+   614
+  ],
+  "fact": "thermocouple check before firing"
+ },
+ {
+  "id": "d049",
+  "kind": "passing",
+  "lang": "es",
+  "question": "¿Por qué descartamos comprar el extintor?",
+  "answers": [
+   574,
+   575,
+   "TAS3-10"
+  ],
+  "fact": "extinguisher from landlord"
+ },
+ {
+  "id": "d050",
+  "kind": "passing",
+  "lang": "en",
+  "question": "Why was the task for the pyrometric cones thrown out?",
+  "answers": [
+   568,
+   569,
+   "TAS3-11"
+  ],
+  "fact": "cones already bought"
+ },
+ {
+  "id": "d051",
+  "kind": "never",
+  "lang": "en",
+  "question": "What is Rufino's phone number?",
+  "answers": [],
+  "fact": "accountant phone"
+ },
+ {
+  "id": "d052",
+  "kind": "never",
+  "lang": "es",
+  "question": "¿Cuál es el apellido de Teo?",
+  "answers": [],
+  "fact": "Teo surname"
+ },
+ {
+  "id": "d053",
+  "kind": "never",
+  "lang": "en",
+  "question": "When is Abril's birthday?",
+  "answers": [],
+  "fact": "Abril birthday"
+ },
+ {
+  "id": "d054",
+  "kind": "never",
+  "lang": "es",
+  "question": "¿Cuánto pagamos de alquiler por el taller?",
+  "answers": [],
+  "fact": "source rent amount"
+ },
+ {
+  "id": "d055",
+  "kind": "never",
+  "lang": "en",
+  "question": "Which bank do we use?",
+  "answers": [],
+  "fact": "bank name"
+ },
+ {
+  "id": "d056",
+  "kind": "never",
+  "lang": "es",
+  "question": "¿Cuánto pesa una taza?",
+  "answers": [],
+  "fact": "mug weight"
+ },
+ {
+  "id": "d057",
+  "kind": "never",
+  "lang": "en",
+  "question": "What make is our kiln?",
+  "answers": [],
+  "fact": "kiln make"
+ },
+ {
+  "id": "d058",
+  "kind": "never",
+  "lang": "es",
+  "question": "¿Qué comisión nos cobran por los pagos con tarjeta?",
+  "answers": [],
+  "fact": "card processing fee"
+ },
+ {
+  "id": "d059",
+  "kind": "never",
+  "lang": "en",
+  "question": "What does a bowl cost in the online shop?",
+  "answers": [],
+  "fact": "online bowl price"
+ },
+ {
+  "id": "d060",
+  "kind": "never",
+  "lang": "es",
+  "question": "¿Cuál es la contraseña del wifi?",
+  "answers": [],
+  "fact": "wifi password"
+ }
+]

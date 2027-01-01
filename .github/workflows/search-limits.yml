@@ -1,0 +1,45 @@
+# A measurement, on this bench branch only: what local meaning search costs on Linux and macOS
+# (scripts/measure/search-045/ci.ts). Never merged.
+name: Search limits
+
+on:
+  push:
+    branches: [bench/search-limits]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: search-limits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Installed apart, to compare: the project does not depend on it.
+      - name: onnxruntime-node, apart
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ort-node"
+          cd "$RUNNER_TEMP/ort-node"
+          echo '{"private":true}' > package.json
+          npm install onnxruntime-node@1.24.1 --ignore-scripts --no-audit --no-fund
+      - name: Measure
+        shell: bash
+        run: |
+          export ORT_NODE="$RUNNER_TEMP/ort-node"
+          two=""
+          if command -v taskset >/dev/null; then two="taskset -c 0,1"; fi
+          $two node scripts/measure/search-045/ci.ts --work "$RUNNER_TEMP/search"
