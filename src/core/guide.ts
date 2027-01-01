@@ -71,6 +71,9 @@ export const GUIDE_MOMENTS = [
   // A new session after an hour without use (app/assistant-renewal.ts): told the first time it
   // happens, on the line that says it.
   { id: 'renewed', group: 'news', version: '0.42.0', rests: 'later' },
+  // Several accounts of Claude Code (app/accounts.ts): told to who added one, on the list where the
+  // assistant's is chosen. The list is the computer's signed-in desk's.
+  { id: 'accounts', group: 'news', version: '0.44.0', rests: 'later', desk: true },
 ] as const satisfies readonly GuideMoment[];
 
 // How many of the latest versions the page's «Novedades» lists.
@@ -190,6 +193,8 @@ export type GuideView = {
   ruled?: boolean;
   // There is a rule listed: what «Mostrarme dónde» can show on the page of rules.
   ruleListed?: boolean;
+  // An account of Claude Code was added on this computer.
+  accounts?: boolean;
   // The person used Otea before it had guides and has neither decided about them nor been shown one:
   // the desk asks, once, and no moment is told before the answer.
   ask?: boolean;

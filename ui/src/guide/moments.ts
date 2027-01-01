@@ -123,6 +123,8 @@ export type GuideFacts = {
   ruleListed: boolean;
   // Otea began a new session by itself and the way back is still offered, on the line that says so.
   renewed: boolean;
+  // An account of Claude Code was added on this computer.
+  accounts: boolean;
 };
 
 export type Where = { here: true } | { route: ViewRoute & { item?: string } } | null;
@@ -507,6 +509,17 @@ export const MOMENTS: readonly Moment[] = [
     one: true,
     asks: true,
   },
+  {
+    id: 'accounts',
+    group: 'news',
+    desk: true,
+    // The list in Settings › Assistant, where the assistant's is chosen.
+    lights: { desk: ['accounts'], phone: ['accounts'] },
+    canBe: onView('settings'),
+    due: (f) => f.accounts && view(f.route, 'settings'),
+    where: (f) => (f.accounts ? { route: { view: 'settings' } } : null),
+    asks: true,
+  },
 ];
 
 // Whether two projects or more have an agent at work right now.
@@ -686,6 +699,7 @@ export function factsOf(
       app.assistantLink?.mode === 'direct' &&
       app.assistantLink.renewed === true &&
       app.assistantLink.renew === true,
+    accounts: app.guide?.accounts === true && app.session.canConfigure && !app.phone,
     noteHere: open !== undefined && noted(open.id),
     firstNoted: at2(firstNote),
   };

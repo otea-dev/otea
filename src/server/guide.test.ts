@@ -8,6 +8,7 @@ import { memoryMachine } from '../app/machine.ts';
 import type { Project } from '../app/project.ts';
 import { addRule } from '../app/rules.ts';
 import { GUIDE_IDS } from '../core/guide.ts';
+import { insertAccount } from '../store/machine.ts';
 import { createServer, type OteaServer } from './server.ts';
 import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
@@ -20,6 +21,7 @@ type Body = {
   updated?: boolean;
   ask?: boolean;
   ruled?: boolean;
+  accounts?: boolean;
   ruleListed?: boolean;
   seen: { id: string; how: string }[];
 };
@@ -104,6 +106,13 @@ describe('the guide on the server', () => {
     expect(await say()).toEqual([true, true]);
     await desk('/api/guide/seen', { id: 'rules' });
     expect(await say()).toEqual([true, true]);
+  });
+
+  it('says an account was added only once one is', async () => {
+    const said = async () => (await desk(`/p/${project.identity.id}/api/guide`)).body.accounts;
+    expect(await said()).toBeUndefined();
+    insertAccount(machine, { id: 'a1', harness: 'claude', name: 'work', added_at: 't' });
+    expect(await said()).toBe(true);
   });
 
   it('is told once whoever asks first: the desk and a phone at once, one shows it', async () => {

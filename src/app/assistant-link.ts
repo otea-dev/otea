@@ -172,6 +172,7 @@ export function linkView(
     workers?: number;
     elsewhere?: boolean;
     renewed?: boolean;
+    account?: AssistantLink['account'];
   } = {},
 ): AssistantLink {
   const harness = record.harness ?? remembered;
@@ -198,6 +199,7 @@ export function linkView(
     }),
     ...(live.asks && live.asks.length > 0 && { asks: live.asks }),
     ...(live.workers && { workers: live.workers }),
+    ...(live.account && { account: live.account }),
     ...(live.elsewhere && { elsewhere: true as const }),
     renew: record.renew,
     ...(live.renewed && { renewed: true as const }),

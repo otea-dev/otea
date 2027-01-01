@@ -171,7 +171,7 @@ const isLink = (path: string): boolean => {
 
 // The folder of one project inside `<home>/<base>`, once it is certain that it is that one: the id is
 // an id, no step of the way is a link, and the real folder is the one the id names.
-export function ownFolder(env: Env, base: 'data' | 'trash', id: string): string {
+export function ownFolder(env: Env, base: 'data' | 'trash' | 'accounts', id: string): string {
   assertId(id);
   const home = homeOf(env);
   const parent = join(home, base);

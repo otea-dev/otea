@@ -4,7 +4,7 @@
 export const VALUE_OPTIONS: ReadonlySet<string> = new Set(
   [
     'as asked attach board branch budget caption change clash collection commit commits constraint',
-    'cpu definition description diagram doing drop drop-option effort evidence field field-file file',
+    'cpu definition description diagram doing drop drop-option effort end-agents evidence field field-file file',
     'from from-message from-note gate harness icon impact item join label lang later-option limit links',
     'log model module motive name new new-topic no-changes note only option option-text orders out',
     'parent part place point port pr prefix project quote ram reason recommend replaces reply reply-to repo',

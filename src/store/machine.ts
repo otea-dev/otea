@@ -110,6 +110,65 @@ export function migrateMachine(db: DatabaseSync): void {
   applyMigrations(db, MACHINE_MIGRATIONS);
   db.exec(BROWSER_SESSIONS);
   db.exec(GENERAL_RULES);
+  db.exec(ACCOUNTS);
+}
+
+// The accounts the person added (app/accounts.ts), outside the numbered migrations like the browsers
+// below: an older `otea` still on the PATH opens the file as before and never reads this table. The
+// folder of an account comes from its id, so a copied or moved Otea home keeps its own. The first
+// account, the person's own folder, is no row.
+const ACCOUNTS = `
+  CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    harness TEXT NOT NULL,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    added_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS account_first (
+    one INTEGER PRIMARY KEY CHECK (one = 1),
+    folder TEXT NOT NULL,
+    config_dir TEXT
+  );
+`;
+// The trap of a table made here: the numbered migrations run before it, so on a fresh database a
+// later numbered ALTER TABLE of it would find no table. A change to these is made here too.
+
+export type AccountRow = { id: string; harness: string; name: string; added_at: string };
+
+// The person's own configuration folder, the one every account is a clone of, recorded once for this
+// computer. `configDir`: what the program's CLAUDE_CONFIG_DIR is for it, none for `~/.claude`.
+export type FirstRow = { folder: string; configDir: string | null };
+
+export function selectFirstFolder(db: DatabaseSync): FirstRow | undefined {
+  const row = db.prepare('SELECT folder, config_dir FROM account_first').get() as
+    | { folder: string; config_dir: string | null }
+    | undefined;
+  return row && { folder: row.folder, configDir: row.config_dir };
+}
+
+export function saveFirstFolder(db: DatabaseSync, { folder, configDir }: FirstRow): void {
+  db.prepare('INSERT OR REPLACE INTO account_first (one, folder, config_dir) VALUES (1, ?, ?)').run(
+    folder,
+    configDir,
+  );
+}
+
+export function selectAccounts(db: DatabaseSync): AccountRow[] {
+  return db.prepare('SELECT * FROM accounts ORDER BY added_at, rowid').all() as AccountRow[];
+}
+
+// False when the name is taken, whatever its case.
+export function insertAccount(db: DatabaseSync, row: AccountRow): boolean {
+  const done = db
+    .prepare(
+      'INSERT INTO accounts (id, harness, name, added_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO NOTHING',
+    )
+    .run(row.id, row.harness, row.name, row.added_at);
+  return Number(done.changes) > 0;
+}
+
+export function deleteAccount(db: DatabaseSync, id: string): void {
+  db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
 }
 
 // The person's general rules (app/rules.ts), for every project of this computer: outside the
@@ -223,6 +282,15 @@ export function selectPreference(db: DatabaseSync, key: string): string | undefi
     | { value: string }
     | undefined;
   return row?.value;
+}
+
+export function selectPreferencesUnder(
+  db: DatabaseSync,
+  prefix: string,
+): { key: string; value: string }[] {
+  return db
+    .prepare('SELECT key, value FROM preferences WHERE substr(key, 1, ?) = ? ORDER BY key')
+    .all(prefix.length, prefix) as { key: string; value: string }[];
 }
 
 export function upsertPreference(db: DatabaseSync, key: string, value: string): void {

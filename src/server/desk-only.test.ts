@@ -39,6 +39,10 @@ const DESK_ONLY: DeskRoute[] = [
   { path: '/api/project/copies/delete', body: () => ({ key: 'x:y', stamp: 'x' }) },
   // The switch of the computer's turns (server/computer.test.ts holds the rest of its routes).
   { path: '/api/computer/switch', body: () => ({ on: true }) },
+  // The accounts of Claude Code on this computer (server/assistant-routes.ts).
+  { path: '/api/assistant/account', body: () => ({ account: 'default' }) },
+  { path: '/api/assistant/accounts', body: () => ({ name: 'work' }) },
+  { path: '/api/assistant/accounts/remove', body: () => ({ name: 'work' }) },
   // Writing Otea's pre-push hook into the project's repos.
   { path: '/api/project/git-hook', body: () => ({}) },
   // Who does the project's paperwork, and what Otea runs: the person's tap at the desk (app/paperwork.ts).

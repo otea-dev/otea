@@ -88,8 +88,16 @@ export type LinkState = 'resting' | 'starting' | 'ready' | 'working' | 'failed';
 //   ended       it closed by itself, twice in a short while
 //   refused     the service said no (a limit, a plan): its own words are in `said`
 //   permission  it has none as strict as the one it is to run with, and would not ask
+// `account`: the account the assistant is to run in cannot be used; `said` says why.
 export type LinkFailureKind =
-  'not-found' | 'signed-out' | 'protocol' | 'silent' | 'ended' | 'refused' | 'permission';
+  | 'not-found'
+  | 'signed-out'
+  | 'protocol'
+  | 'silent'
+  | 'ended'
+  | 'refused'
+  | 'permission'
+  | 'account';
 export type LinkFailure = { kind: LinkFailureKind; at: string; said?: string };
 
 // GET /api/assistant carries it as `link`. In `manual`, only `mode` (and `harness`, the one chosen
@@ -117,12 +125,64 @@ export type AssistantLink = {
   asks?: LinkAsk[];
   // The agents running inside the held program: they close with it, so the page asks before a switch.
   workers?: number;
+  // With accounts of Claude Code on this computer: the one the assistant runs in (or is to start
+  // in); `next` while a change waits for the `agents` at work inside its program, `atLeast` when
+  // they cannot be counted, `upTo` when there may be fewer.
+  // `running`: a program of it runs in `name` now; without it the account is only the one chosen.
+  account?: { name: string; next?: string; running?: true } & Partial<Waiting>;
   // Another Otea on this computer holds the assistant: this one changes nothing of the connection.
   elsewhere?: true;
   // Whether Otea begins a new session after an idle hour (`direct` only; the person's switch).
   renew?: boolean;
   // Otea has begun a new session by itself in this project at least once.
   renewed?: true;
+};
+
+// The agents at work inside the program, which a change of account waits for: `atLeast` when they
+// cannot all be counted, `upTo` when there may be fewer. With neither, the number is exact.
+export type AtWork = { agents: number; atLeast?: true; upTo?: true };
+
+// What a change of account waits for: the turn it is on, a request that waits for the person, what
+// is in progress inside the program, or a sign-in to the chosen account. `accepted`: the person said
+// they accept to end what is in progress, and that covers it.
+export type Waiting = AtWork & {
+  for: 'turn' | 'request' | 'tasks' | 'sign-in';
+  accepted?: true;
+  // Only your own folder differs: it starts again in the folder the accounts share.
+  again?: true;
+};
+
+// One account of Claude Code as the signed-in desk shows it. `default` is the person's own folder.
+export type AccountInfo = {
+  name: string;
+  stage: 'ready' | 'unfinished' | 'removing';
+  // What the program itself says; absent when it said nothing that can be read.
+  signedIn?: boolean;
+  plan?: string;
+  // The person's own: shown on the signed-in desk, never stored or logged.
+  email?: string;
+  // Why it will not be started: a file and a name, never a value.
+  refused?: string;
+  // The plan's windows as last read while the program ran in it, and when.
+  usage?: { at: string; windows: PlanWindow[] };
+};
+
+// GET /api/assistant/account, the signed-in desk alone.
+export type AssistantAccounts = {
+  // The account chosen for this project, and why it cannot be used when it cannot.
+  chosen: string;
+  problem?: string;
+  accounts: AccountInfo[];
+  // The one the held program runs in.
+  running?: string;
+  // While a program is held: what ending it would lose.
+  atWork?: AtWork;
+  // While a change of account waits: for what.
+  waiting?: Waiting;
+  // Claude Code is found on this computer.
+  available: boolean;
+  // macOS, where no account is added: it was not tested that a second folder keeps its own sign-in.
+  macos?: true;
 };
 
 // GET /api/assistant carries it as `agents`: whether the assistant may start agents (`ask`: it asks the
@@ -213,6 +273,10 @@ export type LiveEvent =
 //   POST /assistant/link/set     { model?, effort?, permission?, renew? } -> { link }  `full`: the signed-in desk
 //   POST /assistant/link/check   { harness, kind, command? } -> { check }  the signed-in desk. It starts
 //                                the agent apart and changes nothing of the one connected
+//   GET  /assistant/account      -> AssistantAccounts                     the signed-in desk
+//   POST /assistant/account      { account, endAgents? }                  the signed-in desk
+//   POST /assistant/accounts     { name } -> AssistantAccounts            the signed-in desk. Adds one
+//   POST /assistant/accounts/remove { name } -> AssistantAccounts         the signed-in desk
 //   POST /assistant/link/retry   {} -> { link }                          whoever may write
 //   POST /assistant/stop         {} -> { stopped: boolean }              whoever may write
 //   POST /assistant/asks/:id     { yes: boolean } -> { link }            whoever may write

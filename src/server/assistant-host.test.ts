@@ -1,5 +1,16 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { madeUpPid } from '../../test/made-up-pids.ts';
+import {
+  addAccount,
+  firstFolder,
+  listAccounts,
+  removeAccount,
+  runningIn,
+} from '../app/accounts.ts';
 import { adviseOnItem } from '../app/advice.ts';
 import { requestAgentDraft } from '../app/agent-draft.ts';
 import {
@@ -10,7 +21,9 @@ import {
   declareAssistant,
   startAssistantWait,
 } from '../app/assistant.ts';
+import { chooseAccount, heldAccount } from '../app/assistant-account.ts';
 import { setAssistantAgents } from '../app/assistant-agents.ts';
+import { accountChoiceHere, recordAccountChoice } from '../app/assistant-consent.ts';
 import { changeLink, rememberHarness, storedCheck } from '../app/assistant-link.ts';
 import { assistantFacts } from '../app/assistant-waiting.ts';
 import { captureToBandeja, keepHeldEntries, takeBandeja } from '../app/bandeja.ts';
@@ -19,7 +32,7 @@ import { listDevices, pairDevice } from '../app/devices.ts';
 import { escalateToAssistant } from '../app/escalate.ts';
 import { createItem, updateItem } from '../app/items.ts';
 import { claimItem, releaseItem } from '../app/leases.ts';
-import { memoryMachine } from '../app/machine.ts';
+import { memoryMachine, openMachine } from '../app/machine.ts';
 import { approveItem, dropItem, handoffItem, sendBackItem } from '../app/next.ts';
 import { pendingOf, pendingText } from '../app/pending.ts';
 import {
@@ -41,6 +54,7 @@ import { publishAs } from '../app/testing.ts';
 import { placeAssistantTopics } from '../app/topics.ts';
 import { setWaitingOn } from '../app/waiting-on.ts';
 import type {
+  AssistantAccounts,
   AssistantLink,
   HarnessCheck,
   HarnessFound,
@@ -61,9 +75,10 @@ import {
   HarnessError,
   type Picture,
 } from '../harness/types.ts';
-import { noteRead, saveRole, settleTold } from '../store/assistant.ts';
+import { disconnect, noteRead, saveRole, settleTold } from '../store/assistant.ts';
 import { selectTurns } from '../store/assistant-turns.ts';
 import { deleteMessage, selectLatestUnanswered, selectOwed } from '../store/conversation.ts';
+import { upsertLocalProject } from '../store/machine.ts';
 import { findProfile, insertEvidence, insertProjectIdentity } from '../store/queries.ts';
 import { updateReview } from '../store/rules.ts';
 import { REST_AFTER_MS } from './assistant-host.ts';
@@ -73,6 +88,65 @@ import { LOCAL_HOST, memoryProject, SESSION_COOKIE, TOKEN } from './testing.ts';
 
 // The assistant Otea holds (docs/specs/2026-12-23-assistant-connection.md), through HTTP with an
 // agent in this process in place of a harness.
+
+// The computer's managed settings, as a test has them: never the real ones.
+const managed = vi.hoisted(() => ({ files: [] as string[] }));
+vi.mock('../app/managed-settings.ts', () => ({ managedSettingsFiles: () => managed.files }));
+
+// An account's sync as a test has it: held by another one, or slow.
+const syncs = vi.hoisted(() => ({
+  busy: false,
+  gate: undefined as Promise<void> | undefined,
+  held: 0,
+}));
+vi.mock('../accounts/clone.ts', async (importOriginal) => {
+  const clone = await importOriginal<typeof import('../accounts/clone.ts')>();
+  const syncClone: typeof clone.syncClone = async (paths, deps) => {
+    if (syncs.gate) {
+      syncs.held += 1;
+      await syncs.gate;
+    }
+    if (syncs.busy)
+      return {
+        ok: false,
+        again: true,
+        problems: [{ item: 'account', message: 'another sync runs', fails: true }],
+        changed: [],
+        conflicts: [],
+      };
+    return clone.syncClone(paths, deps);
+  };
+  return { ...clone, syncClone };
+});
+
+// What fails once: letting go of an account, or noting it for the terminal.
+const faults = vi.hoisted(() => ({ release: 0, note: 0 }));
+vi.mock('../app/accounts.ts', async (importOriginal) => {
+  const accounts = await importOriginal<typeof import('../app/accounts.ts')>();
+  const claimAccount: typeof accounts.claimAccount = async (account) => {
+    const claim = await accounts.claimAccount(account);
+    const release = () => {
+      if (faults.release > 0) {
+        faults.release -= 1;
+        throw Object.assign(new Error('EPERM: another program has the file'), { code: 'EPERM' });
+      }
+      claim.release();
+    };
+    return { ...claim, release };
+  };
+  return { ...accounts, claimAccount };
+});
+vi.mock('../app/assistant-account.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../app/assistant-account.ts')>();
+  const noteHeldAccount: typeof real.noteHeldAccount = (...args) => {
+    if (faults.note > 0) {
+      faults.note -= 1;
+      throw new Error('database is locked');
+    }
+    real.noteHeldAccount(...args);
+  };
+  return { ...real, noteHeldAccount };
+});
 
 const DESK = '192.168.1.24';
 const PHONE = '192.168.1.50';
@@ -100,14 +174,24 @@ class FakeAgent implements HarnessConnection {
     this.input = input;
     this.pid = pid;
     this.world = world;
-    if (world.blind) delete this.helperAtWork;
+    if (world.blind) {
+      delete this.helperAtWork;
+      delete this.helpersAtWork;
+    }
   }
 
   async start() {
-    if (this.world.signedOut) throw new HarnessError('signed-out', 'Please sign in');
+    if (
+      this.world.signedOut ||
+      (this.world.signedOutIn !== undefined &&
+        this.input.env.CLAUDE_CONFIG_DIR === this.world.signedOutIn)
+    )
+      throw new HarnessError('signed-out', 'Please sign in');
     this.world.alive.add(this.pid);
     await Promise.race([this.world.gate, this.over]);
     if (this.closed) throw new HarnessError('ended', 'closed while it started');
+    if (this.world.failsIn !== undefined && this.input.env.CLAUDE_CONFIG_DIR === this.world.failsIn)
+      throw new HarnessError('protocol', 'it cannot start there');
     if (this.world.failsFresh && this.input.resume === undefined)
       throw new HarnessError('protocol', 'it could not begin a session');
     return {
@@ -191,7 +275,16 @@ class FakeAgent implements HarnessConnection {
     return { windows: [{ minutes: 300, percent: 12, resetsAt: null }] };
   }
   // Absent where the program cannot say (`world.blind`).
-  helperAtWork? = () => this.world.helper === true;
+  helperAtWork? = () => Boolean(this.world.helper);
+  // One for each that does not only wait, with the agent it works under where that is known;
+  // undefined where it knows of one and cannot count.
+  helpersAtWork? = () =>
+    this.world.countless && this.world.helper
+      ? undefined
+      : Array.from(
+          { length: Number(this.world.helper ?? 0) },
+          (_, at) => this.world.helperNames?.[at],
+        );
   async close() {
     this.closed = true;
     this.finished();
@@ -217,8 +310,24 @@ type World = {
   modeless?: boolean;
   // A new session cannot be started.
   failsFresh?: boolean;
-  // A helper of its own is at work.
-  helper?: boolean;
+  // A helper of its own is at work, or how many are.
+  helper?: boolean | number;
+  // The agent each of them works under, where the program shows it.
+  helperNames?: string[];
+  // Its program knows of one and cannot say how many.
+  countless?: boolean;
+  // No session can be started with this account folder.
+  failsIn?: string;
+  // The account folder the program says nobody is signed in to, and how often it was asked.
+  signedOutStatus?: string | undefined;
+  statusCalls?: number;
+  // Holds an answer about a sign-in until it is let go.
+  statusGate?: Promise<void> | undefined;
+  // The system the server says it runs on; none of macOS unless a test says so.
+  platform?: NodeJS.Platform;
+  // The folder the last look at an account's sign-in was given, and what holds a check back.
+  statusOf?: string;
+  checkGate?: Promise<void> | undefined;
   // Its program cannot say whether one is (Codex, ACP).
   blind?: boolean;
   // The program is no longer on this computer.
@@ -227,6 +336,14 @@ type World = {
   starts: Map<number, number | undefined>;
   // The processes of the computer as the server reads them; none: it cannot.
   table?: { pid: number; parent: number; name: string }[] | undefined;
+  // The environment and computer of the server, where a test has its own.
+  env?: NodeJS.ProcessEnv;
+  machine?: DatabaseSync;
+  // The folder of an account nobody is signed in to.
+  signedOutIn?: string;
+  // The account folder the last check and the last look at what is installed were given.
+  checkedIn?: string | undefined;
+  foundIn?: string | undefined;
 };
 
 describe('the assistant Otea holds', () => {
@@ -359,11 +476,23 @@ describe('the assistant Otea holds', () => {
       return made;
     };
     const harnesses: Harnesses = {
-      found: async () => [{ id: 'claude', name: 'Claude Code', installed: true, version: '1.0.0' }],
+      found: async (env) => {
+        world.foundIn = env.CLAUDE_CONFIG_DIR;
+        return [{ id: 'claude', name: 'Claude Code', installed: true, version: '1.0.0' }];
+      },
       program: async () =>
         world.gone ? undefined : { command: 'agent', prefix: [], version: '1.0.0', connect },
-      check: async ({ kind, command }): Promise<HarnessCheck> => {
+      accountStatus: async (_launch, _env, _first, folder) => {
+        world.statusOf = folder;
+        world.statusCalls = (world.statusCalls ?? 0) + 1;
+        await world.statusGate;
+        if (folder === world.signedOutStatus) return { signedIn: false };
+        return { signedIn: true, plan: 'max', email: 'me@example.com' };
+      },
+      check: async ({ kind, command, env }): Promise<HarnessCheck> => {
         world.checked = command;
+        world.checkedIn = env.CLAUDE_CONFIG_DIR;
+        await world.checkGate;
         return {
           version: '1.0.0',
           at: clock(),
@@ -380,13 +509,15 @@ describe('the assistant Otea holds', () => {
     boot = (serverPid) =>
       createServer(project, {
         token: TOKEN,
-        machine: computer,
+        machine: world.machine ?? computer,
+        ...(world.env ? { env: world.env } : {}),
         lan: { addresses: [DESK] },
         assistant: {
           ...(serverPid === undefined ? {} : { pid: serverPid }),
           harnesses,
           clock,
           tickMs: NEVER,
+          platform: world.platform ?? 'linux',
           alive: (id) => id === process.pid || world.alive.has(id),
           startOf: (id) =>
             world.starts.has(id)
@@ -3879,6 +4010,1196 @@ describe('the assistant Otea holds', () => {
 
       expect(lines()).toEqual([`otea: the assistant kept its session after an idle hour: ${why}`]);
       said.mockRestore();
+    });
+  });
+
+  // The account the assistant runs in (docs/specs/2026-12-31-harness-accounts.md, M3), over a home,
+  // a first folder and an Otea home of their own.
+  // Real folders, synced for real: seconds on a busy computer.
+  describe('the account of the assistant', { timeout: 30_000 }, () => {
+    let dir: string;
+    let first: string;
+    let machine: DatabaseSync;
+    let env: NodeJS.ProcessEnv;
+
+    const claude = { command: process.execPath, prefix: [] as string[] };
+    const add = (name: string) => addAccount(env, dir, undefined, claude, name);
+    const accountDir = (name: string) => {
+      const row = listAccounts(env).find((each) => each.name === name);
+      return join(env.OTEA_HOME as string, 'accounts', row?.id ?? 'none');
+    };
+    const cloneDir = (name: string) => join(accountDir(name), 'claude');
+    const settings = (folder: string): { theme?: string } =>
+      JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'));
+    const write = (folder: string, theme: string) =>
+      writeFileSync(join(folder, 'settings.json'), JSON.stringify({ theme }));
+    const folderOf = (each = agent()) => each.input.env.CLAUDE_CONFIG_DIR;
+    const choose = async (account: string, endAgents?: number | 'all') => {
+      const response = await call('/assistant/account', {
+        body: { account, ...(endAgents === undefined ? {} : { endAgents }) },
+      });
+      expect(response.status, await response.clone().text()).toBe(200);
+      await settle();
+      return response;
+    };
+    const view = () =>
+      json<{
+        chosen: string;
+        running?: string;
+        waiting?: { agents: number };
+        problem?: string;
+        accounts: { name: string; stage: string; usage?: { at: string; windows: unknown[] } }[];
+      }>('/assistant/account');
+    // What was answered of the person's messages, and what stays unread.
+    const answers = async () =>
+      (await messages())
+        .filter((message) => message.author === 'assistant')
+        .map(({ text }) => text);
+    // Nothing holds the account any more: a check of it may still be ending.
+    const letGo = (name: string) =>
+      vi.waitFor(async () => expect(await runningIn(accountDir(name))).toBeUndefined(), {
+        timeout: 15_000,
+      });
+    const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000 });
+    const restart = async () => {
+      await server.close();
+      server = boot();
+    };
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'otea assistant account-'));
+      const home = join(dir, 'home');
+      first = join(home, '.claude');
+      mkdirSync(first, { recursive: true });
+      write(first, 'dark');
+      env = {
+        ...process.env,
+        OTEA_HOME: join(dir, 'otea'),
+        HOME: home,
+        USERPROFILE: home,
+      };
+      for (const name of Object.keys(env))
+        if (/^(CLAUDE_CONFIG_DIR|ANTHROPIC_|CLAUDE_CODE_(USE|OAUTH)_)/i.test(name))
+          delete env[name];
+      machine = openMachine(env);
+      server.close();
+      project = { ...project, root: join(dir, 'project') };
+      mkdirSync(project.root, { recursive: true });
+      world.env = env;
+      world.machine = machine;
+      managed.files = [];
+      Object.assign(syncs, { busy: false, gate: undefined, held: 0 });
+      Object.assign(faults, { release: 0, note: 0 });
+      publishAs(project, creatures(), 'bcri', clock);
+      server = boot();
+      phoneCookie = `otea_device_4400=${pairDevice(server.machine, 'Pixel · Chrome').token}`;
+    });
+    afterEach(async () => {
+      await server.close();
+      machine.close();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+    });
+
+    it('with no account added, changes nothing of the program, its folder included', async () => {
+      env.CLAUDE_CONFIG_DIR = join(dir, 'elsewhere');
+      await greeted();
+
+      expect(folderOf()).toBe(join(dir, 'elsewhere'));
+      expect(await view()).toMatchObject({ chosen: 'default', accounts: [{ name: 'default' }] });
+      expect((await link()).account).toBeUndefined();
+    });
+
+    it('starts the program in the chosen account, in a new session with the talk before', async () => {
+      await add('work');
+      await greeted();
+      expect(folderOf()).toBeUndefined();
+      // The idle-hour switch is off, and no hour passed.
+      await call('/assistant/link/set', { body: { renew: false } });
+      write(first, 'light');
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(2);
+      expect(world.agents[0]?.closed).toBe(true);
+      expect(folderOf()).toBe(cloneDir('work'));
+      // Synced before it started.
+      expect(settings(cloneDir('work'))).toEqual({ theme: 'light' });
+      expect(agent().input.resume).toBeUndefined();
+      expect(await runningIn(accountDir('work'))).toBeDefined();
+      expect((await link()).account).toMatchObject({ name: 'work' });
+
+      await post('And now?');
+      expect(handed()).toContain('Earlier, before this session:');
+      expect(handed()).toContain('Hi.');
+      await answer('Still here.');
+      expect(await answers()).toEqual(['Hi.', 'Still here.']);
+      expect(await view()).toMatchObject({ chosen: 'work', running: 'work' });
+      expect((await view()).accounts[1]?.usage?.windows).toHaveLength(1);
+    });
+
+    it('syncs after the account program ends, and resumes no session of another account', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      await post('One');
+      await answer('Done.');
+      write(cloneDir('work'), 'solar');
+
+      await choose('default');
+
+      expect(settings(first)).toEqual({ theme: 'solar' });
+      await letGo('work');
+      expect(agent().input.resume).toBeUndefined();
+      expect(folderOf()).toBeUndefined();
+    });
+
+    it('lets the turn it is answering finish, and hands what came meanwhile to the new one once', async () => {
+      await add('work');
+      await greeted();
+      await post('One');
+      const old = agent();
+
+      await choose('work');
+      await post('Two');
+
+      expect(world.agents).toHaveLength(1);
+      expect(old.closed).toBe(false);
+      await answer('First.');
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(cloneDir('work'));
+      expect(handed()).toContain('Two');
+      await answer('Second.');
+      expect(await answers()).toEqual(['Hi.', 'First.', 'Second.']);
+      expect(old.sent.map(({ text }) => text).join()).not.toContain('Two');
+    });
+
+    // An agent inside its program that holds an item of the board.
+    const holding = (name: string) => {
+      launched(name);
+      const { id } = createItem(
+        project,
+        {
+          collection: 'Criaturas',
+          title: `The item of ${name}`,
+          fields: { fdesc: 'Lenta' },
+          actor: { kind: 'human', name: 'fede' },
+        },
+        clock,
+      );
+      claimItem(project, { id, actor: { kind: 'agent', name } }, clock);
+    };
+
+    it.each<[string, () => void, { agents: number; upTo?: true }]>([
+      // Said as exact before: the program's own list shows no helper for it, so it may have ended.
+      ['an agent that holds an item', () => holding('quill'), { agents: 1, upTo: true }],
+      [
+        'a helper of its own',
+        () => {
+          world.helper = 1;
+        },
+        { agents: 1 },
+      ],
+      [
+        'two helpers of its own and an agent that holds an item',
+        () => {
+          holding('quill');
+          world.helper = 2;
+        },
+        // Either helper may be that agent.
+        { agents: 3, upTo: true },
+      ],
+      [
+        'a worker in the background that holds an item',
+        () => {
+          holding('quill');
+          Object.assign(world, { helper: 1, helperNames: ['quill'] });
+        },
+        { agents: 1 },
+      ],
+      [
+        'that worker and another helper',
+        () => {
+          holding('quill');
+          Object.assign(world, { helper: 2, helperNames: ['quill'] });
+        },
+        { agents: 2 },
+      ],
+    ])('waits while %s is at work inside it, then changes', async (_what, work, said) => {
+      await add('work');
+      await greeted();
+      useStartProbe((id) => 1_000 + id);
+      work();
+
+      await choose('work');
+      await host().tick();
+
+      expect(world.agents).toHaveLength(1);
+      // What the person's terminal is told of it.
+      expect(heldAccount(machine, project)).toMatchObject({ name: 'default', ...said });
+      expect((await link()).account).toEqual({
+        name: 'default',
+        next: 'work',
+        running: true,
+        for: 'tasks',
+        ...said,
+      });
+      expect(await view()).toMatchObject({ chosen: 'work', running: 'default' });
+      expect((await view()).waiting).toEqual({ for: 'tasks', ...said });
+      // What is said meanwhile is answered, by the account that is still there.
+      await post('Still there?');
+      await answer('Yes.');
+      expect((await answers()).at(-1)).toBe('Yes.');
+
+      world.helper = false;
+      disconnect(project.db, 'quill');
+      await host().tick();
+
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('does not wait for an agent that only waits', async () => {
+      await add('work');
+      await greeted();
+      useStartProbe((id) => 1_000 + id);
+      launched('quill')();
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('waits for an agent whose hold on a note ran out, as a new session does', async () => {
+      await add('work');
+      await greeted();
+      useStartProbe((id) => 1_000 + id);
+      launched('quill');
+      const { id } = captureToBandeja(project, { text: 'An idea' }, clock).entry;
+      takeBandeja(project, { id, agent: 'quill' }, clock);
+      world.offset += 3 * 60 * 60_000;
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('takes no number as covering helpers it cannot count', async () => {
+      await add('work');
+      await greeted();
+      Object.assign(world, { helper: true, countless: true });
+
+      await choose('work', 5);
+      await host().tick();
+
+      expect(world.agents).toHaveLength(1);
+      expect((await link()).account).toMatchObject({ agents: 1, atLeast: true });
+      expect((await view()).waiting).toEqual({ agents: 1, atLeast: true, for: 'tasks' });
+      world.helper = false;
+      await host().tick();
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('changes with agents at work when the person says so knowing how many', async () => {
+      await add('work');
+      await greeted();
+      useStartProbe((id) => 1_000 + id);
+      world.helper = 2;
+
+      await choose('work', 1);
+      await host().tick();
+      expect(world.agents).toHaveLength(1);
+
+      await choose('work', 2);
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('keeps the message while the new account cannot start, and says why', async () => {
+      await add('work');
+      await greeted();
+      writeFileSync(join(first, 'settings.json'), '{not json');
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(1);
+      const failed = await link();
+      expect(failed).toMatchObject({ state: 'failed', failure: { kind: 'account' } });
+      expect(failed.failure?.said).toContain('work');
+      expect(await runningIn(accountDir('work'))).toBeUndefined();
+      await post('Anybody?');
+      expect(world.agents).toHaveLength(1);
+
+      write(first, 'dark');
+      await choose('default');
+      await answer('Here.');
+      expect((await answers()).filter((text) => text === 'Here.')).toHaveLength(1);
+      expect(handed()).toContain('Anybody?');
+      // Back on the account it had, which was told nothing meanwhile.
+      expect(folderOf()).toBeUndefined();
+    });
+
+    it('says an account nobody is signed in to as that, and never takes another login', async () => {
+      await add('work');
+      await greeted();
+      world.signedOutIn = cloneDir('work');
+
+      await choose('work');
+
+      expect((await link()).failure).toMatchObject({ kind: 'account' });
+      expect((await link()).failure?.said).toContain('otea accounts sign-in work');
+      expect(world.agents.slice(1).map((each) => folderOf(each))).toEqual([cloneDir('work')]);
+    });
+
+    it('says a removed account as removed, and starts nothing in another', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      await post('One');
+      await answer('Done.');
+      const row = listAccounts(env)[0];
+      if (!row) throw new Error('no account');
+      await server.close();
+      await letGo('work');
+      expect((await removeAccount(env, firstFolder(env), claude, row)).removed).toBe(true);
+      server = boot();
+      const before = world.agents.length;
+
+      await post('Two');
+
+      expect(world.agents).toHaveLength(before);
+      expect((await link()).failure).toMatchObject({ kind: 'account' });
+      expect((await link()).failure?.said).toContain('removed');
+      expect(await view()).toMatchObject({
+        chosen: 'work',
+        problem: expect.stringContaining('removed'),
+      });
+    });
+
+    it.each([
+      ['.claude/settings.json', 'ANTHROPIC_BASE_URL'],
+      ['.claude/settings.local.json', 'ANTHROPIC_CUSTOM_HEADERS'],
+    ])('starts no added account where the project %s sets %s', async (file, name) => {
+      await add('work');
+      await greeted();
+      mkdirSync(join(project.root, '.claude'), { recursive: true });
+      writeFileSync(join(project.root, file), JSON.stringify({ env: { [name]: 'x' } }));
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(1);
+      expect((await link()).failure?.said).toContain(name);
+    });
+
+    it('begins the new session again, with the talk, when Otea restarts at any step', async () => {
+      await add('work');
+      await greeted();
+      // Chosen from the terminal, and Otea restarted before it saw it.
+      chooseAccount(env, machine, project, 'work');
+      await restart();
+      await post('One');
+      expect(folderOf()).toBe(cloneDir('work'));
+      expect(agent().input.resume).toBeUndefined();
+      expect(handed()).toContain('Hi.');
+      // Restarted before the new one did anything: begun anew, and handed the talk again.
+      await restart();
+      await host().tick();
+      expect(folderOf()).toBe(cloneDir('work'));
+      expect(agent().input.resume).toBeUndefined();
+      expect(handed()).toContain('Hi.');
+      await answer('Done.');
+      // Its session is taken up from here.
+      await restart();
+      await post('Two');
+      expect(agent().input.resume).toBeDefined();
+      expect(folderOf()).toBe(cloneDir('work'));
+      await answer('Again.');
+      expect((await answers()).filter((text) => text === 'Done.')).toHaveLength(1);
+    });
+
+    it('tries the account asked about with its folder, and the versions with the chosen one', async () => {
+      await add('work');
+      await greeted();
+
+      await call('/assistant/link/check', {
+        body: { harness: 'claude', kind: 'quick', account: 'work' },
+      });
+      expect(world.checkedIn).toBe(cloneDir('work'));
+
+      await choose('work');
+      await call('/assistant/harnesses');
+      expect(world.foundIn).toBe(cloneDir('work'));
+    });
+
+    it.each([
+      ['there never was one', false],
+      ['the last one was removed', true],
+    ])('choosing default where %s is nothing at all', async (_when, removed) => {
+      if (removed) {
+        await add('work');
+        const row = listAccounts(env)[0];
+        if (!row) throw new Error('no account');
+        expect((await removeAccount(env, firstFolder(env), claude, row)).removed).toBe(true);
+      }
+      env.CLAUDE_CONFIG_DIR = join(dir, 'elsewhere');
+      env.ANTHROPIC_API_KEY = 'a key of the server';
+      await greeted();
+      const given = { ...agent().input.env };
+      expect(given.CLAUDE_CONFIG_DIR).toBe(join(dir, 'elsewhere'));
+
+      await choose('default');
+      await host().tick();
+      expect(world.agents).toHaveLength(1);
+      await view();
+      // With no account added the program is not asked who is signed in.
+      expect(world.statusOf).toBeUndefined();
+      expect(accountChoiceHere(env, project)).toBeUndefined();
+      await restart();
+      await post('More');
+
+      expect(agent().input.env).toEqual(given);
+      expect((await link()).account).toBeUndefined();
+    });
+
+    it('gives the added account’s program none of what would take its sign-in’s place', async () => {
+      await add('work');
+      const keys = [
+        'ANTHROPIC_API_KEY',
+        'ANTHROPIC_AUTH_TOKEN',
+        'CLAUDE_CODE_OAUTH_TOKEN',
+        'CLAUDE_CODE_USE_BEDROCK',
+        'ANTHROPIC_BASE_URL',
+      ];
+      for (const name of keys) env[name] = 'x';
+      await greeted();
+
+      await choose('work');
+
+      expect(folderOf()).toBe(cloneDir('work'));
+      for (const name of keys) expect(agent().input.env).not.toHaveProperty(name);
+    });
+
+    it.each([
+      ['the project’s settings', () => join(project.root, '.claude', 'settings.json')],
+      ['the managed settings', () => join(dir, 'managed-settings.json')],
+    ])('starts no added account where %s give it a key', async (_where, file) => {
+      await add('work');
+      await greeted();
+      mkdirSync(join(project.root, '.claude'), { recursive: true });
+      writeFileSync(file(), JSON.stringify({ apiKeyHelper: 'SECRET' }));
+      managed.files = [join(dir, 'managed-settings.json')];
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(1);
+      expect((await link()).failure?.said).toContain('apiKeyHelper');
+      expect((await link()).failure?.said).toContain(file());
+      expect((await link()).failure?.said).not.toContain('SECRET');
+    });
+
+    it.each([
+      ['on the desk', true],
+      ['in the terminal', false],
+    ])(
+      'takes a choice made %s while the other account was failing to start',
+      async (_where, desk) => {
+        const other = async () => {
+          if (desk) await call('/assistant/account', { body: { account: 'default' } });
+          else chooseAccount(env, machine, project, 'default');
+        };
+        await add('work');
+        await greeted();
+        let open = () => {};
+        world.gate = new Promise((done) => {
+          open = done;
+        });
+        world.failsIn = cloneDir('work');
+        await call('/assistant/account', { body: { account: 'work' } });
+        await until(() => expect(world.agents).toHaveLength(2));
+
+        await other();
+        world.gate = undefined;
+        open();
+        await settle();
+        await settle();
+
+        expect((await link()).state).not.toBe('failed');
+        await post('One');
+        expect(folderOf()).toBeUndefined();
+        expect(handed()).toContain('One');
+      },
+    );
+
+    it('goes by hand at once while the account is still syncing', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      let open = () => {};
+      syncs.gate = new Promise((done) => {
+        open = done;
+      });
+
+      const byHand = call('/assistant/link', { body: { mode: 'manual' } });
+      const answered = await Promise.race([
+        byHand.then((response) => response.status),
+        new Promise((done) => setTimeout(() => done('still waiting'), 2_000)),
+      ]);
+      syncs.gate = undefined;
+      open();
+      await byHand;
+      await settle();
+
+      expect(answered).toBe(200);
+      await letGo('work');
+    });
+
+    it('goes by hand at once while the account syncs before it starts', async () => {
+      await add('work');
+      await greeted();
+      let open = () => {};
+      syncs.gate = new Promise((done) => {
+        open = done;
+      });
+      await call('/assistant/account', { body: { account: 'work' } });
+      await until(() => expect(syncs.held).toBe(1));
+
+      const byHand = call('/assistant/link', { body: { mode: 'manual' } });
+      const answered = await Promise.race([
+        byHand.then((response) => response.status),
+        new Promise((done) => setTimeout(() => done('still waiting'), 2_000)),
+      ]);
+      syncs.gate = undefined;
+      open();
+      await byHand;
+      await settle();
+
+      expect(answered).toBe(200);
+      expect(world.agents).toHaveLength(1);
+      // The sync ran to its end, and what held the account against a removal is let go.
+      expect(await runningIn(accountDir('work'))).toBeUndefined();
+    });
+
+    it('tries again by itself while another sync holds the account', async () => {
+      await add('work');
+      await greeted();
+      syncs.busy = true;
+
+      await choose('work');
+      await post('Anybody?');
+
+      expect((await link()).state).not.toBe('failed');
+      expect(world.agents).toHaveLength(1);
+      syncs.busy = false;
+      await host().tick();
+      expect(folderOf()).toBe(cloneDir('work'));
+      expect(handed()).toContain('Anybody?');
+    });
+
+    it('holds the account against a removal while its automatic check runs', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      await choose('default');
+      let open = () => {};
+      world.checkGate = new Promise((done) => {
+        open = done;
+      });
+      await choose('work');
+      await until(() => expect(world.checkedIn).toBe(cloneDir('work')));
+
+      await choose('default');
+
+      expect(await runningIn(accountDir('work'))).toBeDefined();
+      world.checkGate = undefined;
+      open();
+      await letGo('work');
+    });
+
+    it('begins one new session where an idle hour and another account meet', async () => {
+      useStartProbe((id) => 1_000 + id);
+      await add('work');
+      await greeted();
+      world.offset += 61 * 60_000;
+      await choose('work');
+
+      await post('One');
+
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(cloneDir('work'));
+      expect(agent().input.resume).toBeUndefined();
+      expect(handed()).toContain('Hi.');
+      expect(handed()).toContain('One');
+    });
+
+    it.each(['chosen and not seen', 'starting', 'started and idle', 'answered'])(
+      'keeps the change when the server is killed with it %s',
+      async (step) => {
+        await add('work');
+        await server.close();
+        let pid = 899_100;
+        const bootNew = () => {
+          world.alive.delete(pid);
+          pid += 1;
+          world.alive.add(pid);
+          server = boot(pid);
+        };
+        const killed: OteaServer[] = [];
+        const kill = () => {
+          killed.push(server);
+          bootNew();
+        };
+        bootNew();
+        await greeted();
+
+        if (step === 'chosen and not seen') chooseAccount(env, machine, project, 'work');
+        if (step === 'starting') {
+          world.gate = new Promise(() => {});
+          await call('/assistant/account', { body: { account: 'work' } });
+          await until(() => expect(world.agents).toHaveLength(2));
+        }
+        if (step === 'started and idle' || step === 'answered') await choose('work');
+        if (step === 'answered') {
+          await post('One');
+          await answer('Done.');
+        }
+        kill();
+        world.gate = undefined;
+        await post('Two');
+
+        expect(folderOf()).toBe(cloneDir('work'));
+        expect(handed()).toContain('Two');
+        expect(agent().input.resume === undefined).toBe(step !== 'answered');
+        if (step !== 'answered') expect(handed()).toContain('Hi.');
+        await answer('Here.');
+        expect((await answers()).filter((text) => text === 'Here.')).toHaveLength(1);
+        expect(selectOwed(project.db, clock())).toEqual([]);
+        for (const each of killed) void each.close();
+      },
+    );
+
+    it('goes on when what holds the account cannot be let go at once', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      faults.release = 1;
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await choose('default');
+      await post('Still there?');
+
+      expect(agent().closed).toBe(false);
+      expect(folderOf()).toBeUndefined();
+      expect(handed()).toContain('Still there?');
+      // Tried again, and the account named where it is said.
+      await letGo('work');
+      expect(said.mock.calls.flat().join(' ')).toContain('"work"');
+      said.mockRestore();
+    });
+
+    it('goes by hand at once while the program is still connecting', async () => {
+      await add('work');
+      await greeted();
+      world.gate = new Promise(() => {});
+      await call('/assistant/account', { body: { account: 'work' } });
+      await until(() => expect(world.agents).toHaveLength(2));
+      let open = () => {};
+      syncs.gate = new Promise((done) => {
+        open = done;
+      });
+
+      const byHand = call('/assistant/link', { body: { mode: 'manual' } });
+      const answered = await Promise.race([
+        byHand.then((response) => response.status),
+        new Promise((done) => setTimeout(() => done('still waiting'), 2_000)),
+      ]);
+      syncs.gate = undefined;
+      open();
+      await byHand;
+      await settle();
+
+      expect(answered).toBe(200);
+      await letGo('work');
+    });
+
+    it('starts again once the key is out of the first folder', async () => {
+      const file = join(first, 'settings.json');
+      writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_API_KEY: 'SECRET' } }));
+      await add('work');
+      await greeted();
+      await choose('work');
+      expect((await link()).failure?.said).toContain('ANTHROPIC_API_KEY');
+
+      write(first, 'dark');
+      await choose('work');
+
+      expect((await link()).state).not.toBe('failed');
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('changes with every agent, however many, when the person says all', async () => {
+      await add('work');
+      await greeted();
+      Object.assign(world, { helper: true, countless: true });
+      await choose('work', 99);
+      expect(world.agents).toHaveLength(1);
+
+      await choose('work', 'all');
+
+      expect(folderOf()).toBe(cloneDir('work'));
+      const other = await call('/assistant/account', {
+        body: { account: 'default', endAgents: 'most' },
+      });
+      expect(other.status).toBe(400);
+    });
+
+    it('waits for an agent that acted a moment ago, says it may be fewer, and then changes', async () => {
+      await add('work');
+      await greeted();
+      useStartProbe((id) => 1_000 + id);
+      // It holds nothing and is in no list of the program.
+      launched('quill');
+
+      await choose('work');
+
+      expect(world.agents).toHaveLength(1);
+      expect((await view()).waiting).toEqual({ agents: 1, upTo: true, for: 'tasks' });
+      world.offset += 6 * 60_000;
+      await host().tick();
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('keeps the program that started where the terminal cannot be told', async () => {
+      await add('work');
+      await greeted();
+      faults.note = 1;
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await choose('work');
+
+      expect((await link()).state).not.toBe('failed');
+      expect(agent().closed).toBe(false);
+      expect(folderOf()).toBe(cloneDir('work'));
+      await host().tick();
+      expect(heldAccount(machine, project)).toMatchObject({ name: 'work' });
+      vi.restoreAllMocks();
+    });
+
+    it('is set by the signed-in desk alone', async () => {
+      await add('work');
+      await connect();
+
+      const phone = await call('/assistant/account', { body: { account: 'work' }, from: 'phone' });
+      const other = await server.app.request(`${API}/assistant/account`, {
+        method: 'POST',
+        headers: {
+          host: LOCAL_HOST,
+          origin: 'http://evil.example',
+          cookie: SESSION_COOKIE,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ account: 'work' }),
+      });
+
+      expect([phone.status, other.status]).toEqual([403, 403]);
+      expect((await call('/assistant/account', { from: 'phone' })).status).toBe(403);
+      expect(await view()).toMatchObject({ chosen: 'default' });
+      expect((await call('/assistant/account', { body: { account: 'nobody' } })).status).toBe(404);
+    });
+
+    const listed = () => json<AssistantAccounts>('/assistant/account');
+    const named = async (name: string) =>
+      (await listed()).accounts.find((each) => each.name === name);
+
+    it('is listed with what the program says of each, and why one is refused', async () => {
+      await add('work');
+      await add('home');
+      write(first, 'dark');
+      // A key in one account's own settings: that one would not use its sign-in.
+      writeFileSync(
+        join(cloneDir('home'), 'settings.local.json'),
+        JSON.stringify({ env: { ANTHROPIC_API_KEY: 'sk-secret' } }),
+      );
+      await connect();
+
+      const all = await listed();
+      expect(all.available).toBe(true);
+      expect(all.accounts.map(({ name }) => name)).toEqual(['default', 'work', 'home']);
+      expect(all.accounts[1]).toMatchObject({
+        signedIn: true,
+        plan: 'max',
+        email: 'me@example.com',
+      });
+      expect(all.accounts[2]?.refused).toContain('ANTHROPIC_API_KEY');
+      expect(all.accounts[2]?.refused).toContain('settings.local.json');
+      expect(JSON.stringify(all)).not.toContain('sk-secret');
+    });
+
+    it('is added by the signed-in desk alone, and says what is at work inside the program', async () => {
+      await greeted();
+      const phone = await call('/assistant/accounts', { body: { name: 'work' }, from: 'phone' });
+      expect(phone.status).toBe(403);
+      expect(listAccounts(env)).toEqual([]);
+
+      const added = await call('/assistant/accounts', { body: { name: 'work' } });
+      expect(added.status, await added.clone().text()).toBe(200);
+      await settle();
+
+      expect((await listed()).accounts.map(({ name, stage }) => [name, stage])).toEqual([
+        ['default', 'ready'],
+        ['work', 'ready'],
+      ]);
+      expect((await call('/assistant/accounts', { body: { name: 'work' } })).status).toBe(409);
+      expect((await call('/assistant/accounts', { body: { name: 'a b' } })).status).toBe(400);
+      expect((await listed()).atWork).toEqual({ agents: 0 });
+    });
+
+    it('keeps the quota of the first account from the moment another is added', async () => {
+      await greeted();
+      await call('/assistant/accounts', { body: { name: 'work' } });
+      await settle();
+
+      // Read at once: the program that runs is the first account's, and what it says is known.
+      await vi.waitFor(async () =>
+        expect((await named('default'))?.usage?.windows).toHaveLength(1),
+      );
+    });
+
+    it('is removed by the signed-in desk, never while the assistant is set to it or runs in it', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      const remove = (from: 'desk' | 'phone' = 'desk') =>
+        call('/assistant/accounts/remove', { body: { name: 'work' }, from });
+
+      expect((await remove('phone')).status).toBe(403);
+      const chosen = await remove();
+      expect(chosen.status).toBe(409);
+      expect(await chosen.text()).toContain('choose another');
+      expect(listAccounts(env)).toHaveLength(1);
+
+      await choose('default');
+      await letGo('work');
+      const done = await remove();
+
+      expect(done.status, await done.clone().text()).toBe(200);
+      expect(listAccounts(env)).toEqual([]);
+      expect(settings(first)).toEqual({ theme: 'dark' });
+      expect((await call('/assistant/accounts/remove', { body: { name: 'default' } })).status).toBe(
+        403,
+      );
+    });
+    it('says what a change waits for, and that ending was accepted', async () => {
+      await add('work');
+      await greeted();
+      await post('One');
+
+      await choose('work', 'all');
+      expect((await view()).waiting).toEqual({ agents: 0, for: 'turn', accepted: true });
+      expect((await link()).account).toMatchObject({ running: true, for: 'turn', accepted: true });
+      expect(heldAccount(machine, project)).toMatchObject({ for: 'turn', accepted: true });
+
+      agent().ask('a1', 'rm -rf build');
+      await settle();
+      expect((await view()).waiting).toMatchObject({ for: 'request', accepted: true });
+    });
+
+    it('says a turn is what it waits for, and nothing accepted, where the person said nothing', async () => {
+      await add('work');
+      await greeted();
+      await post('One');
+      world.helper = 2;
+
+      await choose('work');
+
+      expect((await view()).waiting).toEqual({ agents: 2, for: 'turn' });
+    });
+
+    it('asks the program who is signed in only with an account added, and keeps the answer a while', async () => {
+      await greeted();
+      await listed();
+      expect(world.statusCalls ?? 0).toBe(0);
+
+      await call('/assistant/accounts', { body: { name: 'work' } });
+      await settle();
+      world.statusCalls = 0;
+      await listed();
+      await listed();
+      expect(world.statusCalls).toBeLessThanOrEqual(2);
+
+      world.statusCalls = 0;
+      // The page says which one is being signed in: that one is asked again.
+      await json('/assistant/account?signing=work');
+      expect(world.statusCalls).toBe(1);
+
+      world.offset += 31_000;
+      world.statusCalls = 0;
+      await listed();
+      expect(world.statusCalls).toBe(2);
+
+      await call('/assistant/link', { body: { mode: 'direct', harness: 'codex' } });
+      await settle();
+      world.offset += 31_000;
+      world.statusCalls = 0;
+      await listed();
+      expect(world.statusCalls).toBe(0);
+    });
+
+    it('refuses an account nobody is signed in to, and keeps the session that works', async () => {
+      await add('work');
+      await greeted();
+      world.signedOutStatus = cloneDir('work');
+
+      const refused = await call('/assistant/account', { body: { account: 'work' } });
+      await settle();
+
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toContain('otea accounts sign-in work');
+      expect(agent().closed).toBe(false);
+      expect(await view()).toMatchObject({ chosen: 'default' });
+    });
+
+    it('keeps the session until the account the terminal chose is signed in', async () => {
+      await add('work');
+      await greeted();
+      world.signedOutStatus = cloneDir('work');
+
+      chooseAccount(env, machine, project, 'work');
+      await host().tick();
+
+      expect(world.agents).toHaveLength(1);
+      expect(agent().closed).toBe(false);
+      expect((await view()).waiting).toMatchObject({ for: 'sign-in' });
+
+      world.signedOutStatus = undefined;
+      world.offset += 31_000;
+      await host().tick();
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('removes one chosen while connected by hand, and puts the choice back', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      await call('/assistant/link', { body: { mode: 'manual' } });
+      await letGo('work');
+
+      const done = await call('/assistant/accounts/remove', { body: { name: 'work' } });
+
+      expect(done.status, await done.clone().text()).toBe(200);
+      expect(listAccounts(env)).toEqual([]);
+      expect(accountChoiceHere(env, project)).toBeUndefined();
+    });
+
+    // Another project of this computer set to the account, with its data folder there or not.
+    const shopChose = (there = true) => {
+      const dataDir = join(dir, 'shop', '.otea');
+      if (there) {
+        mkdirSync(dataDir, { recursive: true });
+        writeFileSync(join(dataDir, 'otea.db'), '');
+      }
+      recordAccountChoice(
+        machine,
+        { identity: { id: 'shop-bbbbbb', name: 'Shop' }, dataDir },
+        { account: listAccounts(env)[0]?.id ?? '', name: 'work' },
+      );
+    };
+    const removeWork = () => call('/assistant/accounts/remove', { body: { name: 'work' } });
+
+    it('refuses to remove an account another project chose, and names it', async () => {
+      await add('work');
+      await connect();
+      shopChose();
+
+      const refused = await removeWork();
+
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain('Shop');
+      expect(listAccounts(env)).toHaveLength(1);
+    });
+
+    it('sends to the terminal where the data folder of a project that chose it is not seen', async () => {
+      await add('work');
+      await connect();
+      shopChose(false);
+
+      const refused = await removeWork();
+
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toMatch(/Shop.*cannot see.*otea accounts remove work/);
+      expect(listAccounts(env)).toHaveLength(1);
+    });
+
+    it('counts no choice of a folder the project no longer uses', async () => {
+      await add('work');
+      await connect();
+      shopChose();
+      const moved = join(dir, 'moved');
+      mkdirSync(join(moved, '.otea'), { recursive: true });
+      writeFileSync(join(moved, '.otea', 'otea.db'), '');
+      upsertLocalProject(machine, { id: 'shop-bbbbbb', root: moved }, clock());
+
+      const done = await removeWork();
+
+      expect(done.status, await done.clone().text()).toBe(200);
+    });
+
+    it('never cuts a turn that began while it asked who is signed in', async () => {
+      await add('work');
+      await greeted();
+      let answered = () => {};
+      world.statusGate = new Promise((done) => {
+        answered = done;
+      });
+      chooseAccount(env, machine, project, 'work');
+      const looking = host().tick();
+      await until(() => expect(world.statusCalls).toBeGreaterThan(0));
+
+      agent().input.onEvent({ type: 'own-turn' });
+      answered();
+      await looking;
+
+      expect(agent().closed).toBe(false);
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('stays where the person went back to while it asked who is signed in', async () => {
+      await add('work');
+      await greeted();
+      let answered = () => {};
+      world.statusGate = new Promise((done) => {
+        answered = done;
+      });
+      chooseAccount(env, machine, project, 'work');
+      const looking = host().tick();
+      await until(() => expect(world.statusCalls).toBeGreaterThan(0));
+
+      chooseAccount(env, machine, project, 'default');
+      answered();
+      await looking;
+
+      expect(agent().closed).toBe(false);
+      expect(world.agents).toHaveLength(1);
+    });
+
+    it('never refuses or holds back your own account for its sign-in', async () => {
+      await add('work');
+      await greeted();
+      await choose('work');
+      // A key in the project's own settings: the status does not see it.
+      world.signedOutStatus = first;
+
+      await choose('default');
+
+      expect(world.agents).toHaveLength(3);
+      expect(folderOf()).not.toBe(cloneDir('work'));
+    });
+
+    it('says tasks, not the sign-in, while a task still holds the change', async () => {
+      await add('work');
+      await greeted();
+      world.signedOutStatus = cloneDir('work');
+      chooseAccount(env, machine, project, 'work');
+      await host().tick();
+      expect(heldAccount(machine, project)).toMatchObject({ for: 'sign-in' });
+      // A task began: ending it is still offered.
+      world.helper = 1;
+      await host().tick();
+      expect(heldAccount(machine, project)).toMatchObject({ for: 'tasks' });
+
+      // Signed in from the terminal, and no desk reads the list.
+      world.signedOutStatus = undefined;
+      world.helper = false;
+      world.offset += 31_000;
+      await host().tick();
+
+      expect(folderOf()).toBe(cloneDir('work'));
+    });
+
+    it('says to the terminal that nothing waits once the person stays, also during a turn', async () => {
+      await add('work');
+      await greeted();
+      await post('One');
+      chooseAccount(env, machine, project, 'work');
+      await host().tick();
+      expect(heldAccount(machine, project)).toMatchObject({ for: 'turn' });
+
+      chooseAccount(env, machine, project, 'default');
+      await host().tick();
+
+      expect(heldAccount(machine, project)?.for).toBeUndefined();
+    });
+
+    it('adds no account on macOS, and says why', async () => {
+      world.platform = 'darwin';
+      await restart();
+      await greeted();
+
+      const refused = await call('/assistant/accounts', { body: { name: 'work' } });
+
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toContain('not tested on macOS yet');
+      expect(await listed()).toMatchObject({ macos: true });
+      expect(listAccounts(env)).toEqual([]);
+    });
+
+    it('runs the first account in the folder the accounts are clones of', async () => {
+      const other = join(dir, 'other');
+      mkdirSync(other, { recursive: true });
+      write(other, 'light');
+      await greeted();
+      // The program that runs is in ~/.claude; the accounts are clones of another folder.
+      world.helper = 1;
+      await addAccount(env, dir, other, claude, 'work');
+      await host().tick();
+
+      const waiting = await listed();
+      expect(waiting.running).toBeUndefined();
+      expect(waiting.waiting).toMatchObject({ again: true });
+      expect((await link()).account).toMatchObject({ name: 'default', again: true });
+      expect((await link()).account).not.toHaveProperty('next');
+      expect((await link()).account).not.toHaveProperty('running');
+      expect(waiting.accounts[0]?.usage).toBeUndefined();
+
+      world.helper = false;
+      await host().tick();
+      expect(world.agents).toHaveLength(2);
+      expect(folderOf()).toBe(other);
+      expect((await listed()).running).toBe('default');
+    });
+
+    it('keeps the address out of the log, the database and what a phone or an agent reads', async () => {
+      const said: string[] = [];
+      for (const how of ['log', 'warn', 'error'] as const)
+        vi.spyOn(console, how).mockImplementation((...words) => void said.push(words.join(' ')));
+      await add('work');
+      await greeted();
+      expect(JSON.stringify(await listed())).toContain('me@example.com');
+      await choose('work');
+
+      const stored = [project.db, machine]
+        .flatMap((db) =>
+          db
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .all()
+            .map(({ name }) => JSON.stringify(db.prepare(`SELECT * FROM "${name}"`).all())),
+        )
+        .join();
+      const read = await Promise.all(
+        [
+          '/assistant',
+          '/assistant/account',
+          '/conversation',
+          '/pending',
+          '/items',
+          '/events',
+        ].flatMap((path) => [call(path, { from: 'phone' }).then((response) => response.text())]),
+      );
+      const agents = [heldAccount(machine, project), pendingOf(project, clock)];
+
+      expect([stored, ...read, JSON.stringify(agents), ...said].join()).not.toContain(
+        'me@example.com',
+      );
+      vi.restoreAllMocks();
     });
   });
 });

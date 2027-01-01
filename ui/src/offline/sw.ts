@@ -28,6 +28,7 @@ import {
   cacheFirst,
   DATA_CACHE,
   dataCacheFor,
+  forgetLiveOnly,
   homeFirst,
   networkFirst,
   newLink,
@@ -167,6 +168,9 @@ sw.addEventListener('activate', (event) => {
         });
         await Promise.all(older.map((name) => caches.delete(name)));
       }
+      // What this version reads live, an earlier one may have kept.
+      for (const name of await caches.keys())
+        if (name.startsWith(DATA_CACHE)) await forgetLiveOnly(await opened(name), origin);
       await sw.clients.claim();
       await renewRuntime(__OTEA_RUNTIME__, await opened(RUNTIME_CACHE), net).catch(() => undefined);
     })(),

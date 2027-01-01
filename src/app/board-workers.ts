@@ -186,6 +186,27 @@ export function busyAgents(
   return noted.filter(({ name }) => busy.has(name));
 }
 
+// The agents that ran a command of their own a moment ago and are not waiting: at a step of theirs,
+// or just done with it.
+export function recentAgents(
+  db: DatabaseSync,
+  except: string | undefined,
+  now: () => string,
+  processes: (pid: number) => boolean = processAlive,
+): NotedHarness[] {
+  const noted = selectAgentHarnesses(db).filter(({ name }) => name !== except);
+  if (noted.length === 0) return [];
+  const since = Date.parse(now()) - BETWEEN_ITEMS_MS;
+  const recent = new Set(
+    listAgents(db, now, processes)
+      .filter(
+        ({ waiting, actedAt }) => !waiting && actedAt !== null && Date.parse(actedAt) >= since,
+      )
+      .map(({ name }) => name),
+  );
+  return noted.filter(({ name }) => recent.has(name));
+}
+
 // Of the agents, those a new session of the assistant would lose something of, when they run inside
 // its program: whoever holds an item or a note of the Bandeja, also on a hold that ran out (a long
 // step says nothing). One that only waits (for the person's review, for a note) holds nothing: it

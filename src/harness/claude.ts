@@ -45,6 +45,13 @@ const onlyWaits = (name: string, input: Line): boolean => {
   return WAITS.test(input.command.replace(/2>&1/g, '').trim());
 };
 
+// The name a command takes or holds an item as. Not a command that only reads, which may name
+// another agent.
+const TAKES =
+  /\botea(?:\.cmd)?[ \t]+(?:claim|next|handoff|heartbeat)\b[^;&|\r\n]*?[ \t]--as[ \t=]+([^\s;&|<>`"']+)/;
+const takenAs = (input: Line): string | undefined =>
+  typeof input?.command === 'string' ? TAKES.exec(input.command)?.[1] : undefined;
+
 // What it is started without: what neither the assistant nor an agent it launches needs, which
 // inherits the cut. They would add their descriptions to every request. Its questions come in words
 // (a yes or no is all the page can answer), Otea schedules and notifies, it offers no plan mode, and
@@ -252,6 +259,17 @@ export const claude: Connect = (input) => {
   let behind: { id: string; bash: boolean }[] | undefined;
   const launchedBy = new Map<string, string>();
   const waiting = new Set<string>();
+  // The agent a helper works under, by its launch: from what it took an item with.
+  const under = new Map<string, string>();
+  // Those that do not only wait, each with that name where it is known. A launch with no list of
+  // what runs behind yet is at least one and no number.
+  const helpersAtWork = (): (string | undefined)[] | undefined => {
+    if (behind === undefined) return helpers ? undefined : [];
+    return behind
+      .map(({ id }) => launchedBy.get(id) ?? '')
+      .filter((launch) => !waiting.has(launch))
+      .map((launch) => under.get(launch));
+  };
   let closed = false;
   let models: LinkModel[] = [];
   let permissions: Permission[] = [];
@@ -333,6 +351,8 @@ export const claude: Connect = (input) => {
           if (onlyWaits(block.name, block.input))
             waiting.add(line.parent_tool_use_id).add(String(block.id));
           else waiting.delete(line.parent_tool_use_id);
+          const name = takenAs(block.input);
+          if (name !== undefined) under.set(line.parent_tool_use_id, name);
         }
       return;
     }
@@ -535,6 +555,7 @@ export const claude: Connect = (input) => {
     behind = undefined;
     launchedBy.clear();
     waiting.clear();
+    under.clear();
   };
 
   return {
@@ -568,10 +589,8 @@ export const claude: Connect = (input) => {
         parent_tool_use_id: null,
       });
     },
-    helperAtWork() {
-      if (behind === undefined) return helpers;
-      return behind.some(({ id }) => !waiting.has(launchedBy.get(id) ?? ''));
-    },
+    helperAtWork: () => helpersAtWork()?.length !== 0,
+    helpersAtWork,
     async stop({ gentle } = {}) {
       if (gentle && helpers) return;
       // Late, with the turn over, it would cut the next one.

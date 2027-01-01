@@ -197,6 +197,7 @@ import { TURNS, type Turn } from '../core/workflow.ts';
 import { trustChoice } from '../store/assistant-link.ts';
 import { dataVersion, joinTransaction } from '../store/database.ts';
 import { hasChosen } from '../store/disk.ts';
+import { selectAccounts } from '../store/machine.ts';
 import {
   type EventFilter,
   itemOfClientKey,
@@ -412,7 +413,7 @@ export type ServerOptions = {
   // program takes the `otea` of the PATH), and for a test its clock and its processes.
   assistant?: { harnesses?: Harnesses; tickMs?: number } & Pick<
     HostDeps,
-    'clock' | 'pid' | 'alive' | 'startOf' | 'end' | 'otea' | 'listing'
+    'clock' | 'pid' | 'alive' | 'startOf' | 'end' | 'otea' | 'listing' | 'platform'
   >;
 };
 
@@ -746,8 +747,10 @@ function machineApi(doors: Doors, project?: Project): Hono<OteaEnv> {
         const view = guideView(machine, new Date(), own);
         const big = auth.canConfigure(c) && isBig(view);
         const rules = project === undefined ? undefined : ruleFacts(project, machine);
+        const accounts = selectAccounts(machine).some(({ harness }) => harness === 'claude');
         return c.json({
           ...view,
+          ...(accounts ? { accounts } : {}),
           ...(big ? { big } : {}),
           ...(rules?.ruled ? { ruled: true } : {}),
           ...(rules?.listed ? { ruleListed: true } : {}),

@@ -15,6 +15,7 @@ import type { LocalBehind } from '../../src/cli/local-behind.ts';
 import type { MergedOutside } from '../../src/cli/merged-outside.ts';
 import type {
   AgentsLimit,
+  AssistantAccounts,
   AssistantLink,
   HarnessCheck,
   HarnessFound,
@@ -1200,6 +1201,30 @@ export const postAssistantStop = (turn?: string) =>
 
 export const postLinkAnswer = (ask: string, yes: boolean) =>
   post<{ link: AssistantLink }>(`/api/assistant/asks/${encodeURIComponent(ask)}`, { yes });
+
+// The accounts of Claude Code on this computer: the signed-in desk's alone.
+// `signing`: the account being signed in, whose program is asked again.
+export async function fetchAccounts(
+  signal: AbortSignal,
+  signing?: string,
+): Promise<AssistantAccounts> {
+  const path = `/api/assistant/account${signing ? `?signing=${encodeURIComponent(signing)}` : ''}`;
+  return (await (await get(path, signal)).json()) as AssistantAccounts;
+}
+
+// `endAgents`: the agents at work the person accepts to end rather than wait for; `all` when Otea
+// cannot count them.
+export const postAccount = (account: string, endAgents?: number | 'all') =>
+  post<AssistantAccounts & { link: AssistantLink }>('/api/assistant/account', {
+    account,
+    ...(endAgents === undefined ? {} : { endAgents }),
+  });
+
+export const postAccountAdd = (name: string) =>
+  post<AssistantAccounts>('/api/assistant/accounts', { name });
+
+export const postAccountRemove = (name: string) =>
+  post<AssistantAccounts>('/api/assistant/accounts/remove', { name });
 
 // The most agents the assistant may have at work at once; null when the person sets no limit.
 export const postAgentsMax = (max: number | null) =>

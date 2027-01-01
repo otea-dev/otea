@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/context.tsx';
+import { AccountLine } from '../components/AssistantAccounts.tsx';
 import { QuotaLine } from '../components/Quota.tsx';
 import { besideTitle } from '../computer/model.ts';
 import { type ComputerRead, useComputer } from '../computer/store.ts';
@@ -246,7 +247,14 @@ export function NavSheet() {
       }}
     >
       <NavBody
-        quota={<QuotaLine />}
+        quota={
+          <>
+            <QuotaLine />
+            <div className="acct-phone">
+              <AccountLine link={app.assistantLink} />
+            </div>
+          </>
+        }
         // The window opens once the sheet is away, so it names the view under it.
         report={(i) => (
           <ReportNavRow i={i} onPress={() => closeNow(() => void openReport(where()))} />

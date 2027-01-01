@@ -449,8 +449,10 @@ export function selectLastAssistantSessionAt(db: DatabaseSync): string | undefin
   return (db.prepare(sql).get() as { at: string } | undefined)?.at;
 }
 
-// Why the role passed: `idle`, a new session Otea began after an idle hour. NULL: any other.
-export type SessionWhy = 'idle';
+// Why the role passed: `idle`, a new session Otea began after an idle hour; `account`, one begun
+// where accounts are in play. Both are taken out again if the session never did anything. NULL: any
+// other.
+export type SessionWhy = 'idle' | 'account';
 
 export function insertAssistantSession(
   db: DatabaseSync,
@@ -475,7 +477,7 @@ export function selectRenewals(db: DatabaseSync): string[] {
 // A new session that never worked is no session of the thread.
 export function deleteUnusedRenewal(db: DatabaseSync): void {
   db.exec(`DELETE FROM assistant_sessions
-    WHERE id = (SELECT MAX(id) FROM assistant_sessions) AND why = 'idle'`);
+    WHERE id = (SELECT MAX(id) FROM assistant_sessions) AND why IN ('idle', 'account')`);
 }
 
 // When the role passed to a new session: every session but the first, oldest first.

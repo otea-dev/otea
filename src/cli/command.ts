@@ -6,6 +6,7 @@ import type { TurnsSystem } from '../app/turns.ts';
 import type { AgentChannel } from '../core/authority.ts';
 import { OteaError } from '../core/errors.ts';
 import type { Actor } from '../core/item.ts';
+import type { Launch } from '../harness/found.ts';
 import type { FailureCode } from './exit-codes.ts';
 import type { ForgeCli } from './forge.ts';
 import type { Opener } from './opener.ts';
@@ -93,6 +94,10 @@ export type Input = {
   passthrough?: { argv: readonly string[]; env: Readonly<Record<string, string | undefined>> };
   // What the turns ask of the computer: the system's, unless a test gives its own.
   turns?: TurnsSystem;
+  // The Claude Code that otea accounts runs: the one installed, unless a test gives its own.
+  claude?: Launch;
+  // The system, where a test says another than the one it runs on.
+  platform?: NodeJS.Platform;
 };
 
 export type Output = {

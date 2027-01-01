@@ -11,6 +11,9 @@ import { language, t } from './i18n/i18n.ts';
 // What the page says of the assistant's connection, in one place: Settings, the first time and the
 // strip over the box say a failure with the same words.
 
+// The failures whose own words are shown: a service's, and why an account cannot be used.
+const SAYS: ReadonlySet<LinkFailureKind> = new Set(['refused', 'account']);
+
 // `waiting`: a message of the person's has no answer yet.
 export function failureParts(
   failure: Omit<LinkFailure, 'at'>,
@@ -22,7 +25,7 @@ export function failureParts(
     kept: t(waiting ? 'live.fail.waiting' : 'live.fail.kept'),
     // One that closed says when it answers, and the button beside it says the rest.
     todo: kind === 'ended' && waiting ? '' : t(`live.fail.${kind}.do`),
-    ...(kind === 'refused' && said ? { said } : {}),
+    ...(SAYS.has(kind) && said ? { said } : {}),
   };
 }
 
@@ -35,7 +38,7 @@ export function failureWords(failure: Omit<LinkFailure, 'at'>, name: string): st
 // Why one that was only opened to see that it answers did not: nothing was written to it yet.
 export function triedWords({ kind, said }: Omit<LinkFailure, 'at'>, name: string): string {
   const words = t(`link.tried.${kind}`, { name });
-  return kind === 'refused' && said ? `${words} «${said}»` : words;
+  return SAYS.has(kind) && said ? `${words} «${said}»` : words;
 }
 
 const FAILURE_KINDS: Record<LinkFailureKind, true> = {
@@ -46,6 +49,7 @@ const FAILURE_KINDS: Record<LinkFailureKind, true> = {
   ended: true,
   refused: true,
   permission: true,
+  account: true,
 };
 
 // A check that could not run answers `harness_failed`, its message the kind and, after a colon, the

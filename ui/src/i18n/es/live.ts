@@ -56,6 +56,8 @@ export const live = {
   'live.fail.refused': 'El servicio de {name} dijo que no.',
   'live.fail.permission':
     '{name} no puede trabajar con el permiso que tiene puesto: no te preguntaría.',
+  'live.fail.account': 'No se puede usar la cuenta elegida para {name}.',
+  'live.fail.account.do': 'Haz lo que dice, o elige otra cuenta, y toca «Reintentar».',
   'live.fail.waiting': 'Tu mensaje está guardado: lo contesta en cuanto vuelva.',
   'live.fail.kept': 'Lo que escribas queda guardado.',
   'live.fail.ended.do': 'Toca «Reintentar».',
