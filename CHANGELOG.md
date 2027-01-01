@@ -15,6 +15,13 @@
 
 * **desk:** the view «Hablar» («Talk») is now «Asistente» («Assistant») in every label, notice and text the person or an agent reads; its internal ids and file names stay
 
+## [0.43.0](https://github.com/otea-dev/otea/compare/v0.42.0...v0.43.0) (2027-01-01)
+
+
+### Features
+
+* **assistant:** agents start in fewer steps, and a new session keeps to what was decided ([ff82786](https://github.com/otea-dev/otea/commit/ff82786a117c333e3b1d3610d1156db36c3eb5f5))
+
 ## [0.42.0](https://github.com/otea-dev/otea/compare/v0.41.0...v0.42.0) (2026-12-30)
 
 
